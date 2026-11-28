@@ -842,8 +842,7 @@ export default {
     datavines_address: 'Datavines Address',
     datavines_address_tips:
       'Datavines service address, e.g. http://127.0.0.1:5600',
-    datavines_address_error_tips:
-      'Address must start with http:// or https://',
+    datavines_address_error_tips: 'Address must start with http:// or https://',
     datavines_job_id: 'Job ID',
     datavines_job_id_tips: 'Datavines job ID',
     datavines_token: 'Token',

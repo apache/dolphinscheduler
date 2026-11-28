@@ -203,6 +203,7 @@ public class DatavinesTask extends AbstractTask {
                 datavinesParameters.getToken(), prepareParamsMap));
     }
 
+    @Override
     public AbstractParameters getParameters() {
         return datavinesParameters;
     }
