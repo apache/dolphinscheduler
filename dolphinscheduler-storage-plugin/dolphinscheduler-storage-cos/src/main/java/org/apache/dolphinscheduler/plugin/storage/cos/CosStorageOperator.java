@@ -59,6 +59,8 @@ import com.qcloud.cos.model.COSObject;
 import com.qcloud.cos.model.COSObjectSummary;
 import com.qcloud.cos.model.CopyObjectRequest;
 import com.qcloud.cos.model.CopyResult;
+import com.qcloud.cos.model.DeleteObjectsRequest;
+import com.qcloud.cos.model.DeleteObjectsResult;
 import com.qcloud.cos.model.GetObjectRequest;
 import com.qcloud.cos.model.ListObjectsRequest;
 import com.qcloud.cos.model.ObjectListing;
@@ -76,6 +78,8 @@ import com.qcloud.cos.transfer.Upload;
 public class CosStorageOperator extends AbstractStorageOperator implements Closeable, StorageOperator {
 
     private static final int TRANSFER_THREAD_POOL_SIZE = 16;
+
+    private static final int MAX_KEYS = 1000;
 
     private static final long MULTIPART_UPLOAD_BYTES_THRESHOLD = 5 * 1024 * 1024L;
     private static final long MIN_UPLOAD_PART_BYTES = 1024 * 1024L;
@@ -163,9 +167,84 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     }
 
     @Override
+    public boolean existsForRecursiveDelete(String resourceAbsolutePath) {
+        String cosKey = transformAbsolutePathToCOSKey(resourceAbsolutePath);
+        if (cosClient.doesObjectExist(bucketName, cosKey)) {
+            return true;
+        }
+        // A leftover prefix can still have child objects after the directory marker was deleted.
+        return cosKey.endsWith("/") && hasObjectsWithPrefix(cosKey);
+    }
+
+    private boolean hasObjectsWithPrefix(String prefix) {
+        ListObjectsRequest listObjectsRequest = new ListObjectsRequest();
+        listObjectsRequest.setBucketName(bucketName);
+        listObjectsRequest.setPrefix(prefix);
+        listObjectsRequest.setMaxKeys(1);
+        ObjectListing objectListing = cosClient.listObjects(listObjectsRequest);
+        return objectListing != null && !objectListing.getObjectSummaries().isEmpty();
+    }
+
+    @Override
     public void delete(String filePath, boolean recursive) {
-        String cosKey = transformAbsolutePathToCOSKey(filePath);
+        ResourceMetadata resourceMetaData = getResourceMetaData(filePath);
+        String cosKey = transformAbsolutePathToCOSKey(filePath, resourceMetaData);
+        if (recursive && resourceMetaData.isDirectory()) {
+            deleteObjectsByPrefix(cosKey);
+            return;
+        }
         cosClient.deleteObject(bucketName, cosKey);
+    }
+
+    private void deleteObjectsByPrefix(String prefix) {
+        String marker = null;
+        boolean truncated;
+        do {
+            ListObjectsRequest listObjectsRequest = new ListObjectsRequest();
+            listObjectsRequest.setBucketName(bucketName);
+            listObjectsRequest.setPrefix(prefix);
+            listObjectsRequest.setMaxKeys(MAX_KEYS);
+            if (marker != null) {
+                listObjectsRequest.setMarker(marker);
+            }
+            ObjectListing objectListing = cosClient.listObjects(listObjectsRequest);
+            List<String> keys = objectListing.getObjectSummaries().stream()
+                    .map(COSObjectSummary::getKey)
+                    .collect(Collectors.toList());
+            if (!keys.isEmpty()) {
+                deleteObjectsAndConfirm(keys);
+            }
+            truncated = objectListing.isTruncated();
+            if (truncated) {
+                marker = StringUtils.isNotBlank(objectListing.getNextMarker())
+                        ? objectListing.getNextMarker()
+                        : (keys.isEmpty() ? null : keys.get(keys.size() - 1));
+            } else {
+                marker = null;
+            }
+        } while (truncated && marker != null);
+    }
+
+    private void deleteObjectsAndConfirm(List<String> keys) {
+        DeleteObjectsRequest deleteObjectsRequest = new DeleteObjectsRequest(bucketName);
+        List<DeleteObjectsRequest.KeyVersion> keyList = keys.stream()
+                .map(DeleteObjectsRequest.KeyVersion::new)
+                .collect(Collectors.toList());
+        deleteObjectsRequest.setKeys(keyList);
+        deleteObjectsRequest.setQuiet(false);
+        DeleteObjectsResult deleteObjectsResult = cosClient.deleteObjects(deleteObjectsRequest);
+        Set<String> confirmed = new HashSet<>();
+        if (deleteObjectsResult != null && deleteObjectsResult.getDeletedObjects() != null) {
+            for (DeleteObjectsResult.DeletedObject deletedObject : deleteObjectsResult.getDeletedObjects()) {
+                confirmed.add(deletedObject.getKey());
+            }
+        }
+        List<String> unconfirmed = keys.stream()
+                .filter(key -> !confirmed.contains(key))
+                .collect(Collectors.toList());
+        if (!unconfirmed.isEmpty()) {
+            throw new IllegalStateException("COS did not confirm deletion of objects: " + unconfirmed);
+        }
     }
 
     @SneakyThrows
@@ -347,15 +426,19 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     }
 
     private String transformAbsolutePathToCOSKey(String absolutePath) {
-        ResourceMetadata resourceMetaData = getResourceMetaData(absolutePath);
-        if (resourceMetaData.isDirectory()) {
-            return FileUtils.concatFilePath(absolutePath, File.separator);
+        return transformAbsolutePathToCOSKey(absolutePath, getResourceMetaData(absolutePath));
+    }
+
+    private String transformAbsolutePathToCOSKey(String absolutePath, ResourceMetadata resourceMetaData) {
+        String cosKey = absolutePath.replace(File.separatorChar, '/');
+        if (resourceMetaData.isDirectory() && !cosKey.endsWith("/")) {
+            return cosKey + "/";
         }
-        return absolutePath;
+        return cosKey;
     }
 
     private String transformCOSKeyToAbsolutePath(String cosKey) {
-        if (cosKey.endsWith(File.separator)) {
+        if (cosKey.endsWith("/")) {
             return cosKey.substring(0, cosKey.length() - 1);
         }
         return cosKey;
