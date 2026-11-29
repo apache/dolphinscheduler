@@ -169,4 +169,29 @@ public class FileUtilsTest {
         Assertions.assertTrue(file.canWrite());
         Assertions.assertTrue(file.canExecute());
     }
+
+    @Test
+    void testConcatFilePath_success() {
+        String separator = File.separator;
+        Assertions.assertEquals("a", FileUtils.concatFilePath("a"));
+        Assertions.assertEquals("a" + separator + "b", FileUtils.concatFilePath("a", "b"));
+        Assertions.assertEquals("a" + separator + "b" + separator + "c", FileUtils.concatFilePath("a", "b", "c"));
+        Assertions.assertEquals("a" + separator + "b", FileUtils.concatFilePath("a" + separator, "b"));
+        Assertions.assertEquals("a" + separator + "b", FileUtils.concatFilePath("a", separator + "b"));
+        Assertions.assertEquals("a" + separator + "b", FileUtils.concatFilePath("a" + separator, separator + "b"));
+    }
+
+    @Test
+    void testConcatFilePath_whenPathsNullOrEmpty() {
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath((String[]) null));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath());
+    }
+
+    @Test
+    void testConcatFilePath_whenSubPathNullOrEmpty() {
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath((String) null, "b"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath("", "b"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath("a", null));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath("a", ""));
+    }
 }

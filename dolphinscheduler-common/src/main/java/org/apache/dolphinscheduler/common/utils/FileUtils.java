@@ -290,13 +290,13 @@ public class FileUtils {
     }
 
     public static String concatFilePath(String... paths) {
-        if (paths.length == 0) {
+        if (paths == null || paths.length == 0) {
             throw new IllegalArgumentException("At least one path should be provided");
         }
-        StringBuilder finalPath = new StringBuilder(paths[0]);
-        if (StringUtils.isEmpty(finalPath)) {
+        if (StringUtils.isEmpty(paths[0])) {
             throw new IllegalArgumentException("The path should not be empty");
         }
+        StringBuilder finalPath = new StringBuilder(paths[0]);
         String separator = File.separator;
         for (int i = 1; i < paths.length; i++) {
             String path = paths[i];
