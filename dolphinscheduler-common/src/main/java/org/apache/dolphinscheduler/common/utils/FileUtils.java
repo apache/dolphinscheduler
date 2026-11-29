@@ -238,7 +238,7 @@ public class FileUtils {
 
     public static void createFileWith755(@NonNull Path path) throws IOException {
         final Path parent = path.getParent();
-        if (!parent.toFile().exists()) {
+        if (parent != null && !parent.toFile().exists()) {
             createDirectoryWithPermission(parent, PERMISSION_755);
         }
         if (SystemUtils.IS_OS_WINDOWS) {

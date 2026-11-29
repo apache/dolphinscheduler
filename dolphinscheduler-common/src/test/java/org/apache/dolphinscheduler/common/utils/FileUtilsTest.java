@@ -169,4 +169,15 @@ public class FileUtilsTest {
         Assertions.assertTrue(file.canWrite());
         Assertions.assertTrue(file.canExecute());
     }
+
+    @Test
+    void createFileWith755_whenParentIsNull() throws IOException {
+        final Path path = Paths.get("test_file_no_parent.txt");
+        try {
+            Assertions.assertDoesNotThrow(() -> FileUtils.createFileWith755(path));
+            Assertions.assertTrue(Files.exists(path));
+        } finally {
+            Files.deleteIfExists(path);
+        }
+    }
 }
