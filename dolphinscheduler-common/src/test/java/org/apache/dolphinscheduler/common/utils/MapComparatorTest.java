@@ -107,6 +107,22 @@ class MapComparatorTest {
     }
 
     @Test
+    void getKeysToUpdate_whenValueIsNull() {
+        Map<String, String> map1 = new HashMap<>();
+        map1.put("key1", "val1");
+        map1.put("key2", null);
+        map1.put("key3", null);
+
+        Map<String, String> map2 = new HashMap<>();
+        map2.put("key1", null);
+        map2.put("key2", "val2");
+        map2.put("key3", null);
+
+        MapComparator<String, String> mapComparator = new MapComparator<>(map1, map2);
+        assertThat(mapComparator.getKeysToUpdate()).containsExactly("key1", "key2");
+    }
+
+    @Test
     void getKeysToUpdate_newMapIsNull() {
         MapComparator<String, String> mapComparator = getMapComparatorWithNewMapIsNull();
         assertThat(mapComparator.getKeysToUpdate()).isEmpty();
