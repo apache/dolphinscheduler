@@ -851,7 +851,7 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         when(workflowDefinitionDao.queryByCode(workflowDefinition.getCode()))
                 .thenReturn(Optional.of(workflowDefinition));
         when(projectDao.queryByCode(projectCode)).thenReturn(project);
-        when(workflowLineageService.taskDependentMsg(user, projectCode, workflowDefinition.getCode(), 0))
+        when(workflowLineageService.taskDependentMsg(workflowDefinition, 0))
                 .thenReturn(Optional.empty());
 
         Assertions.assertDoesNotThrow(() -> workflowDefinitionService
@@ -888,7 +888,7 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         schedule.setReleaseState(ReleaseState.OFFLINE);
         when(workflowDefinitionDao.queryByCode(definition.getCode())).thenReturn(Optional.of(definition));
         when(projectDao.queryByCode(projectCode)).thenReturn(project);
-        when(workflowLineageService.taskDependentMsg(user, projectCode, definition.getCode(), 0))
+        when(workflowLineageService.taskDependentMsg(definition, 0))
                 .thenReturn(Optional.empty());
         when(scheduleDao.queryByWorkflowDefinitionCode(definition.getCode())).thenReturn(schedule);
         doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
@@ -945,7 +945,7 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         when(workflowDefinitionDao.queryByCode(46L)).thenReturn(Optional.of(workflowDefinition));
         when(scheduleDao.queryByWorkflowDefinitionCode(46L)).thenReturn(getSchedule());
         when(scheduleDao.deleteById(46)).thenReturn(true);
-        when(workflowLineageService.taskDependentMsg(user, project.getCode(), workflowDefinition.getCode(), 0))
+        when(workflowLineageService.taskDependentMsg(workflowDefinition, 0))
                 .thenReturn(Optional.empty());
         when(workflowLineageService.deleteWorkflowLineage(anyList())).thenReturn(1);
         workflowDefinitionService.deleteWorkflowDefinitionByCode(user, 46L);
@@ -960,7 +960,7 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
 
         // process used by other task, sub process
         TaskMainInfo taskMainInfo = getTaskMainInfo().get(0);
-        when(workflowLineageService.taskDependentMsg(user, project.getCode(), workflowDefinition.getCode(), 0))
+        when(workflowLineageService.taskDependentMsg(workflowDefinition, 0))
                 .thenReturn(Optional.of(taskMainInfo.getTaskName()));
         exception = Assertions.assertThrows(ServiceException.class,
                 () -> workflowDefinitionService.deleteWorkflowDefinitionByCode(user, 46L));
@@ -969,7 +969,7 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         schedule.setReleaseState(ReleaseState.OFFLINE);
         when(scheduleDao.queryByWorkflowDefinitionCode(46L)).thenReturn(getSchedule());
         when(scheduleDao.deleteById(schedule.getId())).thenReturn(true);
-        when(workflowLineageService.taskDependentMsg(user, project.getCode(), workflowDefinition.getCode(), 0))
+        when(workflowLineageService.taskDependentMsg(workflowDefinition, 0))
                 .thenReturn(Optional.empty());
         when(workflowLineageService.deleteWorkflowLineage(anyList())).thenReturn(1);
         Assertions.assertDoesNotThrow(() -> workflowDefinitionService.deleteWorkflowDefinitionByCode(user, 46L));
@@ -1024,7 +1024,7 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         // delete success
         process.setReleaseState(ReleaseState.OFFLINE);
         when(workflowDefinitionDao.queryByCode(processDefinitionCode)).thenReturn(Optional.of(process));
-        when(workflowLineageService.taskDependentMsg(user, project.getCode(), process.getCode(), 0))
+        when(workflowLineageService.taskDependentMsg(process, 0))
                 .thenReturn(Optional.empty());
         Assertions.assertDoesNotThrow(
                 () -> workflowDefinitionService.batchDeleteWorkflowDefinitionByCodes(user, projectCode, singleCodes));

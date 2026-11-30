@@ -747,7 +747,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
      * @param workflowDefinition WorkflowDefinition you change task definition and task relation
      * @param taskRelationList  All the latest task relation list from workflow definition
      */
-    private void taskUsedInOtherTaskValid(User loginUser, WorkflowDefinition workflowDefinition,
+    private void taskUsedInOtherTaskValid(WorkflowDefinition workflowDefinition,
                                           List<WorkflowTaskRelationLog> taskRelationList) {
         List<WorkflowTaskRelation> oldWorkflowTaskRelationList =
                 workflowTaskRelationDao.queryByWorkflowDefinitionCode(workflowDefinition.getCode());
@@ -759,9 +759,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                     .anyMatch(relation -> oldWorkflowTaskRelation.getPostTaskCode() == relation.getPostTaskCode());
             if (!oldTaskExists) {
                 Optional<String> taskDepMsg = workflowLineageService.taskDependentMsg(
-                        loginUser, workflowDefinition.getProjectCode(),
-                        oldWorkflowTaskRelation.getWorkflowDefinitionCode(),
-                        oldWorkflowTaskRelation.getPostTaskCode());
+                        workflowDefinition, oldWorkflowTaskRelation.getPostTaskCode());
                 taskDepMsg.ifPresent(sb::append);
             }
             if (sb.length() != 0) {
@@ -838,7 +836,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                 workflowDefinition.getCode(), insertVersion);
         workflowDefinition.setVersion(insertVersion);
 
-        taskUsedInOtherTaskValid(loginUser, workflowDefinition, taskRelationList);
+        taskUsedInOtherTaskValid(workflowDefinition, taskRelationList);
         int insertResult = processService.saveTaskRelation(loginUser, workflowDefinition.getProjectCode(),
                 workflowDefinition.getCode(), insertVersion, taskRelationList, taskDefinitionLogs, Boolean.TRUE);
         if (insertResult != Constants.EXIT_CODE_SUCCESS) {
@@ -926,7 +924,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
      *
      * @param workflowDefinition WorkflowDefinition you change task definition and task relation
      */
-    private void workflowDefinitionUsedInOtherTaskValid(User loginUser, WorkflowDefinition workflowDefinition) {
+    private void workflowDefinitionUsedInOtherTaskValid(WorkflowDefinition workflowDefinition) {
         // check workflow definition is already online
         if (workflowDefinition.getReleaseState() == ReleaseState.ONLINE) {
             throw new ServiceException(Status.WORKFLOW_DEFINE_STATE_ONLINE, workflowDefinition.getName());
@@ -941,8 +939,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         }
 
         // check workflow used by other task, including sub workflow and dependent task type
-        Optional<String> taskDepMsg = workflowLineageService.taskDependentMsg(loginUser,
-                workflowDefinition.getProjectCode(), workflowDefinition.getCode(), 0);
+        Optional<String> taskDepMsg = workflowLineageService.taskDependentMsg(workflowDefinition, 0);
 
         if (taskDepMsg.isPresent()) {
             String errorMeg = "workflow definition cannot be deleted because it has dependent, " + taskDepMsg.get();
@@ -959,7 +956,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         Project project = projectDao.queryByCode(workflowDefinition.getProjectCode());
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
 
-        workflowDefinitionUsedInOtherTaskValid(loginUser, workflowDefinition);
+        workflowDefinitionUsedInOtherTaskValid(workflowDefinition);
         taskProjectValidator.validate(new TaskProjectValidator.Context(workflowDefinition.getProjectCode(),
                 taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(code, workflowDefinition.getVersion())));
 

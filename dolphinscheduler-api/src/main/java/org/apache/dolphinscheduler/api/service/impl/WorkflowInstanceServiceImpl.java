@@ -228,16 +228,22 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         WorkflowInstance workflowInstance = processService.findWorkflowInstanceDetailById(workflowInstanceId)
                 .orElseThrow(() -> new ServiceException(WORKFLOW_INSTANCE_NOT_EXIST, workflowInstanceId));
 
-        WorkflowDefinition workflowDefinition =
-                processService.findWorkflowDefinition(workflowInstance.getWorkflowDefinitionCode(),
-                        workflowInstance.getWorkflowDefinitionVersion());
-
         if (projectCode != workflowInstance.getProjectCode()) {
             throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
         }
-        if (workflowDefinition == null || projectCode != workflowDefinition.getProjectCode()) {
-            log.error("workflow definition does not exist, projectCode: {}.", projectCode);
-            throw new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST, workflowInstanceId);
+        long workflowCode = workflowInstance.getWorkflowDefinitionCode();
+        int version = workflowInstance.getWorkflowDefinitionVersion();
+        WorkflowDefinition recordedDefinition = workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(
+                workflowCode, version);
+        if (recordedDefinition == null || projectCode != recordedDefinition.getProjectCode()) {
+            throw new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST, workflowCode);
+        }
+        recordedDefinition.setId(0);
+        WorkflowDefinition workflowDefinition = workflowDefinitionDao.queryByCode(workflowCode)
+                .filter(definition -> definition.getVersion() == version)
+                .orElse(recordedDefinition);
+        if (projectCode != workflowDefinition.getProjectCode()) {
+            throw new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST, workflowCode);
         }
         workflowInstance.setLocations(workflowDefinition.getLocations());
         workflowInstance.setDagData(processService.genDagData(workflowDefinition));
@@ -496,7 +502,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
                     submitted.getTaskParams(), existingTaskParams));
         }
         taskResourcePermissionChecker.checkPermission(projectCode, taskDefinitionLogs);
-        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs);
+        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs, recordedDefinition);
         int saveTaskResult =
                 processService.saveTaskDefine(loginUser, projectCode, taskDefinitionLogs, syncDefine);
         if (saveTaskResult == Constants.DEFINITION_FAILURE) {
@@ -619,9 +625,10 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         WorkflowDefinition definition = workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(
                 instance.getWorkflowDefinitionCode(), instance.getWorkflowDefinitionVersion());
         if (definition == null) {
-            throw new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST, instance.getWorkflowDefinitionCode());
+            // Older releases could delete versions still referenced by finished instances.
+            definition = workflowDefinitionDao.queryByCode(instance.getWorkflowDefinitionCode()).orElse(null);
         }
-        if (instance.getProjectCode() != definition.getProjectCode()) {
+        if (definition != null && instance.getProjectCode() != definition.getProjectCode()) {
             throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
         }
         if (!instance.getState().isFinalState()) {

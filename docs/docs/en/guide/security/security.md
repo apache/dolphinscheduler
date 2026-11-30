@@ -118,7 +118,7 @@ The following rules apply to project authorization introduced in 3.5.0. Authoriz
 
 Permissions are independent. For example, `DEVELOP` does not include `EXECUTE`. Granting an operation permission does not automatically add `VIEW`; using the project through the UI generally also requires an explicit `VIEW` grant.
 
-Taking a workflow definition offline also requires `EXECUTE` when it disables an online schedule. Deleting a workflow definition also requires `EXECUTE` when it deletes an associated offline schedule. When no schedule is changed, these definition operations require only `DEVELOP`.
+Taking a workflow definition offline also requires `EXECUTE` when it disables an online schedule. Deleting a workflow definition also requires `EXECUTE` when it deletes an associated offline schedule. When no schedule is changed, these definition operations require only `DEVELOP`. The dependency checks inside workflow deletion and task removal use the authorization for the enclosing operation. A standalone lineage query requires `VIEW`.
 
 These four capabilities are operation permissions assigned directly to project members, not separate roles. This change does not introduce role entities or custom role management.
 
@@ -160,7 +160,7 @@ Execution settings include the worker group, tenant, and selected environment an
 
 ### Cross-project operations and subworkflows
 
-`DEPENDENT` tasks require `VIEW` on each target workflow's actual project, including dependencies inside referenced subworkflows. The submitted project and workflow codes must match, and a positive task code must belong to that workflow's current version and project. Task code `0` denotes the workflow and `-1` denotes all tasks. Dependencies read execution status and may pass `OUT` variables; they do not require target-project `EXECUTE`, resource grants or an online target definition. These references are checked during definition mutations and publishing, manual execution/recovery and schedule configuration/enabling. Revoking target-project `VIEW` blocks subsequent manual operations, while existing background schedule triggers and automatic retries retain the revocation behavior described below.
+`DEPENDENT` tasks require `VIEW` on each target workflow's actual project, including dependencies inside referenced subworkflows. The submitted project and workflow codes must match. For references to another workflow, a positive task code must belong to the target workflow's current version and project. For references within the same workflow, switching definition versions uses the task set of the version being restored, and editing an instance uses the submitted task set. Task code `0` denotes the workflow and `-1` denotes all tasks. Dependencies read execution status and may pass `OUT` variables; they do not require target-project `EXECUTE`, resource grants or an online target definition. These references are checked during definition mutations and publishing, manual execution/recovery and schedule configuration/enabling. Revoking target-project `VIEW` blocks subsequent manual operations, while existing background schedule triggers and automatic retries retain the revocation behavior described below.
 
 Editing an instance requires `DEVELOP` and resource grants in its persisted project. The instance, current workflow definition and recorded definition version must belong to the same project, including when `syncDefine=false`. Definition edits and version switches reject tasks, relations or historical versions belonging to another project before writing changes. Request payloads cannot override persisted task ownership.
 
@@ -172,13 +172,13 @@ Saving or taking a definition online when it references a subworkflow additional
 
 Manual starts, backfills, reruns, failed/suspended recovery and schedule enabling additionally require every recursively referenced current child definition to be `ONLINE`. Offline schedule creation and updates still check child-project permissions, resource grants and inherited execution settings recursively, but may reference offline child definitions.
 
-Switching a workflow version requires both the workflow and its schedule to be offline and does not implicitly change the schedule state. Instance access is authorized through its persisted project; a mismatched recorded definition project is rejected.
+Switching a workflow version requires both the workflow and its schedule to be offline and does not implicitly change the schedule state. Viewing instance details, including the Gantt chart, requires `VIEW` in the instance's persisted project. Viewing and editing both require the recorded definition version log to exist in that project.
 
 Cross-project workflow moves are rejected by the backend. Use cross-project copying to create a new definition and new task codes in the destination project; the source definition and its instances remain unchanged. Existing data from earlier moves is not migrated; operations reject inconsistent project ownership.
 
 Workflow copying, within or across projects, copies definitions and tasks without schedules. Create schedules separately with the destination project's `EXECUTE` permission and the required resource grants.
 
-Deleting a workflow instance or a definition that cascades to instances requires `DEVELOP` in every affected instance project, including cross-project subworkflow instances. All instances must be terminal. The complete instance tree is checked before any instance is deleted; a missing permission rejects the entire cascade.
+Deleting a workflow instance or a definition that cascades to instances requires `DEVELOP` in every affected instance project, including cross-project subworkflow instances. All instances must be terminal. Deletion checks project ownership against the recorded definition version log. If that log is missing, deletion uses the instance's persisted project for authorization and checks ownership against the current definition if it exists. The entire instance tree must pass the permission, state and ownership checks before deletion begins.
 
 Deleting a user removes that user's explicit permissions from all projects in the same transaction.
 

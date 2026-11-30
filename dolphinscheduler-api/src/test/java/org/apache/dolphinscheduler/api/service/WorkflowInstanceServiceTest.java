@@ -653,8 +653,9 @@ public class WorkflowInstanceServiceTest {
         Mockito.doNothing().when(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
         when(processService.findWorkflowInstanceDetailById(workflowInstance.getId()))
                 .thenReturn(Optional.of(workflowInstance));
-        when(processService.findWorkflowDefinition(workflowInstance.getWorkflowDefinitionCode(),
-                workflowInstance.getWorkflowDefinitionVersion())).thenReturn(workflowDefinition);
+        when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(workflowInstance.getWorkflowDefinitionCode(),
+                workflowInstance.getWorkflowDefinitionVersion()))
+                        .thenReturn(new WorkflowDefinitionLog(workflowDefinition));
         WorkflowInstance successRes = workflowInstanceService.queryWorkflowInstanceById(loginUser, projectCode, 1);
         Assertions.assertNotNull(successRes);
 
@@ -667,7 +668,7 @@ public class WorkflowInstanceServiceTest {
         WorkflowInstance workerExistRes = workflowInstanceService.queryWorkflowInstanceById(loginUser, projectCode, 1);
         Assertions.assertNotNull(workerExistRes);
 
-        when(processService.findWorkflowDefinition(workflowInstance.getWorkflowDefinitionCode(),
+        when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(workflowInstance.getWorkflowDefinitionCode(),
                 workflowInstance.getWorkflowDefinitionVersion())).thenReturn(null);
         assertThrowsServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST,
                 () -> workflowInstanceService.queryWorkflowInstanceById(loginUser, projectCode, 1));
@@ -971,7 +972,6 @@ public class WorkflowInstanceServiceTest {
                     () -> workflowInstanceService.viewGantt(user, 2L, 1));
         } else {
             when(processService.findWorkflowInstanceDetailById(1)).thenReturn(Optional.of(instance));
-            when(processService.findWorkflowDefinition(46L, 1)).thenReturn(log);
             assertThrowsServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH,
                     () -> workflowInstanceService.queryWorkflowInstanceById(user, 2L, 1));
         }
@@ -1076,7 +1076,7 @@ public class WorkflowInstanceServiceTest {
         Mockito.verify(taskResourcePermissionChecker, Mockito.times(3))
                 .checkPermission(eq(projectCode), Mockito.anyList());
         Mockito.verify(taskSubWorkflowPermissionChecker, Mockito.times(3))
-                .checkPermission(eq(loginUser), Mockito.anyList());
+                .checkPermission(eq(loginUser), Mockito.anyList(), Mockito.any(WorkflowDefinition.class));
     }
 
     @Test
@@ -1096,7 +1096,8 @@ public class WorkflowInstanceServiceTest {
         doNothing().when(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.DEVELOP);
         when(processService.findWorkflowInstanceDetailById(1)).thenReturn(Optional.of(workflowInstance));
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
-                .when(taskSubWorkflowPermissionChecker).checkPermission(eq(loginUser), Mockito.anyList());
+                .when(taskSubWorkflowPermissionChecker)
+                .checkPermission(eq(loginUser), Mockito.anyList(), Mockito.any(WorkflowDefinition.class));
 
         try (
                 MockedStatic<TaskPluginManager> taskPluginManagerMockedStatic =
@@ -1336,10 +1337,13 @@ public class WorkflowInstanceServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"true,true,SUCCESS", "true,false,SUCCESS", "false,true,SUCCESS", "false,false,SUCCESS",
-            "true,true,RUNNING_EXECUTION", "true,false,RUNNING_EXECUTION"})
+    @CsvSource({"true,true,SUCCESS,false", "true,false,SUCCESS,false", "false,true,SUCCESS,false",
+            "false,false,SUCCESS,false", "true,true,RUNNING_EXECUTION,false", "true,false,RUNNING_EXECUTION,false",
+            "true,true,SUCCESS,true", "true,false,SUCCESS,true", "false,true,SUCCESS,true",
+            "true,false,RUNNING_EXECUTION,true"})
     void recursiveDeletionChecksChildrenBeforeDeletingAnything(boolean allowed, boolean byDefinition,
-                                                               WorkflowExecutionStatus childState) {
+                                                               WorkflowExecutionStatus childState,
+                                                               boolean missingChildVersion) {
         User user = getAdminUser();
         WorkflowInstance parent = getProcessInstance();
         parent.setId(1);
@@ -1358,8 +1362,15 @@ public class WorkflowInstanceServiceTest {
         when(processService.findWorkflowInstanceDetailById(2)).thenReturn(Optional.of(child));
         when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(
                 parent.getWorkflowDefinitionCode(), parent.getWorkflowDefinitionVersion())).thenReturn(parentLog);
-        when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(
-                child.getWorkflowDefinitionCode(), child.getWorkflowDefinitionVersion())).thenReturn(childLog);
+        if (missingChildVersion) {
+            WorkflowDefinition childDefinition = getProcessDefinition();
+            childDefinition.setProjectCode(2L);
+            when(workflowDefinitionDao.queryByCode(child.getWorkflowDefinitionCode()))
+                    .thenReturn(Optional.of(childDefinition));
+        } else {
+            when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(
+                    child.getWorkflowDefinitionCode(), child.getWorkflowDefinitionVersion())).thenReturn(childLog);
+        }
         when(workflowInstanceMapDao.querySubWorkflowInstanceIds(1)).thenReturn(Arrays.asList(3, 2));
         when(processService.findWorkflowInstanceDetailById(3)).thenReturn(Optional.empty());
         if (byDefinition) {
@@ -1396,6 +1407,28 @@ public class WorkflowInstanceServiceTest {
             verify(workflowInstanceDao).deleteById(1);
             verify(workflowInstanceDao).deleteById(2);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void deletionRejectsOwnershipMismatchWithOrWithoutHistoricalVersion(boolean hasVersionLog) {
+        User user = getAdminUser();
+        WorkflowInstance instance = getProcessInstance();
+        instance.setState(WorkflowExecutionStatus.SUCCESS);
+        when(processService.findWorkflowInstanceDetailById(instance.getId())).thenReturn(Optional.of(instance));
+        WorkflowDefinitionLog foreignDefinition = workflowLogInProject(2L);
+        if (hasVersionLog) {
+            when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(
+                    instance.getWorkflowDefinitionCode(), instance.getWorkflowDefinitionVersion()))
+                            .thenReturn(foreignDefinition);
+        } else {
+            when(workflowDefinitionDao.queryByCode(instance.getWorkflowDefinitionCode()))
+                    .thenReturn(Optional.of(foreignDefinition));
+        }
+
+        assertThrowsServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH,
+                () -> workflowInstanceService.deleteWorkflowInstanceById(user, instance.getId()));
+        verify(workflowInstanceDao, never()).deleteById(Mockito.anyInt());
     }
 
     @Test

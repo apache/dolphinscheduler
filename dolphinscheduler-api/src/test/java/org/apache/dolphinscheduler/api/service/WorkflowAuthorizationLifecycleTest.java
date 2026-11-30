@@ -22,12 +22,16 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.Priority;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TimeoutFlag;
+import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
+import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
@@ -36,6 +40,7 @@ import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
 import org.apache.dolphinscheduler.dao.mapper.ProjectMapper;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionMapper;
+import org.apache.dolphinscheduler.dao.mapper.UserMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowInstanceMapper;
@@ -43,7 +48,10 @@ import org.apache.dolphinscheduler.dao.mapper.WorkflowInstanceRelationMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,6 +81,12 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     @Autowired
     private ProjectResourceAuthorizationService projectResourceAuthorizationService;
     @Autowired
+    private ProjectAuthorizationService projectAuthorizationService;
+    @Autowired
+    private WorkflowLineageService workflowLineageService;
+    @Autowired
+    private UserMapper userMapper;
+    @Autowired
     private ProjectMapper projectMapper;
     @Autowired
     private WorkflowDefinitionMapper workflowDefinitionMapper;
@@ -101,6 +115,90 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         projectMapper.insert(project);
         projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.WORKER_GROUP,
                 "default");
+    }
+
+    @Test
+    public void developOnlyMemberCanDeleteOfflineWorkflow() {
+        createWorkflow(WORKFLOW_CODE, 1);
+        User member = new User();
+        member.setUserName("develop-only-member");
+        member.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(member);
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, member.getId(),
+                Collections.singleton(ProjectPermission.DEVELOP));
+
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> workflowLineageService.taskDependentMsg(member, PROJECT_CODE, WORKFLOW_CODE, 0));
+        Assertions.assertEquals(Status.USER_NO_OPERATION_PROJECT_PERM.getCode(), error.getCode());
+
+        workflowDefinitionService.deleteWorkflowDefinitionByCode(member, WORKFLOW_CODE);
+
+        Assertions.assertNull(workflowDefinitionMapper.queryByCode(WORKFLOW_CODE));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"8877211,8877221,true", "8877211,8877223,false", "8877212,8877221,false"})
+    public void editHistoricalInstanceChecksDependentReferences(long referencedWorkflow, long referencedTask,
+                                                                boolean valid) {
+        createHistoricalTasks(referencedWorkflow, referencedTask);
+        WorkflowInstance instance = createInstance(
+                workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, 1), Flag.NO);
+        List<TaskDefinitionLog> tasks = Arrays.asList(
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(SHELL_TASK_CODE, 1),
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(DEPENDENT_TASK_CODE, 1));
+        String taskJson = JSONUtils.toJsonString(tasks);
+        String relationJson = JSONUtils.toJsonString(
+                workflowTaskRelationLogMapper.queryByWorkflowCodeAndVersion(WORKFLOW_CODE, 1));
+
+        if (valid) {
+            workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(), relationJson,
+                    taskJson, null, false, "[]", "[]", 60);
+            WorkflowInstance updated = workflowInstanceMapper.selectById(instance.getId());
+            Assertions.assertEquals(60, updated.getTimeout());
+            Assertions.assertTrue(updated.getWorkflowDefinitionVersion() > 2);
+        } else {
+            ServiceException error = Assertions.assertThrows(ServiceException.class,
+                    () -> workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(),
+                            relationJson, taskJson, null, false, "[]", "[]", 60));
+            Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), error.getCode());
+            Assertions.assertEquals(1, workflowInstanceMapper.selectById(instance.getId())
+                    .getWorkflowDefinitionVersion());
+        }
+        Assertions.assertEquals(2, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    public void instanceWithMissingVersionLogCanBeDeletedButNotViewedOrEdited(boolean deleteDefinition,
+                                                                              boolean currentVersion) {
+        WorkflowDefinition definition = createWorkflow(WORKFLOW_CODE, 1);
+        WorkflowInstance instance = createInstance(definition, Flag.NO);
+        if (!currentVersion) {
+            definition.setVersion(2);
+            workflowDefinitionMapper.updateById(definition);
+            workflowDefinitionLogMapper.insert(new WorkflowDefinitionLog(definition));
+        }
+        workflowDefinitionLogMapper.deleteByWorkflowDefinitionCodeAndVersion(WORKFLOW_CODE, 1);
+
+        ServiceException detailError = Assertions.assertThrows(ServiceException.class,
+                () -> workflowInstanceService.queryWorkflowInstanceById(user, PROJECT_CODE, instance.getId()));
+        Assertions.assertEquals(Status.WORKFLOW_DEFINITION_NOT_EXIST.getCode(), detailError.getCode());
+        ServiceException ganttError = Assertions.assertThrows(ServiceException.class,
+                () -> workflowInstanceService.viewGantt(user, PROJECT_CODE, instance.getId()));
+        Assertions.assertEquals(Status.WORKFLOW_INSTANCE_NOT_EXIST.getCode(), ganttError.getCode());
+        ServiceException editError = Assertions.assertThrows(ServiceException.class,
+                () -> workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(),
+                        "[]", "[]", null, false, "[]", "[]", 60));
+        Assertions.assertEquals(Status.WORKFLOW_DEFINITION_NOT_EXIST.getCode(), editError.getCode());
+
+        if (deleteDefinition) {
+            workflowDefinitionService.deleteWorkflowDefinitionByCode(user, WORKFLOW_CODE);
+            Assertions.assertNull(workflowDefinitionMapper.queryByCode(WORKFLOW_CODE));
+        } else {
+            workflowInstanceService.deleteWorkflowInstanceById(user, instance.getId());
+            Assertions.assertNotNull(workflowDefinitionMapper.queryByCode(WORKFLOW_CODE));
+        }
+        Assertions.assertNull(workflowInstanceMapper.selectById(instance.getId()));
     }
 
     @Test

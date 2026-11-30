@@ -196,7 +196,6 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
         }
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
-        long queryTaskCode = 0;
         if (taskCode == 0) {
             WorkflowDefinition workflowDefinition = workflowDefinitionDao.queryByCode(workflowDefinitionCode)
                     .orElseThrow(() -> new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST,
@@ -205,14 +204,19 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
                 throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
             }
         }
-        if (taskCode != 0) {
-            queryTaskCode = taskCode;
-        }
+        return queryTaskDependentMsg(projectCode, workflowDefinitionCode, taskCode);
+    }
+
+    @Override
+    public Optional<String> taskDependentMsg(WorkflowDefinition workflowDefinition, long taskCode) {
+        return queryTaskDependentMsg(workflowDefinition.getProjectCode(), workflowDefinition.getCode(), taskCode);
+    }
+
+    private Optional<String> queryTaskDependentMsg(long projectCode, long workflowDefinitionCode, long taskCode) {
         // Workflow-level checks must include dependents from every project.
         long queryProjectCode = taskCode == 0 ? Constants.DEFAULT_PROJECT_CODE : projectCode;
         List<WorkflowTaskLineage> dependentWorkflowList =
-                workflowTaskLineageDao.queryWorkFlowLineageByDept(queryProjectCode, workflowDefinitionCode,
-                        queryTaskCode);
+                workflowTaskLineageDao.queryWorkFlowLineageByDept(queryProjectCode, workflowDefinitionCode, taskCode);
         if (CollectionUtils.isEmpty(dependentWorkflowList)) {
             return Optional.empty();
         }
