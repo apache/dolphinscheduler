@@ -294,13 +294,13 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                                                  List<WorkflowTaskRelationLog> taskRelationList,
                                                  WorkflowDefinition workflowDefinition,
                                                  List<TaskDefinitionLog> taskDefinitionLogs) {
-        taskProjectValidator
-                .validate(new TaskProjectValidator.Context(workflowDefinition.getProjectCode(), taskDefinitionLogs));
+        taskProjectValidator.validateAndSetProjectCode(workflowDefinition.getProjectCode(), taskDefinitionLogs);
         workflowRelationValidator.validate(
                 new WorkflowRelationValidator.Context(workflowDefinition.getProjectCode(), workflowDefinition.getCode(),
                         taskRelationList));
         taskResourcePermissionChecker.checkPermission(workflowDefinition.getProjectCode(), taskDefinitionLogs);
-        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs, workflowDefinition);
+        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs, workflowDefinition,
+                taskRelationList);
         int saveTaskResult = processService.saveTaskDefine(loginUser, workflowDefinition.getProjectCode(),
                 taskDefinitionLogs, Boolean.TRUE);
         if (saveTaskResult == Constants.EXIT_CODE_SUCCESS) {
@@ -777,13 +777,13 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         workflowRelationValidator.validate(
                 new WorkflowRelationValidator.Context(workflowDefinition.getProjectCode(), workflowDefinition.getCode(),
                         workflowTaskRelationDao.queryByWorkflowDefinitionCode(workflowDefinition.getCode())));
-        taskProjectValidator
-                .validate(new TaskProjectValidator.Context(workflowDefinition.getProjectCode(), taskDefinitionLogs));
+        taskProjectValidator.validateAndSetProjectCode(workflowDefinition.getProjectCode(), taskDefinitionLogs);
         workflowRelationValidator.validate(
                 new WorkflowRelationValidator.Context(workflowDefinition.getProjectCode(), workflowDefinition.getCode(),
                         taskRelationList));
         taskResourcePermissionChecker.checkPermission(workflowDefinition.getProjectCode(), taskDefinitionLogs);
-        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs);
+        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs, workflowDefinition,
+                taskRelationList);
         int saveTaskResult = processService.saveTaskDefine(loginUser, workflowDefinition.getProjectCode(),
                 taskDefinitionLogs, Boolean.TRUE);
         if (saveTaskResult == Constants.EXIT_CODE_SUCCESS) {
@@ -1880,8 +1880,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
             return;
         }
 
-        checkWorkflowDefinitionIsValidated(loginUser, workflowDefinition.getProjectCode(),
-                workflowDefinition.getCode());
+        checkWorkflowDefinitionIsValidated(loginUser, workflowDefinition);
         checkAllSubWorkflowDefinitionIsOnline(workflowDefinition.getCode());
 
         workflowDefinition.setReleaseState(ReleaseState.ONLINE);
@@ -1977,17 +1976,17 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         return localUserDefParams;
     }
 
-    private void checkWorkflowDefinitionIsValidated(User loginUser, long projectCode, Long workflowDefinitionCode) {
+    private void checkWorkflowDefinitionIsValidated(User loginUser, WorkflowDefinition workflowDefinition) {
         // todo: build dag check if the dag is validated
         List<WorkflowTaskRelation> workflowTaskRelations =
-                workflowTaskRelationDao.queryByWorkflowDefinitionCode(workflowDefinitionCode);
+                workflowTaskRelationDao.queryByWorkflowDefinitionCode(workflowDefinition.getCode());
         if (CollectionUtils.isEmpty(workflowTaskRelations)) {
             throw new ServiceException(Status.WORKFLOW_DAG_IS_EMPTY);
         }
         List<TaskDefinitionLog> taskDefinitionLogs =
                 taskDefinitionLogDao.queryTaskDefineLogList(workflowTaskRelations);
-        taskResourcePermissionChecker.checkPermission(projectCode, taskDefinitionLogs);
-        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs);
+        taskResourcePermissionChecker.checkPermission(workflowDefinition.getProjectCode(), taskDefinitionLogs);
+        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs, workflowDefinition);
         // todo : check Workflow is validate
     }
 

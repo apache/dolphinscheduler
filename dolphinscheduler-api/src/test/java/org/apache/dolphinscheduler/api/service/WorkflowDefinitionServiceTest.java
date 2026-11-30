@@ -1460,7 +1460,7 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         when(processService.transformTask(anyList(), anyList())).thenReturn(getTaskNodeList());
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
                 .when(taskSubWorkflowPermissionChecker)
-                .checkPermission(eq(user), anyList(), any(WorkflowDefinition.class));
+                .checkPermission(eq(user), anyList(), any(WorkflowDefinition.class), anyList());
 
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> workflowDefinitionService.createWorkflowDefinition(
@@ -1870,7 +1870,7 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         when(taskDefinitionLogDao.queryTaskDefineLogList(anyList()))
                 .thenReturn(Collections.singletonList(new TaskDefinitionLog()));
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
-                .when(taskSubWorkflowPermissionChecker).checkPermission(eq(user), anyList());
+                .when(taskSubWorkflowPermissionChecker).checkPermission(eq(user), anyList(), eq(workflowDefinition));
 
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> workflowDefinitionService.onlineWorkflowDefinition(user, projectCode, processDefinitionCode));
@@ -2007,7 +2007,8 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         when(workflowDefinitionDao.queryByCode(processDefinitionCode)).thenReturn(Optional.of(workflowDefinition));
         when(workflowDefinitionDao.verifyByDefineName(projectCode, name)).thenReturn(null);
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
-                .when(taskSubWorkflowPermissionChecker).checkPermission(eq(user), anyList());
+                .when(taskSubWorkflowPermissionChecker)
+                .checkPermission(eq(user), anyList(), eq(workflowDefinition), anyList());
 
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> workflowDefinitionService.updateWorkflowDefinition(

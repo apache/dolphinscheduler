@@ -27,6 +27,7 @@ import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.plugin.task.api.model.DependentItem;
@@ -74,12 +75,18 @@ public class TaskSubWorkflowPermissionChecker {
 
     public void checkPermission(User loginUser, Collection<? extends TaskDefinition> taskDefinitions,
                                 WorkflowDefinition pendingDefinition) {
+        checkPermission(loginUser, taskDefinitions, pendingDefinition, null);
+    }
+
+    public void checkPermission(User loginUser, Collection<? extends TaskDefinition> taskDefinitions,
+                                WorkflowDefinition pendingDefinition,
+                                Collection<? extends WorkflowTaskRelation> taskRelations) {
         Collection<? extends TaskDefinition> pendingTasks = taskDefinitions;
         Set<Long> visitedWorkflows = new HashSet<>();
         Set<Long> viewedProjects = new HashSet<>();
         boolean checkSubWorkflowExecute = true;
         while (pendingTasks != null && !pendingTasks.isEmpty()) {
-            checkDependentReferences(loginUser, pendingTasks, viewedProjects, pendingDefinition);
+            checkDependentReferences(loginUser, pendingTasks, viewedProjects, pendingDefinition, taskRelations);
             List<WorkflowDefinition> subWorkflows =
                     querySubWorkflows(loginUser, pendingTasks, visitedWorkflows, checkSubWorkflowExecute);
             List<TaskDefinition> nextTasks = new ArrayList<>();
@@ -95,25 +102,29 @@ public class TaskSubWorkflowPermissionChecker {
     }
 
     public void checkExecutionPermission(User loginUser, Collection<? extends TaskDefinition> taskDefinitions,
-                                         String workerGroup, Long environmentCode, String tenantCode,
-                                         Integer warningGroupId) {
-        checkResources(loginUser, taskDefinitions, workerGroup, environmentCode, tenantCode, warningGroupId, true);
+                                         WorkflowDefinition workflowDefinition, String workerGroup,
+                                         Long environmentCode,
+                                         String tenantCode, Integer warningGroupId) {
+        checkResources(loginUser, taskDefinitions, workflowDefinition, workerGroup, environmentCode, tenantCode,
+                warningGroupId, true);
     }
 
     public void checkResourcePermission(User loginUser, Collection<? extends TaskDefinition> taskDefinitions,
-                                        String workerGroup, Long environmentCode, String tenantCode,
-                                        Integer warningGroupId) {
-        checkResources(loginUser, taskDefinitions, workerGroup, environmentCode, tenantCode, warningGroupId, false);
+                                        WorkflowDefinition workflowDefinition, String workerGroup, Long environmentCode,
+                                        String tenantCode, Integer warningGroupId) {
+        checkResources(loginUser, taskDefinitions, workflowDefinition, workerGroup, environmentCode, tenantCode,
+                warningGroupId, false);
     }
 
     private void checkResources(User loginUser, Collection<? extends TaskDefinition> taskDefinitions,
-                                String workerGroup, Long environmentCode, String tenantCode,
-                                Integer warningGroupId, boolean requireOnline) {
+                                WorkflowDefinition workflowDefinition, String workerGroup, Long environmentCode,
+                                String tenantCode, Integer warningGroupId, boolean requireOnline) {
         Collection<? extends TaskDefinition> pendingTasks = taskDefinitions;
         Set<Long> visitedWorkflows = new HashSet<>();
         Set<Long> viewedProjects = new HashSet<>();
         while (pendingTasks != null && !pendingTasks.isEmpty()) {
-            checkDependentReferences(loginUser, pendingTasks, viewedProjects, null);
+            checkDependentReferences(loginUser, pendingTasks, viewedProjects, workflowDefinition, null);
+            workflowDefinition = null;
             List<WorkflowDefinition> subWorkflows =
                     querySubWorkflows(loginUser, pendingTasks, visitedWorkflows, true);
             List<TaskDefinition> nextTasks = new ArrayList<>();
@@ -133,7 +144,8 @@ public class TaskSubWorkflowPermissionChecker {
     }
 
     private void checkDependentReferences(User loginUser, Collection<? extends TaskDefinition> taskDefinitions,
-                                          Set<Long> viewedProjects, WorkflowDefinition pendingDefinition) {
+                                          Set<Long> viewedProjects, WorkflowDefinition pendingDefinition,
+                                          Collection<? extends WorkflowTaskRelation> taskRelations) {
         List<DependentItem> items = new ArrayList<>();
         for (TaskDefinition task : taskDefinitions) {
             if (!TaskTypeUtils.isDependentTask(task.getTaskType())) {
@@ -180,11 +192,16 @@ public class TaskSubWorkflowPermissionChecker {
                 .collect(Collectors.toMap(WorkflowDefinition::getCode, workflow -> workflow));
         Map<Long, Set<Long>> workflowTaskCodes = new HashMap<>();
         if (pendingDefinition != null) {
-            // Validate self-references against the tasks being saved or restored.
+            // Validate self-references against the tasks selected by the calling operation.
+            Set<Long> dagTaskCodes = taskRelations == null ? null
+                    : taskRelations.stream()
+                            .map(WorkflowTaskRelation::getPostTaskCode).collect(Collectors.toSet());
             definitions.put(pendingDefinition.getCode(), pendingDefinition);
             workflowTaskCodes.put(pendingDefinition.getCode(), taskDefinitions.stream()
                     .filter(task -> task.getProjectCode() == pendingDefinition.getProjectCode())
-                    .map(TaskDefinition::getCode).collect(Collectors.toSet()));
+                    .map(TaskDefinition::getCode)
+                    .filter(taskCode -> dagTaskCodes == null || dagTaskCodes.contains(taskCode))
+                    .collect(Collectors.toSet()));
         }
         for (DependentItem item : items) {
             WorkflowDefinition workflow = definitions.get(item.getDefinitionCode());

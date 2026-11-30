@@ -59,6 +59,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 public class TaskSubWorkflowPermissionCheckerTest {
 
     private static final int USER_ID = 1;
+    private static final long ROOT_WORKFLOW_CODE = 41L;
     private static final long SUB_WORKFLOW_CODE = 42L;
     private static final long ANOTHER_SUB_WORKFLOW_CODE = 43L;
     private static final long SUB_WORKFLOW_PROJECT_CODE = 99L;
@@ -157,6 +158,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser,
                         Collections.singletonList(getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
+                        getWorkflowDefinition(ROOT_WORKFLOW_CODE),
                         "parent-workers", 10L, "parent-tenant", 20));
 
         Assertions.assertEquals(Status.SUB_WORKFLOW_DEFINITION_NOT_RELEASE.getCode(), exception.getCode());
@@ -181,6 +183,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser,
                         Collections.singletonList(getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
+                        getWorkflowDefinition(ROOT_WORKFLOW_CODE),
                         "parent-workers", 10L, "parent-tenant", 20));
 
         Assertions.assertEquals(Status.SUB_WORKFLOW_DEFINITION_NOT_RELEASE.getCode(), exception.getCode());
@@ -212,7 +215,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
 
         taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser, Arrays.asList(
                 getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE), getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
-                "parent-workers", 10L, "parent-tenant", 20);
+                getWorkflowDefinition(ROOT_WORKFLOW_CODE), "parent-workers", 10L, "parent-tenant", 20);
 
         Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(SUB_WORKFLOW_CODE, 7);
         Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(ANOTHER_SUB_WORKFLOW_CODE, 8);
@@ -244,6 +247,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser,
                         Collections.singletonList(getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
+                        getWorkflowDefinition(ROOT_WORKFLOW_CODE),
                         "parent-workers", 10L, "parent-tenant", 20));
         Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), exception.getCode());
     }
@@ -258,6 +262,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser,
                         Collections.singletonList(getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
+                        getWorkflowDefinition(ROOT_WORKFLOW_CODE),
                         "parent-workers", 10L, "parent-tenant", 20));
         Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), exception.getCode());
         Mockito.verifyNoInteractions(taskDefinitionLogDao, taskResourcePermissionChecker);
@@ -329,6 +334,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> checker.checkExecutionPermission(loginUser,
                         Collections.singletonList(getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
+                        getWorkflowDefinition(ROOT_WORKFLOW_CODE),
                         "parent-workers", 10L, "parent-tenant", 20));
 
         Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), exception.getCode());
@@ -656,10 +662,10 @@ public class TaskSubWorkflowPermissionCheckerTest {
             taskSubWorkflowPermissionChecker.checkPermission(loginUser, Collections.singletonList(task));
         } else if ("execute".equals(operation)) {
             taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser, Collections.singletonList(task),
-                    "parent-workers", 10L, "parent-tenant", 20);
+                    getWorkflowDefinition(ROOT_WORKFLOW_CODE), "parent-workers", 10L, "parent-tenant", 20);
         } else {
             taskSubWorkflowPermissionChecker.checkResourcePermission(loginUser, Collections.singletonList(task),
-                    "parent-workers", 10L, "parent-tenant", 20);
+                    getWorkflowDefinition(ROOT_WORKFLOW_CODE), "parent-workers", 10L, "parent-tenant", 20);
         }
     }
 

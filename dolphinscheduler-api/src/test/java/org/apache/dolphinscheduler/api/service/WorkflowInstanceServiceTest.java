@@ -1076,7 +1076,8 @@ public class WorkflowInstanceServiceTest {
         Mockito.verify(taskResourcePermissionChecker, Mockito.times(3))
                 .checkPermission(eq(projectCode), Mockito.anyList());
         Mockito.verify(taskSubWorkflowPermissionChecker, Mockito.times(3))
-                .checkPermission(eq(loginUser), Mockito.anyList(), Mockito.any(WorkflowDefinition.class));
+                .checkPermission(eq(loginUser), Mockito.anyList(), Mockito.any(WorkflowDefinition.class),
+                        Mockito.anyList());
     }
 
     @Test
@@ -1097,7 +1098,8 @@ public class WorkflowInstanceServiceTest {
         when(processService.findWorkflowInstanceDetailById(1)).thenReturn(Optional.of(workflowInstance));
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
                 .when(taskSubWorkflowPermissionChecker)
-                .checkPermission(eq(loginUser), Mockito.anyList(), Mockito.any(WorkflowDefinition.class));
+                .checkPermission(eq(loginUser), Mockito.anyList(), Mockito.any(WorkflowDefinition.class),
+                        Mockito.anyList());
 
         try (
                 MockedStatic<TaskPluginManager> taskPluginManagerMockedStatic =

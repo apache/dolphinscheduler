@@ -153,11 +153,9 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
                 triggerWorkflowDTO.getWorkflowDefinition().getProjectCode(),
                 triggerWorkflowDTO.getWorkerGroup(), triggerWorkflowDTO.getEnvironmentCode(),
                 triggerWorkflowDTO.getTenantCode(), triggerWorkflowDTO.getWarningGroupId());
-        checkWorkflowResourcePermission(triggerRequest.getLoginUser(), triggerRequest.getProjectCode(),
-                triggerWorkflowDTO.getWorkflowDefinition().getCode(),
-                triggerWorkflowDTO.getWorkflowDefinition().getVersion(), triggerWorkflowDTO.getWorkerGroup(),
-                triggerWorkflowDTO.getEnvironmentCode(), triggerWorkflowDTO.getTenantCode(),
-                triggerWorkflowDTO.getWarningGroupId());
+        checkWorkflowResourcePermission(triggerRequest.getLoginUser(), triggerWorkflowDTO.getWorkflowDefinition(),
+                triggerWorkflowDTO.getWorkerGroup(), triggerWorkflowDTO.getEnvironmentCode(),
+                triggerWorkflowDTO.getTenantCode(), triggerWorkflowDTO.getWarningGroupId());
         return executorClient.triggerWorkflowDefinition().execute(triggerWorkflowDTO);
     }
 
@@ -182,9 +180,7 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
                 backfillWorkflowDTO.getWorkerGroup(), backfillWorkflowDTO.getEnvironmentCode(),
                 backfillWorkflowDTO.getTenantCode(), backfillWorkflowDTO.getWarningGroupId());
         checkWorkflowResourcePermission(workflowBackFillRequest.getLoginUser(),
-                workflowBackFillRequest.getProjectCode(),
-                backfillWorkflowDTO.getWorkflowDefinition().getCode(),
-                backfillWorkflowDTO.getWorkflowDefinition().getVersion(), backfillWorkflowDTO.getWorkerGroup(),
+                backfillWorkflowDTO.getWorkflowDefinition(), backfillWorkflowDTO.getWorkerGroup(),
                 backfillWorkflowDTO.getEnvironmentCode(), backfillWorkflowDTO.getTenantCode(),
                 backfillWorkflowDTO.getWarningGroupId());
         return executorClient.backfillWorkflowDefinition().execute(backfillWorkflowDTO);
@@ -265,11 +261,7 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
 
         switch (executeType) {
             case REPEAT_RUNNING:
-                checkInstanceExecutionSettings(workflowInstance);
-                checkWorkflowResourcePermission(loginUser, workflowInstance.getProjectCode(),
-                        workflowInstance.getWorkflowDefinitionCode(), workflowInstance.getWorkflowDefinitionVersion(),
-                        workflowInstance.getWorkerGroup(), workflowInstance.getEnvironmentCode(),
-                        workflowInstance.getTenantCode(), workflowInstance.getWarningGroupId());
+                checkInstanceExecutionPermission(loginUser, workflowInstance);
                 executorClient
                         .repeatRunningWorkflowInstance()
                         .onWorkflowInstance(workflowInstance)
@@ -277,22 +269,14 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
                         .execute();
                 return;
             case START_FAILURE_TASK_PROCESS:
-                checkInstanceExecutionSettings(workflowInstance);
-                checkWorkflowResourcePermission(loginUser, workflowInstance.getProjectCode(),
-                        workflowInstance.getWorkflowDefinitionCode(), workflowInstance.getWorkflowDefinitionVersion(),
-                        workflowInstance.getWorkerGroup(), workflowInstance.getEnvironmentCode(),
-                        workflowInstance.getTenantCode(), workflowInstance.getWarningGroupId());
+                checkInstanceExecutionPermission(loginUser, workflowInstance);
                 executorClient.recoverFailureTaskInstance()
                         .onWorkflowInstance(workflowInstance)
                         .byUser(loginUser)
                         .execute();
                 return;
             case RECOVER_SUSPENDED_PROCESS:
-                checkInstanceExecutionSettings(workflowInstance);
-                checkWorkflowResourcePermission(loginUser, workflowInstance.getProjectCode(),
-                        workflowInstance.getWorkflowDefinitionCode(), workflowInstance.getWorkflowDefinitionVersion(),
-                        workflowInstance.getWorkerGroup(), workflowInstance.getEnvironmentCode(),
-                        workflowInstance.getTenantCode(), workflowInstance.getWarningGroupId());
+                checkInstanceExecutionPermission(loginUser, workflowInstance);
                 executorClient.recoverSuspendedWorkflowInstanceOperation()
                         .onWorkflowInstance(workflowInstance)
                         .byUser(loginUser)
@@ -350,15 +334,7 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
             return response;
         }
 
-        checkInstanceExecutionSettings(workflowInstance);
-
-        WorkflowDefinition workflowDefinition =
-                processService.findWorkflowDefinition(workflowInstance.getWorkflowDefinitionCode(),
-                        workflowInstance.getWorkflowDefinitionVersion());
-        checkWorkflowResourcePermission(loginUser, workflowInstance.getProjectCode(),
-                workflowInstance.getWorkflowDefinitionCode(), workflowInstance.getWorkflowDefinitionVersion(),
-                workflowInstance.getWorkerGroup(), workflowInstance.getEnvironmentCode(),
-                workflowInstance.getTenantCode(), workflowInstance.getWarningGroupId());
+        WorkflowDefinition workflowDefinition = checkInstanceExecutionPermission(loginUser, workflowInstance);
         workflowDefinition.setReleaseState(ReleaseState.ONLINE);
         this.checkWorkflowDefinitionValid(projectCode, workflowDefinition, workflowInstance.getWorkflowDefinitionCode(),
                 workflowInstance.getWorkflowDefinitionVersion());
@@ -462,26 +438,30 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
                                        int dryRun) {
         throw new ServiceException("Not supported");
     }
-    private void checkInstanceExecutionSettings(WorkflowInstance workflowInstance) {
+    private WorkflowDefinition checkInstanceExecutionPermission(User loginUser, WorkflowInstance workflowInstance) {
         taskResourcePermissionChecker.checkExecutionSettings(workflowInstance.getProjectCode(),
                 workflowInstance.getWorkerGroup(), workflowInstance.getEnvironmentCode(),
                 workflowInstance.getTenantCode(), workflowInstance.getWarningGroupId());
+        long workflowCode = workflowInstance.getWorkflowDefinitionCode();
+        WorkflowDefinition workflowDefinition =
+                processService.findWorkflowDefinition(workflowCode, workflowInstance.getWorkflowDefinitionVersion());
+        if (workflowDefinition == null || workflowDefinition.getProjectCode() != workflowInstance.getProjectCode()) {
+            throw new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST, workflowCode);
+        }
+        checkWorkflowResourcePermission(loginUser, workflowDefinition, workflowInstance.getWorkerGroup(),
+                workflowInstance.getEnvironmentCode(), workflowInstance.getTenantCode(),
+                workflowInstance.getWarningGroupId());
+        return workflowDefinition;
     }
 
-    private void checkWorkflowResourcePermission(User loginUser, long projectCode, long workflowCode,
-                                                 int workflowVersion, String workerGroup, Long environmentCode,
-                                                 String tenantCode, Integer warningGroupId) {
-        List<TaskDefinitionLog> tasks = checkWorkflowTaskResourcePermission(projectCode, workflowCode, workflowVersion);
-        taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser, tasks, workerGroup, environmentCode,
-                tenantCode, warningGroupId);
-    }
-
-    private List<TaskDefinitionLog> checkWorkflowTaskResourcePermission(long projectCode, long workflowCode,
-                                                                        int workflowVersion) {
-        List<TaskDefinitionLog> tasks =
-                taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(workflowCode, workflowVersion);
-        taskResourcePermissionChecker.checkPermission(projectCode, tasks);
-        return tasks;
+    private void checkWorkflowResourcePermission(User loginUser, WorkflowDefinition workflowDefinition,
+                                                 String workerGroup, Long environmentCode, String tenantCode,
+                                                 Integer warningGroupId) {
+        List<TaskDefinitionLog> tasks = taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(
+                workflowDefinition.getCode(), workflowDefinition.getVersion());
+        taskResourcePermissionChecker.checkPermission(workflowDefinition.getProjectCode(), tasks);
+        taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser, tasks, workflowDefinition, workerGroup,
+                environmentCode, tenantCode, warningGroupId);
     }
 
 }

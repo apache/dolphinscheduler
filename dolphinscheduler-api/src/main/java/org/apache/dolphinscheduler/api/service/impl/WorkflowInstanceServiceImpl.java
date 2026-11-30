@@ -475,7 +475,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
                 throw new ServiceException(Status.WORKFLOW_NODE_S_PARAMETER_INVALID, taskDefinitionLog.getName());
             }
         }
-        taskProjectValidator.validate(new TaskProjectValidator.Context(projectCode, taskDefinitionLogs));
+        taskProjectValidator.validateAndSetProjectCode(projectCode, taskDefinitionLogs);
         List<WorkflowTaskRelationLog> taskRelationList =
                 JSONUtils.toList(taskRelationJson, WorkflowTaskRelationLog.class);
         workflowRelationValidator.validate(
@@ -502,7 +502,8 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
                     submitted.getTaskParams(), existingTaskParams));
         }
         taskResourcePermissionChecker.checkPermission(projectCode, taskDefinitionLogs);
-        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs, recordedDefinition);
+        taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs, recordedDefinition,
+                taskRelationList);
         int saveTaskResult =
                 processService.saveTaskDefine(loginUser, projectCode, taskDefinitionLogs, syncDefine);
         if (saveTaskResult == Constants.DEFINITION_FAILURE) {

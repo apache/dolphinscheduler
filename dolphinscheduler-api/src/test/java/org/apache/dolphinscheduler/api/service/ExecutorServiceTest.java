@@ -322,6 +322,7 @@ public class ExecutorServiceTest {
         task.setCode(300L);
         task.setVersion(2);
         when(workflowInstanceDao.queryOptionalById(1)).thenReturn(Optional.of(instance));
+        mockRecordedDefinition(instance);
         when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(200L, 3))
                 .thenReturn(Collections.singletonList(task));
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
@@ -351,12 +352,14 @@ public class ExecutorServiceTest {
         subWorkflowTask.setTaskType("SUB_WORKFLOW");
         subWorkflowTask.setTaskParams("{\"workflowDefinitionCode\":400}");
         when(workflowInstanceDao.queryOptionalById(1)).thenReturn(Optional.of(instance));
+        WorkflowDefinition recordedDefinition = mockRecordedDefinition(instance);
         when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(200L, 3))
                 .thenReturn(Collections.singletonList(subWorkflowTask));
         // The latest child definition can require different resources from the existing child instance.
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
                 .when(taskSubWorkflowPermissionChecker).checkExecutionPermission(user,
-                        Collections.singletonList(subWorkflowTask), "original-workers", 7L, "original-tenant", 8);
+                        Collections.singletonList(subWorkflowTask), recordedDefinition, "original-workers", 7L,
+                        "original-tenant", 8);
         ServiceException error = assertThrows(ServiceException.class,
                 () -> executorService.controlWorkflowInstance(user, 1, executeType));
         assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), error.getCode());
@@ -367,7 +370,8 @@ public class ExecutorServiceTest {
                 8);
         verify(taskResourcePermissionChecker).checkPermission(100L, Collections.singletonList(subWorkflowTask));
         verify(taskSubWorkflowPermissionChecker).checkExecutionPermission(user,
-                Collections.singletonList(subWorkflowTask), "original-workers", 7L, "original-tenant", 8);
+                Collections.singletonList(subWorkflowTask), recordedDefinition, "original-workers", 7L,
+                "original-tenant", 8);
     }
 
     @ParameterizedTest
@@ -386,6 +390,7 @@ public class ExecutorServiceTest {
         subWorkflowTask.setTaskType("SUB_WORKFLOW");
         subWorkflowTask.setTaskParams("{\"workflowDefinitionCode\":400}");
         when(workflowInstanceDao.queryOptionalById(1)).thenReturn(Optional.of(instance));
+        WorkflowDefinition recordedDefinition = mockRecordedDefinition(instance);
         when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(200L, 3))
                 .thenReturn(Collections.singletonList(subWorkflowTask));
         if (executeType == ExecuteType.START_FAILURE_TASK_PROCESS) {
@@ -409,7 +414,8 @@ public class ExecutorServiceTest {
                 8);
         verify(taskResourcePermissionChecker).checkPermission(100L, Collections.singletonList(subWorkflowTask));
         verify(taskSubWorkflowPermissionChecker).checkExecutionPermission(user,
-                Collections.singletonList(subWorkflowTask), "original-workers", 7L, "original-tenant", 8);
+                Collections.singletonList(subWorkflowTask), recordedDefinition, "original-workers", 7L,
+                "original-tenant", 8);
     }
 
     @ParameterizedTest
@@ -461,11 +467,13 @@ public class ExecutorServiceTest {
         task.setTaskType("SUB_WORKFLOW");
         task.setTaskParams("{\"workflowDefinitionCode\":400}");
         when(workflowInstanceDao.queryOptionalById(1)).thenReturn(Optional.of(instance));
+        WorkflowDefinition recordedDefinition = mockRecordedDefinition(instance);
         when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(200L, 3))
                 .thenReturn(Collections.singletonList(task));
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
                 .when(taskSubWorkflowPermissionChecker).checkExecutionPermission(user, Collections.singletonList(task),
-                        instance.getWorkerGroup(), instance.getEnvironmentCode(), instance.getTenantCode(),
+                        recordedDefinition, instance.getWorkerGroup(), instance.getEnvironmentCode(),
+                        instance.getTenantCode(),
                         instance.getWarningGroupId());
 
         ServiceException exception = assertThrows(ServiceException.class,
@@ -514,6 +522,7 @@ public class ExecutorServiceTest {
         instance.setWorkflowDefinitionCode(200L);
         instance.setWorkflowDefinitionVersion(3);
         when(workflowInstanceDao.queryOptionalById(1)).thenReturn(Optional.of(instance));
+        mockRecordedDefinition(instance);
 
         ServiceException exception = assertThrows(ServiceException.class, () -> {
             switch (operation) {
@@ -553,6 +562,7 @@ public class ExecutorServiceTest {
         instance.setWorkflowDefinitionCode(200L);
         instance.setWorkflowDefinitionVersion(3);
         when(workflowInstanceDao.queryOptionalById(1)).thenReturn(Optional.of(instance));
+        mockRecordedDefinition(instance);
         TaskDefinitionLog task = new TaskDefinitionLog();
         task.setTaskType("DEPENDENT");
         task.setTaskParams("{\"dependence\":{\"dependTaskList\":[{\"dependItemList\":["
@@ -595,6 +605,16 @@ public class ExecutorServiceTest {
         verify(operation).execute();
         Mockito.verifyNoInteractions(taskDefinitionLogDao, taskResourcePermissionChecker,
                 taskSubWorkflowPermissionChecker);
+    }
+
+    private WorkflowDefinition mockRecordedDefinition(WorkflowInstance instance) {
+        WorkflowDefinition definition = new WorkflowDefinition();
+        definition.setCode(instance.getWorkflowDefinitionCode());
+        definition.setVersion(instance.getWorkflowDefinitionVersion());
+        definition.setProjectCode(instance.getProjectCode());
+        when(processService.findWorkflowDefinition(definition.getCode(), definition.getVersion()))
+                .thenReturn(definition);
+        return definition;
     }
 
 }

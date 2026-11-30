@@ -18,8 +18,10 @@
 package org.apache.dolphinscheduler.api.service;
 
 import org.apache.dolphinscheduler.api.controller.AbstractControllerTest;
+import org.apache.dolphinscheduler.api.enums.ExecuteType;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
+import org.apache.dolphinscheduler.api.executor.workflow.RepeatRunningWorkflowInstanceExecutorDelegate;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.Priority;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -28,9 +30,11 @@ import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TimeoutFlag;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
+import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
+import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
@@ -40,6 +44,7 @@ import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
 import org.apache.dolphinscheduler.dao.mapper.ProjectMapper;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionMapper;
+import org.apache.dolphinscheduler.dao.mapper.TenantMapper;
 import org.apache.dolphinscheduler.dao.mapper.UserMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionMapper;
@@ -58,9 +63,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:workflow_authorization_lifecycle;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=true;"
@@ -78,6 +88,12 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     private WorkflowDefinitionService workflowDefinitionService;
     @Autowired
     private WorkflowInstanceService workflowInstanceService;
+    @Autowired
+    private ExecutorService executorService;
+    @Autowired
+    private TenantMapper tenantMapper;
+    @MockBean
+    private RepeatRunningWorkflowInstanceExecutorDelegate repeatRunningDelegate;
     @Autowired
     private ProjectResourceAuthorizationService projectResourceAuthorizationService;
     @Autowired
@@ -156,6 +172,17 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
             WorkflowInstance updated = workflowInstanceMapper.selectById(instance.getId());
             Assertions.assertEquals(60, updated.getTimeout());
             Assertions.assertTrue(updated.getWorkflowDefinitionVersion() > 2);
+
+            Tenant tenant = new Tenant();
+            tenant.setTenantCode("lifecycle-tenant");
+            tenantMapper.insert(tenant);
+            projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
+                    tenant.getId().toString());
+            updated.setTenantCode(tenant.getTenantCode());
+            workflowInstanceMapper.updateById(updated);
+
+            executorService.controlWorkflowInstance(user, instance.getId(), ExecuteType.REPEAT_RUNNING);
+            Mockito.verify(repeatRunningDelegate).execute(Mockito.any());
         } else {
             ServiceException error = Assertions.assertThrows(ServiceException.class,
                     () -> workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(),
@@ -165,6 +192,65 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
                     .getWorkflowDefinitionVersion());
         }
         Assertions.assertEquals(2, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"omitted", "explicit-mismatch", "persisted-mismatch", "unlinked"})
+    public void editHistoricalInstanceChecksBrowserTaskMembershipAndOwnership(String scenario) {
+        createHistoricalTasks(WORKFLOW_CODE, SHELL_TASK_CODE);
+        WorkflowInstance instance = createInstance(
+                workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, 1), Flag.NO);
+        TaskDefinitionLog shell = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(SHELL_TASK_CODE, 1);
+        TaskDefinitionLog dependent = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(DEPENDENT_TASK_CODE, 1);
+        ObjectNode editedShell = JSONUtils.parseObject(JSONUtils.toJsonString(shell), ObjectNode.class);
+        editedShell.put("description", "Updated in the DAG editor");
+        editedShell.remove("projectCode");
+        if ("explicit-mismatch".equals(scenario)) {
+            editedShell.put("projectCode", PROJECT_CODE + 1);
+        } else if ("persisted-mismatch".equals(scenario)) {
+            shell.setProjectCode(PROJECT_CODE + 1);
+            taskDefinitionLogMapper.updateById(shell);
+        }
+        String taskJson = JSONUtils.toJsonString(Arrays.asList(editedShell, dependent));
+        List<WorkflowTaskRelationLog> relations =
+                workflowTaskRelationLogMapper.queryByWorkflowCodeAndVersion(WORKFLOW_CODE, 1);
+        if ("unlinked".equals(scenario)) {
+            relations.removeIf(relation -> relation.getPostTaskCode() == SHELL_TASK_CODE);
+        }
+        String relationJson = JSONUtils.toJsonString(relations);
+
+        if ("omitted".equals(scenario)) {
+            workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(), relationJson,
+                    taskJson, null, false, "[]", "[]", 60);
+            WorkflowInstance updated = workflowInstanceMapper.selectById(instance.getId());
+            Assertions.assertTrue(updated.getWorkflowDefinitionVersion() > 2);
+        } else {
+            ServiceException error = Assertions.assertThrows(ServiceException.class,
+                    () -> workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(),
+                            relationJson, taskJson, null, false, "[]", "[]", 60));
+            Status expected = "unlinked".equals(scenario) ? Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION
+                    : Status.PROJECT_WORKFLOW_NOT_MATCH;
+            Assertions.assertEquals(expected.getCode(), error.getCode());
+            Assertions.assertEquals(1, workflowInstanceMapper.selectById(instance.getId())
+                    .getWorkflowDefinitionVersion());
+        }
+    }
+
+    @Test
+    public void definitionUpdateCanAddTaskAndSameWorkflowReferenceTogether() {
+        WorkflowDefinition workflow = createWorkflow(WORKFLOW_CODE, 1);
+        List<TaskDefinitionLog> tasks = workflowTasks(WORKFLOW_CODE, SHELL_TASK_CODE);
+        tasks.forEach(task -> task.setProjectCode(0));
+        String taskJson = JSONUtils.toJsonString(tasks);
+        String relationJson = JSONUtils.toJsonString(Arrays.asList(
+                rootTaskRelation(SHELL_TASK_CODE), rootTaskRelation(DEPENDENT_TASK_CODE)));
+
+        workflowDefinitionService.updateWorkflowDefinition(user, PROJECT_CODE, workflow.getName(), WORKFLOW_CODE,
+                "", "[]", "[]", 0, relationJson, taskJson, WorkflowExecutionTypeEnum.PARALLEL);
+
+        Assertions.assertEquals(2, workflowTaskRelationMapper.queryByWorkflowDefinitionCode(WORKFLOW_CODE).size());
+        Assertions.assertNotNull(taskDefinitionMapper.queryByCode(SHELL_TASK_CODE));
+        Assertions.assertNotNull(taskDefinitionMapper.queryByCode(DEPENDENT_TASK_CODE));
     }
 
     @ParameterizedTest
@@ -263,26 +349,9 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
 
     private void createHistoricalTasks(long referencedWorkflow, long referencedTask) {
         WorkflowDefinition workflow = createWorkflow(WORKFLOW_CODE, 1);
-        TaskDefinitionLog shell = historicalTask(SHELL_TASK_CODE, "SHELL",
-                "{\"localParams\":[],\"resourceList\":[],\"rawScript\":\"echo test\"}");
-        TaskDefinitionLog dependent = historicalTask(DEPENDENT_TASK_CODE, "DEPENDENT",
-                String.format("{\"localParams\":[],\"resourceList\":[],\"dependence\":{\"relation\":\"AND\","
-                        + "\"dependTaskList\":[{\"relation\":\"AND\",\"dependItemList\":[{\"projectCode\":%d,"
-                        + "\"definitionCode\":%d,\"depTaskCode\":%d,\"cycle\":\"day\",\"dateValue\":\"last1Days\"}]}]}}",
-                        PROJECT_CODE, referencedWorkflow, referencedTask));
-        for (TaskDefinitionLog task : new TaskDefinitionLog[]{shell, dependent}) {
+        for (TaskDefinitionLog task : workflowTasks(referencedWorkflow, referencedTask)) {
             taskDefinitionLogMapper.insert(task);
-            WorkflowTaskRelationLog relation = new WorkflowTaskRelationLog();
-            relation.setProjectCode(PROJECT_CODE);
-            relation.setWorkflowDefinitionCode(WORKFLOW_CODE);
-            relation.setWorkflowDefinitionVersion(1);
-            relation.setPreTaskCode(0L);
-            relation.setPreTaskVersion(0);
-            relation.setPostTaskCode(task.getCode());
-            relation.setPostTaskVersion(1);
-            relation.setCreateTime(new Date());
-            relation.setUpdateTime(new Date());
-            workflowTaskRelationLogMapper.insert(relation);
+            workflowTaskRelationLogMapper.insert(rootTaskRelation(task.getCode()));
         }
         workflow.setVersion(2);
         workflowDefinitionMapper.updateById(workflow);
@@ -290,6 +359,31 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         if (referencedWorkflow != WORKFLOW_CODE) {
             createWorkflow(referencedWorkflow, 2);
         }
+    }
+
+    private List<TaskDefinitionLog> workflowTasks(long referencedWorkflow, long referencedTask) {
+        TaskDefinitionLog shell = historicalTask(SHELL_TASK_CODE, "SHELL",
+                "{\"localParams\":[],\"resourceList\":[],\"rawScript\":\"echo test\"}");
+        TaskDefinitionLog dependent = historicalTask(DEPENDENT_TASK_CODE, "DEPENDENT",
+                String.format("{\"localParams\":[],\"resourceList\":[],\"dependence\":{\"relation\":\"AND\","
+                        + "\"dependTaskList\":[{\"relation\":\"AND\",\"dependItemList\":[{\"projectCode\":%d,"
+                        + "\"definitionCode\":%d,\"depTaskCode\":%d,\"cycle\":\"day\",\"dateValue\":\"last1Days\"}]}]}}",
+                        PROJECT_CODE, referencedWorkflow, referencedTask));
+        return Arrays.asList(shell, dependent);
+    }
+
+    private WorkflowTaskRelationLog rootTaskRelation(long taskCode) {
+        WorkflowTaskRelationLog relation = new WorkflowTaskRelationLog();
+        relation.setProjectCode(PROJECT_CODE);
+        relation.setWorkflowDefinitionCode(WORKFLOW_CODE);
+        relation.setWorkflowDefinitionVersion(1);
+        relation.setPreTaskCode(0L);
+        relation.setPreTaskVersion(0);
+        relation.setPostTaskCode(taskCode);
+        relation.setPostTaskVersion(1);
+        relation.setCreateTime(new Date());
+        relation.setUpdateTime(new Date());
+        return relation;
     }
 
     private TaskDefinitionLog historicalTask(long code, String type, String parameters) {

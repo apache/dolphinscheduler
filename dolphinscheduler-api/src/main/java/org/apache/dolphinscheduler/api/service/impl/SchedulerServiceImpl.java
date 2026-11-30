@@ -630,11 +630,11 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
                 workflowDefinition.getCode(), workflowDefinition.getVersion());
         taskResourcePermissionChecker.checkPermission(workflowDefinition.getProjectCode(), tasks);
         if (requireOnline) {
-            taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser, tasks, workerGroup, environmentCode,
-                    tenantCode, warningGroupId);
+            taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser, tasks, workflowDefinition, workerGroup,
+                    environmentCode, tenantCode, warningGroupId);
         } else {
-            taskSubWorkflowPermissionChecker.checkResourcePermission(loginUser, tasks, workerGroup, environmentCode,
-                    tenantCode, warningGroupId);
+            taskSubWorkflowPermissionChecker.checkResourcePermission(loginUser, tasks, workflowDefinition, workerGroup,
+                    environmentCode, tenantCode, warningGroupId);
         }
     }
 
