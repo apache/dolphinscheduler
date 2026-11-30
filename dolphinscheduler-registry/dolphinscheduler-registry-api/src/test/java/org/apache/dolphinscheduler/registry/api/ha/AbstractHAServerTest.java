@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -70,7 +71,7 @@ class AbstractHAServerTest {
     @BeforeEach
     void setUp() {
         registry = mock(Registry.class);
-        when(registry.acquireLock(SELECTOR_PATH + "-lock")).thenReturn(true);
+        when(registry.acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong())).thenReturn(true);
         when(registry.exists(SELECTOR_PATH)).thenAnswer(invocation -> owner.get() != null);
         when(registry.get(SELECTOR_PATH)).thenAnswer(invocation -> owner.get());
         doAnswer(invocation -> {
@@ -244,7 +245,7 @@ class AbstractHAServerTest {
         CountDownLatch electing = new CountDownLatch(1);
         CountDownLatch interrupted = new CountDownLatch(1);
         CountDownLatch resume = new CountDownLatch(1);
-        when(registry.acquireLock(SELECTOR_PATH + "-lock")).thenAnswer(invocation -> {
+        when(registry.acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong())).thenAnswer(invocation -> {
             electing.countDown();
             try {
                 resume.await();
@@ -300,14 +301,26 @@ class AbstractHAServerTest {
 
     @Test
     void testTransientRegistryFailureRetriesWithoutAnotherNotification() throws Exception {
-        when(registry.acquireLock(SELECTOR_PATH + "-lock"))
+        when(registry.acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong()))
                 .thenThrow(new IllegalStateException("temporary failure")).thenReturn(true);
         Future<?> startup = executor.submit(server::start);
 
         startup.get(8, TimeUnit.SECONDS);
 
         assertTrue(server.isActive());
-        verify(registry, times(2)).acquireLock(SELECTOR_PATH + "-lock");
+        verify(registry, times(2)).acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong());
+    }
+
+    @Test
+    void testLockContentionRetriesWithoutAnotherNotification() {
+        when(registry.acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong())).thenReturn(false, true);
+
+        server.start();
+
+        assertFalse(server.isActive());
+        verify(registry, timeout(8_000)).put(eq(SELECTOR_PATH), anyString(), eq(true));
+        verify(registry, times(2)).acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong());
+        verify(registry, never()).acquireLock(anyString());
     }
 
     @Test
@@ -392,7 +405,7 @@ class AbstractHAServerTest {
                 org.mockito.Mockito.CALLS_REAL_METHODS);
         server.addServerStatusChangeListener(listener);
         server.start();
-        when(registry.acquireLock(SELECTOR_PATH + "-lock")).thenReturn(false);
+        when(registry.acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong())).thenReturn(false);
         clearInvocations(registry);
 
         notifyChange(Event.Type.UPDATE, "");
@@ -401,7 +414,7 @@ class AbstractHAServerTest {
         assertTrue(server.isActive());
         verify(listener, never()).changeToStandBy();
         verify(registry, never()).releaseLock(anyString());
-        verify(registry, never()).acquireLock(anyString());
+        verify(registry, never()).acquireLock(anyString(), anyLong());
     }
 
     @Test
@@ -418,7 +431,7 @@ class AbstractHAServerTest {
         server.addServerStatusChangeListener(listener);
         server.start();
         owner.set(null);
-        when(registry.acquireLock(SELECTOR_PATH + "-lock")).thenAnswer(invocation -> {
+        when(registry.acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong())).thenAnswer(invocation -> {
             electing.countDown();
             awaitUninterruptibly(resume);
             return false;

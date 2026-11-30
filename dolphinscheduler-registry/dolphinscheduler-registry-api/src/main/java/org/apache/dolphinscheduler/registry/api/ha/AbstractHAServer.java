@@ -51,6 +51,8 @@ public abstract class AbstractHAServer implements HAServer {
 
     static final int DEFAULT_MAX_RETRY_TIMES = 20;
 
+    private static final long ELECTION_LOCK_TIMEOUT = 1_000;
+
     public AbstractHAServer(final Registry registry, final String selectorPath, final String serverIdentify) {
         this.registry = registry;
         this.selectorPath = checkNotNull(selectorPath);
@@ -126,7 +128,7 @@ public abstract class AbstractHAServer implements HAServer {
 
     private boolean tryParticipateElection() {
         final String electionLock = selectorPath + "-lock";
-        if (!registry.acquireLock(electionLock)) {
+        if (!registry.acquireLock(electionLock, ELECTION_LOCK_TIMEOUT)) {
             return false;
         }
         try {

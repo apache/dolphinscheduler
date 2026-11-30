@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
@@ -288,7 +289,7 @@ class AlertHandoffTest {
             Registry registry = mock(Registry.class);
             when(registry.exists(SELECTOR_PATH)).thenAnswer(invocation -> owner.get() != null);
             when(registry.get(SELECTOR_PATH)).thenAnswer(invocation -> owner.get());
-            when(registry.acquireLock(SELECTOR_PATH + "-lock")).thenReturn(true);
+            when(registry.acquireLock(eq(SELECTOR_PATH + "-lock"), anyLong())).thenReturn(true);
             doAnswer(invocation -> {
                 owner.set(invocation.getArgument(1));
                 return null;
