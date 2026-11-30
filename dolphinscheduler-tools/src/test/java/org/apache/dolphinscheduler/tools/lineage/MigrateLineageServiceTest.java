@@ -18,53 +18,76 @@
 package org.apache.dolphinscheduler.tools.lineage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
+import org.apache.dolphinscheduler.dao.DaoConfiguration;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage;
-import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskLineageDao;
-import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
-import org.apache.dolphinscheduler.plugin.task.api.task.DependentLogicTaskChannelFactory;
 
-import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 
-@ExtendWith(MockitoExtension.class)
+@ActiveProfiles("h2")
+@SpringBootTest(classes = {DaoConfiguration.class, MigrateLineageService.class}, properties = {
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.url=jdbc:h2:mem:lineage_migration;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=true",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.sql.init.schema-locations=classpath:sql/dolphinscheduler_h2.sql"
+})
 class MigrateLineageServiceTest {
 
-    @Mock
-    private WorkflowTaskRelationDao workflowTaskRelationDao;
-
-    @Mock
-    private WorkflowTaskLineageDao workflowTaskLineageDao;
-
-    @InjectMocks
+    @Autowired
     private MigrateLineageService migrateLineageService;
 
-    @Captor
-    private ArgumentCaptor<List<WorkflowTaskLineage>> lineageCaptor;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @SpyBean
+    private WorkflowTaskLineageDao workflowTaskLineageDao;
+
+    @BeforeEach
+    void clearTables() {
+        jdbcTemplate.update("delete from t_ds_workflow_task_lineage");
+        jdbcTemplate.update("delete from t_ds_workflow_task_relation");
+        jdbcTemplate.update("delete from t_ds_task_definition_log");
+    }
 
     @Test
-    void migratesEachWorkflowWithItsReferencedTaskVersion() {
-        when(workflowTaskRelationDao.queryLineageSourcesByTaskType(DependentLogicTaskChannelFactory.NAME))
-                .thenReturn(Arrays.asList(
-                        lineageSource(100L, 4, 11L, 1, 300L, 301L, 302L),
-                        lineageSource(200L, 5, 11L, 2, 400L, 401L, 402L)));
+    void rerunsWithoutDuplicatesAndRebuildsIncorrectLineageOnRequest() {
+        insertDependentTask(1, dependencyParameters(301, 1));
+        insertDependentTask(2, dependencyParameters(401, 1, -1));
+        insertWorkflowRelation(100L, 4, 1);
+        insertWorkflowRelation(200L, 5, 2);
+        insertIncorrectLineage();
 
-        migrateLineageService.migrateLineageOnce();
+        assertThat(migrateLineageService.migrateLineageOnce(false)).isEqualTo(2);
+        List<WorkflowTaskLineage> firstRun = workflowTaskLineageDao.queryAll();
+        assertThat(migrateLineageService.migrateLineageOnce(false)).isZero();
 
-        verify(workflowTaskLineageDao).batchInsert(lineageCaptor.capture());
-        assertThat(lineageCaptor.getValue())
+        assertThat(firstRun).hasSize(3);
+        assertThat(workflowTaskLineageDao.queryAll()).containsExactlyInAnyOrderElementsOf(firstRun);
+
+        assertThat(migrateLineageService.migrateLineageOnce(true)).isEqualTo(2);
+
+        assertThat(workflowTaskLineageDao.queryAll())
                 .extracting(WorkflowTaskLineage::getWorkflowDefinitionCode,
                         WorkflowTaskLineage::getWorkflowDefinitionVersion,
                         WorkflowTaskLineage::getTaskDefinitionCode,
@@ -73,22 +96,109 @@ class MigrateLineageServiceTest {
                         WorkflowTaskLineage::getDeptWorkflowDefinitionCode,
                         WorkflowTaskLineage::getDeptTaskDefinitionCode)
                 .containsExactlyInAnyOrder(
-                        tuple(100L, 4, 11L, 1, 300L, 301L, 302L),
-                        tuple(200L, 5, 11L, 2, 400L, 401L, 402L));
+                        tuple(100L, 4, 11L, 1, 300L, 301L, 0L),
+                        tuple(200L, 5, 11L, 2, 300L, 401L, -1L));
     }
 
-    private WorkflowTaskLineageSource lineageSource(long workflowCode, int workflowVersion, long taskCode,
-                                                    int taskVersion, long upstreamProjectCode,
-                                                    long upstreamWorkflowCode, long upstreamTaskCode) {
-        WorkflowTaskLineageSource source = new WorkflowTaskLineageSource();
-        source.setWorkflowDefinitionCode(workflowCode);
-        source.setWorkflowDefinitionVersion(workflowVersion);
-        source.setTaskDefinitionCode(taskCode);
-        source.setTaskDefinitionVersion(taskVersion);
-        source.setTaskParams(String.format(
-                "{\"dependence\":{\"dependTaskList\":[{\"dependItemList\":["
-                        + "{\"projectCode\":%d,\"definitionCode\":%d,\"depTaskCode\":%d}]}]}}",
-                upstreamProjectCode, upstreamWorkflowCode, upstreamTaskCode));
-        return source;
+    @Test
+    void rejectsUnresolvedTaskVersionWithoutReplacingExistingLineage() {
+        insertDependentTask(1, dependencyParameters(301, 1));
+        insertWorkflowRelation(100L, 4, 1);
+        insertWorkflowRelation(200L, 5, 2);
+        insertIncorrectLineage();
+        List<WorkflowTaskLineage> existing = workflowTaskLineageDao.queryAll();
+
+        assertThatThrownBy(() -> migrateLineageService.migrateLineageOnce(true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Missing task definition log")
+                .hasMessageContaining("workflowCode=200, taskCode=11, taskVersion=2");
+
+        assertThat(workflowTaskLineageDao.queryAll()).containsExactlyElementsOf(existing);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+            "null", "{", "{}", "{\"dependence\":{\"dependTaskList\":[{}]}}",
+            "{\"dependence\":{\"dependTaskList\":[{\"dependItemList\":["
+                    + "{\"projectCode\":300,\"definitionCode\":401,\"depTaskCode\":-2}]}]}}"
+    })
+    void rejectsInvalidDependencyParametersWithoutInsertingPartialResults(String invalidParameters) {
+        insertDependentTask(1, dependencyParameters(301, 1));
+        insertWorkflowRelation(100L, 4, 1);
+        insertDependentTask(2, invalidParameters);
+        insertWorkflowRelation(200L, 5, 2);
+
+        assertThatThrownBy(() -> migrateLineageService.migrateLineageOnce(false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid dependency parameters")
+                .hasMessageContaining("workflowCode=200, taskCode=11, taskVersion=2");
+
+        assertThat(workflowTaskLineageDao.queryAll()).isEmpty();
+    }
+
+    @Test
+    void migratesMoreEdgesThanFitInOnePostgresqlStatement() {
+        insertDependentTask(1, dependencyParameters(20000, 9363));
+        insertWorkflowRelation(100L, 4, 1);
+
+        migrateLineageService.migrateLineageOnce(false);
+
+        assertThat(workflowTaskLineageDao.queryAll()).hasSize(9363);
+        verify(workflowTaskLineageDao, times(9)).batchInsert(argThat(batch -> batch.size() == 1000));
+        verify(workflowTaskLineageDao).batchInsert(argThat(batch -> batch.size() == 363));
+    }
+
+    @Test
+    void rollsBackRebuildWhenALaterBatchFails() {
+        insertDependentTask(1, dependencyParameters(20000, 1001));
+        insertWorkflowRelation(100L, 4, 1);
+        insertIncorrectLineage();
+        List<WorkflowTaskLineage> existing = workflowTaskLineageDao.queryAll();
+
+        jdbcTemplate.execute("alter table t_ds_workflow_task_lineage add constraint lineage_test_reject_last_edge "
+                + "check (dept_workflow_definition_code <> 21000)");
+        try {
+            assertThatThrownBy(() -> migrateLineageService.migrateLineageOnce(true))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            jdbcTemplate
+                    .execute("alter table t_ds_workflow_task_lineage drop constraint lineage_test_reject_last_edge");
+        }
+
+        assertThat(workflowTaskLineageDao.queryAll()).containsExactlyElementsOf(existing);
+    }
+
+    private void insertDependentTask(int version, String params) {
+        jdbcTemplate.update("insert into t_ds_task_definition_log "
+                + "(code, version, project_code, task_type, task_params, create_time, update_time) "
+                + "values (11, ?, 1, 'DEPENDENT', ?, current_timestamp, current_timestamp)", version, params);
+    }
+
+    private void insertWorkflowRelation(long workflowCode, int workflowVersion, int taskVersion) {
+        jdbcTemplate.update("insert into t_ds_workflow_task_relation "
+                + "(workflow_definition_code, workflow_definition_version, project_code, pre_task_code, "
+                + "pre_task_version, post_task_code, post_task_version, create_time, update_time) "
+                + "values (?, ?, 1, 0, 0, 11, ?, current_timestamp, current_timestamp)",
+                workflowCode, workflowVersion, taskVersion);
+    }
+
+    private void insertIncorrectLineage() {
+        jdbcTemplate.update("insert into t_ds_workflow_task_lineage "
+                + "(workflow_definition_code, workflow_definition_version, task_definition_code, "
+                + "task_definition_version, dept_project_code, dept_workflow_definition_code, dept_task_definition_code) "
+                + "values (999, 3, 0, 0, 300, 301, 0)");
+    }
+
+    private String dependencyParameters(int upstreamWorkflowCode, int edgeCount) {
+        return dependencyParameters(upstreamWorkflowCode, edgeCount, 0);
+    }
+
+    private String dependencyParameters(int upstreamWorkflowCode, int edgeCount, long upstreamTaskCode) {
+        return IntStream.range(upstreamWorkflowCode, upstreamWorkflowCode + edgeCount)
+                .mapToObj(code -> "{\"projectCode\":300,\"definitionCode\":" + code
+                        + ",\"depTaskCode\":" + upstreamTaskCode + "}")
+                .collect(Collectors.joining(",", "{\"dependence\":{\"dependTaskList\":[{\"dependItemList\":[",
+                        "]}]}}"));
     }
 }

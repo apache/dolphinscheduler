@@ -89,7 +89,7 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
     }
 
     @Test
-    void queryLineageSourcesUsesReferencedVersionsAndDeduplicatesIncomingEdges() {
+    void queryLineageSourcesUsesReferencedVersionsAndReportsMissingLogs() {
         insertTaskDefinitionLog(1, "DEPENDENT", "{\"upstream\":301}");
         insertTaskDefinitionLog(2, "DEPENDENT", "{\"upstream\":401}");
         insertTaskDefinitionLog(3, "SHELL", "{}");
@@ -105,10 +105,12 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
                         WorkflowTaskLineageSource::getWorkflowDefinitionVersion,
                         WorkflowTaskLineageSource::getTaskDefinitionCode,
                         WorkflowTaskLineageSource::getTaskDefinitionVersion,
+                        WorkflowTaskLineageSource::isTaskVersionFound,
                         WorkflowTaskLineageSource::getTaskParams)
                 .containsExactlyInAnyOrder(
-                        tuple(100L, 4, 88L, 1, "{\"upstream\":301}"),
-                        tuple(200L, 5, 88L, 2, "{\"upstream\":401}"));
+                        tuple(100L, 4, 88L, 1, true, "{\"upstream\":301}"),
+                        tuple(200L, 5, 88L, 2, true, "{\"upstream\":401}"),
+                        tuple(400L, 7, 88L, 5, false, null));
     }
 
     @Test

@@ -17,7 +17,7 @@
 
 package org.apache.dolphinscheduler.tools.lineage;
 
-import java.sql.SQLException;
+import java.util.Arrays;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -46,9 +46,15 @@ public class MigrateLineage {
         private MigrateLineageService migrateLineageService;
 
         @Override
-        public void run(String... args) throws SQLException {
+        public void run(String... args) {
             log.info("Starting Migrate lineage data...");
-            migrateLineageService.migrateLineageOnce();
+            boolean rebuildLineage = Arrays.asList(args).contains("--rebuild-lineage");
+            int inserted = migrateLineageService.migrateLineageOnce(rebuildLineage);
+            if (inserted > 0 || rebuildLineage) {
+                log.info("Migrate lineage successfully, insert count: {}", inserted);
+            } else {
+                log.info("No lineage to migrate.");
+            }
         }
     }
 }

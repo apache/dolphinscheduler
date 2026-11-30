@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.tools.lineage;
 
+import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage;
 import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
@@ -27,19 +28,25 @@ import org.apache.dolphinscheduler.plugin.task.api.model.DependentTaskModel;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.DependentParameters;
 import org.apache.dolphinscheduler.plugin.task.api.task.DependentLogicTaskChannelFactory;
 
-import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.ListUtils;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
-import lombok.extern.slf4j.Slf4j;
+import lombok.Value;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Slf4j
 public class MigrateLineageService {
+
+    private static final int INSERT_BATCH_SIZE = 1000;
 
     @Autowired
     private WorkflowTaskLineageDao workflowTaskLineageDao;
@@ -47,18 +54,25 @@ public class MigrateLineageService {
     @Autowired
     private WorkflowTaskRelationDao workflowTaskRelationDao;
 
-    public void migrateLineageOnce() {
-        try {
-            List<WorkflowTaskLineage> workflowTaskLineageList = getAllProcessLineages();
-            int insertResult = workflowTaskLineageDao.batchInsert(workflowTaskLineageList);
-            if (insertResult > 0) {
-                log.info("Migrate lineage successfully, insert count: {}", insertResult);
-            } else {
-                log.info("No lineage to migrate.");
-            }
-        } catch (Exception e) {
-            log.error("Failed to migrate lineage:", e);
+    @Transactional
+    public int migrateLineageOnce(boolean rebuildLineage) {
+        List<WorkflowTaskLineage> lineages = getAllProcessLineages();
+        Set<LineageKey> existingLineages = new HashSet<>();
+        if (rebuildLineage) {
+            workflowTaskLineageDao.deleteAll();
+        } else if (!lineages.isEmpty()) {
+            workflowTaskLineageDao.queryAll()
+                    .forEach(lineage -> existingLineages.add(new LineageKey(lineage)));
         }
+        List<WorkflowTaskLineage> newLineages = lineages.stream()
+                .filter(lineage -> existingLineages.add(new LineageKey(lineage)))
+                .collect(Collectors.toList());
+
+        int inserted = 0;
+        for (List<WorkflowTaskLineage> batch : ListUtils.partition(newLineages, INSERT_BATCH_SIZE)) {
+            inserted += workflowTaskLineageDao.batchInsert(batch);
+        }
+        return inserted;
     }
 
     private List<WorkflowTaskLineage> getAllProcessLineages() {
@@ -74,27 +88,62 @@ public class MigrateLineageService {
 
     private void appendTaskLineages(WorkflowTaskLineageSource source,
                                     List<WorkflowTaskLineage> taskLineageList) {
-        DependentParameters dependentParameters =
-                JSONUtils.parseObject(source.getTaskParams(), DependentParameters.class);
-        if (dependentParameters != null) {
-            List<DependentTaskModel> dependTaskList =
-                    dependentParameters.getDependence().getDependTaskList();
-            if (!CollectionUtils.isEmpty(dependTaskList)) {
-                for (DependentTaskModel taskModel : dependTaskList) {
-                    List<DependentItem> dependItemList = taskModel.getDependItemList();
-                    for (DependentItem dependentItem : dependItemList) {
-                        WorkflowTaskLineage workflowTaskLineage = new WorkflowTaskLineage();
-                        workflowTaskLineage.setWorkflowDefinitionCode(source.getWorkflowDefinitionCode());
-                        workflowTaskLineage.setWorkflowDefinitionVersion(source.getWorkflowDefinitionVersion());
-                        workflowTaskLineage.setTaskDefinitionCode(source.getTaskDefinitionCode());
-                        workflowTaskLineage.setTaskDefinitionVersion(source.getTaskDefinitionVersion());
-                        workflowTaskLineage.setDeptProjectCode(dependentItem.getProjectCode());
-                        workflowTaskLineage.setDeptWorkflowDefinitionCode(dependentItem.getDefinitionCode());
-                        workflowTaskLineage.setDeptTaskDefinitionCode(dependentItem.getDepTaskCode());
-                        taskLineageList.add(workflowTaskLineage);
-                    }
-                }
+        String taskReference = String.format("workflowCode=%d, taskCode=%d, taskVersion=%d",
+                source.getWorkflowDefinitionCode(), source.getTaskDefinitionCode(), source.getTaskDefinitionVersion());
+        if (!source.isTaskVersionFound()) {
+            throw new IllegalStateException("Missing task definition log for " + taskReference);
+        }
+        String invalidParameters = "Invalid dependency parameters for " + taskReference;
+        DependentParameters parameters;
+        try {
+            parameters = JSONUtils.parseObject(source.getTaskParams(), DependentParameters.class);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(invalidParameters, e);
+        }
+        if (parameters == null || !parameters.checkParameters()) {
+            throw new IllegalArgumentException(invalidParameters);
+        }
+        for (DependentTaskModel taskModel : parameters.getDependence().getDependTaskList()) {
+            if (taskModel == null || CollectionUtils.isEmpty(taskModel.getDependItemList())) {
+                throw new IllegalArgumentException(invalidParameters);
             }
+            for (DependentItem item : taskModel.getDependItemList()) {
+                if (item == null || item.getProjectCode() <= 0 || item.getDefinitionCode() <= 0
+                        || item.getDepTaskCode() < Constants.DEPENDENT_ALL_TASK_CODE) {
+                    throw new IllegalArgumentException(invalidParameters);
+                }
+                WorkflowTaskLineage lineage = new WorkflowTaskLineage();
+                lineage.setWorkflowDefinitionCode(source.getWorkflowDefinitionCode());
+                lineage.setWorkflowDefinitionVersion(source.getWorkflowDefinitionVersion());
+                lineage.setTaskDefinitionCode(source.getTaskDefinitionCode());
+                lineage.setTaskDefinitionVersion(source.getTaskDefinitionVersion());
+                lineage.setDeptProjectCode(item.getProjectCode());
+                lineage.setDeptWorkflowDefinitionCode(item.getDefinitionCode());
+                lineage.setDeptTaskDefinitionCode(item.getDepTaskCode());
+                taskLineageList.add(lineage);
+            }
+        }
+    }
+
+    @Value
+    private static class LineageKey {
+
+        long workflowCode;
+        int workflowVersion;
+        long taskCode;
+        int taskVersion;
+        long upstreamProjectCode;
+        long upstreamWorkflowCode;
+        long upstreamTaskCode;
+
+        LineageKey(WorkflowTaskLineage lineage) {
+            workflowCode = lineage.getWorkflowDefinitionCode();
+            workflowVersion = lineage.getWorkflowDefinitionVersion();
+            taskCode = lineage.getTaskDefinitionCode();
+            taskVersion = lineage.getTaskDefinitionVersion();
+            upstreamProjectCode = lineage.getDeptProjectCode();
+            upstreamWorkflowCode = lineage.getDeptWorkflowDefinitionCode();
+            upstreamTaskCode = lineage.getDeptTaskDefinitionCode();
         }
     }
 
