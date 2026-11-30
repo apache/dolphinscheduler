@@ -23,6 +23,7 @@ import {
   FileNameReq,
   FullNameReq,
   TenantCodeReq,
+  IsDirectoryReq,
   ContentReq,
   DescriptionReq,
   CreateReq,
@@ -111,7 +112,7 @@ export function updateResource(
   })
 }
 
-export function deleteResource(params: FullNameReq & TenantCodeReq): any {
+export function deleteResource(params: FullNameReq & TenantCodeReq & IsDirectoryReq): any {
   return axios({
     url: '/resources',
     method: 'delete',

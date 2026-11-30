@@ -304,9 +304,15 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
         DeleteResourceDto deleteResourceDto = DeleteResourceDto.builder()
                 .loginUser(deleteResourceRequest.getLoginUser())
                 .resourceAbsolutePath(deleteResourceRequest.getResourceAbsolutePath())
+                .resourceIsDirectory(deleteResourceRequest.getResourceIsDirectory())
                 .build();
         deleteResourceDtoValidator.validate(deleteResourceDto);
-        storageOperator.delete(deleteResourceDto.getResourceAbsolutePath(), true);
+        Boolean resourceIsDirectory = deleteResourceDto.getResourceIsDirectory();
+        if (resourceIsDirectory != null) {
+            storageOperator.delete(deleteResourceDto.getResourceAbsolutePath(), true, resourceIsDirectory);
+        } else {
+            storageOperator.delete(deleteResourceDto.getResourceAbsolutePath(), true);
+        }
     }
 
     @Override

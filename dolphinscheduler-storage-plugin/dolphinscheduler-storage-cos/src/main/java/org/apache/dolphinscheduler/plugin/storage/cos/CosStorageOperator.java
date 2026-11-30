@@ -168,12 +168,32 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
 
     @Override
     public boolean existsForRecursiveDelete(String resourceAbsolutePath) {
-        String cosKey = transformAbsolutePathToCOSKey(resourceAbsolutePath);
+        // The caller did not tell us which entry was selected, so object storage cannot fully
+        // disambiguate the exact object key "a/README" from the directory prefix "a/README/".
+        // Fall back to the legacy path-shape heuristic to decide whether a directory is even
+        // possible, then accept any existing object, directory marker or leftover child object.
+        String cosKey = normalizeToCOSKey(resourceAbsolutePath);
         if (cosClient.doesObjectExist(bucketName, cosKey)) {
             return true;
         }
-        // A leftover prefix can still have child objects after the directory marker was deleted.
-        return cosKey.endsWith("/") && hasObjectsWithPrefix(cosKey);
+        if (!getResourceMetaData(resourceAbsolutePath).isDirectory()) {
+            return false;
+        }
+        String directoryKey = directoryKey(cosKey);
+        return cosClient.doesObjectExist(bucketName, directoryKey)
+                || hasObjectsWithPrefix(directoryKey);
+    }
+
+    @Override
+    public boolean existsForRecursiveDelete(String resourceAbsolutePath, boolean resourceIsDirectory) {
+        String cosKey = normalizeToCOSKey(resourceAbsolutePath);
+        String directoryKey = directoryKey(cosKey);
+        if (resourceIsDirectory) {
+            // a directory marker, or child objects left under the prefix after the marker was removed
+            return cosClient.doesObjectExist(bucketName, directoryKey)
+                    || hasObjectsWithPrefix(directoryKey);
+        }
+        return cosClient.doesObjectExist(bucketName, cosKey);
     }
 
     private boolean hasObjectsWithPrefix(String prefix) {
@@ -187,13 +207,42 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
 
     @Override
     public void delete(String filePath, boolean recursive) {
-        ResourceMetadata resourceMetaData = getResourceMetaData(filePath);
-        String cosKey = transformAbsolutePathToCOSKey(filePath, resourceMetaData);
-        if (recursive && resourceMetaData.isDirectory()) {
-            deleteObjectsByPrefix(cosKey);
+        // Callers which do not supply the resource type get the best guess from storage state:
+        // the entry is a directory only when it really looks like one, otherwise we treat it as an
+        // exact object and never delete more than the user asked for.
+        delete(filePath, recursive, isDirectory(filePath));
+    }
+
+    @Override
+    public void delete(String filePath, boolean recursive, boolean resourceIsDirectory) {
+        String cosKey = normalizeToCOSKey(filePath);
+        if (resourceIsDirectory) {
+            String directoryKey = directoryKey(cosKey);
+            if (recursive) {
+                deleteObjectsByPrefix(directoryKey);
+            } else {
+                cosClient.deleteObject(bucketName, directoryKey);
+            }
             return;
         }
         cosClient.deleteObject(bucketName, cosKey);
+    }
+
+    private boolean isDirectory(String filePath) {
+        String cosKey = normalizeToCOSKey(filePath);
+        String directoryKey = directoryKey(cosKey);
+        boolean hasPrefixContent = cosClient.doesObjectExist(bucketName, directoryKey)
+                || hasObjectsWithPrefix(directoryKey);
+        if (!hasPrefixContent) {
+            return false;
+        }
+        // When both an exact object and a directory prefix share the same name we cannot
+        // know which entry the caller selected; fall back to deleting the exact object only.
+        return !cosClient.doesObjectExist(bucketName, cosKey);
+    }
+
+    private String directoryKey(String cosKey) {
+        return cosKey.endsWith("/") ? cosKey : cosKey + "/";
     }
 
     private void deleteObjectsByPrefix(String prefix) {
@@ -336,7 +385,7 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
                         COSObject object = new COSObject();
                         object.setObjectMetadata(metadata);
                         object.setKey(key);
-                        return transformCOSObjectToStorageEntity(object);
+                        return transformCOSObjectToStorageEntity(object, true);
                     }).collect(Collectors.toList()));
             // add files
             storageEntitys.addAll(result.getObjectSummaries()
@@ -349,7 +398,7 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
                         COSObject object = new COSObject();
                         object.setObjectMetadata(metadata);
                         object.setKey(summary.getKey());
-                        return transformCOSObjectToStorageEntity(object);
+                        return transformCOSObjectToStorageEntity(object, false);
                     })
                     .collect(Collectors.toList()));
 
@@ -406,18 +455,17 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
         log.info("bucketName: {} has been found", bucketName);
     }
 
-    protected StorageEntity transformCOSObjectToStorageEntity(COSObject object) {
+    protected StorageEntity transformCOSObjectToStorageEntity(COSObject object, boolean isDirectory) {
         ObjectMetadata metadata = object.getObjectMetadata();
         String fileAbsolutePath = transformCOSKeyToAbsolutePath(object.getKey());
         ResourceMetadata resourceMetaData = getResourceMetaData(fileAbsolutePath);
-        String fileExtension = com.google.common.io.Files.getFileExtension(resourceMetaData.getResourceAbsolutePath());
 
         return StorageEntity.builder()
                 .fileName(new File(fileAbsolutePath).getName())
                 .fullName(fileAbsolutePath)
                 .pfullName(resourceMetaData.getResourceParentAbsolutePath())
                 .type(resourceMetaData.getResourceType())
-                .isDirectory(StringUtils.isEmpty(fileExtension))
+                .isDirectory(isDirectory)
                 .size(metadata.getContentLength())
                 .relativePath(resourceMetaData.getResourceRelativePath())
                 .createTime(metadata.getLastModified())
@@ -425,16 +473,20 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
                 .build();
     }
 
-    private String transformAbsolutePathToCOSKey(String absolutePath) {
-        return transformAbsolutePathToCOSKey(absolutePath, getResourceMetaData(absolutePath));
+    protected StorageEntity transformCOSObjectToStorageEntity(COSObject object) {
+        return transformCOSObjectToStorageEntity(object, object.getKey().endsWith("/"));
     }
 
-    private String transformAbsolutePathToCOSKey(String absolutePath, ResourceMetadata resourceMetaData) {
-        String cosKey = absolutePath.replace(File.separatorChar, '/');
-        if (resourceMetaData.isDirectory() && !cosKey.endsWith("/")) {
-            return cosKey + "/";
+    private String normalizeToCOSKey(String absolutePath) {
+        return absolutePath.replace(File.separatorChar, '/');
+    }
+
+    private String transformAbsolutePathToCOSKey(String absolutePath) {
+        ResourceMetadata resourceMetaData = getResourceMetaData(absolutePath);
+        if (resourceMetaData.isDirectory()) {
+            return FileUtils.concatFilePath(absolutePath, File.separator);
         }
-        return cosKey;
+        return absolutePath;
     }
 
     private String transformCOSKeyToAbsolutePath(String cosKey) {

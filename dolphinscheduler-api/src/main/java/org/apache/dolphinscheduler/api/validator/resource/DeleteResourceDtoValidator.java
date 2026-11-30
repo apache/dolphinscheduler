@@ -37,7 +37,7 @@ public class DeleteResourceDtoValidator extends AbstractResourceValidator<Delete
         User loginUser = deleteResourceDto.getLoginUser();
 
         exceptionResourceAbsolutePathInvalidated(resourceAbsolutePath);
-        exceptionResourceNotExistsForRecursiveDelete(resourceAbsolutePath);
+        exceptionResourceNotExistsForRecursiveDelete(resourceAbsolutePath, deleteResourceDto.getResourceIsDirectory());
         exceptionUserNoResourcePermission(loginUser, resourceAbsolutePath);
     }
 }

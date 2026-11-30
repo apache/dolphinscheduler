@@ -96,6 +96,23 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
         }
     }
 
+    public void exceptionResourceNotExistsForRecursiveDelete(String resourceAbsolutePath, Boolean resourceIsDirectory) {
+        boolean resourceExists;
+        if (resourceIsDirectory == null) {
+            // the caller did not tell us which entry was selected, so accept any existing entry
+            resourceExists = storageOperator.existsForRecursiveDelete(resourceAbsolutePath);
+        } else if (resourceIsDirectory) {
+            resourceExists = storageOperator.existsForRecursiveDelete(resourceAbsolutePath, true);
+        } else {
+            // an exact object must not be considered existing just because a same-name
+            // directory prefix exists next to it
+            resourceExists = storageOperator.exists(resourceAbsolutePath);
+        }
+        if (!resourceExists) {
+            throw new ServiceException("Thr resource is not exists: " + resourceAbsolutePath);
+        }
+    }
+
     public void exceptionResourceExists(String resourceAbsolutePath) {
         if (storageOperator.exists(resourceAbsolutePath)) {
             throw new ServiceException("The resource is already exist: " + resourceAbsolutePath);
