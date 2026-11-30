@@ -222,11 +222,22 @@ export function useDependent(model: { [field: string]: any }): IJsonItem[] {
       return workflowCache[code]
     }
     const result = await queryWorkflowDefinitionList(code)
-    const workflowList = result.map((item: { code: number; name: string }) => ({
-      value: item.code,
-      label: () => h(NEllipsis, null, item.name),
-      filterLabel: item.name
-    }))
+    const snapshot = unref(detailData?.value.definition)
+    const workflowList = result.map((item: { code: number; name: string }) => {
+      const name =
+        snapshot &&
+        router.currentRoute.value.name ===
+          'workflow-definition-version-detail' &&
+        snapshot.workflowDefinition.projectCode === code &&
+        snapshot.workflowDefinition.code === item.code
+          ? snapshot.workflowDefinition.name
+          : item.name
+      return {
+        value: item.code,
+        label: () => h(NEllipsis, null, name),
+        filterLabel: name
+      }
+    })
     workflowCache[code] = workflowList
 
     return workflowList
