@@ -17,15 +17,23 @@
 
 package org.apache.dolphinscheduler.api.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import org.apache.dolphinscheduler.api.controller.AbstractControllerTest;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.vo.WorkflowDefinitionCopyVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.CommandType;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.Priority;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TimeoutFlag;
+import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.Project;
@@ -33,6 +41,7 @@ import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkFlowRelation;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
+import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
@@ -41,6 +50,7 @@ import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionMapper;
+import org.apache.dolphinscheduler.dao.mapper.WorkflowInstanceMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskLineageMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
@@ -49,6 +59,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,11 +88,15 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
     @Autowired
     private WorkflowDefinitionService workflowDefinitionService;
     @Autowired
+    private WorkflowInstanceService workflowInstanceService;
+    @Autowired
     private WorkflowLineageService workflowLineageService;
     @Autowired
     private ProjectMapper projectMapper;
     @Autowired
     private WorkflowDefinitionMapper workflowDefinitionMapper;
+    @Autowired
+    private WorkflowInstanceMapper workflowInstanceMapper;
     @Autowired
     private WorkflowDefinitionLogMapper workflowDefinitionLogMapper;
     @Autowired
@@ -179,27 +194,11 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
 
     @Test
     public void savedCrossProjectDependencyAppearsInLineageAndBlocksTaskRemoval() {
-        TaskDefinitionLog referencedTask = task(REFERENCED_TASK_CODE, TARGET_PROJECT_CODE, "referenced-task",
-                "SHELL", "{\"rawScript\":\"echo referenced\"}");
-        TaskDefinitionLog remainingTask = task(REMAINING_TASK_CODE, TARGET_PROJECT_CODE, "remaining-task",
-                "SHELL", "{\"rawScript\":\"echo remaining\"}");
-        WorkflowDefinition upstreamWorkflow = workflowDefinitionService.createWorkflowDefinition(user,
-                TARGET_PROJECT_CODE, "upstream-workflow", "", "[]", "[]", 0,
-                JSONUtils.toJsonString(Arrays.asList(relation(TARGET_PROJECT_CODE, 0, REFERENCED_TASK_CODE),
-                        relation(TARGET_PROJECT_CODE, 0, REMAINING_TASK_CODE))),
-                JSONUtils.toJsonString(Arrays.asList(referencedTask, remainingTask)), null,
-                WorkflowExecutionTypeEnum.PARALLEL);
+        TaskDefinitionLog remainingTask = shellTask(REMAINING_TASK_CODE, "remaining-task");
+        WorkflowDefinition upstreamWorkflow = createUpstreamWorkflow(remainingTask,
+                shellTask(REFERENCED_TASK_CODE, "referenced-task"));
         long upstreamWorkflowCode = upstreamWorkflow.getCode();
-
-        TaskDefinitionLog downstreamTask = dependentTask(EXTERNAL_TASK_CODE, DEPENDENT_PROJECT_CODE,
-                "external-dependent", TARGET_PROJECT_CODE, upstreamWorkflowCode, REFERENCED_TASK_CODE);
-        WorkflowDefinition downstreamWorkflow = workflowDefinitionService.createWorkflowDefinition(user,
-                DEPENDENT_PROJECT_CODE, "downstream-workflow", "", "[]", "[]", 0,
-                JSONUtils.toJsonString(
-                        Collections.singletonList(relation(DEPENDENT_PROJECT_CODE, 0, EXTERNAL_TASK_CODE))),
-                JSONUtils.toJsonString(Collections.singletonList(downstreamTask)), null,
-                WorkflowExecutionTypeEnum.PARALLEL);
-        long downstreamWorkflowCode = downstreamWorkflow.getCode();
+        long downstreamWorkflowCode = createCrossProjectDependent(upstreamWorkflowCode).getCode();
         WorkflowTaskLineage lineage =
                 workflowTaskLineageMapper.queryByWorkflowDefinitionCode(downstreamWorkflowCode).get(0);
 
@@ -225,6 +224,97 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
                                     WorkflowExecutionTypeEnum.PARALLEL));
                     Assertions.assertTrue(exception.getMessage().contains("external-dependent"));
                 });
+    }
+
+    @Test
+    public void projectLineageShowsCrossProjectDependentWhenItHasNoOtherEdges() throws Exception {
+        WorkflowDefinition upstream = createUpstreamWorkflow(shellTask(REFERENCED_TASK_CODE, "referenced-task"));
+        WorkflowDefinition downstream = createCrossProjectDependent(upstream.getCode());
+
+        mockMvc.perform(get("/projects/{projectCode}/lineages/list", TARGET_PROJECT_CODE)
+                .header(SESSION_ID, sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.data.workFlowRelationDetailList[*].workFlowName",
+                        containsInAnyOrder(upstream.getName(), downstream.getName())))
+                .andExpect(jsonPath("$.data.data.workFlowRelationList[0].sourceWorkFlowCode").value(upstream.getCode()))
+                .andExpect(
+                        jsonPath("$.data.data.workFlowRelationList[0].targetWorkFlowCode").value(downstream.getCode()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void replacingActiveDagPreservesReferencedTask(boolean syncInstance) {
+        TaskDefinitionLog remaining = shellTask(REMAINING_TASK_CODE, "remaining-task");
+        WorkflowDefinition original = createUpstreamWorkflow(remaining);
+        long workflowCode = original.getCode();
+        int originalVersion = original.getVersion();
+        TaskDefinitionLog referenced = shellTask(REFERENCED_TASK_CODE, "referenced-task");
+        WorkflowTaskRelationLog remainingRelation = relation(TARGET_PROJECT_CODE, workflowCode, REMAINING_TASK_CODE);
+        WorkflowDefinition active = workflowDefinitionService.updateWorkflowDefinition(user,
+                TARGET_PROJECT_CODE, original.getName(), workflowCode, "", "[]", "[]", 0,
+                JSONUtils.toJsonString(Arrays.asList(remainingRelation,
+                        relation(TARGET_PROJECT_CODE, workflowCode, REFERENCED_TASK_CODE))),
+                JSONUtils.toJsonString(Arrays.asList(remaining, referenced)), WorkflowExecutionTypeEnum.PARALLEL);
+        int activeVersion = active.getVersion();
+        createCrossProjectDependent(workflowCode);
+
+        ServiceException exception;
+        if (syncInstance) {
+            WorkflowInstance instance = new WorkflowInstance();
+            instance.setName("finished-upstream-instance");
+            instance.setProjectCode(TARGET_PROJECT_CODE);
+            instance.setWorkflowDefinitionCode(workflowCode);
+            instance.setWorkflowDefinitionVersion(originalVersion);
+            instance.setState(WorkflowExecutionStatus.SUCCESS);
+            instance.setCommandType(CommandType.START_PROCESS);
+            instance.setGlobalParams("[]");
+            instance.setExecutorId(user.getId());
+            workflowInstanceMapper.insert(instance);
+
+            exception = Assertions.assertThrows(ServiceException.class,
+                    () -> workflowInstanceService.updateWorkflowInstance(user, TARGET_PROJECT_CODE, instance.getId(),
+                            JSONUtils.toJsonString(Collections.singletonList(remainingRelation)),
+                            JSONUtils.toJsonString(Collections.singletonList(remaining)),
+                            null, true, "[]", "[]", 0));
+            Assertions.assertEquals(originalVersion,
+                    workflowInstanceMapper.selectById(instance.getId()).getWorkflowDefinitionVersion());
+        } else {
+            exception = Assertions.assertThrows(ServiceException.class,
+                    () -> workflowDefinitionService.switchWorkflowDefinitionVersion(user, TARGET_PROJECT_CODE,
+                            workflowCode, originalVersion));
+        }
+
+        Assertions.assertTrue(exception.getMessage().contains("external-dependent"));
+        Assertions.assertEquals(activeVersion, workflowDefinitionMapper.queryByCode(workflowCode).getVersion());
+        assertThat(workflowTaskRelationMapper.queryByWorkflowDefinitionCode(workflowCode))
+                .extracting(WorkflowTaskRelation::getPostTaskCode)
+                .containsExactlyInAnyOrder(REMAINING_TASK_CODE, REFERENCED_TASK_CODE);
+    }
+
+    private WorkflowDefinition createUpstreamWorkflow(TaskDefinitionLog... tasks) {
+        List<WorkflowTaskRelationLog> relations = Arrays.stream(tasks)
+                .map(task -> relation(TARGET_PROJECT_CODE, 0, task.getCode()))
+                .collect(Collectors.toList());
+        return workflowDefinitionService.createWorkflowDefinition(user,
+                TARGET_PROJECT_CODE, "upstream-workflow", "", "[]", "[]", 0,
+                JSONUtils.toJsonString(relations), JSONUtils.toJsonString(Arrays.asList(tasks)), null,
+                WorkflowExecutionTypeEnum.PARALLEL);
+    }
+
+    private WorkflowDefinition createCrossProjectDependent(long upstreamWorkflowCode) {
+        TaskDefinitionLog dependent = dependentTask(EXTERNAL_TASK_CODE, DEPENDENT_PROJECT_CODE,
+                "external-dependent", TARGET_PROJECT_CODE, upstreamWorkflowCode, REFERENCED_TASK_CODE);
+        return workflowDefinitionService.createWorkflowDefinition(user,
+                DEPENDENT_PROJECT_CODE, "downstream-workflow", "", "[]", "[]", 0,
+                JSONUtils.toJsonString(
+                        Collections.singletonList(relation(DEPENDENT_PROJECT_CODE, 0, EXTERNAL_TASK_CODE))),
+                JSONUtils.toJsonString(Collections.singletonList(dependent)), null,
+                WorkflowExecutionTypeEnum.PARALLEL);
+    }
+
+    private TaskDefinitionLog shellTask(long code, String name) {
+        return task(code, TARGET_PROJECT_CODE, name, "SHELL", "{\"rawScript\":\"echo test\"}");
     }
 
     private TaskDefinitionLog dependentTask(long code, long projectCode, String name,
