@@ -191,6 +191,25 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
     }
 
     @Test
+    public void rejectsPreviewAfterARecordedTaskVersionIsDeleted() throws Exception {
+        int version = saveInstanceWithNewTask();
+        Assertions.assertNotNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(EXISTING_TASK_CODE, 2));
+        taskDefinitionService.deleteByCodeAndVersion(user, PROJECT_CODE, EXISTING_TASK_CODE, 2);
+
+        mockMvc.perform(get("/projects/{projectCode}/workflow-definition/{code}/versions/{version}/detail",
+                PROJECT_CODE, WORKFLOW_CODE, version).header(SESSION_ID, sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.TASK_DEFINE_NOT_EXIST.getCode()))
+                .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.containsString(
+                        EXISTING_TASK_CODE + " (version 2)")));
+
+        Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
+        Assertions.assertEquals(1, taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE).getVersion());
+        Assertions.assertNotNull(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, version));
+        Mockito.verifyNoInteractions(schedulerService);
+    }
+
+    @Test
     public void restoresTasksCreatedOnlyInInstanceHistory() throws Exception {
         int version = saveInstanceWithNewTask();
         ServiceException beforeRestore = Assertions.assertThrows(ServiceException.class,

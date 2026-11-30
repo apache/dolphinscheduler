@@ -625,7 +625,23 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         if (projectCode != definitionLog.getProjectCode()) {
             throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
         }
-        return processService.genDagData(definitionLog);
+        DagData dagData = processService.genDagData(definitionLog);
+        Set<TaskCodeVersionDto> missingTaskVersions =
+                new HashSet<>(getTaskCodeVersionDtos(dagData.getWorkflowTaskRelationList()));
+        for (TaskDefinition task : dagData.getTaskDefinitionList()) {
+            TaskCodeVersionDto taskVersion = new TaskCodeVersionDto();
+            taskVersion.setCode(task.getCode());
+            taskVersion.setVersion(task.getVersion());
+            missingTaskVersions.remove(taskVersion);
+        }
+        if (!missingTaskVersions.isEmpty()) {
+            String missingTasks = missingTaskVersions.stream()
+                    .map(task -> task.getCode() + " (version " + task.getVersion() + ")")
+                    .sorted()
+                    .collect(Collectors.joining(", "));
+            throw new ServiceException(Status.TASK_DEFINE_NOT_EXIST, missingTasks);
+        }
+        return dagData;
     }
 
     @Override
