@@ -11,7 +11,7 @@
 | `t_ds_workflow_task_relation` | `t_ds_workflow_task_relation_log` | DAG 的边，两个任务之间的每条连线一行 |
 
 - 工作流和任务通过全局唯一的 `code` 加 `version` 标识。主表保存当前版本，`*_log` 表保存版本记录，并额外记录 `operator`（操作用户 id）和 `operate_time`。
-- 非当前版本可以显式删除，因此不保证完整保留历史版本。只有没有非终态工作流实例使用某个工作流版本时，才允许删除该版本，删除时会同时移除其定义和任务关系的版本记录。删除任务版本时不会检查历史任务实例。因此，已完成的实例仍可能引用版本记录已被删除的定义版本。
+- 非当前版本可以显式删除，因此不保证完整保留历史版本。只有没有任何工作流实例引用某个工作流版本时，才允许删除该版本，已完成实例也会阻止删除；删除时会同时移除其定义和任务关系的版本记录。删除任务版本时不会检查历史任务实例。因此，已完成的任务实例仍可能引用版本记录已被删除的任务定义版本。
 - 任务关系通过 `code + version` 引用任务；工作流实例（`t_ds_workflow_instance`）和任务实例（`t_ds_task_instance`）引用创建它们时的具体定义版本。
 - 各任务类型特有的配置以 JSON 形式存储在 `t_ds_task_definition.task_params` 中，详见[任务参数](#任务参数)。
 
@@ -550,14 +550,14 @@
 | xms            | Integer | JVM 最小内存，单位 GB，小于 1 时按 1 处理                                                               |
 | xmx            | Integer | JVM 最大内存，单位 GB，小于 1 时按 1 处理                                                               |
 
-自定义配置（`customConfig` 为 `1`）的示例：
+自定义配置（`customConfig` 为 `1`）的示例：运行前，请将以下 JSON 字符串中的所有 `<...>` 占位符替换为实际的连接信息、账号凭据和表名。源表和目标表都必须已存在；`id`、`name` 为示例列，两端的列顺序和类型必须对应，请按实际表结构调整。配置详情参见 [MySQL reader](https://github.com/alibaba/DataX/blob/master/mysqlreader/doc/mysqlreader.md) 和 [MySQL writer](https://github.com/alibaba/DataX/blob/master/mysqlwriter/doc/mysqlwriter.md) 文档。
 
 ```json
 {
     "localParams": [],
     "resourceList": [],
     "customConfig": 1,
-    "json": "{\"job\":{\"setting\":{\"speed\":{\"channel\":1}},\"content\":[{\"reader\":{\"name\":\"mysqlreader\",\"parameter\":{}},\"writer\":{\"name\":\"mysqlwriter\",\"parameter\":{}}}]}}",
+    "json": "{\"job\":{\"setting\":{\"speed\":{\"channel\":1}},\"content\":[{\"reader\":{\"name\":\"mysqlreader\",\"parameter\":{\"username\":\"<SOURCE_USERNAME>\",\"password\":\"<SOURCE_PASSWORD>\",\"column\":[\"id\",\"name\"],\"connection\":[{\"jdbcUrl\":[\"jdbc:mysql://<SOURCE_HOST>:3306/<SOURCE_DATABASE>\"],\"table\":[\"<SOURCE_TABLE>\"]}]}},\"writer\":{\"name\":\"mysqlwriter\",\"parameter\":{\"writeMode\":\"insert\",\"username\":\"<TARGET_USERNAME>\",\"password\":\"<TARGET_PASSWORD>\",\"column\":[\"id\",\"name\"],\"connection\":[{\"jdbcUrl\":\"jdbc:mysql://<TARGET_HOST>:3306/<TARGET_DATABASE>\",\"table\":[\"<TARGET_TABLE>\"]}]}}}]}}",
     "xms": 1,
     "xmx": 1
 }
@@ -745,7 +745,7 @@ DEPENDENT 任务检查其他工作流或任务在指定时间范围内是否运�
 | ------ depTaskCode      | Number  | `0`：依赖整个工作流（工作流实例成功）；`-1`（UI 中显示为 `ALL`）：工作流实例成功，且其中所有启用的任务都有成功的实例；其他值：单个任务的 code                                                                                     |
 | ------ cycle            | String  | 依赖周期：`hour`、`day`、`week` 或 `month`；仅供 UI 用于提供 `dateValue` 选项                                                                                                          |
 | ------ dateValue        | String  | 周期内的时间范围，取值见下表                                                                                                                                                        |
-| ------ parameterPassing | Boolean | 依赖成功时，是否把被依赖工作流实例 varPool 中的 `OUT` 参数传给下游任务。仅在 `depTaskCode` 为 `0`、`-1` 或被依赖任务为流式任务时生效，默认 `false`                                                                     |
+| ------ parameterPassing | Boolean | 依赖成功时，是否向下游传递 `OUT` 参数。`depTaskCode` 为 `0` 或 `-1` 时，来源是被依赖工作流实例的 `varPool`；依赖单个流式任务时，来源是被依赖任务实例的 `varPool`。其他单任务依赖不传递参数，默认 `false`                                    |
 | -- checkInterval        | Number  | 检查依赖状态的间隔，单位为秒。设置时必须大于 0，缺省为 `10`                                                                                                                                     |
 | -- failurePolicy        | String  | 依赖失败时的策略：`DEPENDENT_FAILURE_FAILURE`（当前任务失败）或 `DEPENDENT_FAILURE_WAITING`（保持等待，直到距基准时间超过 `failureWaitingTime` 分钟后失败）。未设置 `failurePolicy` 或 `failureWaitingTime` 时立即失败 |
 | -- failureWaitingTime   | Number  | 等待时长，单位为分钟，仅在 `failurePolicy` 为 `DEPENDENT_FAILURE_WAITING` 时使用                                                                                                       |
