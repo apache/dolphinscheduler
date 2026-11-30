@@ -116,6 +116,7 @@ export function useSourceType(
     sourceTypes.value = [...rdbmsSourceTypes.value]
   })
 
+  watch(() => [model.modelType, model.sourceType], resetValue)
   watch(
     () => model.modelType,
     (modelType: ModelType) => {
@@ -133,7 +134,6 @@ export function useSourceType(
       model.srcColumnType
     ],
     () => {
-      resetValue()
       resetSpan()
     }
   )
