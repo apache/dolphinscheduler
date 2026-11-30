@@ -53,6 +53,20 @@
             </foreach>
         </if>
     </select>
+    <select id="queryLineageSourcesByTaskType" resultType="org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource">
+        select r.workflow_definition_code,
+               r.workflow_definition_version,
+               t.code as task_definition_code,
+               t.version as task_definition_version,
+               t.task_params
+        from (
+            select distinct workflow_definition_code, workflow_definition_version, post_task_code, post_task_version
+            from t_ds_workflow_task_relation
+        ) r
+        join t_ds_task_definition_log t
+          on t.code = r.post_task_code and t.version = r.post_task_version
+        where t.task_type = #{taskType}
+    </select>
     <delete id="deleteByWorkflowDefinitionCode">
         delete from t_ds_workflow_task_relation
         WHERE project_code = #{projectCode}

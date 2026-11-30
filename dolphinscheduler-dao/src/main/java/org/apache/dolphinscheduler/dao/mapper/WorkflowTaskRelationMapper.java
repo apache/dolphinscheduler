@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.dao.mapper;
 
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
+import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
 
 import org.apache.ibatis.annotations.Param;
 
@@ -59,6 +60,8 @@ public interface WorkflowTaskRelationMapper extends BaseMapper<WorkflowTaskRelat
      * @return ProcessTaskRelation
      */
     List<WorkflowTaskRelation> queryByTaskCodes(@Param("taskCodes") Long[] taskCodes);
+
+    List<WorkflowTaskLineageSource> queryLineageSourcesByTaskType(@Param("taskType") String taskType);
 
     /**
      * workflow task relation by taskCode

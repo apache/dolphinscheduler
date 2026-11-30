@@ -18,12 +18,10 @@
 package org.apache.dolphinscheduler.tools.lineage;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
-import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage;
-import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
-import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionMapper;
-import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
+import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskLineageDao;
+import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 import org.apache.dolphinscheduler.plugin.task.api.model.DependentItem;
 import org.apache.dolphinscheduler.plugin.task.api.model.DependentTaskModel;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.DependentParameters;
@@ -44,13 +42,10 @@ import org.springframework.stereotype.Service;
 public class MigrateLineageService {
 
     @Autowired
-    private TaskDefinitionMapper taskDefinitionMapper;
-
-    @Autowired
     private WorkflowTaskLineageDao workflowTaskLineageDao;
 
     @Autowired
-    private WorkflowTaskRelationMapper workflowTaskRelationMapper;
+    private WorkflowTaskRelationDao workflowTaskRelationDao;
 
     public void migrateLineageOnce() {
         try {
@@ -67,28 +62,20 @@ public class MigrateLineageService {
     }
 
     private List<WorkflowTaskLineage> getAllProcessLineages() {
-        List<TaskDefinition> taskDefinitionList =
-                taskDefinitionMapper.queryDefinitionsByTaskType(DependentLogicTaskChannelFactory.NAME);
-        List<WorkflowTaskRelation> workflowTaskRelationList =
-                workflowTaskRelationMapper.queryByTaskCodes(taskDefinitionList.stream()
-                        .map(TaskDefinition::getCode).toArray(Long[]::new));
+        List<WorkflowTaskLineageSource> lineageSources =
+                workflowTaskRelationDao.queryLineageSourcesByTaskType(DependentLogicTaskChannelFactory.NAME);
         List<WorkflowTaskLineage> workflowTaskLineageList = new ArrayList<>();
 
-        for (TaskDefinition taskDefinition : taskDefinitionList) {
-            workflowTaskRelationList.stream()
-                    .filter(relation -> relation.getPreTaskCode() == taskDefinition.getCode()
-                            || relation.getPostTaskCode() == taskDefinition.getCode())
-                    .findFirst()
-                    .ifPresent(relation -> appendTaskLineages(taskDefinition, relation, workflowTaskLineageList));
+        for (WorkflowTaskLineageSource source : lineageSources) {
+            appendTaskLineages(source, workflowTaskLineageList);
         }
         return workflowTaskLineageList;
     }
 
-    private void appendTaskLineages(TaskDefinition taskDefinition,
-                                    WorkflowTaskRelation workflowTaskRelation,
+    private void appendTaskLineages(WorkflowTaskLineageSource source,
                                     List<WorkflowTaskLineage> taskLineageList) {
         DependentParameters dependentParameters =
-                JSONUtils.parseObject(taskDefinition.getTaskParams(), DependentParameters.class);
+                JSONUtils.parseObject(source.getTaskParams(), DependentParameters.class);
         if (dependentParameters != null) {
             List<DependentTaskModel> dependTaskList =
                     dependentParameters.getDependence().getDependTaskList();
@@ -97,11 +84,10 @@ public class MigrateLineageService {
                     List<DependentItem> dependItemList = taskModel.getDependItemList();
                     for (DependentItem dependentItem : dependItemList) {
                         WorkflowTaskLineage workflowTaskLineage = new WorkflowTaskLineage();
-                        workflowTaskLineage.setWorkflowDefinitionCode(workflowTaskRelation.getWorkflowDefinitionCode());
-                        workflowTaskLineage
-                                .setWorkflowDefinitionVersion(workflowTaskRelation.getWorkflowDefinitionVersion());
-                        workflowTaskLineage.setTaskDefinitionCode(taskDefinition.getCode());
-                        workflowTaskLineage.setTaskDefinitionVersion(taskDefinition.getVersion());
+                        workflowTaskLineage.setWorkflowDefinitionCode(source.getWorkflowDefinitionCode());
+                        workflowTaskLineage.setWorkflowDefinitionVersion(source.getWorkflowDefinitionVersion());
+                        workflowTaskLineage.setTaskDefinitionCode(source.getTaskDefinitionCode());
+                        workflowTaskLineage.setTaskDefinitionVersion(source.getTaskDefinitionVersion());
                         workflowTaskLineage.setDeptProjectCode(dependentItem.getProjectCode());
                         workflowTaskLineage.setDeptWorkflowDefinitionCode(dependentItem.getDefinitionCode());
                         workflowTaskLineage.setDeptTaskDefinitionCode(dependentItem.getDepTaskCode());

@@ -17,8 +17,14 @@
 
 package org.apache.dolphinscheduler.dao.mapper;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
+import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
+import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 
 import java.util.Date;
 import java.util.List;
@@ -32,6 +38,12 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
 
     @Autowired
     private WorkflowTaskRelationMapper workflowTaskRelationMapper;
+
+    @Autowired
+    private TaskDefinitionLogMapper taskDefinitionLogMapper;
+
+    @Autowired
+    private WorkflowTaskRelationDao workflowTaskRelationDao;
 
     /**
      * insert
@@ -77,10 +89,58 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
     }
 
     @Test
+    void queryLineageSourcesUsesReferencedVersionsAndDeduplicatesIncomingEdges() {
+        insertTaskDefinitionLog(1, "DEPENDENT", "{\"upstream\":301}");
+        insertTaskDefinitionLog(2, "DEPENDENT", "{\"upstream\":401}");
+        insertTaskDefinitionLog(3, "SHELL", "{}");
+        insertTaskDefinitionLog(4, "DEPENDENT", "{\"upstream\":501}");
+        insertRelation(100L, 4, 11L, 1);
+        insertRelation(100L, 4, 22L, 1);
+        insertRelation(200L, 5, 0L, 2);
+        insertRelation(300L, 6, 0L, 3);
+        insertRelation(400L, 7, 0L, 5);
+
+        assertThat(workflowTaskRelationDao.queryLineageSourcesByTaskType("DEPENDENT"))
+                .extracting(WorkflowTaskLineageSource::getWorkflowDefinitionCode,
+                        WorkflowTaskLineageSource::getWorkflowDefinitionVersion,
+                        WorkflowTaskLineageSource::getTaskDefinitionCode,
+                        WorkflowTaskLineageSource::getTaskDefinitionVersion,
+                        WorkflowTaskLineageSource::getTaskParams)
+                .containsExactlyInAnyOrder(
+                        tuple(100L, 4, 88L, 1, "{\"upstream\":301}"),
+                        tuple(200L, 5, 88L, 2, "{\"upstream\":401}"));
+    }
+
+    @Test
     public void testDeleteByWorkflowDefinitionCode() {
         WorkflowTaskRelation workflowTaskRelation = insertOne();
         int i = workflowTaskRelationMapper.deleteByWorkflowDefinitionCode(1L, 1L);
         Assertions.assertNotEquals(0, i);
+    }
+
+    private void insertTaskDefinitionLog(int version, String taskType, String taskParams) {
+        TaskDefinitionLog taskDefinitionLog = new TaskDefinitionLog();
+        taskDefinitionLog.setCode(88L);
+        taskDefinitionLog.setVersion(version);
+        taskDefinitionLog.setProjectCode(1L);
+        taskDefinitionLog.setTaskType(taskType);
+        taskDefinitionLog.setTaskParams(taskParams);
+        Date now = new Date();
+        taskDefinitionLog.setCreateTime(now);
+        taskDefinitionLog.setUpdateTime(now);
+        taskDefinitionLogMapper.insert(taskDefinitionLog);
+    }
+
+    private void insertRelation(long workflowCode, int workflowVersion, long preTaskCode, int postTaskVersion) {
+        workflowTaskRelationMapper.insert(WorkflowTaskRelation.builder()
+                .projectCode(1L)
+                .workflowDefinitionCode(workflowCode)
+                .workflowDefinitionVersion(workflowVersion)
+                .preTaskCode(preTaskCode)
+                .postTaskCode(88L)
+                .postTaskVersion(postTaskVersion)
+                .createTime(new Date())
+                .build());
     }
 
 }

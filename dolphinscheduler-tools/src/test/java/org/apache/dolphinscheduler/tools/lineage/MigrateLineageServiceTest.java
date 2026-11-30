@@ -22,14 +22,13 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage;
-import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
-import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionMapper;
-import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
+import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskLineageDao;
+import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 import org.apache.dolphinscheduler.plugin.task.api.task.DependentLogicTaskChannelFactory;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -44,10 +43,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class MigrateLineageServiceTest {
 
     @Mock
-    private TaskDefinitionMapper taskDefinitionMapper;
-
-    @Mock
-    private WorkflowTaskRelationMapper workflowTaskRelationMapper;
+    private WorkflowTaskRelationDao workflowTaskRelationDao;
 
     @Mock
     private WorkflowTaskLineageDao workflowTaskLineageDao;
@@ -59,24 +55,11 @@ class MigrateLineageServiceTest {
     private ArgumentCaptor<List<WorkflowTaskLineage>> lineageCaptor;
 
     @Test
-    void migratesEachDependencyWithItsOwnWorkflowAndTask() {
-        TaskDefinition firstTask = dependentTask(11L, 2, 300L, 301L, 302L);
-        TaskDefinition secondTask = dependentTask(22L, 3, 400L, 401L, 402L);
-        when(taskDefinitionMapper.queryDefinitionsByTaskType(DependentLogicTaskChannelFactory.NAME))
-                .thenReturn(List.of(firstTask, secondTask));
-
-        WorkflowTaskRelation firstRelation = new WorkflowTaskRelation();
-        firstRelation.setPostTaskCode(11L);
-        firstRelation.setWorkflowDefinitionCode(100L);
-        firstRelation.setWorkflowDefinitionVersion(4);
-
-        WorkflowTaskRelation secondRelation = new WorkflowTaskRelation();
-        secondRelation.setPreTaskCode(22L);
-        secondRelation.setWorkflowDefinitionCode(200L);
-        secondRelation.setWorkflowDefinitionVersion(5);
-
-        when(workflowTaskRelationMapper.queryByTaskCodes(new Long[]{11L, 22L}))
-                .thenReturn(List.of(firstRelation, secondRelation));
+    void migratesEachWorkflowWithItsReferencedTaskVersion() {
+        when(workflowTaskRelationDao.queryLineageSourcesByTaskType(DependentLogicTaskChannelFactory.NAME))
+                .thenReturn(Arrays.asList(
+                        lineageSource(100L, 4, 11L, 1, 300L, 301L, 302L),
+                        lineageSource(200L, 5, 11L, 2, 400L, 401L, 402L)));
 
         migrateLineageService.migrateLineageOnce();
 
@@ -90,30 +73,22 @@ class MigrateLineageServiceTest {
                         WorkflowTaskLineage::getDeptWorkflowDefinitionCode,
                         WorkflowTaskLineage::getDeptTaskDefinitionCode)
                 .containsExactlyInAnyOrder(
-                        tuple(100L, 4, 11L, 2, 300L, 301L, 302L),
-                        tuple(200L, 5, 22L, 3, 400L, 401L, 402L));
+                        tuple(100L, 4, 11L, 1, 300L, 301L, 302L),
+                        tuple(200L, 5, 11L, 2, 400L, 401L, 402L));
     }
 
-    @Test
-    void skipsDependencyWithoutAWorkflowRelation() {
-        TaskDefinition task = dependentTask(11L, 2, 300L, 301L, 302L);
-        when(taskDefinitionMapper.queryDefinitionsByTaskType(DependentLogicTaskChannelFactory.NAME))
-                .thenReturn(List.of(task));
-        when(workflowTaskRelationMapper.queryByTaskCodes(new Long[]{11L})).thenReturn(List.of());
-
-        migrateLineageService.migrateLineageOnce();
-
-        verify(workflowTaskLineageDao).batchInsert(lineageCaptor.capture());
-        assertThat(lineageCaptor.getValue()).isEmpty();
-    }
-
-    private TaskDefinition dependentTask(long code, int version, long upstreamProjectCode,
-                                         long upstreamWorkflowCode, long upstreamTaskCode) {
-        TaskDefinition taskDefinition = new TaskDefinition(code, version);
-        taskDefinition.setTaskParams(String.format(
+    private WorkflowTaskLineageSource lineageSource(long workflowCode, int workflowVersion, long taskCode,
+                                                    int taskVersion, long upstreamProjectCode,
+                                                    long upstreamWorkflowCode, long upstreamTaskCode) {
+        WorkflowTaskLineageSource source = new WorkflowTaskLineageSource();
+        source.setWorkflowDefinitionCode(workflowCode);
+        source.setWorkflowDefinitionVersion(workflowVersion);
+        source.setTaskDefinitionCode(taskCode);
+        source.setTaskDefinitionVersion(taskVersion);
+        source.setTaskParams(String.format(
                 "{\"dependence\":{\"dependTaskList\":[{\"dependItemList\":["
                         + "{\"projectCode\":%d,\"definitionCode\":%d,\"depTaskCode\":%d}]}]}}",
                 upstreamProjectCode, upstreamWorkflowCode, upstreamTaskCode));
-        return taskDefinition;
+        return source;
     }
 }
