@@ -164,6 +164,20 @@ class EtcdRegistryLockTest {
         verify(lease).revoke(LEASE_ID);
     }
 
+    @Test
+    void lockResponseObservedAfterTheDeadlineRevokesLease() {
+        when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenAnswer(invocation -> {
+            TimeUnit.MILLISECONDS.sleep(300);
+            return CompletableFuture.completedFuture(mock(LockResponse.class));
+        });
+
+        assertFalse(registry.acquireLock(key, 200));
+
+        verify(lock).lock(any(ByteSequence.class), eq(LEASE_ID));
+        verify(lease, never()).keepAlive(anyLong(), any());
+        verify(lease).revoke(LEASE_ID);
+    }
+
     @AfterEach
     void tearDown() {
         registry.releaseLock(key);

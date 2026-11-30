@@ -375,6 +375,10 @@ public class EtcdRegistry implements Registry {
             }
             lockRequestCancellation.lock(lockClient, byteSequence(key), leaseId, cancellation)
                     .get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            // An already-completed future can return even after the wait budget expired.
+            if (deadline - System.nanoTime() <= 0) {
+                throw new TimeoutException();
+            }
             // keep the lease
             client.getLeaseClient().keepAlive(leaseId, Observers.observer(response -> {
             }));
