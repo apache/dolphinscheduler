@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { h, onMounted, Ref, ref, watch } from 'vue'
+import { h, inject, onMounted, Ref, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDatasource } from './use-sqoop-datasource'
 import styles from '../index.module.scss'
@@ -31,7 +31,10 @@ export function useTargetType(
   const rdbmsSpan = ref(0)
   const dataSourceSpan = ref(0)
   const updateSpan = ref(0)
-  const isChange: any = ref(false)
+  const formInitializing = inject<Ref<boolean>>(
+    'taskFormInitializing',
+    ref(false)
+  )
   const rdbmsSourceTypes = ref([
     {
       label: 'MYSQL',
@@ -97,10 +100,7 @@ export function useTargetType(
   }
 
   const resetValue = () => {
-    if (!isChange.value) {
-      isChange.value = true
-      return
-    }
+    if (formInitializing.value) return
     switch (model.modelType) {
       case 'import':
         model.targetHiveDatabase = ''
@@ -128,7 +128,9 @@ export function useTargetType(
     () => [model.sourceType, model.srcQueryType],
     ([sourceType, srcQueryType]) => {
       targetTypes.value = getTargetTypesBySourceType(sourceType, srcQueryType)
-      model.targetType = targetTypes.value[0].value
+      if (!formInitializing.value) {
+        model.targetType = targetTypes.value[0].value
+      }
     }
   )
 
