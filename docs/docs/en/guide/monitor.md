@@ -8,6 +8,8 @@
 
 The cluster overview replaces the separate Master and Worker pages. It discovers registered API, Master, Worker, and Alert Server instances and queries their current metadata through the monitoring API. API, Master, and Worker appear from top to bottom. Worker groups can be expanded to inspect individual nodes. Connections describe logical architecture, not observed network traffic.
 
+Worker groups combine configured membership with UI-created groups visible to the current user. The `default` group includes all registered Workers, and matching group names merge their members. A Worker can belong to several groups while the instance total and node list count it once. Empty groups show no registered Workers; failed group queries display a warning and retain the previous memberships.
+
 The node list includes CPU and memory utilization. Failed metadata queries leave the registered instance visible with unavailable metrics; they do not mark it offline. Alert Server Active/Standby roles are displayed separately from node health. Refresh queries current membership and metadata again. A partial request failure is shown explicitly, and previously loaded nodes for that role are retained with unavailable metrics.
 
 Administrators can open running workflows and running tasks on a Master, or running tasks on a Worker, from node details or list actions. Workflow-instance links open the corresponding project instance page. Failed runtime queries show an error and a retry action rather than an empty list.

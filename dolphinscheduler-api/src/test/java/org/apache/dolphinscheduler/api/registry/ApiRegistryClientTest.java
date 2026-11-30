@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -43,7 +44,20 @@ import org.apache.dolphinscheduler.registry.api.ConnectionListener;
 import org.apache.dolphinscheduler.registry.api.ConnectionState;
 import org.apache.dolphinscheduler.registry.api.RegistryClient;
 
+import org.apache.curator.framework.CuratorFramework;
+import org.apache.curator.framework.CuratorFrameworkFactory;
+import org.apache.curator.retry.ExponentialBackoffRetry;
+import org.apache.curator.test.KillSession;
+import org.apache.curator.test.TestingServer;
+import org.apache.zookeeper.CreateMode;
+import org.apache.zookeeper.Watcher;
+
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -69,6 +83,7 @@ class ApiRegistryClientTest {
             order.verify(rpc).registerServerMethodInvokerProvider(api);
             order.verify(rpc).start();
             order.verify(registry).addConnectionStateListener(any());
+            order.verify(registry).remove(startsWith("/nodes/api/"));
             order.verify(registry).persistEphemeral(startsWith("/nodes/api/"), json.capture());
             ServerIdentity identity = JSONUtils.parseObject(json.getValue(), ServerIdentity.class);
             assertEquals(12346, identity.getPort());
@@ -95,6 +110,7 @@ class ApiRegistryClientTest {
         api.close();
         listener.getValue().onUpdate(ConnectionState.RECONNECTED);
         api.close();
+        verify(registry, times(2)).remove(anyString());
         verify(registry, times(2)).persistEphemeral(anyString(), anyString());
         verify(rpc, times(1)).close();
     }
@@ -108,8 +124,77 @@ class ApiRegistryClientTest {
                 ApiRegistryClient api =
                         new ApiRegistryClient(registry, new ApiConfig(), mock(MetricsProvider.class), rpc)) {
             assertThrows(IllegalStateException.class, () -> api.start(readyEvent(12345)));
+            verify(registry, never()).remove(anyString());
             verify(registry, never()).persistEphemeral(anyString(), anyString());
         }
+    }
+
+    @Test
+    @Timeout(30)
+    void restartedApiOwnsRegistrationAfterPreviousSessionExpires() throws Exception {
+        try (
+                TestingServer server = new TestingServer();
+                CuratorFramework previous = newRegistrySession(server);
+                CuratorFramework replacement = newRegistrySession(server)) {
+            RegistryClient previousRegistry = registryUsing(previous);
+            RegistryClient replacementRegistry = registryUsing(replacement);
+            try (
+                    ApiRegistryClient oldApi = new ApiRegistryClient(previousRegistry, new ApiConfig(),
+                            mock(MetricsProvider.class), mock(RpcServer.class));
+                    ApiRegistryClient newApi = new ApiRegistryClient(replacementRegistry, new ApiConfig(),
+                            mock(MetricsProvider.class), mock(RpcServer.class))) {
+                oldApi.start(readyEvent(12345));
+                ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
+                verify(previousRegistry).persistEphemeral(path.capture(), anyString());
+                long oldSession = previous.getZookeeperClient().getZooKeeper().getSessionId();
+                assertEquals(oldSession, replacement.checkExists().forPath(path.getValue()).getEphemeralOwner());
+                oldApi.close();
+                // Closing the RPC server does not expire the previous registry session.
+                newApi.start(readyEvent(12345));
+                long newSession = replacement.getZookeeperClient().getZooKeeper().getSessionId();
+                assertEquals(newSession, replacement.checkExists().forPath(path.getValue()).getEphemeralOwner());
+                previous.create().withMode(CreateMode.EPHEMERAL).forPath("/previous-session");
+                CountDownLatch oldSessionRemoved = new CountDownLatch(1);
+                replacement.checkExists().usingWatcher((Watcher) event -> {
+                    if (event.getType() == Watcher.Event.EventType.NodeDeleted) {
+                        oldSessionRemoved.countDown();
+                    }
+                }).forPath("/previous-session");
+                KillSession.kill(previous.getZookeeperClient().getZooKeeper());
+                assertTrue(oldSessionRemoved.await(10, TimeUnit.SECONDS));
+                assertEquals(newSession, replacement.checkExists().forPath(path.getValue()).getEphemeralOwner());
+                assertEquals(1, replacement.getChildren().forPath("/nodes/api").size());
+            }
+        }
+    }
+
+    private CuratorFramework newRegistrySession(TestingServer server) throws Exception {
+        CuratorFramework client = CuratorFrameworkFactory.builder().connectString(server.getConnectString())
+                .sessionTimeoutMs(2000).connectionTimeoutMs(10000)
+                .retryPolicy(new ExponentialBackoffRetry(100, 3)).build();
+        client.start();
+        assertTrue(client.blockUntilConnected(10, TimeUnit.SECONDS));
+        return client;
+    }
+
+    private RegistryClient registryUsing(CuratorFramework client) {
+        RegistryClient registry = mock(RegistryClient.class);
+        doAnswer(call -> {
+            String path = call.getArgument(0);
+            if (client.checkExists().forPath(path) != null) {
+                client.delete().forPath(path);
+            }
+            return null;
+        }).when(registry).remove(anyString());
+        doAnswer(call -> {
+            String path = call.getArgument(0);
+            String data = call.getArgument(1);
+            // Match ZookeeperRegistry.put, including its update-without-changing-owner behavior.
+            client.create().orSetData().creatingParentsIfNeeded().withMode(CreateMode.EPHEMERAL)
+                    .forPath(path, data.getBytes(StandardCharsets.UTF_8));
+            return null;
+        }).when(registry).persistEphemeral(anyString(), anyString());
+        return registry;
     }
 
     private ApplicationReadyEvent readyEvent(int port) {

@@ -53,6 +53,8 @@ import {
   ReloadOutlined
 } from '@vicons/antd'
 import styles from './index.module.scss'
+import { buildWorkerGroups } from './cluster-data'
+import type { WorkerGroupMembership } from '@/service/modules/worker-groups/types'
 import RunningInstancesModal from './running-instances-modal'
 import type {
   QueryRuntimeInstances,
@@ -96,6 +98,10 @@ export default defineComponent({
   name: 'ClusterOverview',
   props: {
     nodes: { type: Array as PropType<ClusterNodeInfo[]>, required: true },
+    memberships: {
+      type: Array as PropType<WorkerGroupMembership[]>,
+      default: () => []
+    },
     snapshotTime: { type: String, default: '' },
     canQueryExecutors: { type: Boolean, default: false },
     queryInstances: {
@@ -126,16 +132,21 @@ export default defineComponent({
     let observer: ResizeObserver | undefined
     let animationFrame = 0
 
-    const workers = computed(() => {
-      const groups = new Map<string, ClusterNodeInfo[]>()
-      props.nodes
-        .filter((node) => node.role === 'WORKER')
-        .forEach((node) => {
-          const group = node.group || t('monitor.cluster.group_unknown')
-          groups.set(group, [...(groups.get(group) || []), node])
+    const workers = computed(() =>
+      buildWorkerGroups(props.nodes, props.memberships)
+    )
+    const groupNames = computed(() => {
+      const names = new Map<string, string[]>()
+      workers.value.forEach((group) => {
+        group.nodes.forEach((node) => {
+          if (!names.has(node.id)) names.set(node.id, [])
+          names.get(node.id)!.push(group.name)
         })
-      return Array.from(groups, ([name, nodes]) => ({ name, nodes }))
+      })
+      return names
     })
+    const groupsFor = (node: ClusterNodeInfo) =>
+      groupNames.value.get(node.id)?.join(', ') || ''
     const normal = computed(
       () => props.nodes.filter((node) => node.status === 'normal').length
     )
@@ -219,7 +230,7 @@ export default defineComponent({
       observer?.disconnect()
       cancelAnimationFrame(animationFrame)
     })
-    watch([() => props.nodes, activeTab], async () => {
+    watch([() => props.nodes, () => props.memberships, activeTab], async () => {
       const id = selected.value?.id
       if (id)
         selected.value = props.nodes.find((node) => node.id === id) || null
@@ -387,7 +398,9 @@ export default defineComponent({
               />
             </span>
             <span class={styles.groupState}>
-              {busyCount > 0 || unknownCount > 0 ? (
+              {group.nodes.length === 0 ? (
+                t('monitor.cluster.no_registered_workers')
+              ) : busyCount > 0 || unknownCount > 0 ? (
                 [
                   busyCount > 0 &&
                     t('monitor.cluster.busy_count', { count: busyCount }),
@@ -597,7 +610,9 @@ export default defineComponent({
                         <span class={styles.roleCell}>
                           <span>
                             {roleNames[node.role]}
-                            {node.group ? ` / ${node.group}` : ''}
+                            {node.role === 'WORKER'
+                              ? ` / ${groupsFor(node)}`
+                              : ''}
                           </span>
                           {node.role === 'ALERT' && renderHaRole(node)}
                         </span>
@@ -696,11 +711,11 @@ export default defineComponent({
                         {renderHaRole(detail)}
                       </NDescriptionsItem>
                     )}
-                    {detail.group && (
+                    {detail.role === 'WORKER' && (
                       <NDescriptionsItem
                         label={t('monitor.cluster.worker_group')}
                       >
-                        {detail.group}
+                        {groupsFor(detail)}
                       </NDescriptionsItem>
                     )}
                     {detail.coordinator && (

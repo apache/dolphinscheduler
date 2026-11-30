@@ -29,6 +29,8 @@ import type {
   ServerNode,
   ServerNodeType
 } from '@/service/modules/monitor/types'
+import { queryWorkerGroupMemberships } from '@/service/modules/worker-groups'
+import type { WorkerGroupMembership } from '@/service/modules/worker-groups/types'
 import ClusterOverview from './cluster-overview'
 import type { ClusterNodeInfo } from './cluster-overview'
 import type { QueryRuntimeInstances } from './running-instances-modal'
@@ -40,6 +42,8 @@ export default defineComponent({
     const { t, locale } = useI18n()
     const user = useUserStore()
     const nodes = ref<ClusterNodeInfo[]>([])
+    const memberships = ref<WorkerGroupMembership[]>([])
+    const groupsFailed = ref(false)
     const loading = ref(false)
     const failed = ref<string[]>([])
     const refreshedAt = ref('')
@@ -52,9 +56,10 @@ export default defineComponent({
     const refresh = async () => {
       const request = ++requestId
       loading.value = true
-      const results = await Promise.allSettled(
-        types.map((type) => listMonitorServerNode(type))
-      )
+      const [results, groupResult] = await Promise.all([
+        Promise.allSettled(types.map((type) => listMonitorServerNode(type))),
+        Promise.allSettled([queryWorkerGroupMemberships()])
+      ])
       if (request !== requestId) return
       const errors: string[] = []
       nodes.value = results.flatMap((result, index) => {
@@ -79,6 +84,9 @@ export default defineComponent({
           }))
       })
       failed.value = errors
+      groupsFailed.value = groupResult[0].status === 'rejected'
+      if (groupResult[0].status === 'fulfilled')
+        memberships.value = groupResult[0].value
       refreshedAt.value = new Date().toLocaleString(
         locale.value.replace('_', '-')
       )
@@ -104,8 +112,14 @@ export default defineComponent({
             })}
           </NAlert>
         )}
+        {groupsFailed.value && (
+          <NAlert type='warning' style={{ marginBottom: '16px' }}>
+            {t('monitor.cluster.worker_groups_error')}
+          </NAlert>
+        )}
         <ClusterOverview
           nodes={nodes.value}
+          memberships={memberships.value}
           snapshotTime={
             refreshedAt.value
               ? `${t('monitor.cluster.refreshed_at')} ${refreshedAt.value}`

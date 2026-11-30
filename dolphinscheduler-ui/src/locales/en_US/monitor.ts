@@ -67,6 +67,9 @@ export default {
       'Logical architecture: API, Master and Worker from top to bottom. Connections do not represent observed network traffic.',
     load_error:
       'Could not refresh {roles}. Any previously loaded nodes are retained with unavailable metrics.',
+    worker_groups_error:
+      'Could not refresh persisted Worker groups. Previously loaded memberships are retained; configured groups still use the current Worker metadata.',
+    no_registered_workers: 'No registered Workers',
     refreshed_at: 'Last refreshed',
     no_permission: 'Administrator permission is required',
     workflow_name: 'Workflow Instance',

@@ -20,6 +20,7 @@ import type {
   ServerNodeType
 } from '@/service/modules/monitor/types'
 import type { ClusterNodeInfo } from './cluster-overview'
+import type { WorkerGroupMembership } from '@/service/modules/worker-groups/types'
 
 interface Heartbeat {
   serverStatus?: string
@@ -103,4 +104,33 @@ export function toClusterNodes(
       processId: server.id
     }
   })
+}
+
+export function buildWorkerGroups(
+  nodes: ClusterNodeInfo[],
+  memberships: WorkerGroupMembership[]
+): { name: string; nodes: ClusterNodeInfo[] }[] {
+  const workers = nodes.filter((node) => node.role === 'WORKER')
+  const byAddress = new Map(workers.map((node) => [node.address, node]))
+  const groups = new Map<string, Map<string, ClusterNodeInfo>>()
+  // The Master's default group includes every registered Worker, regardless of worker.group.
+  if (workers.length) groups.set('default', new Map(byAddress))
+  workers.forEach((node) => {
+    if (!node.group) return
+    if (!groups.has(node.group)) groups.set(node.group, new Map())
+    groups.get(node.group)!.set(node.address, node)
+  })
+  memberships.forEach(({ name, addrList }) => {
+    if (!groups.has(name)) groups.set(name, new Map())
+    const group = groups.get(name)!
+    const addresses = (addrList || '').split(',')
+    addresses.forEach((address) => {
+      const node = byAddress.get(address.trim())
+      if (node) group.set(node.address, node)
+    })
+  })
+  return Array.from(groups, ([name, members]) => ({
+    name,
+    nodes: Array.from(members.values())
+  }))
 }

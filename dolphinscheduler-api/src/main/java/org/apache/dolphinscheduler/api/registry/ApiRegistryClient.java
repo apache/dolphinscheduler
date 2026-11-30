@@ -88,8 +88,10 @@ public class ApiRegistryClient implements IApiMetadataService, AutoCloseable {
 
     private synchronized void register() {
         if (started && !closed) {
-            registryClient.persistEphemeral(RegistryNodeType.API.getRegistryPath() + "/" + identity.getAddress(),
-                    JSONUtils.toJsonString(identity));
+            String path = RegistryNodeType.API.getRegistryPath() + "/" + identity.getAddress();
+            // A previous process may still own this address until its registry session expires.
+            registryClient.remove(path);
+            registryClient.persistEphemeral(path, JSONUtils.toJsonString(identity));
         }
     }
 

@@ -65,6 +65,9 @@ export default {
     topology_description:
       '服务架构示意：API、Master、Worker 从上到下分层，连线不代表实时通信',
     load_error: '无法刷新 {roles}。保留上次获取的节点，其指标标记为未知。',
+    worker_groups_error:
+      '无法刷新持久化 Worker 分组，保留上次获取的成员关系；配置分组仍使用当前 Worker 元数据。',
+    no_registered_workers: '无已注册 Worker',
     refreshed_at: '最后刷新',
     no_permission: '需要管理员权限',
     workflow_name: '工作流实例',

@@ -89,6 +89,8 @@ jobs:
             echo "Code format check failed! Please run \`pnpm run lint\` to format the code."
             exit -1
           fi
+      - name: Test cluster data
+        run: pnpm run test:cluster
       - name: Compile and Build on ${{ matrix.os }}
         run: |
           pnpm run build:prod
