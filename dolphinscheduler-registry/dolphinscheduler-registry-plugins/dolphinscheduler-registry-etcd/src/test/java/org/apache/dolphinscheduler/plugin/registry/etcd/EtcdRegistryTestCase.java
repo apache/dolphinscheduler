@@ -42,6 +42,7 @@ import lombok.SneakyThrows;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -64,11 +65,7 @@ public class EtcdRegistryTestCase extends RegistryTestCase<EtcdRegistry> {
         if (System.getProperty("registry.endpoints") != null) {
             return;
         }
-        etcdCluster = EtcdClusterExtension.builder()
-                .withNodes(1)
-                .withImage("ibmcom/etcd:3.2.24")
-                .build()
-                .cluster();
+        etcdCluster = newSingleMemberCluster();
         etcdCluster.start();
         System.clearProperty("registry.endpoints");
         System.setProperty("registry.endpoints",
@@ -83,42 +80,66 @@ public class EtcdRegistryTestCase extends RegistryTestCase<EtcdRegistry> {
 
     @Test
     void timedOutLockDoesNotDelayNextContenderUntilLeaseExpiry() throws Exception {
-        String selectorPath = "/coordinator-" + System.nanoTime();
-        String electionLock = selectorPath + "-lock";
-        URL metrics = new URL(etcdRegistryProperties.getEndpoints().split(",", 2)[0].trim() + "/metrics");
-        Duration originalTtl = etcdRegistryProperties.getTtl();
-        etcdRegistryProperties.setTtl(Duration.ofSeconds(30));
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        try (EtcdRegistry abandoned = createRegistry(); EtcdRegistry standbyRegistry = createRegistry()) {
-            assertTrue(registry.acquireLock(electionLock));
-            int initialWatchers = countWatchers(metrics);
-            Future<Boolean> attempt = executor.submit(() -> abandoned.acquireLock(electionLock, 2_000));
-            await("contender starts watching the holder")
-                    .atMost(Duration.ofSeconds(2)).until(() -> countWatchers(metrics) > initialWatchers);
-            assertFalse(attempt.get(4, TimeUnit.SECONDS));
-            await("contender stops watching while the holder still owns the lock")
-                    .atMost(Duration.ofSeconds(3)).until(() -> countWatchers(metrics) == initialWatchers);
-
-            assertTrue(registry.releaseLock(electionLock));
-            assertFalse(registry.exists(selectorPath));
-            Future<Boolean> takeover = executor.submit(() -> {
-                if (!standbyRegistry.acquireLock(electionLock, 3_000)) {
-                    return false;
-                }
+        String configuredEndpoints = etcdRegistryProperties.getEndpoints();
+        boolean useExternalMember = etcdCluster == null && !configuredEndpoints.contains(",");
+        // A local run can supply its own single member. The default and multi-endpoint runs use an isolated member.
+        try (EtcdCluster lockCluster = useExternalMember ? null : newSingleMemberCluster()) {
+            EtcdRegistryProperties lockProperties = new EtcdRegistryProperties();
+            String endpoint = configuredEndpoints.trim();
+            if (lockCluster == null) {
+                BeanUtils.copyProperties(etcdRegistryProperties, lockProperties);
+            } else {
+                lockCluster.start();
+                endpoint = lockCluster.clientEndpoints().iterator().next().toString();
+            }
+            lockProperties.setEndpoints(endpoint);
+            lockProperties.setTtl(Duration.ofSeconds(30));
+            URL metrics = new URL(endpoint + "/metrics");
+            String selectorPath = "/coordinator-" + System.nanoTime();
+            String electionLock = selectorPath + "-lock";
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            try (
+                    EtcdRegistry holder = new EtcdRegistry(lockProperties);
+                    EtcdRegistry contender = new EtcdRegistry(lockProperties);
+                    EtcdRegistry standby = new EtcdRegistry(lockProperties)) {
+                assertTrue(holder.acquireLock(electionLock));
                 try {
-                    standbyRegistry.put(selectorPath, "standby", true);
-                    return true;
+                    int initialWatchers = countWatchers(metrics);
+                    Future<Boolean> attempt = executor.submit(() -> contender.acquireLock(electionLock, 2_000));
+                    await("contender starts watching the holder")
+                            .atMost(Duration.ofSeconds(2)).until(() -> countWatchers(metrics) > initialWatchers);
+                    assertFalse(attempt.get(4, TimeUnit.SECONDS));
+                    await("contender stops watching while the holder still owns the lock")
+                            .atMost(Duration.ofSeconds(3)).until(() -> countWatchers(metrics) == initialWatchers);
                 } finally {
-                    standbyRegistry.releaseLock(electionLock);
+                    assertTrue(holder.releaseLock(electionLock));
                 }
-            });
-            assertTrue(takeover.get(5, TimeUnit.SECONDS));
-            assertTrue(registry.exists(selectorPath));
-        } finally {
-            registry.releaseLock(electionLock);
-            executor.shutdownNow();
-            etcdRegistryProperties.setTtl(originalTtl);
+                assertFalse(holder.exists(selectorPath));
+                Future<Boolean> takeover = executor.submit(() -> {
+                    if (!standby.acquireLock(electionLock, 3_000)) {
+                        return false;
+                    }
+                    try {
+                        standby.put(selectorPath, "standby", true);
+                        return true;
+                    } finally {
+                        standby.releaseLock(electionLock);
+                    }
+                });
+                assertTrue(takeover.get(5, TimeUnit.SECONDS));
+                assertTrue(holder.exists(selectorPath));
+            } finally {
+                executor.shutdownNow();
+            }
         }
+    }
+
+    private static EtcdCluster newSingleMemberCluster() {
+        return EtcdClusterExtension.builder()
+                .withNodes(1)
+                .withImage("ibmcom/etcd:3.2.24")
+                .build()
+                .cluster();
     }
 
     private static int countWatchers(URL metrics) throws IOException {

@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.plugin.registry.etcd;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -34,6 +35,7 @@ import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.registry.api.RegistryException;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -57,6 +59,7 @@ import io.etcd.jetcd.lock.LockResponse;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
 import io.grpc.ClientCall;
+import io.grpc.Status;
 
 @Timeout(5)
 class EtcdRegistryLockTest {
@@ -66,6 +69,7 @@ class EtcdRegistryLockTest {
     private final String key = "/lock-" + UUID.randomUUID();
     private final Client client = mock(Client.class);
     private final Lease lease = mock(Lease.class);
+    private final LeaseGrantResponse grant = mock(LeaseGrantResponse.class);
     private final Lock lock = mock(Lock.class);
     private final EtcdLockRequestCancellation lockRequestCancellation = new EtcdLockRequestCancellation();
     private final Channel channel = mock(Channel.class);
@@ -82,9 +86,9 @@ class EtcdRegistryLockTest {
         ReflectionTestUtils.setField(registry, "lockRequestCancellation", lockRequestCancellation);
         when(client.getLeaseClient()).thenReturn(lease);
         when(client.getLockClient()).thenReturn(lock);
-        LeaseGrantResponse grant = mock(LeaseGrantResponse.class);
         when(grant.getID()).thenReturn(LEASE_ID);
-        when(lease.grant(anyLong())).thenReturn(CompletableFuture.completedFuture(grant));
+        when(lease.grant(anyLong(), anyLong(), eq(TimeUnit.NANOSECONDS)))
+                .thenReturn(CompletableFuture.completedFuture(grant));
         when(channel.newCall(LockGrpc.getLockMethod(), CallOptions.DEFAULT)).thenReturn(call);
         when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenAnswer(invocation -> {
             sendLockRequest();
@@ -94,6 +98,72 @@ class EtcdRegistryLockTest {
         when(lease.revoke(LEASE_ID)).thenReturn(revocation);
     }
 
+    @Test
+    void timeoutDuringGrantRevokesLateLeaseWithoutSendingLock() {
+        CompletableFuture<LeaseGrantResponse> pendingGrant = new CompletableFuture<>();
+        when(lease.grant(anyLong(), anyLong(), eq(TimeUnit.NANOSECONDS))).thenReturn(pendingGrant);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertFalse(registry.acquireLock(key, 100)));
+        verify(lock, never()).lock(any(ByteSequence.class), anyLong());
+        verify(lease, never()).revoke(anyLong());
+
+        assertTrue(pendingGrant.complete(grant));
+        verify(lease).revoke(LEASE_ID);
+        assertFalse(revocation.isDone());
+    }
+
+    @Test
+    void interruptionDuringGrantRevokesLateLeaseWithoutSendingLock() {
+        CompletableFuture<LeaseGrantResponse> pendingGrant = new CompletableFuture<>();
+        when(lease.grant(anyLong(), anyLong(), eq(TimeUnit.NANOSECONDS))).thenReturn(pendingGrant);
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(RegistryException.class, () -> registry.acquireLock(key, 1_000));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        verify(lock, never()).lock(any(ByteSequence.class), anyLong());
+
+        assertTrue(pendingGrant.complete(grant));
+        verify(lease).revoke(LEASE_ID);
+    }
+
+    @Test
+    void grantRpcDeadlineReturnsTimeoutWithoutSendingLock() {
+        CompletableFuture<LeaseGrantResponse> expiredGrant = new CompletableFuture<>();
+        expiredGrant.completeExceptionally(Status.DEADLINE_EXCEEDED.asRuntimeException());
+        when(lease.grant(anyLong(), anyLong(), eq(TimeUnit.NANOSECONDS))).thenReturn(expiredGrant);
+
+        assertFalse(registry.acquireLock(key, 1_000));
+
+        verify(lock, never()).lock(any(ByteSequence.class), anyLong());
+        verify(lease, never()).revoke(anyLong());
+    }
+
+    @Test
+    void lockWaitUsesTheRemainingBudgetAfterGrant() {
+        when(lease.grant(anyLong(), anyLong(), eq(TimeUnit.NANOSECONDS))).thenAnswer(invocation -> {
+            TimeUnit.MILLISECONDS.sleep(50);
+            return CompletableFuture.completedFuture(grant);
+        });
+        CompletableFuture<LockResponse> contendedLock = new CompletableFuture<LockResponse>() {
+
+            @Override
+            public LockResponse get(long timeout, TimeUnit unit) throws TimeoutException {
+                assertTrue(unit.toMillis(timeout) <= 950);
+                throw new TimeoutException();
+            }
+        };
+        when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenReturn(contendedLock);
+
+        assertFalse(registry.acquireLock(key, 1_000));
+
+        verify(lock).lock(any(ByteSequence.class), eq(LEASE_ID));
+        verify(lease).revoke(LEASE_ID);
+    }
+
     @AfterEach
     void tearDown() {
         registry.releaseLock(key);
@@ -101,7 +171,7 @@ class EtcdRegistryLockTest {
 
     @Test
     void timeoutCancelsRequestAndRevokesLeaseWithoutWaiting() {
-        assertFalse(registry.acquireLock(key, 1));
+        assertFalse(registry.acquireLock(key, 100));
 
         verify(call).cancel(anyString(), isNull());
         verify(lease).revoke(LEASE_ID);
@@ -111,7 +181,7 @@ class EtcdRegistryLockTest {
     @Test
     void timeoutBeforeRpcDispatchCancelsTheLateCall() {
         when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenReturn(request);
-        assertFalse(registry.acquireLock(key, 1));
+        assertFalse(registry.acquireLock(key, 100));
 
         sendLockRequest();
 
@@ -132,7 +202,7 @@ class EtcdRegistryLockTest {
         };
         when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenReturn(lateRequest);
 
-        assertFalse(registry.acquireLock(key, 1));
+        assertFalse(registry.acquireLock(key, 100));
 
         assertTrue(lateRequest.isDone());
         verify(lease).revoke(LEASE_ID);
@@ -164,7 +234,7 @@ class EtcdRegistryLockTest {
     void failedGrantDoesNotRevokeAnUnknownLease() {
         CompletableFuture<LeaseGrantResponse> grant = new CompletableFuture<>();
         grant.completeExceptionally(new IllegalStateException("Lease grant failed"));
-        when(lease.grant(anyLong())).thenReturn(grant);
+        when(lease.grant(anyLong(), anyLong(), eq(TimeUnit.NANOSECONDS))).thenReturn(grant);
 
         assertThrows(RegistryException.class, () -> registry.acquireLock(key, 1_000));
 
@@ -176,7 +246,7 @@ class EtcdRegistryLockTest {
     void cleanupSubmissionFailurePreservesTimeoutResult() {
         when(lease.revoke(LEASE_ID)).thenThrow(new IllegalStateException("Client is closed"));
 
-        assertFalse(registry.acquireLock(key, 1));
+        assertFalse(registry.acquireLock(key, 100));
 
         verify(call).cancel(anyString(), isNull());
     }

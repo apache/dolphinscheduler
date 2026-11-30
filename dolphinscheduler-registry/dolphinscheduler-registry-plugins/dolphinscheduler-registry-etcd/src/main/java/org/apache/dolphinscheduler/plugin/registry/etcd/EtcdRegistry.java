@@ -58,12 +58,14 @@ import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
 import io.etcd.jetcd.Util;
 import io.etcd.jetcd.Watch;
+import io.etcd.jetcd.lease.LeaseGrantResponse;
 import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
 import io.etcd.jetcd.options.PutOption;
 import io.etcd.jetcd.options.WatchOption;
 import io.etcd.jetcd.support.Observers;
 import io.etcd.jetcd.watch.WatchEvent;
+import io.grpc.Status;
 import io.grpc.netty.GrpcSslContexts;
 import io.netty.handler.ssl.SslContext;
 
@@ -352,17 +354,27 @@ public class EtcdRegistry implements Registry {
         if (acquireBasedOnThreadHeldLocks(key, threadHeldLocks)) {
             return true;
         }
+        if (timeout <= 0) {
+            return false;
+        }
 
         Lock lockClient = client.getLockClient();
         Lease leaseClient = client.getLeaseClient();
+        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeout);
+        long deadline = System.nanoTime() + timeoutNanos;
+        CompletableFuture<LeaseGrantResponse> grantRequest = null;
         long leaseId = 0;
         CompletableFuture<Void> cancellation = new CompletableFuture<>();
         boolean acquired = false;
-        // get the lock with a lease
         try {
-            leaseId = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS)).get().getID();
+            grantRequest = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS),
+                    timeoutNanos, TimeUnit.NANOSECONDS);
+            leaseId = grantRequest.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS).getID();
+            if (deadline - System.nanoTime() <= 0) {
+                throw new TimeoutException();
+            }
             lockRequestCancellation.lock(lockClient, byteSequence(key), leaseId, cancellation)
-                    .get(timeout, TimeUnit.MILLISECONDS);
+                    .get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
             // keep the lease
             client.getLeaseClient().keepAlive(leaseId, Observers.observer(response -> {
             }));
@@ -371,28 +383,40 @@ public class EtcdRegistry implements Registry {
             threadHeldLocks.put(key, new LockEntry(leaseId));
             acquired = true;
             return true;
-        } catch (TimeoutException timeoutException) {
-            log.debug("Acquire lock: {} in {}/ms timeout", key, timeout);
-            return false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RegistryException("etcd get lock error", e);
         } catch (Exception e) {
+            if (e instanceof TimeoutException
+                    || (leaseId == 0 && Status.fromThrowable(e).getCode() == Status.Code.DEADLINE_EXCEEDED)) {
+                log.debug("Acquire lock: {} in {}/ms timeout", key, timeout);
+                return false;
+            }
             throw new RegistryException("etcd get lock error, lockKey: " + key, e);
         } finally {
-            if (!acquired && leaseId != 0) {
+            if (!acquired) {
                 cancellation.complete(null);
-                // Revocation also removes a lock acquired concurrently with timeout. Do not wait during cleanup.
-                try {
-                    leaseClient.revoke(leaseId).whenComplete((response, failure) -> {
-                        if (failure != null) {
-                            log.warn("Failed to revoke lease after unsuccessful lock acquisition: {}", key, failure);
-                        }
-                    });
-                } catch (Exception cleanupException) {
-                    log.warn("Failed to revoke lease after unsuccessful lock acquisition: {}", key, cleanupException);
+                if (leaseId != 0) {
+                    revokeLeaseAfterFailedAcquisition(leaseClient, leaseId, key);
+                } else if (grantRequest != null) {
+                    // An interrupted or timed-out caller can still receive a successful grant.
+                    grantRequest
+                            .thenAccept(grant -> revokeLeaseAfterFailedAcquisition(leaseClient, grant.getID(), key));
                 }
             }
+        }
+    }
+
+    private void revokeLeaseAfterFailedAcquisition(Lease leaseClient, long leaseId, String key) {
+        // Revocation also removes a lock acquired concurrently with timeout. Do not wait during cleanup.
+        try {
+            leaseClient.revoke(leaseId).whenComplete((response, failure) -> {
+                if (failure != null) {
+                    log.warn("Failed to revoke lease after unsuccessful lock acquisition: {}", key, failure);
+                }
+            });
+        } catch (Exception cleanupException) {
+            log.warn("Failed to revoke lease after unsuccessful lock acquisition: {}", key, cleanupException);
         }
     }
 
