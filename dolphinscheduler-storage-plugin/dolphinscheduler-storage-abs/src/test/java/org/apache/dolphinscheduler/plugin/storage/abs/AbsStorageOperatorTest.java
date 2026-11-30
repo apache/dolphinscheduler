@@ -623,6 +623,26 @@ class AbsStorageOperatorTest {
     }
 
     @Test
+    void anEmptyFolderStubIsListedValidatedAndDeletedAsADirectory() {
+        // a flat-namespace blob "stub" with hdi_isfolder=true and nothing under it, as AzCopy creates it
+        BlobContainerClient containerClient = mock(BlobContainerClient.class);
+        mockListBlobsByHierarchy(containerClient);
+        BlobClient stub = mockBlobClient(containerClient, "dolphinscheduler/default/resources/dir10/stub");
+        when(stub.exists()).thenReturn(true);
+        mockFolderStub(stub);
+        mockBlobExists(containerClient, "dolphinscheduler/default/resources/dir10/stub/", false);
+        mockListBlobs(containerClient, "dolphinscheduler/default/resources/dir10/stub/");
+        AbsStorageOperator storageOperator = createStorageOperator("/dolphinscheduler", containerClient);
+
+        StorageEntity row = storageOperator.listStorageEntity("dolphinscheduler/default/resources/dir10", true).get(0);
+        assertTrue(row.isDirectory());
+        assertTrue(storageOperator.existsForRecursiveDelete(row.getFullName(), row.isDirectory()));
+        storageOperator.delete(row.getFullName(), true, row.isDirectory());
+
+        verify(stub).deleteIfExistsWithResponse(any(), any(), any(), any());
+    }
+
+    @Test
     void existsOfAFileChecksTheFileOnly() {
         BlobContainerClient containerClient = mock(BlobContainerClient.class);
         mockBlobExists(containerClient, "dolphinscheduler/default/resources/a.sh", true);
@@ -679,6 +699,18 @@ class AbsStorageOperatorTest {
         BlobStorageException missing = mock(BlobStorageException.class);
         when(missing.getStatusCode()).thenReturn(404);
         when(client.getPropertiesWithResponse(null, null, null)).thenThrow(missing);
+    }
+
+    private void mockFolderStub(BlobClient client) {
+        // no x-ms-resource-type header, only the folder flag in the metadata
+        @SuppressWarnings("unchecked")
+        Response<BlobProperties> properties = mock(Response.class);
+        BlobProperties value = mock(BlobProperties.class);
+        when(value.getETag()).thenReturn("etag");
+        when(value.getMetadata()).thenReturn(Collections.singletonMap("hdi_isfolder", "true"));
+        when(properties.getValue()).thenReturn(value);
+        when(properties.getHeaders()).thenReturn(new HttpHeaders());
+        when(client.getPropertiesWithResponse(null, null, null)).thenReturn(properties);
     }
 
     private void mockResourceType(BlobClient client, String type) {
@@ -748,6 +780,9 @@ class AbsStorageOperatorTest {
         blobsByPrefix.put("dolphinscheduler/default/resources/dir8/reports", Arrays.asList(
                 newFileBlobItem("dolphinscheduler/default/resources/dir8/reports"),
                 new BlobItem().setName("dolphinscheduler/default/resources/dir8/reports/").setIsPrefix(true)));
+        // AzCopy leaves an empty directory as a blob flagged as folder, also without a hierarchical namespace
+        blobsByPrefix.put("dolphinscheduler/default/resources/dir10/", Collections.singletonList(
+                newHierarchicalDirectoryBlobItem("dolphinscheduler/default/resources/dir10/stub")));
         // with a hierarchical namespace a directory is a blob flagged as folder, next to its prefix if not empty
         blobsByPrefix.put("dolphinscheduler/default/resources/dir6/", Arrays.asList(
                 newHierarchicalDirectoryBlobItem("dolphinscheduler/default/resources/dir6/empty"),

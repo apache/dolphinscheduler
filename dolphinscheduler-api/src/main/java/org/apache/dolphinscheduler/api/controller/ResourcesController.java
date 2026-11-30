@@ -205,19 +205,22 @@ public class ResourcesController extends BaseController {
             @Parameter(name = "tenantCode", description = "TENANT_CODE", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "type", description = "RESOURCE_TYPE", required = true, schema = @Schema(implementation = ResourceType.class)),
             @Parameter(name = "name", description = "RESOURCE_NAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "file", description = "RESOURCE_FILE", required = true, schema = @Schema(implementation = MultipartFile.class))})
+            @Parameter(name = "file", description = "RESOURCE_FILE", required = true, schema = @Schema(implementation = MultipartFile.class)),
+            @Parameter(name = "isDirectory", description = "RESOURCE_IS_DIRECTORY", required = false, schema = @Schema(implementation = Boolean.class))})
     @PutMapping()
     @ApiException(UPDATE_RESOURCE_ERROR)
     @OperatorLog(auditType = AuditType.FILE_UPDATE)
     public Result<Void> updateResource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
                                        @RequestParam(value = "fullName") String resourceAbsolutePath,
                                        @RequestParam(value = "name") String resourceName,
-                                       @RequestParam(value = "file", required = false) MultipartFile file) {
+                                       @RequestParam(value = "file", required = false) MultipartFile file,
+                                       @RequestParam(value = "isDirectory", required = false) Boolean isDirectory) {
         if (StringUtils.isEmpty(Files.getFileExtension(resourceName))) {
             RenameDirectoryRequest renameDirectoryRequest = RenameDirectoryRequest.builder()
                     .loginUser(loginUser)
                     .directoryAbsolutePath(resourceAbsolutePath)
                     .newDirectoryName(resourceName)
+                    .isDirectory(isDirectory)
                     .build();
             resourceService.renameDirectory(renameDirectoryRequest);
             return Result.success();
@@ -228,6 +231,7 @@ public class ResourcesController extends BaseController {
                     .loginUser(loginUser)
                     .fileAbsolutePath(resourceAbsolutePath)
                     .newFileName(resourceName)
+                    .isDirectory(isDirectory)
                     .build();
             resourceService.renameFile(renameFileRequest);
             return Result.success();

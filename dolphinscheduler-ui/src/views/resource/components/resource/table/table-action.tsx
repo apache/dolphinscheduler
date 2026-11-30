@@ -103,9 +103,10 @@ export default defineComponent({
       name: string,
       description: string,
       fullName: string,
-      user_name: string
+      user_name: string,
+      directory: boolean
     ) => {
-      emit('renameResource', name, description, fullName, user_name)
+      emit('renameResource', name, description, fullName, user_name, directory)
     }
 
     return {
@@ -190,7 +191,8 @@ export default defineComponent({
                     this.row.name,
                     this.row.description,
                     this.row.fullName,
-                    this.row.user_name
+                    this.row.user_name,
+                    !!this.row.directory
                   )
                 }}
                 style={{ marginRight: '-5px' }}

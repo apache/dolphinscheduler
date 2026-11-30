@@ -36,4 +36,7 @@ public class RenameFileRequest {
 
     private String newFileName;
 
+    // the type of the renamed row, null when the caller does not know it
+    private Boolean isDirectory;
+
 }

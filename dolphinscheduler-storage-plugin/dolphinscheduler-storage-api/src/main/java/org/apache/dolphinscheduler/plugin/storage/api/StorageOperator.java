@@ -130,6 +130,16 @@ public interface StorageOperator {
     }
 
     /**
+     * Whether a directory can be renamed with {@link #copy}. A storage whose copy only moves a single object returns
+     * false, so the rename is rejected before anything is copied.
+     *
+     * @return true if a directory can be renamed
+     */
+    default boolean isDirectoryRenameSupported() {
+        return true;
+    }
+
+    /**
      * Copy the resource from the source path to the destination path.
      *
      * @param srcAbsolutePath the source path

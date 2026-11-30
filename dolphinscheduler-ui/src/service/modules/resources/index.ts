@@ -106,7 +106,12 @@ export function queryResourceByProgramType(
 }
 
 export function updateResource(
-  data: NameReq & ResourceTypeReq & DescriptionReq & FullNameReq & TenantCodeReq
+  data: NameReq &
+    ResourceTypeReq &
+    DescriptionReq &
+    FullNameReq &
+    IsDirectoryReq &
+    TenantCodeReq
 ): any {
   return axios({
     url: '/resources',

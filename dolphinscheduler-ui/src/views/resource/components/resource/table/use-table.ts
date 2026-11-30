@@ -65,7 +65,8 @@ export function useTable() {
       name: '',
       description: '',
       fullName: '',
-      user_name: ''
+      user_name: '',
+      directory: false
     }),
     reuploadInfo: ref({
       name: '',
@@ -153,8 +154,14 @@ export function useTable() {
             row,
             onReuploadResource: (name, description, fullName, user_name) =>
               reuploadResource(name, description, fullName, user_name),
-            onRenameResource: (name, description, fullName, user_name) =>
-              renameResource(name, description, fullName, user_name),
+            onRenameResource: (
+              name,
+              description,
+              fullName,
+              user_name,
+              directory
+            ) =>
+              renameResource(name, description, fullName, user_name, directory),
             onUpdateList: () => updateList()
           }),
         ...COLUMN_WIDTH_CONFIG['operation'](5)
@@ -191,13 +198,15 @@ export function useTable() {
     name,
     description,
     fullName,
-    user_name
+    user_name,
+    directory
   ) => {
     variables.renameInfo = {
       name: name,
       description: description,
       fullName: fullName,
-      user_name: user_name
+      user_name: user_name,
+      directory: directory
     }
     variables.renameShowRef = true
   }

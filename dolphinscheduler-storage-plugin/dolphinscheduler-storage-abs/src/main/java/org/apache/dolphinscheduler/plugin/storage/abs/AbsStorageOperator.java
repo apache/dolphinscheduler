@@ -150,15 +150,15 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
     @Override
     public boolean existsForRecursiveDelete(String resourceAbsolutePath, boolean isDirectory) {
         if (!isDirectory) {
-            // A hierarchical namespace directory is not a file, even though a blob with its name exists
+            // A directory object is not a file, even though a blob with its name exists
             String exactName = transformAbsKeyToAbsolutePath(resourceAbsolutePath);
-            return isObjectExists(exactName) && getHierarchicalDirectoryProperties(exactName) == null;
+            return isObjectExists(exactName) && getDirectoryObjectProperties(exactName) == null;
         }
         // A blob with the directory's name does not make the directory exist, only its marker, a hierarchical
         // namespace directory or a blob under it do
         String directoryKey = toDirectoryKey(resourceAbsolutePath);
         return isObjectExists(directoryKey)
-                || getHierarchicalDirectoryProperties(transformAbsKeyToAbsolutePath(directoryKey)) != null
+                || getDirectoryObjectProperties(transformAbsKeyToAbsolutePath(directoryKey)) != null
                 || hasBlobUnder(directoryKey);
     }
 
@@ -179,7 +179,7 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
         // A trailing separator says it is a directory. Without it an existing blob is resolved by what Azure says it
         // is, so the name is not read as a directory or a file by its extension.
         if (!filePath.endsWith(FOLDER_SEPARATOR) && isObjectExists(exactName)) {
-            if (getHierarchicalDirectoryProperties(exactName) == null) {
+            if (getDirectoryObjectProperties(exactName) == null) {
                 getLiteralBlobClient(exactName).deleteIfExists();
             } else {
                 deleteDirectory(toDirectoryKey(exactName), recursive);
@@ -200,10 +200,10 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
             deleteDirectory(toDirectoryKey(resourceAbsolutePath), recursive);
             return;
         }
-        // A file only owns its exact blob, even when a directory with the same name exists, and a hierarchical
-        // namespace directory is not a file
+        // A file only owns its exact blob, even when a directory with the same name exists, and a directory object
+        // is not a file
         String exactName = transformAbsKeyToAbsolutePath(resourceAbsolutePath);
-        if (getHierarchicalDirectoryProperties(exactName) == null) {
+        if (getDirectoryObjectProperties(exactName) == null) {
             getLiteralBlobClient(exactName).deleteIfExists();
         }
     }
@@ -225,7 +225,7 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
         } else {
             getLiteralBlobClient(absKey).deleteIfExists();
         }
-        deleteHierarchicalDirectory(transformAbsKeyToAbsolutePath(absKey));
+        deleteDirectoryObject(transformAbsKeyToAbsolutePath(absKey));
     }
 
     /**
@@ -248,8 +248,8 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
         return URLEncoder.encode(segment, StandardCharsets.UTF_8.name()).replace("+", "%20");
     }
 
-    private void deleteHierarchicalDirectory(String name) {
-        Response<BlobProperties> properties = getHierarchicalDirectoryProperties(name);
+    private void deleteDirectoryObject(String name) {
+        Response<BlobProperties> properties = getDirectoryObjectProperties(name);
         if (properties != null) {
             // Delete only the directory we inspected, even if the key is replaced concurrently.
             BlobRequestConditions conditions = new BlobRequestConditions().setIfMatch(properties.getValue().getETag());
@@ -258,9 +258,11 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
     }
 
     /**
-     * Returns the properties of the hierarchical namespace directory with this name, or null when there is none.
+     * Returns the properties of the directory object with this name, or null when there is none. That is a directory of
+     * a hierarchical namespace, or a blob flagged as folder, as AzCopy leaves an empty directory in a flat namespace.
+     * The listing uses the same folder flag.
      */
-    private Response<BlobProperties> getHierarchicalDirectoryProperties(String name) {
+    private Response<BlobProperties> getDirectoryObjectProperties(String name) {
         Response<BlobProperties> properties;
         try {
             properties = getLiteralBlobClient(name).getPropertiesWithResponse(null, null, null);
@@ -270,12 +272,21 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
             }
             throw e;
         }
-        return "directory".equals(properties.getHeaders().getValue("x-ms-resource-type")) ? properties : null;
+        Map<String, String> metadata = properties.getValue().getMetadata();
+        boolean directoryObject = "directory".equals(properties.getHeaders().getValue("x-ms-resource-type"))
+                || metadata != null && "true".equalsIgnoreCase(metadata.get("hdi_isfolder"));
+        return directoryObject ? properties : null;
     }
 
     private String toDirectoryKey(String resourceAbsolutePath) {
         return resourceAbsolutePath.endsWith(FOLDER_SEPARATOR) ? resourceAbsolutePath
                 : resourceAbsolutePath + FOLDER_SEPARATOR;
+    }
+
+    @Override
+    public boolean isDirectoryRenameSupported() {
+        // copy() moves one blob, not the blobs under a directory
+        return false;
     }
 
     @Override
@@ -347,7 +358,7 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
                 if (isExactMatch && !Boolean.TRUE.equals(blobItem.isPrefix())) {
                     // Report the type of the blob, not the one its name looks like
                     StorageEntity file = transformBlobItemToStorageEntity(blobItem);
-                    file.setDirectory(isHierarchicalDirectory(blobItem));
+                    file.setDirectory(isDirectoryObject(blobItem));
                     storageEntities.add(file);
                 }
                 continue;
@@ -365,7 +376,7 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
             }
             // Type the row from the listing, not from the extension: a blob named like a directory is still a file
             StorageEntity storageEntity = transformBlobItemToStorageEntity(blobItem);
-            storageEntity.setDirectory(isHierarchicalDirectory(blobItem));
+            storageEntity.setDirectory(isDirectoryObject(blobItem));
             if (!storageEntity.isDirectory() || directoryNames.add(storageEntity.getFullName())) {
                 storageEntities.add(storageEntity);
             }
@@ -431,7 +442,7 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
         return storageEntity;
     }
 
-    private boolean isHierarchicalDirectory(BlobItem blobItem) {
+    private boolean isDirectoryObject(BlobItem blobItem) {
         Map<String, String> metadata = blobItem.getMetadata();
         return metadata != null && "true".equalsIgnoreCase(metadata.get("hdi_isfolder"));
     }

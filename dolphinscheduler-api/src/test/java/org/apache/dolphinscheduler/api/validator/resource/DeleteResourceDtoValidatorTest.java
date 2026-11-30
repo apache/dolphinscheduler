@@ -31,6 +31,8 @@ import org.apache.dolphinscheduler.api.dto.resources.DeleteResourceDto;
 import org.apache.dolphinscheduler.api.dto.resources.DeleteResourceRequest;
 import org.apache.dolphinscheduler.api.dto.resources.PagingResourceItemRequest;
 import org.apache.dolphinscheduler.api.dto.resources.RenameDirectoryDto;
+import org.apache.dolphinscheduler.api.dto.resources.RenameDirectoryRequest;
+import org.apache.dolphinscheduler.api.dto.resources.RenameFileRequest;
 import org.apache.dolphinscheduler.api.service.impl.ResourcesServiceImpl;
 import org.apache.dolphinscheduler.api.vo.ResourceItemVO;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -241,12 +243,72 @@ class DeleteResourceDtoValidatorTest {
         HttpHeaders headers = new HttpHeaders();
         headers.set("x-ms-resource-type", "directory");
         when(properties.getHeaders()).thenReturn(headers);
+        when(properties.getValue()).thenReturn(mock(BlobProperties.class));
         when(exact.getPropertiesWithResponse(null, null, null)).thenReturn(properties);
 
         assertThrowServiceException(
                 "Internal Server Error: Thr resource is not exists: " + DIRECTORY,
                 () -> deleteThroughResourceCenter(false));
         verify(exact, never()).deleteIfExists();
+    }
+
+    @Test
+    void renameTheDirectoryRowIsRejectedAndKeepsTheSameNamedFile() {
+        // the blob "dir1" and the directory "dir1/" share the name, ABS copy() would move the blob
+        BlobClient exact = mockBlobExists(DIRECTORY, true);
+        mockPlainBlobProperties(exact);
+        ResourcesServiceImpl service = newRenameService();
+
+        assertThrowServiceException(
+                "Internal Server Error: Renaming a directory is not supported by this storage: " + DIRECTORY,
+                () -> service.renameDirectory(RenameDirectoryRequest.builder().loginUser(adminUser)
+                        .directoryAbsolutePath(DIRECTORY).newDirectoryName("archive").isDirectory(true).build()));
+        verify(exact, never()).getBlobUrl();
+        verify(exact, never()).delete();
+    }
+
+    @Test
+    void renameTheDottedDirectoryRowIsRejectedAndKeepsTheSameNamedFile() {
+        // a new name with a dot takes the file route, the row type still says directory
+        String path = DIRECTORY + "/reports.v1";
+        BlobClient exact = mockBlobExists(path, true);
+        mockPlainBlobProperties(exact);
+        ResourcesServiceImpl service = newRenameService();
+
+        assertThrowServiceException(
+                "Internal Server Error: Renaming a directory is not supported by this storage: " + path,
+                () -> service.renameFile(RenameFileRequest.builder().loginUser(adminUser)
+                        .fileAbsolutePath(path).newFileName("reports.v2").isDirectory(true).build()));
+        verify(exact, never()).getBlobUrl();
+        verify(exact, never()).delete();
+    }
+
+    @Test
+    void renameADirectoryWithoutTheRowTypeIsStillRejected() {
+        // an API call without the row type on the directory route
+        when(containerClient.getBlobClient(Mockito.anyString())).thenReturn(mock(BlobClient.class));
+        mockBlobExists(DIRECTORY + "/", true);
+        ResourcesServiceImpl service = newRenameService();
+
+        assertThrowServiceException(
+                "Internal Server Error: Renaming a directory is not supported by this storage: " + DIRECTORY,
+                () -> service.renameDirectory(RenameDirectoryRequest.builder().loginUser(adminUser)
+                        .directoryAbsolutePath(DIRECTORY).newDirectoryName("archive").build()));
+    }
+
+    private ResourcesServiceImpl newRenameService() {
+        ResourcesServiceImpl service = new ResourcesServiceImpl();
+        ReflectionTestUtils.setField(service, "storageOperator", storageOperator);
+        ReflectionTestUtils.setField(service, "renameDirectoryRequestTransformer",
+                new RenameDirectoryRequestTransformer());
+        ReflectionTestUtils.setField(service, "renameDirectoryDtoValidator",
+                new RenameDirectoryDtoValidator(storageOperator, mock(TenantDao.class)));
+        RenameFileRequestTransformer renameFileRequestTransformer = new RenameFileRequestTransformer();
+        ReflectionTestUtils.setField(renameFileRequestTransformer, "storageOperator", storageOperator);
+        ReflectionTestUtils.setField(service, "renameFileRequestTransformer", renameFileRequestTransformer);
+        ReflectionTestUtils.setField(service, "renameFileDtoValidator",
+                new RenameFileDtoValidator(storageOperator, mock(TenantDao.class)));
+        return service;
     }
 
     @Test
@@ -313,6 +375,7 @@ class DeleteResourceDtoValidatorTest {
         @SuppressWarnings("unchecked")
         Response<BlobProperties> properties = mock(Response.class);
         when(properties.getHeaders()).thenReturn(new HttpHeaders());
+        when(properties.getValue()).thenReturn(mock(BlobProperties.class));
         when(blobClient.getPropertiesWithResponse(null, null, null)).thenReturn(properties);
     }
 

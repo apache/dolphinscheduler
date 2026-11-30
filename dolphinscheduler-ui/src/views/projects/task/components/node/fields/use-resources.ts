@@ -91,7 +91,8 @@ export function useResources(
           return processDirectory(res)
         }
 
-        if (res.fullName === fullName) {
+        // only a file matches, a directory with the same name does not
+        if (!res.dirctory && res.fullName === fullName) {
           return true
         }
       }

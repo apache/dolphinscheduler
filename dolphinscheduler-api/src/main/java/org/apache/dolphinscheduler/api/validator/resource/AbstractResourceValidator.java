@@ -102,6 +102,13 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
         }
     }
 
+    public void exceptionDirectoryRenameNotSupported(boolean isDirectory, String resourceAbsolutePath) {
+        if (isDirectory && !storageOperator.isDirectoryRenameSupported()) {
+            throw new ServiceException(
+                    "Renaming a directory is not supported by this storage: " + resourceAbsolutePath);
+        }
+    }
+
     public void exceptionResourceExists(String resourceAbsolutePath) {
         if (storageOperator.exists(resourceAbsolutePath)) {
             throw new ServiceException("The resource is already exist: " + resourceAbsolutePath);
