@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -57,6 +58,7 @@ import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
 import io.etcd.jetcd.Util;
 import io.etcd.jetcd.Watch;
+import io.etcd.jetcd.lock.LockResponse;
 import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
 import io.etcd.jetcd.options.PutOption;
@@ -352,16 +354,21 @@ public class EtcdRegistry implements Registry {
 
         Lock lockClient = client.getLockClient();
         Lease leaseClient = client.getLeaseClient();
+        long leaseId = 0;
+        CompletableFuture<LockResponse> lockRequest = null;
+        boolean acquired = false;
         // get the lock with a lease
         try {
-            long leaseId = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS)).get().getID();
+            leaseId = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS)).get().getID();
             // keep the lease
-            lockClient.lock(byteSequence(key), leaseId).get(timeout, TimeUnit.MILLISECONDS);
+            lockRequest = lockClient.lock(byteSequence(key), leaseId);
+            lockRequest.get(timeout, TimeUnit.MILLISECONDS);
             client.getLeaseClient().keepAlive(leaseId, Observers.observer(response -> {
             }));
 
             // save the leaseId for release Lock
             threadHeldLocks.put(key, new LockEntry(leaseId));
+            acquired = true;
             return true;
         } catch (TimeoutException timeoutException) {
             log.debug("Acquire lock: {} in {}/ms timeout", key, timeout);
@@ -371,6 +378,22 @@ public class EtcdRegistry implements Registry {
             throw new RegistryException("etcd get lock error", e);
         } catch (Exception e) {
             throw new RegistryException("etcd get lock error, lockKey: " + key, e);
+        } finally {
+            if (!acquired && leaseId != 0) {
+                if (lockRequest != null) {
+                    lockRequest.cancel(true);
+                }
+                // Revocation also removes a lock acquired concurrently with timeout. Do not wait during cleanup.
+                try {
+                    leaseClient.revoke(leaseId).whenComplete((response, failure) -> {
+                        if (failure != null) {
+                            log.warn("Failed to revoke lease after unsuccessful lock acquisition: {}", key, failure);
+                        }
+                    });
+                } catch (Exception cleanupException) {
+                    log.warn("Failed to revoke lease after unsuccessful lock acquisition: {}", key, cleanupException);
+                }
+            }
         }
     }
 

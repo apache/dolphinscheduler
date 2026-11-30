@@ -17,15 +17,24 @@
 
 package org.apache.dolphinscheduler.plugin.registry.etcd;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import org.apache.dolphinscheduler.plugin.registry.RegistryTestCase;
 
 import java.net.URI;
+import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import lombok.SneakyThrows;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,6 +54,9 @@ public class EtcdRegistryTestCase extends RegistryTestCase<EtcdRegistry> {
     @SneakyThrows
     @BeforeAll
     public static void setUpTestingServer() {
+        if (System.getProperty("registry.endpoints") != null) {
+            return;
+        }
         etcdCluster = EtcdClusterExtension.builder()
                 .withNodes(1)
                 .withImage("ibmcom/etcd:3.2.24")
@@ -62,10 +74,48 @@ public class EtcdRegistryTestCase extends RegistryTestCase<EtcdRegistry> {
         return new EtcdRegistry(etcdRegistryProperties);
     }
 
+    @Test
+    void timedOutLockDoesNotDelayNextContenderUntilLeaseExpiry() throws Exception {
+        String selectorPath = "/coordinator-" + System.nanoTime();
+        String electionLock = selectorPath + "-lock";
+        Duration originalTtl = etcdRegistryProperties.getTtl();
+        etcdRegistryProperties.setTtl(Duration.ofSeconds(30));
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try (EtcdRegistry abandoned = createRegistry(); EtcdRegistry standbyRegistry = createRegistry()) {
+            assertTrue(registry.acquireLock(electionLock));
+            Future<Boolean> attempt = executor.submit(() -> abandoned.acquireLock(electionLock, 200));
+            assertFalse(attempt.get(3, TimeUnit.SECONDS));
+
+            assertTrue(registry.releaseLock(electionLock));
+            assertFalse(registry.exists(selectorPath));
+            Future<Boolean> takeover = executor.submit(() -> {
+                if (!standbyRegistry.acquireLock(electionLock, 3_000)) {
+                    return false;
+                }
+                try {
+                    standbyRegistry.put(selectorPath, "standby", true);
+                    return true;
+                } finally {
+                    standbyRegistry.releaseLock(electionLock);
+                }
+            });
+            assertTrue(takeover.get(5, TimeUnit.SECONDS));
+            assertTrue(registry.exists(selectorPath));
+        } finally {
+            registry.releaseLock(electionLock);
+            executor.shutdownNow();
+            etcdRegistryProperties.setTtl(originalTtl);
+        }
+    }
+
     @SneakyThrows
     @AfterAll
     public static void tearDownTestingServer() {
         try (EtcdCluster cluster = etcdCluster) {
+        } finally {
+            if (etcdCluster != null) {
+                System.clearProperty("registry.endpoints");
+            }
         }
     }
 }
