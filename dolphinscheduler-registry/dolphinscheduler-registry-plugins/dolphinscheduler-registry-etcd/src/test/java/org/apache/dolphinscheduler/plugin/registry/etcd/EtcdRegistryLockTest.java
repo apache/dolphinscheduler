@@ -22,7 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -47,9 +49,14 @@ import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
+import io.etcd.jetcd.api.lock.LockGrpc;
+import io.etcd.jetcd.api.lock.LockRequest;
 import io.etcd.jetcd.lease.LeaseGrantResponse;
 import io.etcd.jetcd.lease.LeaseRevokeResponse;
 import io.etcd.jetcd.lock.LockResponse;
+import io.grpc.CallOptions;
+import io.grpc.Channel;
+import io.grpc.ClientCall;
 
 @Timeout(5)
 class EtcdRegistryLockTest {
@@ -60,6 +67,10 @@ class EtcdRegistryLockTest {
     private final Client client = mock(Client.class);
     private final Lease lease = mock(Lease.class);
     private final Lock lock = mock(Lock.class);
+    private final EtcdLockRequestCancellation lockRequestCancellation = new EtcdLockRequestCancellation();
+    private final Channel channel = mock(Channel.class);
+    @SuppressWarnings("unchecked")
+    private final ClientCall<LockRequest, io.etcd.jetcd.api.lock.LockResponse> call = mock(ClientCall.class);
     private final EtcdRegistry registry = mock(EtcdRegistry.class, CALLS_REAL_METHODS);
     private final CompletableFuture<LockResponse> request = new CompletableFuture<>();
     private final CompletableFuture<LeaseRevokeResponse> revocation = new CompletableFuture<>();
@@ -68,12 +79,17 @@ class EtcdRegistryLockTest {
     void setUp() {
         ReflectionTestUtils.setField(registry, "client", client);
         ReflectionTestUtils.setField(registry, "etcdRegistryProperties", new EtcdRegistryProperties());
+        ReflectionTestUtils.setField(registry, "lockRequestCancellation", lockRequestCancellation);
         when(client.getLeaseClient()).thenReturn(lease);
         when(client.getLockClient()).thenReturn(lock);
         LeaseGrantResponse grant = mock(LeaseGrantResponse.class);
         when(grant.getID()).thenReturn(LEASE_ID);
         when(lease.grant(anyLong())).thenReturn(CompletableFuture.completedFuture(grant));
-        when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenReturn(request);
+        when(channel.newCall(LockGrpc.getLockMethod(), CallOptions.DEFAULT)).thenReturn(call);
+        when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenAnswer(invocation -> {
+            sendLockRequest();
+            return request;
+        });
         // An unresponsive cleanup RPC must not keep the caller waiting.
         when(lease.revoke(LEASE_ID)).thenReturn(revocation);
     }
@@ -87,9 +103,21 @@ class EtcdRegistryLockTest {
     void timeoutCancelsRequestAndRevokesLeaseWithoutWaiting() {
         assertFalse(registry.acquireLock(key, 1));
 
-        assertTrue(request.isCancelled());
+        verify(call).cancel(anyString(), isNull());
         verify(lease).revoke(LEASE_ID);
         assertFalse(revocation.isDone());
+    }
+
+    @Test
+    void timeoutBeforeRpcDispatchCancelsTheLateCall() {
+        when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenReturn(request);
+        assertFalse(registry.acquireLock(key, 1));
+
+        sendLockRequest();
+
+        verify(call, never()).sendMessage(any());
+        verify(call, never()).halfClose();
+        verify(call).cancel(anyString(), isNull());
     }
 
     @Test
@@ -107,7 +135,6 @@ class EtcdRegistryLockTest {
         assertFalse(registry.acquireLock(key, 1));
 
         assertTrue(lateRequest.isDone());
-        assertFalse(lateRequest.isCancelled());
         verify(lease).revoke(LEASE_ID);
     }
 
@@ -117,7 +144,7 @@ class EtcdRegistryLockTest {
         try {
             assertThrows(RegistryException.class, () -> registry.acquireLock(key, 1_000));
             assertTrue(Thread.currentThread().isInterrupted());
-            assertTrue(request.isCancelled());
+            verify(call).cancel(anyString(), isNull());
             verify(lease).revoke(LEASE_ID);
         } finally {
             Thread.interrupted();
@@ -151,7 +178,7 @@ class EtcdRegistryLockTest {
 
         assertFalse(registry.acquireLock(key, 1));
 
-        assertTrue(request.isCancelled());
+        verify(call).cancel(anyString(), isNull());
     }
 
     @Test
@@ -168,5 +195,12 @@ class EtcdRegistryLockTest {
         verify(lease, never()).revoke(LEASE_ID);
         registry.releaseLock(key);
         verify(lease, times(1)).revoke(LEASE_ID);
+    }
+
+    private void sendLockRequest() {
+        ClientCall<LockRequest, io.etcd.jetcd.api.lock.LockResponse> intercepted =
+                lockRequestCancellation.interceptCall(LockGrpc.getLockMethod(), CallOptions.DEFAULT, channel);
+        intercepted.sendMessage(LockRequest.newBuilder().setLease(LEASE_ID).build());
+        intercepted.halfClose();
     }
 }

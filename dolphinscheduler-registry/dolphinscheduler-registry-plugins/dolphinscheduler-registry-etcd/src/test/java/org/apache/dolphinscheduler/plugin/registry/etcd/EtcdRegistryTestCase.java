@@ -17,12 +17,19 @@
 
 package org.apache.dolphinscheduler.plugin.registry.etcd;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.dolphinscheduler.plugin.registry.RegistryTestCase;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.URI;
+import java.net.URL;
+import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -78,13 +85,19 @@ public class EtcdRegistryTestCase extends RegistryTestCase<EtcdRegistry> {
     void timedOutLockDoesNotDelayNextContenderUntilLeaseExpiry() throws Exception {
         String selectorPath = "/coordinator-" + System.nanoTime();
         String electionLock = selectorPath + "-lock";
+        URL metrics = new URL(etcdRegistryProperties.getEndpoints().split(",", 2)[0].trim() + "/metrics");
         Duration originalTtl = etcdRegistryProperties.getTtl();
         etcdRegistryProperties.setTtl(Duration.ofSeconds(30));
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try (EtcdRegistry abandoned = createRegistry(); EtcdRegistry standbyRegistry = createRegistry()) {
             assertTrue(registry.acquireLock(electionLock));
-            Future<Boolean> attempt = executor.submit(() -> abandoned.acquireLock(electionLock, 200));
-            assertFalse(attempt.get(3, TimeUnit.SECONDS));
+            int initialWatchers = countWatchers(metrics);
+            Future<Boolean> attempt = executor.submit(() -> abandoned.acquireLock(electionLock, 2_000));
+            await("contender starts watching the holder")
+                    .atMost(Duration.ofSeconds(2)).until(() -> countWatchers(metrics) > initialWatchers);
+            assertFalse(attempt.get(4, TimeUnit.SECONDS));
+            await("contender stops watching while the holder still owns the lock")
+                    .atMost(Duration.ofSeconds(3)).until(() -> countWatchers(metrics) == initialWatchers);
 
             assertTrue(registry.releaseLock(electionLock));
             assertFalse(registry.exists(selectorPath));
@@ -105,6 +118,23 @@ public class EtcdRegistryTestCase extends RegistryTestCase<EtcdRegistry> {
             registry.releaseLock(electionLock);
             executor.shutdownNow();
             etcdRegistryProperties.setTtl(originalTtl);
+        }
+    }
+
+    private static int countWatchers(URL metrics) throws IOException {
+        String metricName = "etcd_debugging_mvcc_watcher_total ";
+        URLConnection connection = metrics.openConnection();
+        connection.setConnectTimeout(1_000);
+        connection.setReadTimeout(1_000);
+        try (
+                BufferedReader reader =
+                        new BufferedReader(
+                                new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+            return reader.lines()
+                    .filter(line -> line.startsWith(metricName))
+                    .mapToInt(line -> Integer.parseInt(line.substring(metricName.length())))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Missing etcd watcher metric"));
         }
     }
 

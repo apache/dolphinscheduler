@@ -58,7 +58,6 @@ import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
 import io.etcd.jetcd.Util;
 import io.etcd.jetcd.Watch;
-import io.etcd.jetcd.lock.LockResponse;
 import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
 import io.etcd.jetcd.options.PutOption;
@@ -87,6 +86,7 @@ public class EtcdRegistry implements Registry {
     private static final ThreadLocal<Map<String, LockEntry>> threadLocalLockMap = new ThreadLocal<>();
 
     private final Map<String, Watch.Watcher> watcherMap = new ConcurrentHashMap<>();
+    private final EtcdLockRequestCancellation lockRequestCancellation = new EtcdLockRequestCancellation();
 
     public EtcdRegistry(EtcdRegistryProperties registryProperties) throws SSLException {
         this.etcdRegistryProperties = registryProperties;
@@ -97,7 +97,8 @@ public class EtcdRegistry implements Registry {
                 .retryChronoUnit(ChronoUnit.MILLIS)
                 .retryDelay(registryProperties.getRetryDelay().toMillis())
                 .retryMaxDelay(registryProperties.getRetryMaxDelay().toMillis())
-                .retryMaxDuration(registryProperties.getRetryMaxDuration());
+                .retryMaxDuration(registryProperties.getRetryMaxDuration())
+                .interceptor(lockRequestCancellation);
         if (StringUtils.hasLength(registryProperties.getUser())
                 && StringUtils.hasLength(registryProperties.getPassword())) {
             clientBuilder.user(byteSequence(registryProperties.getUser()));
@@ -355,14 +356,14 @@ public class EtcdRegistry implements Registry {
         Lock lockClient = client.getLockClient();
         Lease leaseClient = client.getLeaseClient();
         long leaseId = 0;
-        CompletableFuture<LockResponse> lockRequest = null;
+        CompletableFuture<Void> cancellation = new CompletableFuture<>();
         boolean acquired = false;
         // get the lock with a lease
         try {
             leaseId = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS)).get().getID();
+            lockRequestCancellation.lock(lockClient, byteSequence(key), leaseId, cancellation)
+                    .get(timeout, TimeUnit.MILLISECONDS);
             // keep the lease
-            lockRequest = lockClient.lock(byteSequence(key), leaseId);
-            lockRequest.get(timeout, TimeUnit.MILLISECONDS);
             client.getLeaseClient().keepAlive(leaseId, Observers.observer(response -> {
             }));
 
@@ -380,9 +381,7 @@ public class EtcdRegistry implements Registry {
             throw new RegistryException("etcd get lock error, lockKey: " + key, e);
         } finally {
             if (!acquired && leaseId != 0) {
-                if (lockRequest != null) {
-                    lockRequest.cancel(true);
-                }
+                cancellation.complete(null);
                 // Revocation also removes a lock acquired concurrently with timeout. Do not wait during cleanup.
                 try {
                     leaseClient.revoke(leaseId).whenComplete((response, failure) -> {
