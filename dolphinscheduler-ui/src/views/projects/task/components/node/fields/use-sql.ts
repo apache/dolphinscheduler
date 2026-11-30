@@ -98,7 +98,7 @@ export function useSql(model: { [field: string]: any }): IJsonItem[] {
       options: sqlResourceOptions,
       props: {
         placeholder: t('project.node.resources_tips'),
-        keyField: 'fullName',
+        keyField: 'key',
         labelField: 'name',
         disabledField: 'disable',
         filterable: true,

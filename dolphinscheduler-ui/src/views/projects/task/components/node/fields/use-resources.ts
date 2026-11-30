@@ -35,6 +35,7 @@ export function useResources(
   interface ResourceOption {
     name: string
     fullName: string
+    key: string
     dirctory: boolean
     disable: boolean
     children?: ResourceOption[]
@@ -68,10 +69,8 @@ export function useResources(
     resources: ResourceOption[]
   ): boolean => {
     const isDirectory = (res: ResourceOption): boolean => {
-      return (
-        res.dirctory &&
-        (fullName === res.fullName || fullName.startsWith(`${res.fullName}/`))
-      )
+      // a file can share a directory's name, walk in only below it
+      return res.dirctory && fullName.startsWith(`${res.fullName}/`)
     }
 
     const processDirectory = (res: ResourceOption): boolean => {
@@ -108,6 +107,8 @@ export function useResources(
   ) => {
     const resourceNode = {
       fullName: fullName,
+      // the key of a file is its path, the stored value
+      key: fullName,
       name: getResourceDirAfter(fullName, parentDir),
       dirctory: false,
       disable: true
@@ -155,7 +156,7 @@ export function useResources(
       clearFilterAfterSelect: false,
       checkStrategy: 'child',
       placeholder: t('project.node.resources_tips'),
-      keyField: 'fullName',
+      keyField: 'key',
       labelField: 'name',
       disabledField: 'disable',
       loading: resourcesLoading,

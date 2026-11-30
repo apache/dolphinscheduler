@@ -234,10 +234,27 @@ class DeleteResourceDtoValidatorTest {
     }
 
     @Test
+    void deleteTheFileRowIsRejectedWhenTheKeyIsAHierarchicalDirectory() {
+        BlobClient exact = mockBlobExists(DIRECTORY, true);
+        @SuppressWarnings("unchecked")
+        Response<BlobProperties> properties = mock(Response.class);
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("x-ms-resource-type", "directory");
+        when(properties.getHeaders()).thenReturn(headers);
+        when(exact.getPropertiesWithResponse(null, null, null)).thenReturn(properties);
+
+        assertThrowServiceException(
+                "Internal Server Error: Thr resource is not exists: " + DIRECTORY,
+                () -> deleteThroughResourceCenter(false));
+        verify(exact, never()).deleteIfExists();
+    }
+
+    @Test
     void deletePercentNamedFileThroughResourceCenter() {
         // only "report%20final.csv" exists, the decoded "report final.csv" does not
         String path = DIRECTORY + "/report%20final.csv";
         BlobClient percentNamed = mockBlobExists(DIRECTORY + "/report%2520final.csv", true);
+        mockPlainBlobProperties(percentNamed);
         BlobClient decoded = mockBlobExists(DIRECTORY + "/report%20final.csv", false);
 
         deleteThroughResourceCenter(path, null);

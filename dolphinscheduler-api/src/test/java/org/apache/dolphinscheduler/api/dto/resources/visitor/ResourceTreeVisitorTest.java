@@ -17,6 +17,8 @@
 
 package org.apache.dolphinscheduler.api.dto.resources.visitor;
 
+import org.apache.dolphinscheduler.api.dto.resources.Directory;
+import org.apache.dolphinscheduler.api.dto.resources.FileLeaf;
 import org.apache.dolphinscheduler.api.dto.resources.ResourceComponent;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 
@@ -68,4 +70,49 @@ public class ResourceTreeVisitorTest {
         Assertions.assertFalse(resourceTreeVisitor.rootNode(resource2, "/default"));
     }
 
+    @Test
+    public void childrenOfASameNamedPairBelongToTheDirectoryOnly() {
+        List<StorageEntity> resourceList = new ArrayList<>();
+        resourceList.add(newEntity("/default/reports", "/default", true));
+        resourceList.add(newEntity("/default/reports", "/default", false));
+        resourceList.add(newEntity("/default/reports/summary.csv", "/default/reports", false));
+
+        List<ResourceComponent> nodes =
+                new ResourceTreeVisitor(resourceList).visit("/default").getChildren();
+
+        Assertions.assertEquals(2, nodes.size());
+        ResourceComponent directory = nodes.get(0);
+        ResourceComponent file = nodes.get(1);
+        Assertions.assertTrue(directory instanceof Directory);
+        Assertions.assertEquals(1, directory.getChildren().size());
+        Assertions.assertTrue(file instanceof FileLeaf);
+        Assertions.assertTrue(file.getChildren().isEmpty());
+        // distinct keys for the selector, the file keeps its path
+        Assertions.assertEquals("/default/reports/", directory.getKey());
+        Assertions.assertEquals("/default/reports", file.getKey());
+    }
+
+    @Test
+    public void aFolderTypedAsAFileKeepsItsChildren() {
+        // other storages type a folder with a dot in its name as a file, its children must stay where they are
+        List<StorageEntity> resourceList = new ArrayList<>();
+        resourceList.add(newEntity("/default/data.v1", "/default", false));
+        resourceList.add(newEntity("/default/data.v1/a.csv", "/default/data.v1", false));
+
+        List<ResourceComponent> nodes =
+                new ResourceTreeVisitor(resourceList).visit("/default").getChildren();
+
+        Assertions.assertEquals(1, nodes.size());
+        Assertions.assertEquals(1, nodes.get(0).getChildren().size());
+        Assertions.assertEquals("/default/data.v1", nodes.get(0).getKey());
+    }
+
+    private static StorageEntity newEntity(String fullName, String pfullName, boolean directory) {
+        StorageEntity entity = new StorageEntity();
+        entity.setFullName(fullName);
+        entity.setPfullName(pfullName);
+        entity.setDirectory(directory);
+        entity.setFileName(fullName.substring(fullName.lastIndexOf('/') + 1));
+        return entity;
+    }
 }

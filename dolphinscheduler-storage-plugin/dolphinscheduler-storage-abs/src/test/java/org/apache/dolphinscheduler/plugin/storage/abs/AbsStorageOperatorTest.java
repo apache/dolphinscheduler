@@ -188,6 +188,28 @@ class AbsStorageOperatorTest {
     }
 
     @Test
+    void lookupOfAnExtensionlessBlobReturnsTheFileTypeAndDeletingItKeepsThePrefix() {
+        BlobContainerClient containerClient = mock(BlobContainerClient.class);
+        mockListBlobsByHierarchy(containerClient);
+        BlobClient file = mockBlobClient(containerClient, "dolphinscheduler/default/resources/dir8/reports");
+        when(file.exists()).thenReturn(true);
+        mockResourceType(file, null);
+        BlobClient child = mockBlobClient(containerClient, "dolphinscheduler/default/resources/dir8/reports/a.csv");
+        AbsStorageOperator storageOperator = createStorageOperator("/dolphinscheduler", containerClient);
+
+        List<StorageEntity> lookup =
+                storageOperator.listStorageEntity("dolphinscheduler/default/resources/dir8/reports", false);
+
+        assertEquals(1, lookup.size());
+        assertFalse(lookup.get(0).isDirectory());
+        // a client that reuses the type of the lookup for the delete
+        storageOperator.delete(lookup.get(0).getFullName(), true, lookup.get(0).isDirectory());
+
+        verify(file).deleteIfExists();
+        verify(child, never()).deleteIfExists();
+    }
+
+    @Test
     void listStorageEntityOfEmptyDirectoryReturnsEmptyList() {
         BlobContainerClient containerClient = mock(BlobContainerClient.class);
         mockListBlobsByHierarchy(containerClient);
@@ -366,6 +388,8 @@ class AbsStorageOperatorTest {
     void deleteFileOnlyRemovesThatBlob() {
         BlobContainerClient containerClient = mock(BlobContainerClient.class);
         BlobClient file = mockBlobClient(containerClient, "dolphinscheduler/default/resources/a.sh");
+        when(file.exists()).thenReturn(true);
+        mockResourceType(file, null);
         AbsStorageOperator storageOperator = createStorageOperator("/dolphinscheduler", containerClient);
 
         storageOperator.delete("dolphinscheduler/default/resources/a.sh", true);
@@ -555,6 +579,50 @@ class AbsStorageOperatorTest {
     }
 
     @Test
+    void deleteWithTheFileTypeKeepsAnEmptyHierarchicalDirectory() {
+        BlobContainerClient containerClient = mock(BlobContainerClient.class);
+        BlobClient directory = mockBlobClient(containerClient, "dolphinscheduler/default/resources/dir9/empty");
+        when(directory.exists()).thenReturn(true);
+        mockResourceType(directory, "directory");
+        AbsStorageOperator storageOperator = createStorageOperator("/dolphinscheduler", containerClient);
+
+        storageOperator.delete("dolphinscheduler/default/resources/dir9/empty", false, false);
+
+        verify(directory, never()).deleteIfExists();
+        verify(directory, never()).deleteIfExistsWithResponse(any(), any(), any(), any());
+    }
+
+    @Test
+    void deleteWithoutTheTypeRemovesANonEmptyDottedHierarchicalDirectory() {
+        BlobContainerClient containerClient = mock(BlobContainerClient.class);
+        BlobClient directory = mockBlobClient(containerClient, "dolphinscheduler/default/resources/dir9/data.v1");
+        when(directory.exists()).thenReturn(true);
+        mockResourceType(directory, "directory");
+        BlobClient child = mockBlobClient(containerClient, "dolphinscheduler/default/resources/dir9/data.v1/a.csv");
+        mockListBlobs(containerClient, "dolphinscheduler/default/resources/dir9/data.v1/",
+                "dolphinscheduler/default/resources/dir9/data.v1/a.csv");
+        AbsStorageOperator storageOperator = createStorageOperator("/dolphinscheduler", containerClient);
+
+        storageOperator.delete("dolphinscheduler/default/resources/dir9/data.v1", true);
+
+        InOrder inOrder = inOrder(child, directory);
+        inOrder.verify(child).deleteIfExists();
+        inOrder.verify(directory).deleteIfExistsWithResponse(any(), any(), any(), any());
+        verify(directory, never()).deleteIfExists();
+    }
+
+    @Test
+    void existsForRecursiveDeleteOfAFileDoesNotAcceptAHierarchicalDirectory() {
+        BlobContainerClient containerClient = mock(BlobContainerClient.class);
+        BlobClient directory = mockBlobClient(containerClient, "dolphinscheduler/default/resources/dir9/empty");
+        when(directory.exists()).thenReturn(true);
+        mockResourceType(directory, "directory");
+        AbsStorageOperator storageOperator = createStorageOperator("/dolphinscheduler", containerClient);
+
+        assertFalse(storageOperator.existsForRecursiveDelete("dolphinscheduler/default/resources/dir9/empty", false));
+    }
+
+    @Test
     void existsOfAFileChecksTheFileOnly() {
         BlobContainerClient containerClient = mock(BlobContainerClient.class);
         mockBlobExists(containerClient, "dolphinscheduler/default/resources/a.sh", true);
@@ -605,6 +673,12 @@ class AbsStorageOperatorTest {
         BlobStorageException thrown =
                 assertThrows(BlobStorageException.class, () -> storageOperator.delete(directory, false));
         assertEquals(409, thrown.getStatusCode());
+    }
+
+    private void mockNotFound(BlobClient client) {
+        BlobStorageException missing = mock(BlobStorageException.class);
+        when(missing.getStatusCode()).thenReturn(404);
+        when(client.getPropertiesWithResponse(null, null, null)).thenThrow(missing);
     }
 
     private void mockResourceType(BlobClient client, String type) {
@@ -670,6 +744,10 @@ class AbsStorageOperatorTest {
         blobsByPrefix.put("dolphinscheduler/default/resources/dir7/reports.v1", Arrays.asList(
                 newFileBlobItem("dolphinscheduler/default/resources/dir7/reports.v1"),
                 new BlobItem().setName("dolphinscheduler/default/resources/dir7/reports.v1/").setIsPrefix(true)));
+        // a plain blob without an extension next to a directory with its name
+        blobsByPrefix.put("dolphinscheduler/default/resources/dir8/reports", Arrays.asList(
+                newFileBlobItem("dolphinscheduler/default/resources/dir8/reports"),
+                new BlobItem().setName("dolphinscheduler/default/resources/dir8/reports/").setIsPrefix(true)));
         // with a hierarchical namespace a directory is a blob flagged as folder, next to its prefix if not empty
         blobsByPrefix.put("dolphinscheduler/default/resources/dir6/", Arrays.asList(
                 newHierarchicalDirectoryBlobItem("dolphinscheduler/default/resources/dir6/empty"),
