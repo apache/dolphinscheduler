@@ -464,6 +464,10 @@ export default {
       'Resources with the same file name cannot both be selected, as Spark stages them under the file name',
     hash_in_keytab_tips:
       'A keytab with "#" in its name cannot be selected, as YARN staging would cut the name at the "#"',
+    glob_in_resource_tips:
+      'Resources with glob characters (* ? [ ] { } \\) in their names cannot be selected, as Spark would resolve them as patterns',
+    flag_in_others_tips:
+      'This flag is also set in Option Parameters, remove it from there or clear the dedicated field, as Spark keeps only the last value',
     custom_parameters: 'Custom Parameters',
     copy_success: 'Copy success',
     copy_failed: 'The browser does not support automatic copying',

@@ -447,6 +447,10 @@ export default {
       '不能同时选择文件名相同的资源，Spark 会按文件名分发这些文件',
     hash_in_keytab_tips:
       '不能选择名称中包含 # 的 keytab，YARN staging 会把 # 后的部分截断',
+    glob_in_resource_tips:
+      '不能选择名称中包含通配符（* ? [ ] { } \\）的资源，Spark 会把它们当作模式解析',
+    flag_in_others_tips:
+      '该参数也出现在选项参数中，请从选项参数删除或清空专用字段，Spark 只保留最后一个值',
     resources_loading_tips: '资源列表加载中，请稍后重试',
     resources_load_failed_tips: '资源列表加载失败，请稍后重试',
     custom_parameters: '自定义参数',

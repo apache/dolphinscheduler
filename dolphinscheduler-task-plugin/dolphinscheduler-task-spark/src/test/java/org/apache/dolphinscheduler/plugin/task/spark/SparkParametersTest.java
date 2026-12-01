@@ -309,4 +309,140 @@ public class SparkParametersTest {
         sparkParameters.setKeytab(keytab);
         Assertions.assertFalse(sparkParameters.checkParameters());
     }
+
+    @Test
+    public void testCheckParametersGlobInPyFiles() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("main.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile = new ResourceInfo();
+        pyFile.setResourceName("/dir/deps[3].zip");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile));
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersGlobInArchives() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/dir/deps*.tar.gz");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersMainScriptBasenameCollidesWithPyFile() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("/jobs/normalize.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile = new ResourceInfo();
+        pyFile.setResourceName("/shared/normalize.py");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile));
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersJavaMainJarBasenameDoesNotCollide() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("/jobs/normalize.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/shared/normalize.jar");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        Assertions.assertTrue(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersPyFilesFlagInOthersWithFieldSet() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("main.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile = new ResourceInfo();
+        pyFile.setResourceName("/a/dep.py");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile));
+        sparkParameters.setOthers("--py-files /legacy/deps.zip");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersArchivesFlagInOthersWithFieldSet() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/a/env.zip");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        sparkParameters.setOthers("--archives /legacy/old.zip#env");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersPrincipalFlagInOthersWithFieldSet() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        sparkParameters.setPrincipal("user@REALM");
+        ResourceInfo keytab = new ResourceInfo();
+        keytab.setResourceName("user.keytab");
+        sparkParameters.setKeytab(keytab);
+        sparkParameters.setOthers("--principal legacy@REALM");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersKeytabFlagInOthersWithFieldSet() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        sparkParameters.setPrincipal("user@REALM");
+        ResourceInfo keytab = new ResourceInfo();
+        keytab.setResourceName("user.keytab");
+        sparkParameters.setKeytab(keytab);
+        sparkParameters.setOthers("--keytab /legacy/user.keytab");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersFlagInOthersEqualsFormWithFieldSet() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("main.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile = new ResourceInfo();
+        pyFile.setResourceName("/a/dep.py");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile));
+        sparkParameters.setOthers("--py-files=/legacy/deps.zip");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersFlagInOthersWithoutFieldsIsValid() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        sparkParameters.setOthers(
+                "--py-files /legacy/deps.zip --archives /legacy/old.zip#env --principal legacy@REALM --keytab /legacy/user.keytab");
+        Assertions.assertTrue(sparkParameters.checkParameters());
+    }
 }

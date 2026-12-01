@@ -160,26 +160,32 @@ public class SparkParameters extends AbstractParameters {
         boolean kerberosValid = keytabValid && hasPrincipal == hasKeytab;
         /**
          * Spark splits --py-files/--archives on commas without an escape syntax, so resource
-         * names containing commas cannot be preserved through the list parsing. Every supplied
-         * entry must also carry a resource name: a null entry or an empty object would
-         * otherwise fail later at download or command generation.
+         * names containing commas cannot be preserved through the list parsing. Spark also
+         * hands each entry to Hadoop's glob resolution, where the characters *?[]{}\ of a
+         * decoded path are read as glob syntax: a bracketed name can resolve to a different
+         * file or be dropped from the list. Every supplied entry must also carry a resource
+         * name: a null entry or an empty object would otherwise fail later at download or
+         * command generation.
          */
         boolean pyFilesValid = pyFiles == null
-                || pyFiles.stream().allMatch(pyFile -> pyFile != null
-                        && StringUtils.isNotBlank(pyFile.getResourceName())
-                        && !StringUtils.contains(pyFile.getResourceName(), ","));
+                || pyFiles.stream().allMatch(pyFile -> isAcceptableResourceName(pyFile));
         boolean archivesValid = archives == null
-                || archives.stream().allMatch(archive -> archive != null
-                        && StringUtils.isNotBlank(archive.getResourceName())
-                        && !StringUtils.contains(archive.getResourceName(), ","));
+                || archives.stream().allMatch(archive -> isAcceptableResourceName(archive));
         /**
          * Spark's YARN client stages --py-files/--archives entries under their file name, so a
          * duplicate basename across the two lists aborts the submission or silently skips one
          * of the entries. The check runs unconditionally: a save-time YARN detection would be
-         * fragile, and the collision cannot be preserved in any deploy mode anyway.
+         * fragile, and the collision cannot be preserved in any deploy mode anyway. A PYTHON
+         * main script joins the check as well: it keeps its file name during staging, while a
+         * Java/Scala application jar is renamed to __app__.jar and never collides.
          */
         boolean basenamesUnique = true;
-        if (pyFiles != null || archives != null) {
+        Set<String> basenames = new HashSet<>();
+        if (programType == ProgramType.PYTHON && mainJar != null
+                && StringUtils.isNotBlank(mainJar.getResourceName())) {
+            basenamesUnique = isBasenameUnique(mainJar.getResourceName(), basenames);
+        }
+        if (basenamesUnique && (pyFiles != null || archives != null)) {
             List<ResourceInfo> pyFilesAndArchives = new ArrayList<>();
             if (pyFiles != null) {
                 pyFilesAndArchives.addAll(pyFiles);
@@ -187,18 +193,64 @@ public class SparkParameters extends AbstractParameters {
             if (archives != null) {
                 pyFilesAndArchives.addAll(archives);
             }
-            Set<String> basenames = new HashSet<>();
             for (ResourceInfo resource : pyFilesAndArchives) {
                 if (resource == null || StringUtils.isBlank(resource.getResourceName())) {
                     continue;
                 }
-                basenamesUnique = basenames.add(StringUtils.substringAfterLast(resource.getResourceName(), "/"));
+                basenamesUnique = isBasenameUnique(resource.getResourceName(), basenames);
                 if (!basenamesUnique) {
                     break;
                 }
             }
         }
-        return baseValid && kerberosValid && pyFilesValid && archivesValid && basenamesUnique;
+        /**
+         * Option Parameters are appended to the command before the dedicated fields, and
+         * Spark keeps the last occurrence of a repeated flag. A flag both in Option
+         * Parameters and in a dedicated field would therefore silently drop the Option
+         * Parameters value, so overlapping flags are rejected when the dedicated field is set.
+         */
+        boolean othersFlagsValid =
+                !containsOverridingFlag(others, SparkConstants.PY_FILES, pyFiles != null && !pyFiles.isEmpty())
+                        && !containsOverridingFlag(others, SparkConstants.ARCHIVES,
+                                archives != null && !archives.isEmpty())
+                        && !containsOverridingFlag(others, SparkConstants.PRINCIPAL, StringUtils.isNotBlank(principal))
+                        && !containsOverridingFlag(others, SparkConstants.KEYTAB,
+                                keytab != null && StringUtils.isNotBlank(keytab.getResourceName()));
+        return baseValid && kerberosValid && pyFilesValid && archivesValid && basenamesUnique && othersFlagsValid;
+    }
+
+    /**
+     * A resource name must be present, must not contain a comma (Spark splits the
+     * --py-files/--archives lists on commas with no escape syntax) and must not contain
+     * glob syntax characters (Hadoop resolves the decoded path as a glob pattern).
+     */
+    private boolean isAcceptableResourceName(ResourceInfo resource) {
+        if (resource == null || StringUtils.isBlank(resource.getResourceName())) {
+            return false;
+        }
+        String name = resource.getResourceName();
+        return !StringUtils.containsAny(name, ",", "*", "?", "[", "]", "{", "}", "\\");
+    }
+
+    private boolean isBasenameUnique(String resourceName, Set<String> basenames) {
+        return basenames.add(StringUtils.substringAfterLast(resourceName, "/"));
+    }
+
+    /**
+     * Scans the whitespace-separated tokens of Option Parameters for the given flag. A token
+     * matches when it is the flag itself or uses the --flag=value form, so quoted values
+     * survive; a flag whose dedicated field is unset stays allowed for legacy tasks.
+     */
+    private boolean containsOverridingFlag(String others, String flag, boolean fieldSet) {
+        if (!fieldSet || StringUtils.isBlank(others)) {
+            return false;
+        }
+        for (String token : others.trim().split("\\s+")) {
+            if (token.equals(flag) || token.startsWith(flag + "=")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
