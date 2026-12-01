@@ -51,10 +51,12 @@ import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.WEEK_FIR
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.WEEK_LAST_DAY;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.YEAR_WEEK;
 
+import org.apache.dolphinscheduler.common.thread.ThreadLocalContext;
 import org.apache.dolphinscheduler.common.utils.DateUtils;
 
 import org.apache.commons.lang3.StringUtils;
 
+import java.time.ZoneId;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -62,6 +64,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Stack;
+import java.util.regex.Pattern;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -306,16 +309,16 @@ public class TimePlaceholderUtils {
 
         String targetDate = "";
         try {
-
             if (dataFormat.contains(COMMA)) {
                 String param1 = dataFormat.split(COMMA)[0];
                 String param2 = dataFormat.split(COMMA)[1];
                 dataFormat = param1;
 
-                targetDate = transformYearWeek(date, dataFormat, calculate(param2));
-
+                Map.Entry<Date, String> baseEntry = calcFormatOffset(dataFormat, date);
+                targetDate = transformYearWeek(baseEntry.getKey(), baseEntry.getValue(), calculate(param2));
             } else {
-                targetDate = transformYearWeek(date, dataFormat, 1);
+                Map.Entry<Date, String> baseEntry = calcFormatOffset(dataFormat, date);
+                targetDate = transformYearWeek(baseEntry.getKey(), baseEntry.getValue(), 1);
             }
         } catch (Exception e) {
             throw new RuntimeException("expression not valid");
@@ -364,7 +367,11 @@ public class TimePlaceholderUtils {
 
         int weekOfYear = calendar.get(Calendar.WEEK_OF_YEAR);
 
-        int year = calendar.get(Calendar.YEAR);
+        // WEEK_OF_YEAR may belong to the previous or the next week-year around New Year:
+        // 2027-01-01 is in 2026-W53, and 2025-12-29 starts 2026-W01. getWeekYear() returns the year
+        // that WEEK_OF_YEAR belongs to, so the pair stays consistent and no week 53 is reported for a
+        // 52-week year.
+        int year = calendar.getWeekYear();
 
         String weekYearStr = "";
         if (weekOfYear < 10 && format.contains(HYPHEN)) {
@@ -447,11 +454,15 @@ public class TimePlaceholderUtils {
         if (params.length == 2) {
             String dateFormat = params[0];
             String dayExpr = params[1];
+            Map.Entry<Date, String> baseEntry = calcFormatOffset(dateFormat, date);
+            Date baseDate = baseEntry.getKey();
+            String cleanFormat = baseEntry.getValue();
+
             Integer day = calculate(dayExpr);
-            Date targetDate = DateUtils.getFirstDayOfMonth(date);
+            Date targetDate = DateUtils.getFirstDayOfMonth(baseDate);
             targetDate = addDays(targetDate, day);
 
-            return new AbstractMap.SimpleImmutableEntry<>(targetDate, dateFormat);
+            return new AbstractMap.SimpleImmutableEntry<>(targetDate, cleanFormat);
         }
 
         throw new RuntimeException("expression not valid");
@@ -471,11 +482,15 @@ public class TimePlaceholderUtils {
         if (params.length == 2) {
             String dateFormat = params[0];
             String dayExpr = params[1];
+            Map.Entry<Date, String> baseEntry = calcFormatOffset(dateFormat, date);
+            Date baseDate = baseEntry.getKey();
+            String cleanFormat = baseEntry.getValue();
+
             Integer day = calculate(dayExpr);
-            Date targetDate = DateUtils.getLastDayOfMonth(date);
+            Date targetDate = DateUtils.getLastDayOfMonth(baseDate);
             targetDate = addDays(targetDate, day);
 
-            return new AbstractMap.SimpleImmutableEntry<>(targetDate, dateFormat);
+            return new AbstractMap.SimpleImmutableEntry<>(targetDate, cleanFormat);
         }
 
         throw new RuntimeException("expression not valid");
@@ -495,66 +510,89 @@ public class TimePlaceholderUtils {
         switch (keyDate) {
             case MONTH_FIRST_DAY:
                 dataFormat = expression.substring(MONTH_FIRST_DAY.length() + 1, expression.length() - 1);
-
+                String monthFirstOffset = null;
                 if (dataFormat.contains(COMMA)) {
-                    String param1 = dataFormat.split(COMMA)[0];
-                    String param2 = dataFormat.split(COMMA)[1];
-                    dataFormat = param1;
+                    String[] parts = dataFormat.split(COMMA);
+                    dataFormat = parts[0];
+                    monthFirstOffset = parts[1];
+                }
+                Map.Entry<Date, String> monthFirstBaseEntry = calcFormatOffset(dataFormat, date);
+                Date monthFirstBaseDate = monthFirstBaseEntry.getKey();
+                dataFormat = monthFirstBaseEntry.getValue();
 
-                    targetDate = addMonths(DateUtils.getFirstDayOfMonth(date), calculate(param2));
+                if (monthFirstOffset != null) {
+                    targetDate =
+                            addMonths(DateUtils.getFirstDayOfMonth(monthFirstBaseDate), calculate(monthFirstOffset));
                 } else {
-                    targetDate = DateUtils.getFirstDayOfMonth(date);
+                    targetDate = DateUtils.getFirstDayOfMonth(monthFirstBaseDate);
                 }
 
                 break;
             case MONTH_LAST_DAY:
                 dataFormat = expression.substring(MONTH_LAST_DAY.length() + 1, expression.length() - 1);
-
+                String monthLastOffset = null;
                 if (dataFormat.contains(COMMA)) {
-                    String param1 = dataFormat.split(COMMA)[0];
-                    String param2 = dataFormat.split(COMMA)[1];
-                    dataFormat = param1;
+                    String[] parts = dataFormat.split(COMMA);
+                    dataFormat = parts[0];
+                    monthLastOffset = parts[1];
+                }
+                Map.Entry<Date, String> monthLastBaseEntry = calcFormatOffset(dataFormat, date);
+                Date monthLastBaseDate = monthLastBaseEntry.getKey();
+                dataFormat = monthLastBaseEntry.getValue();
 
-                    Date lastMonthDay = addMonths(date, calculate(param2));
-
+                if (monthLastOffset != null) {
+                    Date lastMonthDay = addMonths(monthLastBaseDate, calculate(monthLastOffset));
                     targetDate = DateUtils.getLastDayOfMonth(lastMonthDay);
-
                 } else {
-                    targetDate = DateUtils.getLastDayOfMonth(date);
+                    targetDate = DateUtils.getLastDayOfMonth(monthLastBaseDate);
                 }
                 break;
             case THIS_DAY:
                 dataFormat = expression.substring(THIS_DAY.length() + 1, expression.length() - 1);
-                targetDate = addDays(date, 0);
+                Map.Entry<Date, String> thisDayBaseEntry = calcFormatOffset(dataFormat, date);
+                targetDate = addDays(thisDayBaseEntry.getKey(), 0);
+                dataFormat = thisDayBaseEntry.getValue();
                 break;
             case LAST_DAY:
                 dataFormat = expression.substring(LAST_DAY.length() + 1, expression.length() - 1);
-                targetDate = addDays(date, -1);
+                Map.Entry<Date, String> lastDayBaseEntry = calcFormatOffset(dataFormat, date);
+                targetDate = addDays(lastDayBaseEntry.getKey(), -1);
+                dataFormat = lastDayBaseEntry.getValue();
                 break;
             case WEEK_FIRST_DAY:
                 dataFormat = expression.substring(WEEK_FIRST_DAY.length() + 1, expression.length() - 1);
-
+                String weekFirstOffset = null;
                 if (dataFormat.contains(COMMA)) {
-                    String param1 = dataFormat.split(COMMA)[0];
-                    String param2 = dataFormat.split(COMMA)[1];
-                    dataFormat = param1;
+                    String[] parts = dataFormat.split(COMMA);
+                    dataFormat = parts[0];
+                    weekFirstOffset = parts[1];
+                }
+                Map.Entry<Date, String> weekFirstBaseEntry = calcFormatOffset(dataFormat, date);
+                Date weekFirstBaseDate = weekFirstBaseEntry.getKey();
+                dataFormat = weekFirstBaseEntry.getValue();
 
-                    targetDate = addWeeks(DateUtils.getMonday(date), calculate(param2));
+                if (weekFirstOffset != null) {
+                    targetDate = addWeeks(DateUtils.getMonday(weekFirstBaseDate), calculate(weekFirstOffset));
                 } else {
-                    targetDate = addWeeks(DateUtils.getMonday(date), 0);
+                    targetDate = addWeeks(DateUtils.getMonday(weekFirstBaseDate), 0);
                 }
                 break;
             case WEEK_LAST_DAY:
                 dataFormat = expression.substring(WEEK_LAST_DAY.length() + 1, expression.length() - 1);
-
+                String weekLastOffset = null;
                 if (dataFormat.contains(COMMA)) {
-                    String param1 = dataFormat.split(COMMA)[0];
-                    String param2 = dataFormat.split(COMMA)[1];
-                    dataFormat = param1;
+                    String[] parts = dataFormat.split(COMMA);
+                    dataFormat = parts[0];
+                    weekLastOffset = parts[1];
+                }
+                Map.Entry<Date, String> weekLastBaseEntry = calcFormatOffset(dataFormat, date);
+                Date weekLastBaseDate = weekLastBaseEntry.getKey();
+                dataFormat = weekLastBaseEntry.getValue();
 
-                    targetDate = addWeeks(DateUtils.getSunday(date), calculate(param2));
+                if (weekLastOffset != null) {
+                    targetDate = addWeeks(DateUtils.getSunday(weekLastBaseDate), calculate(weekLastOffset));
                 } else {
-                    targetDate = addWeeks(DateUtils.getSunday(date), 0);
+                    targetDate = addWeeks(DateUtils.getSunday(weekLastBaseDate), 0);
                 }
                 break;
             default:
@@ -579,10 +617,14 @@ public class TimePlaceholderUtils {
         if (params.length == 2) {
             String dateFormat = params[0];
             String dayExpr = params[1];
+            Map.Entry<Date, String> baseEntry = calcFormatOffset(dateFormat, date);
+            Date baseDate = baseEntry.getKey();
+            String cleanFormat = baseEntry.getValue();
+
             Integer day = calculate(dayExpr);
-            Date targetDate = DateUtils.getMonday(date);
+            Date targetDate = DateUtils.getMonday(baseDate);
             targetDate = addDays(targetDate, day);
-            return new AbstractMap.SimpleImmutableEntry<>(targetDate, dateFormat);
+            return new AbstractMap.SimpleImmutableEntry<>(targetDate, cleanFormat);
         }
 
         throw new RuntimeException("expression not valid");
@@ -602,11 +644,15 @@ public class TimePlaceholderUtils {
         if (params.length == 2) {
             String dateFormat = params[0];
             String dayExpr = params[1];
+            Map.Entry<Date, String> baseEntry = calcFormatOffset(dateFormat, date);
+            Date baseDate = baseEntry.getKey();
+            String cleanFormat = baseEntry.getValue();
+
             Integer day = calculate(dayExpr);
-            Date targetDate = DateUtils.getSunday(date);
+            Date targetDate = DateUtils.getSunday(baseDate);
             targetDate = addDays(targetDate, day);
 
-            return new AbstractMap.SimpleImmutableEntry<>(targetDate, dateFormat);
+            return new AbstractMap.SimpleImmutableEntry<>(targetDate, cleanFormat);
         }
 
         throw new RuntimeException("Expression not valid");
@@ -626,17 +672,33 @@ public class TimePlaceholderUtils {
         if (params.length == 2) {
             String dateFormat = params[0];
             String monthExpr = params[1];
-            Integer addMonth = calculate(monthExpr);
-            Date targetDate = addMonths(date, addMonth);
+            Map.Entry<Date, String> baseEntry = calcFormatOffset(dateFormat, date);
+            Date baseDate = baseEntry.getKey();
+            String cleanFormat = baseEntry.getValue();
 
-            return new AbstractMap.SimpleImmutableEntry<>(targetDate, dateFormat);
+            Integer addMonth = calculate(monthExpr);
+            Date targetDate = addMonths(baseDate, addMonth);
+
+            return new AbstractMap.SimpleImmutableEntry<>(targetDate, cleanFormat);
         }
 
         throw new RuntimeException("expression not valid");
     }
 
     /**
+     * Matches a timezone offset literal appended to the date format argument of a boundary function,
+     * such as 0800 in month_first_day(yyyy-MM-dd+0800) or 08:00 in month_first_day(yyyy-MM-dd+08:00).
+     * Timezone offsets range from UTC-12:00 to UTC+14:00, so only hours up to 14 with minutes up to
+     * 59 are accepted. Standard placeholders are not affected by this pattern: their operands always
+     * keep the legacy numeric day-offset semantics.
+     */
+    private static final Pattern TIMEZONE_PATTERN =
+            Pattern.compile("^((?:0\\d|1[0-4])[0-5]\\d|(?:0\\d|1[0-4]):[0-5]\\d)$");
+
+    /**
      * calculate time expression
+     * <p> Keeps the legacy semantics of standard placeholders such as $[yyyyMMdd+1400]: the operand
+     * after the last '+'/'-' sign is always evaluated as a numeric offset expression.
      *
      * @param expression expresstion
      * @param date       date
@@ -648,7 +710,7 @@ public class TimePlaceholderUtils {
 
             if (Character.isDigit(expression.charAt(index + 1))) {
                 String addMinuteExpr = expression.substring(index + 1);
-                Date targetDate = addMinutes(date, calcMinutes(addMinuteExpr));
+                Date targetDate = addOffset(date, addMinuteExpr, 1);
                 String dateFormat = expression.substring(0, index);
 
                 return new AbstractMap.SimpleImmutableEntry<>(targetDate, dateFormat);
@@ -658,18 +720,163 @@ public class TimePlaceholderUtils {
 
             if (Character.isDigit(expression.charAt(index + 1))) {
                 String addMinuteExpr = expression.substring(index + 1);
-                Date targetDate = addMinutes(date, 0 - calcMinutes(addMinuteExpr));
+                Date targetDate = addOffset(date, addMinuteExpr, -1);
                 String dateFormat = expression.substring(0, index);
 
                 return new AbstractMap.SimpleImmutableEntry<>(targetDate, dateFormat);
             }
 
-            // yyyy-MM-dd/HH:mm:ss
+            // yyyy-MM-dd
             return new AbstractMap.SimpleImmutableEntry<>(date, expression);
         }
 
         // $[HHmmss]
         return new AbstractMap.SimpleImmutableEntry<>(date, expression);
+    }
+
+    /**
+     * Resolves the date format argument of a boundary function, e.g. month_first_day(yyyy-MM-dd-1):
+     * when the format carries a trailing offset expression the base date is shifted and the offset is
+     * stripped from the returned format. Tails that are not arithmetic offsets - timezone literals
+     * such as +0800 or +08:00, or quoted literal suffixes such as +08:00' (CST)' - stay in the format.
+     *
+     * @param format date format, possibly with a trailing offset
+     * @param date   date
+     * @return base date after applying the offset, and the date format without the offset
+     */
+    private static Map.Entry<Date, String> calcFormatOffset(String format, Date date) {
+        int opIndex = findFormatOffsetIndex(format);
+        if (opIndex == -1) {
+            return new AbstractMap.SimpleImmutableEntry<>(date, format);
+        }
+
+        char op = format.charAt(opIndex);
+        String addMinuteExpr = format.substring(opIndex + 1);
+        String dateFormat = format.substring(0, opIndex);
+
+        // arithmetic failures are propagated, formatTimeExpression decides how to handle them
+        Date targetDate = addOffset(date, addMinuteExpr, op == ADD_CHAR ? 1 : -1);
+        return new AbstractMap.SimpleImmutableEntry<>(targetDate, dateFormat);
+    }
+
+    /**
+     * Applies a trailing offset operand to the base date.
+     * <p>An operand without a division is a number of whole days, so it is applied with
+     * calendar-day arithmetic: adding minutes would add a fixed duration of 24 hours per day and
+     * land an hour off whenever the range crosses a daylight saving time transition. An operand
+     * containing a division keeps the legacy minute semantics, e.g. -1000/24/60 means -1000 minutes.
+     *
+     * @param date             base date
+     * @param offsetExpression trailing offset operand, without its leading sign
+     * @param sign             1 for an addition, -1 for a subtraction
+     * @return shifted date
+     */
+    private static Date addOffset(Date date, String offsetExpression, int sign) {
+        if (offsetExpression.indexOf(DIVISION_CHAR) == -1) {
+            return addCalendarDays(date, sign * calculate(offsetExpression));
+        }
+        return addMinutes(date, sign * calcMinutes(offsetExpression));
+    }
+
+    /**
+     * Adds whole calendar days in the effective request timezone.
+     * <p>The placeholder is parsed and formatted in the timezone stored in {@link ThreadLocalContext},
+     * but {@code DateUtils.addDays} uses {@link Calendar#getInstance()} and therefore the JVM default
+     * timezone. When the two differ, applying the day offset in the JVM zone and formatting the result
+     * in the request zone would shift the hour across a DST transition - the very bug this change
+     * fixes. Shifting the local date in the request zone keeps the arithmetic and the formatting in
+     * the same timezone.
+     * <p>The shift is done on a {@link ZonedDateTime} rather than a {@link java.time.LocalDateTime}, so the
+     * original UTC offset is available while the local time is resolved. Converting through a
+     * {@code LocalDateTime} would discard it, and a local time that occurs twice - the hour repeated when
+     * daylight saving time ends - would then always resolve to the earlier occurrence: a zero-day offset
+     * would move the instant by one hour even though nothing was added. Keeping the zoned value makes
+     * {@code plusDays} retain the previous offset whenever the result is ambiguous.
+     *
+     * @param date   base date
+     * @param amount number of calendar days to add (negative to subtract)
+     * @return shifted date
+     */
+    private static Date addCalendarDays(Date date, int amount) {
+        String timezone = ThreadLocalContext.getTimezone();
+        ZoneId zoneId = StringUtils.isNotEmpty(timezone) ? ZoneId.of(timezone) : ZoneId.systemDefault();
+        return Date.from(date.toInstant().atZone(zoneId).plusDays(amount).toInstant());
+    }
+
+    /**
+     * Finds the index of the arithmetic operator ('+' or '-') that separates the date format from a
+     * complete trailing offset expression, ignoring operators inside single-quoted literals. The
+     * boundary is the first sign whose entire remainder is an arithmetic expression: timezone
+     * literals such as +08:00 or +0800 fail the arithmetic check and stay part of the format, while
+     * unary signs inside the offset (e.g. the '-' in yyyy-MM-dd-7*-1) remain part of the operand.
+     *
+     * @param format date format, possibly with a trailing offset
+     * @return index of operator, or -1 when the format has no trailing offset
+     */
+    private static int findFormatOffsetIndex(String format) {
+        if (StringUtils.isEmpty(format)) {
+            return -1;
+        }
+
+        boolean inQuote = false;
+        for (int i = 0; i < format.length(); i++) {
+            char c = format.charAt(i);
+            if (c == '\'') {
+                if (i + 1 < format.length() && format.charAt(i + 1) == '\'') {
+                    // escaped quote ('') inside a literal
+                    i++;
+                } else {
+                    inQuote = !inQuote;
+                }
+            } else if (!inQuote && (c == '+' || c == '-') && i + 1 < format.length()
+                    && Character.isDigit(format.charAt(i + 1))) {
+                String operand = format.substring(i + 1).trim();
+                // a tail that cannot be arithmetic (e.g. +08:00' (CST)'), a timezone offset literal
+                // (e.g. +0800), or an arithmetic tail starting with a timezone literal (e.g. 0800-1)
+                // belongs to the date format rather than to an offset
+                if (isArithmeticExpression(operand) && !isTimezoneOffsetLiteral(operand)
+                        && !startsWithTimezoneOffsetLiteral(operand)) {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * @param operand candidate offset expression
+     * @return whether the operand consists only of arithmetic characters (digits, operators,
+     *         parentheses and whitespace)
+     */
+    private static boolean isArithmeticExpression(String operand) {
+        for (int i = 0; i < operand.length(); i++) {
+            char c = operand.charAt(i);
+            if (!Character.isDigit(c) && c != '+' && c != '-' && c != '*' && c != '/' && c != '(' && c != ')'
+                    && !Character.isWhitespace(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isTimezoneOffsetLiteral(String operand) {
+        if (StringUtils.isEmpty(operand)) {
+            return false;
+        }
+        return TIMEZONE_PATTERN.matcher(operand).matches();
+    }
+
+    /**
+     * @param operand candidate offset expression
+     * @return whether the operand is a timezone offset literal immediately followed by another sign,
+     *         e.g. the 0800-1 in +0800-1, so the sign belongs to the date format rather than to an
+     *         arithmetic offset. Continuations of the same arithmetic expression, such as the /
+     *         in 1000/24/60 or the digits of 10000, are complete operands and are not affected.
+     */
+    private static boolean startsWithTimezoneOffsetLiteral(String operand) {
+        return operand.length() > 4 && TIMEZONE_PATTERN.matcher(operand.substring(0, 4)).matches()
+                && (operand.charAt(4) == '+' || operand.charAt(4) == '-');
     }
 
     /**

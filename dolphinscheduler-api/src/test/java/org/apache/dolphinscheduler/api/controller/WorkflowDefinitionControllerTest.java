@@ -26,6 +26,7 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowDefinitionServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.vo.WorkflowDefinitionCopyVO;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
@@ -191,31 +192,47 @@ public class WorkflowDefinitionControllerTest {
     }
 
     @Test
-    public void testBatchCopyWorkflowDefinition() {
+    public void testQueryWorkflowDefinitionByVersionMasksSensitiveParameters() {
         long projectCode = 1L;
-        long targetProjectCode = 2L;
-        String code = "1";
+        long code = 1L;
+        int version = 2;
+        WorkflowDefinitionLog definition = new WorkflowDefinitionLog();
+        definition.setCode(code);
+        definition.setVersion(version);
+        definition.setGlobalParams(sensitiveGlobalParams());
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskParams(sensitiveTaskParams());
+        DagData dagData = new DagData(definition, Collections.emptyList(), Collections.singletonList(task));
+        Mockito.when(processDefinitionService.queryWorkflowDefinitionByVersion(user, projectCode, code, version))
+                .thenReturn(dagData);
 
-        doNothing().when(processDefinitionService)
-                .batchCopyWorkflowDefinition(user, projectCode, code, targetProjectCode);
-        Result<Void> response =
-                workflowDefinitionController.copyWorkflowDefinition(user, projectCode, code, targetProjectCode);
+        Result<DagData> response =
+                workflowDefinitionController.queryWorkflowDefinitionByVersion(user, projectCode, code, version);
 
-        Assertions.assertTrue(response != null && response.isSuccess());
+        Assertions.assertTrue(response.isSuccess());
+        Assertions.assertEquals(version, response.getData().getWorkflowDefinition().getVersion());
+        assertMaskedAndOriginalUnchanged(definition.getGlobalParams(),
+                response.getData().getWorkflowDefinition().getGlobalParams());
+        assertMaskedAndOriginalUnchanged(task.getTaskParams(),
+                response.getData().getTaskDefinitionList().get(0).getTaskParams());
     }
 
     @Test
-    public void testBatchMoveWorkflowDefinition() {
+    public void testBatchCopyWorkflowDefinition() {
         long projectCode = 1L;
         long targetProjectCode = 2L;
-        String id = "1";
+        long targetWorkflowDefinitionCode = 3L;
+        String code = "1";
+        List<WorkflowDefinitionCopyVO> copyResponses = Collections.singletonList(
+                new WorkflowDefinitionCopyVO(targetProjectCode, targetWorkflowDefinitionCode));
 
-        doNothing().when(processDefinitionService)
-                .batchMoveWorkflowDefinition(user, projectCode, id, targetProjectCode);
-        Result<Void> response =
-                workflowDefinitionController.moveWorkflowDefinition(user, projectCode, id, targetProjectCode);
+        Mockito.when(processDefinitionService.batchCopyWorkflowDefinition(user, projectCode, code, targetProjectCode))
+                .thenReturn(copyResponses);
+        Result<List<WorkflowDefinitionCopyVO>> response =
+                workflowDefinitionController.copyWorkflowDefinition(user, projectCode, code, targetProjectCode);
 
-        Assertions.assertTrue(response != null && response.isSuccess());
+        Assertions.assertTrue(response.isSuccess());
+        Assertions.assertEquals(copyResponses, response.getData());
     }
 
     @Test

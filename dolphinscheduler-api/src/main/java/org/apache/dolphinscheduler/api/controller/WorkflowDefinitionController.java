@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.api.controller;
 
 import static org.apache.dolphinscheduler.api.enums.Status.BATCH_COPY_WORKFLOW_DEFINITION_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.BATCH_DELETE_WORKFLOW_DEFINE_BY_CODES_ERROR;
-import static org.apache.dolphinscheduler.api.enums.Status.BATCH_MOVE_WORKFLOW_DEFINITION_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.CREATE_WORKFLOW_DEFINITION_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.DELETE_WORKFLOW_DEFINE_BY_CODE_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.DELETE_WORKFLOW_DEFINITION_VERSION_ERROR;
@@ -44,6 +43,7 @@ import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.utils.SensitivePropertyUtils;
+import org.apache.dolphinscheduler.api.vo.WorkflowDefinitionCopyVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
@@ -154,37 +154,13 @@ public class WorkflowDefinitionController extends BaseController {
     @ResponseStatus(HttpStatus.OK)
     @ApiException(BATCH_COPY_WORKFLOW_DEFINITION_ERROR)
     @OperatorLog(auditType = AuditType.WORKFLOW_COPY)
-    public Result<Void> copyWorkflowDefinition(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                               @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                               @RequestParam(value = "codes", required = true) String codes,
-                                               @RequestParam(value = "targetProjectCode", required = true) long targetProjectCode) {
-        workflowDefinitionService.batchCopyWorkflowDefinition(loginUser, projectCode, codes, targetProjectCode);
-        return Result.success();
-    }
-
-    /**
-     * move workflow definition
-     *
-     * @param loginUser         login user
-     * @param projectCode       project code
-     * @param codes             workflow definition codes
-     * @param targetProjectCode target project code
-     * @return move result code
-     */
-    @Operation(summary = "batchMoveByCodes", description = "MOVE_WORKFLOW_DEFINITION_NOTES")
-    @Parameters({
-            @Parameter(name = "codes", description = "WORKFLOW_DEFINITION_CODE_LIST", required = true, schema = @Schema(implementation = String.class, example = "3,4")),
-            @Parameter(name = "targetProjectCode", description = "TARGET_PROJECT_CODE", required = true, schema = @Schema(implementation = long.class, example = "123"))
-    })
-    @PostMapping(value = "/batch-move")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(BATCH_MOVE_WORKFLOW_DEFINITION_ERROR)
-    public Result<Void> moveWorkflowDefinition(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                               @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                               @RequestParam(value = "codes", required = true) String codes,
-                                               @RequestParam(value = "targetProjectCode", required = true) long targetProjectCode) {
-        workflowDefinitionService.batchMoveWorkflowDefinition(loginUser, projectCode, codes, targetProjectCode);
-        return Result.success();
+    public Result<List<WorkflowDefinitionCopyVO>> copyWorkflowDefinition(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                         @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
+                                                                         @RequestParam(value = "codes", required = true) String codes,
+                                                                         @RequestParam(value = "targetProjectCode", required = true) long targetProjectCode) {
+        List<WorkflowDefinitionCopyVO> copyResponses = workflowDefinitionService
+                .batchCopyWorkflowDefinition(loginUser, projectCode, codes, targetProjectCode);
+        return Result.success(copyResponses);
     }
 
     /**
@@ -297,6 +273,26 @@ public class WorkflowDefinitionController extends BaseController {
                     .collect(Collectors.toList()));
         }
         return result;
+    }
+
+    /**
+     * query a workflow definition version without changing the current definition
+     */
+    @Operation(summary = "queryWorkflowDefinitionByVersion", description = "QUERY_WORKFLOW_DEFINITION_BY_CODE_NOTES")
+    @Parameters({
+            @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "123456789")),
+            @Parameter(name = "version", description = "VERSION", required = true, schema = @Schema(implementation = int.class, example = "1"))
+    })
+    @GetMapping(value = "/{code}/versions/{version}/detail")
+    @ResponseStatus(HttpStatus.OK)
+    @ApiException(QUERY_DETAIL_OF_WORKFLOW_DEFINITION_ERROR)
+    public Result<DagData> queryWorkflowDefinitionByVersion(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                            @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
+                                                            @PathVariable long code,
+                                                            @PathVariable int version) {
+        DagData dagData =
+                workflowDefinitionService.queryWorkflowDefinitionByVersion(loginUser, projectCode, code, version);
+        return Result.success(SensitivePropertyUtils.mask(dagData));
     }
 
     /**
