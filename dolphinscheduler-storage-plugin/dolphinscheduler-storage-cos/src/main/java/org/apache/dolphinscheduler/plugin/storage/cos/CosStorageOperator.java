@@ -168,31 +168,21 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
 
     @Override
     public boolean existsForRecursiveDelete(String resourceAbsolutePath) {
-        // The caller did not tell us which entry was selected, so object storage cannot fully
-        // disambiguate the exact object key "a/README" from the directory prefix "a/README/".
-        // Fall back to the legacy path-shape heuristic to decide whether a directory is even
-        // possible, then accept any existing object, directory marker or leftover child object.
-        String cosKey = normalizeToCOSKey(resourceAbsolutePath);
-        if (cosClient.doesObjectExist(bucketName, cosKey)) {
-            return true;
-        }
-        if (!getResourceMetaData(resourceAbsolutePath).isDirectory()) {
-            return false;
-        }
-        String directoryKey = directoryKey(cosKey);
-        return cosClient.doesObjectExist(bucketName, directoryKey)
-                || hasObjectsWithPrefix(directoryKey);
+        // Validation and deletion must agree on which entry a slashless path denotes, otherwise a
+        // path can pass the existence check and then delete something else entirely.
+        return resolveResourceKind(resourceAbsolutePath) != ResourceKind.MISSING;
     }
 
     @Override
     public boolean existsForRecursiveDelete(String resourceAbsolutePath, boolean resourceIsDirectory) {
         String cosKey = normalizeToCOSKey(resourceAbsolutePath);
-        String directoryKey = directoryKey(cosKey);
         if (resourceIsDirectory) {
+            String directoryKey = directoryKey(cosKey);
             // a directory marker, or child objects left under the prefix after the marker was removed
             return cosClient.doesObjectExist(bucketName, directoryKey)
                     || hasObjectsWithPrefix(directoryKey);
         }
+        // the exact object key: it must not be satisfied by a same-name directory prefix
         return cosClient.doesObjectExist(bucketName, cosKey);
     }
 
@@ -207,10 +197,16 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
 
     @Override
     public void delete(String filePath, boolean recursive) {
-        // Callers which do not supply the resource type get the best guess from storage state:
-        // the entry is a directory only when it really looks like one, otherwise we treat it as an
-        // exact object and never delete more than the user asked for.
-        delete(filePath, recursive, isDirectory(filePath));
+        ResourceKind resourceKind = resolveResourceKind(filePath);
+        if (resourceKind == ResourceKind.AMBIGUOUS) {
+            throw new IllegalArgumentException(String.format(
+                    "The path %s matches both an object and a directory, please delete it with an explicit resource type",
+                    filePath));
+        }
+        if (resourceKind == ResourceKind.MISSING) {
+            return;
+        }
+        delete(filePath, recursive, resourceKind == ResourceKind.DIRECTORY);
     }
 
     @Override
@@ -228,21 +224,44 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
         cosClient.deleteObject(bucketName, cosKey);
     }
 
-    private boolean isDirectory(String filePath) {
+    /**
+     * Resolve which entry a path denotes when the caller did not specify the resource type.
+     * <p> A trailing slash is taken as explicit directory intent. A slashless path is only resolved
+     * when storage holds exactly one candidate; when both an object and a same-name directory exist
+     * the intent is unknown and must be reported as {@link ResourceKind#AMBIGUOUS} instead of
+     * silently picking one and deleting the wrong entry.
+     */
+    private ResourceKind resolveResourceKind(String filePath) {
         String cosKey = normalizeToCOSKey(filePath);
-        String directoryKey = directoryKey(cosKey);
-        boolean hasPrefixContent = cosClient.doesObjectExist(bucketName, directoryKey)
-                || hasObjectsWithPrefix(directoryKey);
-        if (!hasPrefixContent) {
-            return false;
+        if (cosKey.endsWith("/")) {
+            return hasDirectoryContent(cosKey) ? ResourceKind.DIRECTORY : ResourceKind.MISSING;
         }
-        // When both an exact object and a directory prefix share the same name we cannot
-        // know which entry the caller selected; fall back to deleting the exact object only.
-        return !cosClient.doesObjectExist(bucketName, cosKey);
+        boolean objectExists = cosClient.doesObjectExist(bucketName, cosKey);
+        boolean directoryExists = hasDirectoryContent(directoryKey(cosKey));
+        if (objectExists && directoryExists) {
+            return ResourceKind.AMBIGUOUS;
+        }
+        if (objectExists) {
+            return ResourceKind.FILE;
+        }
+        return directoryExists ? ResourceKind.DIRECTORY : ResourceKind.MISSING;
+    }
+
+    private boolean hasDirectoryContent(String directoryKey) {
+        return cosClient.doesObjectExist(bucketName, directoryKey)
+                || hasObjectsWithPrefix(directoryKey);
     }
 
     private String directoryKey(String cosKey) {
         return cosKey.endsWith("/") ? cosKey : cosKey + "/";
+    }
+
+    private enum ResourceKind {
+
+        FILE,
+        DIRECTORY,
+        AMBIGUOUS,
+        MISSING
     }
 
     private void deleteObjectsByPrefix(String prefix) {
@@ -362,9 +381,21 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
                 path = path + File.separator;
             }
         }
+        return listStorageEntityByPrefix(path);
+    }
 
-        String resourceAbsolutePath = path;
+    @Override
+    public List<StorageEntity> listStorageEntity(String path, boolean resourceIsDirectory) {
+        if (!resourceIsDirectory) {
+            return listStorageEntity(path);
+        }
+        // The caller already knows this entry is a directory, so list its prefix even when an object
+        // with the same slashless name exists. Otherwise the object would be returned instead of the
+        // directory contents and the children of README/ would never be listed.
+        return listStorageEntityByPrefix(directoryKey(normalizeToCOSKey(path)));
+    }
 
+    private List<StorageEntity> listStorageEntityByPrefix(String resourceAbsolutePath) {
         List<StorageEntity> storageEntitys = new ArrayList<>();
         String marker = null;
         ObjectListing result;
@@ -419,7 +450,7 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
         while (!foldersToFetch.isEmpty()) {
             String pathToExplore = foldersToFetch.pop();
             visited.add(pathToExplore);
-            List<StorageEntity> storageEntities = listStorageEntity(pathToExplore);
+            List<StorageEntity> storageEntities = listStorageEntity(pathToExplore, true);
             for (StorageEntity entity : storageEntities) {
                 if (entity.isDirectory()) {
                     if (visited.contains(entity.getFullName())) {

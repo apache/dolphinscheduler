@@ -112,7 +112,9 @@ export function updateResource(
   })
 }
 
-export function deleteResource(params: FullNameReq & TenantCodeReq & IsDirectoryReq): any {
+export function deleteResource(
+  params: FullNameReq & TenantCodeReq & IsDirectoryReq
+): any {
   return axios({
     url: '/resources',
     method: 'delete',

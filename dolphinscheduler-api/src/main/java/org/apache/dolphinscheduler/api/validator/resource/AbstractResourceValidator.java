@@ -104,9 +104,10 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
         } else if (resourceIsDirectory) {
             resourceExists = storageOperator.existsForRecursiveDelete(resourceAbsolutePath, true);
         } else {
-            // an exact object must not be considered existing just because a same-name
-            // directory prefix exists next to it
-            resourceExists = storageOperator.exists(resourceAbsolutePath);
+            // The exact object key must be checked directly: a generic exists() may still append "/"
+            // for dotless names, which would reject deleting README while it exists and accept a
+            // README/ marker when the file itself is missing.
+            resourceExists = storageOperator.existsForRecursiveDelete(resourceAbsolutePath, false);
         }
         if (!resourceExists) {
             throw new ServiceException("Thr resource is not exists: " + resourceAbsolutePath);

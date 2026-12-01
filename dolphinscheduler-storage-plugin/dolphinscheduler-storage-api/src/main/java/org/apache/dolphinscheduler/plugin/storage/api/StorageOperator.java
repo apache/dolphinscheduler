@@ -183,6 +183,21 @@ public interface StorageOperator {
     List<StorageEntity> listStorageEntity(String resourceAbsolutePath);
 
     /**
+     * List the entries under the given directory, using the resource type selected by the caller.
+     * <p> Object stores can hold both an object named {@code a/README} and a directory prefix
+     * {@code a/README/}. Listing the slashless path {@code a/README} then returns the object itself
+     * instead of the directory contents, so callers which know they are opening a directory should
+     * use this overload and pass {@code true}.
+     *
+     * @param resourceAbsolutePath the directory absolute path
+     * @param resourceIsDirectory  whether the selected resource is a directory
+     * @return the entries under the given directory
+     */
+    default List<StorageEntity> listStorageEntity(String resourceAbsolutePath, boolean resourceIsDirectory) {
+        return listStorageEntity(resourceAbsolutePath);
+    }
+
+    /**
      * Return the {@link StorageEntity} which is file under the given path
      *
      * @param resourceAbsolutePath the resource absolute path, cannot be empty

@@ -268,7 +268,7 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
         Integer pageSize = pagingResourceItemRequest.getPageSize();
 
         List<StorageEntity> storageEntities = resourceAbsolutePaths.stream()
-                .flatMap(resourceAbsolutePath -> storageOperator.listStorageEntity(resourceAbsolutePath).stream())
+                .flatMap(resourceAbsolutePath -> storageOperator.listStorageEntity(resourceAbsolutePath, true).stream())
                 .collect(Collectors.toList());
 
         List<ResourceItemVO> result = storageEntities

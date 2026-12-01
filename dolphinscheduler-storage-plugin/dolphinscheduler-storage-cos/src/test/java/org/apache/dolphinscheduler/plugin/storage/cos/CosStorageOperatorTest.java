@@ -358,16 +358,79 @@ public class CosStorageOperatorTest {
     }
 
     @Test
-    void deleteWithoutTypePrefersExactObjectWhenSameNameDirectoryExists() {
+    void deleteWithoutTypeRejectsWhenAnObjectAndADirectoryShareTheSameName() {
         String fileKey = toCosKey(DIRECTORY);
         String dirKey = toCosDirKey(DIRECTORY);
         when(mockCosClient.doesObjectExist(BUCKET, fileKey)).thenReturn(true);
         when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(true);
 
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> cosStorageOperator.delete(DIRECTORY, true));
+        assertThat(exception.getMessage()).contains("explicit resource type");
+        verify(mockCosClient, never()).deleteObject(anyString(), anyString());
+        verify(mockCosClient, never()).deleteObjects(any(DeleteObjectsRequest.class));
+    }
+
+    @Test
+    void deleteTrailingSlashDirectoryRecursivelyRemovesChildrenWhenMarkerExists() {
+        String dirKey = toCosDirKey(DIRECTORY);
+        String fileKey = toCosKey(DIRECTORY);
+        when(mockCosClient.doesObjectExist(BUCKET, fileKey)).thenReturn(true);
+        when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(true);
+        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
+                .thenReturn(listResult(false, null, dirKey, dirKey + "a.sql"));
+
+        // an explicit trailing slash is directory intent even when an object shares the name
+        cosStorageOperator.delete(DIRECTORY + "/", true);
+
+        ArgumentCaptor<ListObjectsRequest> listCaptor = ArgumentCaptor.forClass(ListObjectsRequest.class);
+        verify(mockCosClient).listObjects(listCaptor.capture());
+        assertThat(listCaptor.getValue().getPrefix()).isEqualTo(dirKey);
+
+        ArgumentCaptor<DeleteObjectsRequest> deleteCaptor = ArgumentCaptor.forClass(DeleteObjectsRequest.class);
+        verify(mockCosClient).deleteObjects(deleteCaptor.capture());
+        assertThat(deleteCaptor.getValue().getKeys().stream()
+                .map(DeleteObjectsRequest.KeyVersion::getKey)
+                .collect(Collectors.toList()))
+                        .containsExactly(dirKey, dirKey + "a.sql");
+        verify(mockCosClient, never()).deleteObject(anyString(), anyString());
+    }
+
+    @Test
+    void deleteWithoutTypeRecursivelyRemovesMarkerlessDottedDirectory() {
+        String dirKey = toCosDirKey(DIRECTORY);
+        when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(false);
+        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
+                .thenReturn(listResult(false, null, dirKey + "child.sql"),
+                        listResult(false, null, dirKey + "child.sql"));
+
         cosStorageOperator.delete(DIRECTORY, true);
 
-        verify(mockCosClient).deleteObject(eq(BUCKET), eq(fileKey));
-        verify(mockCosClient, never()).listObjects(any(ListObjectsRequest.class));
+        ArgumentCaptor<ListObjectsRequest> listCaptor = ArgumentCaptor.forClass(ListObjectsRequest.class);
+        verify(mockCosClient, times(2)).listObjects(listCaptor.capture());
+        assertThat(listCaptor.getAllValues()).allSatisfy(
+                request -> assertThat(request.getPrefix()).isEqualTo(dirKey));
+
+        ArgumentCaptor<DeleteObjectsRequest> deleteCaptor = ArgumentCaptor.forClass(DeleteObjectsRequest.class);
+        verify(mockCosClient).deleteObjects(deleteCaptor.capture());
+        assertThat(deleteCaptor.getValue().getKeys().stream()
+                .map(DeleteObjectsRequest.KeyVersion::getKey)
+                .collect(Collectors.toList()))
+                        .containsExactly(dirKey + "child.sql");
+        verify(mockCosClient, never()).deleteObject(anyString(), anyString());
+    }
+
+    @Test
+    void deleteWithoutTypeIsNoOpWhenNothingExists() {
+        String dirKey = toCosDirKey(DIRECTORY);
+        when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(false);
+        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
+                .thenReturn(listResult(false, null));
+
+        cosStorageOperator.delete(DIRECTORY, true);
+
+        verify(mockCosClient, never()).deleteObject(anyString(), anyString());
         verify(mockCosClient, never()).deleteObjects(any(DeleteObjectsRequest.class));
     }
 
@@ -394,6 +457,50 @@ public class CosStorageOperatorTest {
                 .filteredOn(entity -> entity.getFullName().equals(dottedDirKey.substring(0, dottedDirKey.length() - 1)))
                 .extracting(StorageEntity::isDirectory)
                 .containsExactly(true);
+    }
+
+    @Test
+    void listStorageEntityWithDirectoryTypeListsChildrenWhenSameNameObjectExists() {
+        String slashlessPath = RESOURCE_DIR + "README";
+        String directoryPrefix = slashlessPath + File.separator;
+        ObjectListing listing = mockObjectListing(
+                Collections.singletonList(createSummary(directoryPrefix + "child.sql", 1L)),
+                Collections.emptyList(),
+                false,
+                null);
+        when(mockCosClient.listObjects(any(ListObjectsRequest.class))).thenReturn(listing);
+
+        List<StorageEntity> result = cosStorageOperator.listStorageEntity(slashlessPath, true);
+
+        ArgumentCaptor<ListObjectsRequest> captor = ArgumentCaptor.forClass(ListObjectsRequest.class);
+        verify(mockCosClient).listObjects(captor.capture());
+        assertThat(captor.getValue().getPrefix()).isEqualTo(toCosDirKey(slashlessPath));
+        assertThat(result).extracting(StorageEntity::getFileName).containsExactly("child.sql");
+    }
+
+    @Test
+    void listFileStorageEntityRecursivelyListsChildrenOfSameNameDirectory() {
+        String rootPrefix = RESOURCE_DIR;
+        String readmePrefix = rootPrefix + "README" + File.separator;
+        ObjectListing rootListing = mockObjectListing(
+                Collections.emptyList(),
+                Collections.singletonList(readmePrefix),
+                false,
+                null);
+        ObjectListing readmeListing = mockObjectListing(
+                Collections.singletonList(createSummary(readmePrefix + "child.sql", 1L)),
+                Collections.emptyList(),
+                false,
+                null);
+        when(mockCosClient.listObjects(any(ListObjectsRequest.class))).thenReturn(rootListing, readmeListing);
+
+        List<StorageEntity> result = cosStorageOperator.listFileStorageEntityRecursively(RESOURCE_DIR);
+
+        assertThat(result).extracting(StorageEntity::getFileName).contains("child.sql");
+        ArgumentCaptor<ListObjectsRequest> captor = ArgumentCaptor.forClass(ListObjectsRequest.class);
+        verify(mockCosClient, times(2)).listObjects(captor.capture());
+        assertThat(captor.getAllValues().get(0).getPrefix()).isEqualTo(toCosDirKey(rootPrefix));
+        assertThat(captor.getAllValues().get(1).getPrefix()).isEqualTo(toCosDirKey(readmePrefix));
     }
 
     @Test
@@ -431,13 +538,14 @@ public class CosStorageOperatorTest {
     }
 
     @Test
-    void existsForRecursiveDeleteDoesNotListChildrenWhenFileObjectIsMissing() {
+    void existsForRecursiveDeleteIsFalseWhenFileObjectIsMissing() {
         String filePath = FileUtils.concatFilePath(UPLOAD_PATH, "default", "resources", "file.sql");
         String fileKey = toCosKey(filePath);
         when(mockCosClient.doesObjectExist(BUCKET, fileKey)).thenReturn(false);
+        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
+                .thenReturn(listResult(false, null));
 
         assertThat(cosStorageOperator.existsForRecursiveDelete(filePath)).isFalse();
-        verify(mockCosClient, never()).listObjects(any(ListObjectsRequest.class));
     }
 
     @Test
