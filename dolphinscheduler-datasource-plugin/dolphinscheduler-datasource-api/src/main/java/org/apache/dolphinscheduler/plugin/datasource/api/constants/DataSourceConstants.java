@@ -44,6 +44,7 @@ public class DataSourceConstants {
     public static final String COM_VERTICA_JDBC_DRIVER = "com.vertica.jdbc.Driver";
     public static final String COM_HANA_DB_JDBC_DRIVER = "com.sap.db.jdbc.Driver";
     public static final String COM_DOLPHINDB_JDBC_DRIVER = "com.dolphindb.jdbc.Driver";
+    public static final String COM_NEBULA_GRAPH_JDBC_DRIVER = "com.vesoft.nebula.jdbc.NebulaDriver";
 
     /**
      * jdbc url
@@ -70,6 +71,7 @@ public class DataSourceConstants {
     public static final String JDBC_VERTICA = "jdbc:vertica://";
     public static final String JDBC_HANA = "jdbc:sap://";
     public static final String JDBC_DOLPHINDB = "jdbc:dolphindb://";
+    public static final String JDBC_NEBULA_GRAPH = "jdbc:nebula://";
 
     /**
      * validation Query
@@ -92,6 +94,7 @@ public class DataSourceConstants {
     public static final String VERTICA_VALIDATION_QUERY = "select 1";
     public static final String HANA_VALIDATION_QUERY = "select 1 from DUMMY";
     public static final String DOLPHINDB_VALIDATION_QUERY = "select 1";
+    public static final String NEBULA_GRAPH_VALIDATION_QUERY = "YIELD 1";
 
     public static final String SPRING_DATASOURCE_MIN_IDLE = "spring.datasource.minIdle";
     public static final String SPRING_DATASOURCE_MAX_ACTIVE = "spring.datasource.maxActive";

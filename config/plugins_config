@@ -63,6 +63,7 @@ dolphinscheduler-datasource-trino
 dolphinscheduler-datasource-vertica
 dolphinscheduler-datasource-zeppelin
 dolphinscheduler-datasource-dolphindb
+dolphinscheduler-datasource-nebulagraph
 --end--
 
 --storage-plugins--
