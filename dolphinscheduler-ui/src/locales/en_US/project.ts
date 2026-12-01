@@ -460,6 +460,10 @@ export default {
       'Failed to load the resource list, please try again later',
     comma_in_resource_tips:
       'Resources with commas in their names cannot be selected, as Spark splits this list on commas',
+    duplicate_resource_basename_tips:
+      'Resources with the same file name cannot both be selected, as Spark stages them under the file name',
+    hash_in_keytab_tips:
+      'A keytab with "#" in its name cannot be selected, as YARN staging would cut the name at the "#"',
     custom_parameters: 'Custom Parameters',
     copy_success: 'Copy success',
     copy_failed: 'The browser does not support automatic copying',

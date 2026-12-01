@@ -231,4 +231,82 @@ public class SparkParametersTest {
         sparkParameters.setMainJar(mainJar);
         Assertions.assertTrue(sparkParameters.checkParameters());
     }
+
+    @Test
+    public void testCheckParametersDuplicateBasenameInPyFiles() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("main.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile1 = new ResourceInfo();
+        pyFile1.setResourceName("/dev/config.zip");
+        ResourceInfo pyFile2 = new ResourceInfo();
+        pyFile2.setResourceName("/prod/config.zip");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile1, pyFile2));
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersDuplicateBasenameInArchives() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive1 = new ResourceInfo();
+        archive1.setResourceName("/dev/config.zip");
+        ResourceInfo archive2 = new ResourceInfo();
+        archive2.setResourceName("/prod/config.zip");
+        sparkParameters.setArchives(Arrays.asList(archive1, archive2));
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersDuplicateBasenameAcrossPyFilesAndArchives() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("main.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile = new ResourceInfo();
+        pyFile.setResourceName("/dev/config.zip");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile));
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/prod/config.zip");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersDistinctBasenamesValid() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("main.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile1 = new ResourceInfo();
+        pyFile1.setResourceName("/a/dep.py");
+        ResourceInfo pyFile2 = new ResourceInfo();
+        pyFile2.setResourceName("/b/deps.zip");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile1, pyFile2));
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/c/d.tar.gz");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        Assertions.assertTrue(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersHashInKeytab() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        sparkParameters.setPrincipal("user@REALM");
+        ResourceInfo keytab = new ResourceInfo();
+        keytab.setResourceName("/kerberos/service#prod.keytab");
+        sparkParameters.setKeytab(keytab);
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
 }

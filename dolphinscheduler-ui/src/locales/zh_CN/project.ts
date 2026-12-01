@@ -443,6 +443,10 @@ export default {
     useless_resources_tips: '未授权或已删除资源',
     comma_in_resource_tips:
       '不能选择名称中包含逗号的资源，Spark 会按逗号切分该列表',
+    duplicate_resource_basename_tips:
+      '不能同时选择文件名相同的资源，Spark 会按文件名分发这些文件',
+    hash_in_keytab_tips:
+      '不能选择名称中包含 # 的 keytab，YARN staging 会把 # 后的部分截断',
     resources_loading_tips: '资源列表加载中，请稍后重试',
     resources_load_failed_tips: '资源列表加载失败，请稍后重试',
     custom_parameters: '自定义参数',

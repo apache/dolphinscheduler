@@ -37,6 +37,22 @@ import {
 import type { ResourceOption } from './use-resources'
 import type { IJsonItem, IJsonItemParams } from '../types'
 
+const findDuplicateBasename = (
+  value: string[],
+  otherList: string[] = []
+): string[] | false => {
+  const allPaths = [...value, ...otherList.filter(Boolean)]
+  const seenBasename = new Map<string, string>()
+  for (const path of allPaths) {
+    const basename = path.slice(path.lastIndexOf('/') + 1)
+    if (basename && seenBasename.has(basename)) {
+      return [seenBasename.get(basename) as string, path]
+    }
+    seenBasename.set(basename, path)
+  }
+  return false
+}
+
 export function useSpark(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
   const mainClassSpan = computed(() =>
@@ -238,6 +254,18 @@ export function useSpark(model: { [field: string]: any }): IJsonItem[] {
                   ';'
               )
             }
+            const duplicateBasename = findDuplicateBasename(
+              value,
+              model.archives
+            )
+            if (duplicateBasename) {
+              return new Error(
+                t('project.node.duplicate_resource_basename_tips') +
+                  ': ' +
+                  duplicateBasename.join(';') +
+                  ';'
+              )
+            }
             if (resourcesLoading.value) {
               return new Error(t('project.node.resources_loading_tips'))
             }
@@ -287,6 +315,18 @@ export function useSpark(model: { [field: string]: any }): IJsonItem[] {
                   commaNames
                     .map((name) => getResourceDirAfter(name, []))
                     .join(';') +
+                  ';'
+              )
+            }
+            const duplicateBasename = findDuplicateBasename(
+              value,
+              model.pyFiles
+            )
+            if (duplicateBasename) {
+              return new Error(
+                t('project.node.duplicate_resource_basename_tips') +
+                  ': ' +
+                  duplicateBasename.join(';') +
                   ';'
               )
             }
@@ -347,6 +387,10 @@ export function useSpark(model: { [field: string]: any }): IJsonItem[] {
         trigger: ['blur'],
         validator(validate: any, value: string) {
           if (value) {
+            // a '#' in the name passes the Kerberos login but breaks YARN staging, which resolves the value as a URI
+            if (value.includes('#')) {
+              return new Error(t('project.node.hash_in_keytab_tips'))
+            }
             // keytab existence can only be judged after a successful lookup; keep the saved value while the tree is loading or failed to load
             if (resourcesLoading.value) {
               return new Error(t('project.node.resources_loading_tips'))

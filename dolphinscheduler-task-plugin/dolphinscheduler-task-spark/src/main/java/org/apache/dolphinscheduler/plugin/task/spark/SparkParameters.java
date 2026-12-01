@@ -23,7 +23,9 @@ import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import lombok.Data;
 
@@ -147,7 +149,14 @@ public class SparkParameters extends AbstractParameters {
          */
         boolean hasPrincipal = StringUtils.isNotBlank(principal);
         boolean hasKeytab = keytab != null && StringUtils.isNotBlank(keytab.getResourceName());
-        boolean keytabValid = keytab == null || StringUtils.isNotBlank(keytab.getResourceName());
+        /**
+         * A '#' in the keytab name passes the Kerberos login, which reads the value as a raw
+         * local path, but cuts the name short during YARN staging, which resolves it as a URI.
+         * No single value satisfies both consumers, so such names are rejected at save time.
+         */
+        boolean keytabValid = keytab == null
+                || (StringUtils.isNotBlank(keytab.getResourceName())
+                        && !StringUtils.contains(keytab.getResourceName(), "#"));
         boolean kerberosValid = keytabValid && hasPrincipal == hasKeytab;
         /**
          * Spark splits --py-files/--archives on commas without an escape syntax, so resource
@@ -163,7 +172,33 @@ public class SparkParameters extends AbstractParameters {
                 || archives.stream().allMatch(archive -> archive != null
                         && StringUtils.isNotBlank(archive.getResourceName())
                         && !StringUtils.contains(archive.getResourceName(), ","));
-        return baseValid && kerberosValid && pyFilesValid && archivesValid;
+        /**
+         * Spark's YARN client stages --py-files/--archives entries under their file name, so a
+         * duplicate basename across the two lists aborts the submission or silently skips one
+         * of the entries. The check runs unconditionally: a save-time YARN detection would be
+         * fragile, and the collision cannot be preserved in any deploy mode anyway.
+         */
+        boolean basenamesUnique = true;
+        if (pyFiles != null || archives != null) {
+            List<ResourceInfo> pyFilesAndArchives = new ArrayList<>();
+            if (pyFiles != null) {
+                pyFilesAndArchives.addAll(pyFiles);
+            }
+            if (archives != null) {
+                pyFilesAndArchives.addAll(archives);
+            }
+            Set<String> basenames = new HashSet<>();
+            for (ResourceInfo resource : pyFilesAndArchives) {
+                if (resource == null || StringUtils.isBlank(resource.getResourceName())) {
+                    continue;
+                }
+                basenamesUnique = basenames.add(StringUtils.substringAfterLast(resource.getResourceName(), "/"));
+                if (!basenamesUnique) {
+                    break;
+                }
+            }
+        }
+        return baseValid && kerberosValid && pyFilesValid && archivesValid && basenamesUnique;
     }
 
     @Override
