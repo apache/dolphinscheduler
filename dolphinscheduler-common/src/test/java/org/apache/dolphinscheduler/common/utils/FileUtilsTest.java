@@ -60,6 +60,26 @@ public class FileUtilsTest {
     }
 
     @Test
+    public void testConcatFilePath() {
+        String separator = File.separator;
+        Assertions.assertEquals("a" + separator + "b", FileUtils.concatFilePath("a", "b"));
+        Assertions.assertEquals(separator + "a" + separator + "b", FileUtils.concatFilePath(separator + "a", "b"));
+        Assertions.assertEquals(separator + "a" + separator + "b",
+                FileUtils.concatFilePath(separator + "a", separator + "b"));
+        Assertions.assertEquals("a", FileUtils.concatFilePath("a"));
+    }
+
+    @Test
+    public void testConcatFilePathRejectsInvalidInput() {
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath((String[]) null));
+        Assertions.assertThrows(IllegalArgumentException.class, FileUtils::concatFilePath);
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath((String) null));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath(""));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath("a", (String) null));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> FileUtils.concatFilePath("a", ""));
+    }
+
+    @Test
     public void testCreateDirectoryWithPermission() throws IOException {
         Path path = Paths.get("/tmp/createWorkDirAndUserIfAbsent");
         try {
