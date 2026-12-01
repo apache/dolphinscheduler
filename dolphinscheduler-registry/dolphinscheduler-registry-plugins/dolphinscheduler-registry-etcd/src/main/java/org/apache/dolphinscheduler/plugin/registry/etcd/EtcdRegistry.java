@@ -76,6 +76,8 @@ import io.netty.handler.ssl.SslContext;
 @Slf4j
 public class EtcdRegistry implements Registry {
 
+    private static final long LEASE_GRANT_RESPONSE_GRACE_NANOS = TimeUnit.SECONDS.toNanos(1);
+
     private final EtcdRegistryProperties etcdRegistryProperties;
     private final Client client;
     private EtcdConnectionStateListener etcdConnectionStateListener;
@@ -362,13 +364,16 @@ public class EtcdRegistry implements Registry {
         Lease leaseClient = client.getLeaseClient();
         long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeout);
         long deadline = System.nanoTime() + timeoutNanos;
+        // Let a late grant return its lease ID for revocation without extending the caller's wait.
+        long grantTimeoutNanos = timeoutNanos
+                + Math.min(LEASE_GRANT_RESPONSE_GRACE_NANOS, Long.MAX_VALUE - timeoutNanos);
         CompletableFuture<LeaseGrantResponse> grantRequest = null;
         long leaseId = 0;
         CompletableFuture<Void> cancellation = new CompletableFuture<>();
         boolean acquired = false;
         try {
             grantRequest = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS),
-                    timeoutNanos, TimeUnit.NANOSECONDS);
+                    grantTimeoutNanos, TimeUnit.NANOSECONDS);
             leaseId = grantRequest.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS).getID();
             if (deadline - System.nanoTime() <= 0) {
                 throw new TimeoutException();
