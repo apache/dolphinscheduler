@@ -44,7 +44,7 @@ registry:
 worker:
   # worker listener port
   listen-port: 1234
-  # worker heartbeat interval
+  # Interval between failover-mark checks; heartbeat data is built on RPC requests.
   max-heartbeat-interval: 10s
   # worker host weight to dispatch tasks, default value 100
   host-weight: 100
@@ -76,8 +76,9 @@ server:
 management:
   security:
     enabled: false
-    username: username
-    password: password
+    # Username and password are required when enabled is true.
+    username: ""
+    password: ""
     exclude: [health,metrics]
   endpoints:
     web:

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { h, onMounted, Ref, ref, watch } from 'vue'
+import { computed, h, inject, onMounted, Ref, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDatasource } from './use-sqoop-datasource'
 import styles from '../index.module.scss'
@@ -31,7 +31,17 @@ export function useTargetType(
   const rdbmsSpan = ref(0)
   const dataSourceSpan = ref(0)
   const updateSpan = ref(0)
-  const isChange: any = ref(false)
+  const hiveTargetDirRequired = computed(
+    () =>
+      !model.isCustomTask &&
+      model.modelType === 'import' &&
+      model.targetType === 'HIVE' &&
+      model.srcQueryType === '1'
+  )
+  const formInitializing = inject<Ref<boolean>>(
+    'taskFormInitializing',
+    ref(false)
+  )
   const rdbmsSourceTypes = ref([
     {
       label: 'MYSQL',
@@ -97,10 +107,7 @@ export function useTargetType(
   }
 
   const resetValue = () => {
-    if (!isChange.value) {
-      isChange.value = true
-      return
-    }
+    if (formInitializing.value) return
     switch (model.modelType) {
       case 'import':
         model.targetHiveDatabase = ''
@@ -128,14 +135,21 @@ export function useTargetType(
     () => [model.sourceType, model.srcQueryType],
     ([sourceType, srcQueryType]) => {
       targetTypes.value = getTargetTypesBySourceType(sourceType, srcQueryType)
-      model.targetType = targetTypes.value[0].value
+      if (
+        !formInitializing.value &&
+        !targetTypes.value.some(
+          (target: IOption) => target.value === model.targetType
+        )
+      ) {
+        model.targetType = targetTypes.value[0].value
+      }
     }
   )
 
+  watch(() => model.targetType, resetValue)
   watch(
     () => [unCustomSpan.value, model.targetType, model.targetMysqlIsUpdate],
     () => {
-      resetValue()
       resetSpan()
     }
   )
@@ -219,6 +233,15 @@ export function useTargetType(
       span: hiveSpan,
       props: {
         placeholder: t('project.node.hive_target_dir_tips')
+      },
+      validate: {
+        trigger: ['blur', 'input'],
+        required: hiveTargetDirRequired,
+        validator(rule, value) {
+          if (hiveTargetDirRequired.value && !value?.trim()) {
+            return new Error(t('project.node.hive_target_dir_tips'))
+          }
+        }
       }
     },
     {
