@@ -128,16 +128,21 @@ export function useTargetType(
     () => [model.sourceType, model.srcQueryType],
     ([sourceType, srcQueryType]) => {
       targetTypes.value = getTargetTypesBySourceType(sourceType, srcQueryType)
-      if (!formInitializing.value) {
+      if (
+        !formInitializing.value &&
+        !targetTypes.value.some(
+          (target: IOption) => target.value === model.targetType
+        )
+      ) {
         model.targetType = targetTypes.value[0].value
       }
     }
   )
 
+  watch(() => model.targetType, resetValue)
   watch(
     () => [unCustomSpan.value, model.targetType, model.targetMysqlIsUpdate],
     () => {
-      resetValue()
       resetSpan()
     }
   )

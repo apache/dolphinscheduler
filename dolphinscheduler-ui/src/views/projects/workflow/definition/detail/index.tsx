@@ -60,12 +60,12 @@ export default defineComponent({
     const definition = ref<WorkflowDefinition>()
     const readonly = ref(false)
     const isLoading = ref(true)
-    const loadError = ref(false)
+    const loadError = ref<Error>()
     const dagRef = ref()
 
     const refresh = () => {
       isLoading.value = true
-      loadError.value = false
+      loadError.value = undefined
       const request = preview.value
         ? queryWorkflowDefinitionByVersion(
             code.value,
@@ -86,9 +86,9 @@ export default defineComponent({
             }, 1000)
           }
         })
-        .catch(() => {
+        .catch((error: Error) => {
           definition.value = undefined
-          loadError.value = true
+          loadError.value = error
         })
         .finally(() => {
           isLoading.value = false
@@ -154,6 +154,7 @@ export default defineComponent({
           <NResult
             status='error'
             title={t('project.workflow.load_details_failed')}
+            description={loadError.value?.message}
           >
             {{
               footer: () => (

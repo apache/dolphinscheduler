@@ -176,12 +176,7 @@ export function useSourceType(
           label: 'SQL',
           value: '1'
         }
-      ],
-      props: {
-        'on-update:value': (value: '0' | '1') => {
-          model.targetType = value === '0' ? 'HIVE' : 'HDFS'
-        }
-      }
+      ]
     },
     {
       type: 'input',
