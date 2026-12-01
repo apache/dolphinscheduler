@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { ref, onMounted, watch } from 'vue'
+import { inject, ref, onMounted, watch, Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queryAllEnvironmentList } from '@/service/modules/environment'
 import type { IEnvironmentNameOption, IJsonItem } from '../types'
@@ -25,6 +25,7 @@ export function useEnvironmentName(
   isCreate: boolean
 ): IJsonItem {
   const { t } = useI18n()
+  const readonly = inject<Ref<boolean>>('readonly', ref(false))
 
   let environmentList = [] as IEnvironmentNameOption[]
   const options = ref([] as IEnvironmentNameOption[])
@@ -46,6 +47,7 @@ export function useEnvironmentName(
       filterByWorkerGroup(option)
     )
     loading.value = false
+    if (readonly.value) return
     if (options.value.length === 0) {
       model.environmentCode = null
     } else {
@@ -68,6 +70,7 @@ export function useEnvironmentName(
       options.value = environmentList.filter((option: IEnvironmentNameOption) =>
         filterByWorkerGroup(option)
       )
+      if (readonly.value) return
       if (model?.environmentCode) {
         if (options.value) {
           const elementExists =
