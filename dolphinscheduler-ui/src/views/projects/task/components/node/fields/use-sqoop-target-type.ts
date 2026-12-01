@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { h, inject, onMounted, Ref, ref, watch } from 'vue'
+import { computed, h, inject, onMounted, Ref, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDatasource } from './use-sqoop-datasource'
 import styles from '../index.module.scss'
@@ -31,6 +31,13 @@ export function useTargetType(
   const rdbmsSpan = ref(0)
   const dataSourceSpan = ref(0)
   const updateSpan = ref(0)
+  const hiveTargetDirRequired = computed(
+    () =>
+      !model.isCustomTask &&
+      model.modelType === 'import' &&
+      model.targetType === 'HIVE' &&
+      model.srcQueryType === '1'
+  )
   const formInitializing = inject<Ref<boolean>>(
     'taskFormInitializing',
     ref(false)
@@ -226,6 +233,15 @@ export function useTargetType(
       span: hiveSpan,
       props: {
         placeholder: t('project.node.hive_target_dir_tips')
+      },
+      validate: {
+        trigger: ['blur', 'input'],
+        required: hiveTargetDirRequired,
+        validator(rule, value) {
+          if (hiveTargetDirRequired.value && !value?.trim()) {
+            return new Error(t('project.node.hive_target_dir_tips'))
+          }
+        }
       }
     },
     {
