@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.plugin.registry.etcd;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
@@ -40,6 +41,7 @@ import io.etcd.jetcd.api.LeaseRevokeResponse;
 import io.etcd.jetcd.api.lock.LockGrpc;
 import io.etcd.jetcd.api.lock.LockRequest;
 import io.etcd.jetcd.api.lock.LockResponse;
+import io.grpc.Context;
 import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.netty.NettyServerBuilder;
@@ -48,6 +50,53 @@ import io.grpc.stub.StreamObserver;
 
 @Timeout(8)
 class EtcdRegistryLeaseGrantTest {
+
+    @Test
+    void grantRetryUsesTheOriginalCleanupDeadline() throws Exception {
+        long timeoutMillis = 1_000;
+        CompletableFuture<Long> firstDeadline = new CompletableFuture<>();
+        CompletableFuture<Long> retryDeadline = new CompletableFuture<>();
+        ScheduledExecutorService replies = Executors.newSingleThreadScheduledExecutor();
+        Server server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+                .addService(new LeaseGrpc.LeaseImplBase() {
+
+                    @Override
+                    public void leaseGrant(LeaseGrantRequest request, StreamObserver<LeaseGrantResponse> observer) {
+                        if (request.getTTL() == 1) {
+                            // The registry also probes connectivity with a one-second lease.
+                            observer.onNext(LeaseGrantResponse.getDefaultInstance());
+                            observer.onCompleted();
+                            return;
+                        }
+                        long deadline = System.nanoTime()
+                                + Context.current().getDeadline().timeRemaining(TimeUnit.NANOSECONDS);
+                        if (firstDeadline.complete(deadline)) {
+                            replies.schedule(() -> observer.onError(Status.UNAVAILABLE.asRuntimeException()),
+                                    650, TimeUnit.MILLISECONDS);
+                        } else {
+                            retryDeadline.complete(deadline);
+                        }
+                    }
+                }).build();
+        try {
+            server.start();
+            EtcdRegistryProperties properties = new EtcdRegistryProperties();
+            properties.setEndpoints("http://127.0.0.1:" + server.getPort());
+            try (EtcdRegistry registry = new EtcdRegistry(properties)) {
+                assertTimeoutPreemptively(Duration.ofMillis(1_600),
+                        () -> assertFalse(registry.acquireLock("/grant-retry", timeoutMillis)));
+
+                long initial = firstDeadline.get(3, TimeUnit.SECONDS);
+                long retry = retryDeadline.get(3, TimeUnit.SECONDS);
+                // The server reconstructs each deadline from the remaining budget sent over the wire.
+                assertTrue(Math.abs(retry - initial) < TimeUnit.MILLISECONDS.toNanos(100),
+                        "The retry must share the original cleanup deadline");
+            }
+        } finally {
+            replies.shutdownNow();
+            server.shutdownNow();
+        }
+    }
 
     @Test
     void aGrantResponseAfterTheAcquisitionDeadlineStillRevokesTheLease() throws Exception {
@@ -62,6 +111,11 @@ class EtcdRegistryLeaseGrantTest {
 
                     @Override
                     public void leaseGrant(LeaseGrantRequest request, StreamObserver<LeaseGrantResponse> observer) {
+                        if (request.getTTL() == 1) {
+                            observer.onNext(LeaseGrantResponse.getDefaultInstance());
+                            observer.onCompleted();
+                            return;
+                        }
                         // Delay beyond a transport deadline of timeoutMillis, measured from request arrival.
                         replyTimer.schedule(
                                 () -> delayedGrant.complete((ServerCallStreamObserver<LeaseGrantResponse>) observer),

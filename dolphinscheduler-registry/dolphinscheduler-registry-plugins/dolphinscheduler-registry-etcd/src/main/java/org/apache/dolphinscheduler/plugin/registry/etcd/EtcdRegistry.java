@@ -65,6 +65,7 @@ import io.etcd.jetcd.options.PutOption;
 import io.etcd.jetcd.options.WatchOption;
 import io.etcd.jetcd.support.Observers;
 import io.etcd.jetcd.watch.WatchEvent;
+import io.grpc.Deadline;
 import io.grpc.Status;
 import io.grpc.netty.GrpcSslContexts;
 import io.netty.handler.ssl.SslContext;
@@ -76,10 +77,9 @@ import io.netty.handler.ssl.SslContext;
 @Slf4j
 public class EtcdRegistry implements Registry {
 
-    private static final long LEASE_GRANT_RESPONSE_GRACE_NANOS = TimeUnit.SECONDS.toNanos(1);
-
     private final EtcdRegistryProperties etcdRegistryProperties;
     private final Client client;
+    private final EtcdTimedLeaseGrantClient timedLeaseGrantClient;
     private EtcdConnectionStateListener etcdConnectionStateListener;
 
     private EtcdKeepAliveLeaseManager etcdKeepAliveLeaseManager;
@@ -128,6 +128,7 @@ public class EtcdRegistry implements Registry {
             clientBuilder.sslContext(context);
         }
         client = clientBuilder.build();
+        timedLeaseGrantClient = new EtcdTimedLeaseGrantClient(clientBuilder);
         log.info("Started Etcd Registry...");
         etcdConnectionStateListener = new EtcdConnectionStateListener(client);
         etcdKeepAliveLeaseManager = new EtcdKeepAliveLeaseManager(client);
@@ -362,26 +363,24 @@ public class EtcdRegistry implements Registry {
 
         Lock lockClient = client.getLockClient();
         Lease leaseClient = client.getLeaseClient();
-        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeout);
-        long deadline = System.nanoTime() + timeoutNanos;
+        Deadline deadline = Deadline.after(timeout, TimeUnit.MILLISECONDS);
         // Let a late grant return its lease ID for revocation without extending the caller's wait.
-        long grantTimeoutNanos = timeoutNanos
-                + Math.min(LEASE_GRANT_RESPONSE_GRACE_NANOS, Long.MAX_VALUE - timeoutNanos);
+        Deadline grantDeadline = deadline.offset(1, TimeUnit.SECONDS);
         CompletableFuture<LeaseGrantResponse> grantRequest = null;
         long leaseId = 0;
         CompletableFuture<Void> cancellation = new CompletableFuture<>();
         boolean acquired = false;
         try {
-            grantRequest = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS),
-                    grantTimeoutNanos, TimeUnit.NANOSECONDS);
-            leaseId = grantRequest.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS).getID();
-            if (deadline - System.nanoTime() <= 0) {
+            grantRequest = timedLeaseGrantClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS),
+                    grantDeadline);
+            leaseId = grantRequest.get(deadline.timeRemaining(TimeUnit.NANOSECONDS), TimeUnit.NANOSECONDS).getID();
+            if (deadline.isExpired()) {
                 throw new TimeoutException();
             }
             lockRequestCancellation.lock(lockClient, byteSequence(key), leaseId, cancellation)
-                    .get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                    .get(deadline.timeRemaining(TimeUnit.NANOSECONDS), TimeUnit.NANOSECONDS);
             // An already-completed future can return even after the wait budget expired.
-            if (deadline - System.nanoTime() <= 0) {
+            if (deadline.isExpired()) {
                 throw new TimeoutException();
             }
             // keep the lease
@@ -464,7 +463,11 @@ public class EtcdRegistry implements Registry {
     @Override
     public void close() throws IOException {
         // When the client closes, the watch also closes.
-        client.close();
+        try {
+            timedLeaseGrantClient.close();
+        } finally {
+            client.close();
+        }
     }
 
     private static ByteSequence byteSequence(String val) {
