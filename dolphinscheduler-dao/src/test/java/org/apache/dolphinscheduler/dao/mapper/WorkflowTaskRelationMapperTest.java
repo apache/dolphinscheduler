@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
+import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
@@ -41,6 +42,9 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
 
     @Autowired
     private TaskDefinitionLogMapper taskDefinitionLogMapper;
+
+    @Autowired
+    private WorkflowDefinitionMapper workflowDefinitionMapper;
 
     @Autowired
     private WorkflowTaskRelationDao workflowTaskRelationDao;
@@ -90,6 +94,10 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
 
     @Test
     void queryLineageSourcesUsesReferencedVersionsAndReportsMissingLogs() {
+        insertWorkflow(100L, 4);
+        insertWorkflow(200L, 5);
+        insertWorkflow(300L, 6);
+        insertWorkflow(400L, 7);
         insertTaskDefinitionLog(1, "DEPENDENT", "{\"upstream\":301}");
         insertTaskDefinitionLog(2, "DEPENDENT", "{\"upstream\":401}");
         insertTaskDefinitionLog(3, "SHELL", "{}");
@@ -131,6 +139,15 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
         taskDefinitionLog.setCreateTime(now);
         taskDefinitionLog.setUpdateTime(now);
         taskDefinitionLogMapper.insert(taskDefinitionLog);
+    }
+
+    private void insertWorkflow(long code, int version) {
+        WorkflowDefinition workflowDefinition = new WorkflowDefinition();
+        workflowDefinition.setCode(code);
+        workflowDefinition.setVersion(version);
+        workflowDefinition.setProjectCode(1L);
+        workflowDefinition.setCreateTime(new Date());
+        workflowDefinitionMapper.insert(workflowDefinition);
     }
 
     private void insertRelation(long workflowCode, int workflowVersion, long preTaskCode, int postTaskVersion) {

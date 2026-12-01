@@ -61,7 +61,7 @@ jar 包 并添加到 `./tools/libs` 目录下，设置以下环境变量
 bash ./tools/bin/migrate-lineage.sh
 ```
 
-脚本将缺少的血缘记录写入 `t_ds_workflow_task_lineage`，并保留已有记录。工作流定义不变时，重复运行不会新增重复记录。
+脚本将缺少的血缘记录写入 `t_ds_workflow_task_lineage`，并修正本次迁移的依赖所对应的已有记录。其他记录会保留。工作流定义不变时，重复运行不会新增重复记录。
 
 #### 恢复错误血缘
 

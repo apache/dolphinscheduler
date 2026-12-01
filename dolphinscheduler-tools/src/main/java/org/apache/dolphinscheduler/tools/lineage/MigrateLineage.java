@@ -17,8 +17,6 @@
 
 package org.apache.dolphinscheduler.tools.lineage;
 
-import java.util.Arrays;
-
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,8 +32,17 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class MigrateLineage {
 
+    private static final String REBUILD_LINEAGE_OPTION = "--rebuild-lineage";
+
     public static void main(String[] args) {
+        if (args.length > 0 && !isRebuildRequested(args)) {
+            throw new IllegalArgumentException("Usage: migrate-lineage.sh [" + REBUILD_LINEAGE_OPTION + "]");
+        }
         SpringApplication.run(MigrateLineage.class, args);
+    }
+
+    private static boolean isRebuildRequested(String[] args) {
+        return args.length == 1 && REBUILD_LINEAGE_OPTION.equals(args[0]);
     }
 
     @Component
@@ -48,13 +55,9 @@ public class MigrateLineage {
         @Override
         public void run(String... args) {
             log.info("Starting Migrate lineage data...");
-            boolean rebuildLineage = Arrays.asList(args).contains("--rebuild-lineage");
+            boolean rebuildLineage = isRebuildRequested(args);
             int inserted = migrateLineageService.migrateLineageOnce(rebuildLineage);
-            if (inserted > 0 || rebuildLineage) {
-                log.info("Migrate lineage successfully, insert count: {}", inserted);
-            } else {
-                log.info("No lineage to migrate.");
-            }
+            log.info("Migrate lineage successfully, insert count: {}", inserted);
         }
     }
 }

@@ -61,9 +61,13 @@
                case when t.id is null then false else true end as task_version_found,
                t.task_params
         from (
-            select distinct workflow_definition_code, workflow_definition_version, post_task_code, post_task_version
-            from t_ds_workflow_task_relation
-            where post_task_code > 0
+            select distinct relation.workflow_definition_code, relation.workflow_definition_version,
+                            relation.post_task_code, relation.post_task_version
+            from t_ds_workflow_task_relation relation
+            join t_ds_workflow_definition workflow
+              on workflow.code = relation.workflow_definition_code
+             and workflow.version = relation.workflow_definition_version
+            where relation.post_task_code > 0
         ) r
         left join t_ds_task_definition_log t
           on t.code = r.post_task_code and t.version = r.post_task_version

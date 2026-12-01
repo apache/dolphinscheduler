@@ -19,10 +19,13 @@ package org.apache.dolphinscheduler.tools.lineage;
 
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
+import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage;
 import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
+import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskLineageDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
+import org.apache.dolphinscheduler.plugin.task.api.enums.DependentType;
 import org.apache.dolphinscheduler.plugin.task.api.model.DependentItem;
 import org.apache.dolphinscheduler.plugin.task.api.model.DependentTaskModel;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.DependentParameters;
@@ -32,8 +35,12 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.ListUtils;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -46,7 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MigrateLineageService {
 
-    private static final int INSERT_BATCH_SIZE = 1000;
+    private static final int BATCH_SIZE = 1000;
 
     @Autowired
     private WorkflowTaskLineageDao workflowTaskLineageDao;
@@ -54,40 +61,75 @@ public class MigrateLineageService {
     @Autowired
     private WorkflowTaskRelationDao workflowTaskRelationDao;
 
+    @Autowired
+    private WorkflowDefinitionDao workflowDefinitionDao;
+
     @Transactional
     public int migrateLineageOnce(boolean rebuildLineage) {
-        List<WorkflowTaskLineage> lineages = getAllProcessLineages();
-        Set<LineageKey> existingLineages = new HashSet<>();
+        Map<LineageKey, WorkflowTaskLineage> lineages = getAllProcessLineages();
         if (rebuildLineage) {
             workflowTaskLineageDao.deleteAll();
         } else if (!lineages.isEmpty()) {
-            workflowTaskLineageDao.queryAll()
-                    .forEach(lineage -> existingLineages.add(new LineageKey(lineage)));
+            reconcileExistingLineages(lineages);
         }
-        List<WorkflowTaskLineage> newLineages = lineages.stream()
-                .filter(lineage -> existingLineages.add(new LineageKey(lineage)))
-                .collect(Collectors.toList());
 
         int inserted = 0;
-        for (List<WorkflowTaskLineage> batch : ListUtils.partition(newLineages, INSERT_BATCH_SIZE)) {
+        for (List<WorkflowTaskLineage> batch : ListUtils.partition(new ArrayList<>(lineages.values()), BATCH_SIZE)) {
             inserted += workflowTaskLineageDao.batchInsert(batch);
         }
         return inserted;
     }
 
-    private List<WorkflowTaskLineage> getAllProcessLineages() {
+    private void reconcileExistingLineages(Map<LineageKey, WorkflowTaskLineage> lineages) {
+        Set<LineageKey> retained = new HashSet<>();
+        List<Integer> obsoleteIds = new ArrayList<>();
+        for (WorkflowTaskLineage existing : workflowTaskLineageDao.queryAll()) {
+            LineageKey key = new LineageKey(existing);
+            WorkflowTaskLineage expected = lineages.get(key);
+            if (expected == null) {
+                continue;
+            }
+            if (existing.getDeptProjectCode() != expected.getDeptProjectCode() || !retained.add(key)) {
+                obsoleteIds.add(existing.getId());
+            }
+        }
+        for (List<Integer> batch : ListUtils.partition(obsoleteIds, BATCH_SIZE)) {
+            workflowTaskLineageDao.deleteByIds(batch);
+        }
+        retained.forEach(lineages::remove);
+    }
+
+    private Map<LineageKey, WorkflowTaskLineage> getAllProcessLineages() {
         List<WorkflowTaskLineageSource> lineageSources =
                 workflowTaskRelationDao.queryLineageSourcesByTaskType(DependentLogicTaskChannelFactory.NAME);
-        List<WorkflowTaskLineage> workflowTaskLineageList = new ArrayList<>();
+        Map<LineageKey, WorkflowTaskLineage> lineages = new LinkedHashMap<>();
 
         for (WorkflowTaskLineageSource source : lineageSources) {
-            appendTaskLineages(source, workflowTaskLineageList);
+            appendTaskLineages(source, lineages);
         }
-        return workflowTaskLineageList;
+        resolveUpstreamProjects(lineages.values());
+        return lineages;
+    }
+
+    private void resolveUpstreamProjects(Collection<WorkflowTaskLineage> lineages) {
+        List<Long> upstreamWorkflowCodes = lineages.stream()
+                .map(WorkflowTaskLineage::getDeptWorkflowDefinitionCode)
+                .distinct()
+                .collect(Collectors.toList());
+        Map<Long, Long> upstreamProjects = new HashMap<>();
+        for (List<Long> codes : ListUtils.partition(upstreamWorkflowCodes, BATCH_SIZE)) {
+            for (WorkflowDefinition workflow : workflowDefinitionDao.queryByCodes(codes)) {
+                upstreamProjects.put(workflow.getCode(), workflow.getProjectCode());
+            }
+        }
+        for (WorkflowTaskLineage lineage : lineages) {
+            lineage.setDeptProjectCode(upstreamProjects.getOrDefault(
+                    lineage.getDeptWorkflowDefinitionCode(), lineage.getDeptProjectCode()));
+        }
     }
 
     private void appendTaskLineages(WorkflowTaskLineageSource source,
-                                    List<WorkflowTaskLineage> taskLineageList) {
+                                    Map<LineageKey, WorkflowTaskLineage> lineages) {
         String taskReference = String.format("workflowCode=%d, taskCode=%d, taskVersion=%d",
                 source.getWorkflowDefinitionCode(), source.getTaskDefinitionCode(), source.getTaskDefinitionVersion());
         if (!source.isTaskVersionFound()) {
@@ -109,7 +151,9 @@ public class MigrateLineageService {
             }
             for (DependentItem item : taskModel.getDependItemList()) {
                 if (item == null || item.getProjectCode() <= 0 || item.getDefinitionCode() <= 0
-                        || item.getDepTaskCode() < Constants.DEPENDENT_ALL_TASK_CODE) {
+                        || item.getDepTaskCode() < Constants.DEPENDENT_ALL_TASK_CODE
+                        || (item.getDependentType() == DependentType.DEPENDENT_ON_TASK
+                                && item.getDepTaskCode() == Constants.DEPENDENT_WORKFLOW_CODE)) {
                     throw new IllegalArgumentException(invalidParameters);
                 }
                 WorkflowTaskLineage lineage = new WorkflowTaskLineage();
@@ -120,7 +164,7 @@ public class MigrateLineageService {
                 lineage.setDeptProjectCode(item.getProjectCode());
                 lineage.setDeptWorkflowDefinitionCode(item.getDefinitionCode());
                 lineage.setDeptTaskDefinitionCode(item.getDepTaskCode());
-                taskLineageList.add(lineage);
+                lineages.putIfAbsent(new LineageKey(lineage), lineage);
             }
         }
     }
@@ -132,7 +176,6 @@ public class MigrateLineageService {
         int workflowVersion;
         long taskCode;
         int taskVersion;
-        long upstreamProjectCode;
         long upstreamWorkflowCode;
         long upstreamTaskCode;
 
@@ -141,7 +184,6 @@ public class MigrateLineageService {
             workflowVersion = lineage.getWorkflowDefinitionVersion();
             taskCode = lineage.getTaskDefinitionCode();
             taskVersion = lineage.getTaskDefinitionVersion();
-            upstreamProjectCode = lineage.getDeptProjectCode();
             upstreamWorkflowCode = lineage.getDeptWorkflowDefinitionCode();
             upstreamTaskCode = lineage.getDeptTaskDefinitionCode();
         }

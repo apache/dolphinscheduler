@@ -62,7 +62,7 @@ After upgrading the metadata database, keep DolphinScheduler services stopped an
 bash ./tools/bin/migrate-lineage.sh
 ```
 
-The script inserts missing records into `t_ds_workflow_task_lineage` and preserves existing records. Running it again with the same workflow definitions adds no duplicate records.
+The script inserts missing records into `t_ds_workflow_task_lineage` and corrects existing records for the dependencies it migrates. It preserves other records. Running it again with the same workflow definitions adds no duplicate records.
 
 #### Recover Incorrect Lineage
 
