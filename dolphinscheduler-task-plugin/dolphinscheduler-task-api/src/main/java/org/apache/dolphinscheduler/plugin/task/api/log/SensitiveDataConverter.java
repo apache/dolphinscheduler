@@ -36,10 +36,10 @@ public class SensitiveDataConverter extends MessageConverter {
 
     private static Pattern multilinePattern;
     private static final Pattern LOCAL_PARAM_SENSITIVE_VALUE_PATTERN = Pattern.compile(
-            "(?s)(\\\\{[^{}]*?\\\\\"prop\\\\\"\\\\s*:\\\\s*\\\\\"(?:access[-_.]?key|secret[-_.]?key"
-                    + "|accesskeyid|accesskeysecret|secretaccesskey)\\\\\"[^{}]*?\\\\\"value\\\\\"\\\\s*:\\\\s*\\\\\")"
-                    + "([^\\\\\"]*)"
-                    + "(\\\\\")",
+            "(?s)(\\{[^{}]*?\\\"prop\\\"\\s*:\\s*\\\"(?:access[-_.]?key|secret[-_.]?key"
+                    + "|accesskeyid|accesskeysecret|secretaccesskey)\\\"[^{}]*?\\\"value\\\"\\s*:\\s*\\\")"
+                    + "([^\\\"]*)"
+                    + "(\\\")",
             Pattern.CASE_INSENSITIVE);
     private static final Set<String> maskPatterns = new HashSet<>();
 
@@ -79,6 +79,17 @@ public class SensitiveDataConverter extends MessageConverter {
         }
         matcher.appendTail(sb);
 
+        return maskDinkyLocalParams(sb.toString());
+    }
+
+    private static String maskDinkyLocalParams(final String logMsg) {
+        final Matcher matcher = LOCAL_PARAM_SENSITIVE_VALUE_PATTERN.matcher(logMsg);
+        final StringBuffer sb = new StringBuffer(logMsg.length());
+        while (matcher.find()) {
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(
+                    matcher.group(1) + TaskConstants.SENSITIVE_DATA_MASK + matcher.group(3)));
+        }
+        matcher.appendTail(sb);
         return sb.toString();
     }
 
