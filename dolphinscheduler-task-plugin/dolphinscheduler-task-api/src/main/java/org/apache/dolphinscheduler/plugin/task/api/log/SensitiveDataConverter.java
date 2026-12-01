@@ -35,13 +35,16 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 public class SensitiveDataConverter extends MessageConverter {
 
     private static Pattern multilinePattern;
-    private static final Pattern LOCAL_PARAM_SENSITIVE_VALUE_PATTERN = Pattern.compile(
-            "(?s)(\\{[^{}]*?\\\"prop\\\"\\s*:\\s*\\\"(?:access[-_.]?key|secret[-_.]?key"
-                    + "|accesskeyid|accesskeysecret|secretaccesskey)\\\"[^{}]*?\\\"value\\\"\\s*:\\s*\\\")"
-                    + "([^\\\"]*)"
-                    + "(\\\")",
-            Pattern.CASE_INSENSITIVE);
     private static final Set<String> maskPatterns = new HashSet<>();
+
+    /**
+     * Pattern for credentials held in a {@code prop}/{@code value} pair (e.g. Dinky
+     * {@code localParams}), where the credential name is the value of {@code "prop"} instead
+     * of the field name before the secret. Group 1 is the prefix ending with the opening
+     * quote of {@code "value"}, group 2 is the secret value and group 3 is its closing quote.
+     */
+    private static final Pattern PROP_VALUE_SENSITIVE_PATTERN =
+            Pattern.compile(TaskConstants.STORAGE_ACCESS_KEY_PROP_VALUE_REGEX);
 
     static {
         addMaskPattern(TaskConstants.DATASOURCE_PASSWORD_REGEX);
@@ -71,25 +74,37 @@ public class SensitiveDataConverter extends MessageConverter {
             return logMsg;
         }
 
-        final StringBuffer sb = new StringBuffer(logMsg.length());
-        final Matcher matcher = multilinePattern.matcher(logMsg);
+        // Mask prop/value pairs first: their secret is the value of the "value" field, so the
+        // lookbehind-based patterns in maskPatterns cannot reach it. This only rewrites the
+        // log message; the parameters passed to the task itself are never touched.
+        final String propValueMaskedLogMsg = maskPropValueSensitiveData(logMsg);
+
+        final StringBuffer sb = new StringBuffer(propValueMaskedLogMsg.length());
+        final Matcher matcher = multilinePattern.matcher(propValueMaskedLogMsg);
 
         while (matcher.find()) {
             matcher.appendReplacement(sb, TaskConstants.SENSITIVE_DATA_MASK);
         }
         matcher.appendTail(sb);
 
-        return maskDinkyLocalParams(sb.toString());
+        return sb.toString();
     }
 
-    private static String maskDinkyLocalParams(final String logMsg) {
-        final Matcher matcher = LOCAL_PARAM_SENSITIVE_VALUE_PATTERN.matcher(logMsg);
+    /**
+     * Mask the {@code "value"} of a {@code prop}/{@code value} pair whose {@code "prop"} is a
+     * credential name, keeping the {@code "prop"} name and every other field unchanged.
+     */
+    private static String maskPropValueSensitiveData(final String logMsg) {
         final StringBuffer sb = new StringBuffer(logMsg.length());
+        final Matcher matcher = PROP_VALUE_SENSITIVE_PATTERN.matcher(logMsg);
+
         while (matcher.find()) {
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(
-                    matcher.group(1) + TaskConstants.SENSITIVE_DATA_MASK + matcher.group(3)));
+            matcher.appendReplacement(sb,
+                    Matcher.quoteReplacement(
+                            matcher.group(1) + TaskConstants.SENSITIVE_DATA_MASK + matcher.group(3)));
         }
         matcher.appendTail(sb);
+
         return sb.toString();
     }
 

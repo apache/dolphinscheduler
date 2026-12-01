@@ -179,6 +179,93 @@ class SensitiveDataConverterTest {
         }
     }
 
+    /**
+     * mask sensitive logMsg - credentials in Dinky localParams, see issue #17398 and the
+     * review of PR #18800.
+     * <p>
+     * DinkyTask.init() logs {@code JSONUtils.toPrettyJsonString(dinkyParameters)}. In
+     * localParams (a {@code List<Property>} from AbstractParameters) the parameter name is
+     * the value of {@code "prop"} and the parameter value is the value of {@code "value"},
+     * so the flat {@code "access-key" : "..."} form covered above never occurs and the
+     * credentials used to leak into the log in plain text.
+     * <p>
+     * DinkyParameters lives in the task-dinky module, which depends on task-api (not the
+     * other way round), so it cannot be imported here; the fixture below is the verbatim
+     * serialization of a DinkyParameters whose localParams are Property objects with field
+     * order prop, direct, type, value (the {@code sensitive} flag defaults to false and is
+     * not serialized). Masking must only rewrite the logged string: the {@code "prop"} names
+     * and ordinary parameters stay unchanged, and the values passed to Dinky are untouched
+     * because the converter only runs on the log message.
+     */
+    @Test
+    void testDinkyLocalParamsLogMsgConverter() {
+        HashMap<String, String> tcs = new HashMap<>();
+        // Real DinkyParameters pretty JSON, as logged by DinkyTask.init():
+        // access-key and secret-key are masked, the ordinary parameter is kept
+        tcs.put("Initialize dinky task params: {\n"
+                + "  \"address\" : \"http://localhost:8888\",\n"
+                + "  \"taskId\" : \"123\",\n"
+                + "  \"online\" : false,\n"
+                + "  \"localParams\" : [ {\n"
+                + "    \"prop\" : \"access-key\",\n"
+                + "    \"direct\" : \"IN\",\n"
+                + "    \"type\" : \"VARCHAR\",\n"
+                + "    \"value\" : \"AKIAIOSFODNN7EXAMPLE\"\n"
+                + "  }, {\n"
+                + "    \"prop\" : \"secret-key\",\n"
+                + "    \"direct\" : \"IN\",\n"
+                + "    \"type\" : \"VARCHAR\",\n"
+                + "    \"value\" : \"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"\n"
+                + "  }, {\n"
+                + "    \"prop\" : \"ordinary\",\n"
+                + "    \"direct\" : \"IN\",\n"
+                + "    \"type\" : \"VARCHAR\",\n"
+                + "    \"value\" : \"ordinary-value\"\n"
+                + "  } ]\n"
+                + "}",
+                "Initialize dinky task params: {\n"
+                        + "  \"address\" : \"http://localhost:8888\",\n"
+                        + "  \"taskId\" : \"123\",\n"
+                        + "  \"online\" : false,\n"
+                        + "  \"localParams\" : [ {\n"
+                        + "    \"prop\" : \"access-key\",\n"
+                        + "    \"direct\" : \"IN\",\n"
+                        + "    \"type\" : \"VARCHAR\",\n"
+                        + "    \"value\" : \"******\"\n"
+                        + "  }, {\n"
+                        + "    \"prop\" : \"secret-key\",\n"
+                        + "    \"direct\" : \"IN\",\n"
+                        + "    \"type\" : \"VARCHAR\",\n"
+                        + "    \"value\" : \"******\"\n"
+                        + "  }, {\n"
+                        + "    \"prop\" : \"ordinary\",\n"
+                        + "    \"direct\" : \"IN\",\n"
+                        + "    \"type\" : \"VARCHAR\",\n"
+                        + "    \"value\" : \"ordinary-value\"\n"
+                        + "  } ]\n"
+                        + "}");
+        // Same prop/value structure in compact JSON; ordinary parameters are kept,
+        // including one whose value only looks like a credential name
+        tcs.put("{\"localParams\":[{\"prop\":\"accessKey\",\"direct\":\"IN\",\"type\":\"VARCHAR\",\"value\":\"AKIAIOSFODNN7EXAMPLE\"},"
+                + "{\"prop\":\"secretKey\",\"direct\":\"IN\",\"type\":\"VARCHAR\",\"value\":\"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"},"
+                + "{\"prop\":\"username\",\"direct\":\"IN\",\"type\":\"VARCHAR\",\"value\":\"access-key\"}]}",
+                "{\"localParams\":[{\"prop\":\"accessKey\",\"direct\":\"IN\",\"type\":\"VARCHAR\",\"value\":\"******\"},"
+                        + "{\"prop\":\"secretKey\",\"direct\":\"IN\",\"type\":\"VARCHAR\",\"value\":\"******\"},"
+                        + "{\"prop\":\"username\",\"direct\":\"IN\",\"type\":\"VARCHAR\",\"value\":\"access-key\"}]}");
+        // prop names are matched case-insensitively, as a whole prop value
+        tcs.put("{\"prop\" : \"Secret-Key\", \"direct\" : \"IN\", \"type\" : \"VARCHAR\", \"value\" : \"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"}",
+                "{\"prop\" : \"Secret-Key\", \"direct\" : \"IN\", \"type\" : \"VARCHAR\", \"value\" : \"******\"}");
+        // a credential prop without a value in the same object must not mask the
+        // value of a following parameter
+        tcs.put("{\"prop\":\"access-key\"},{\"prop\":\"ordinary\",\"value\":\"ordinary-value\"}",
+                "{\"prop\":\"access-key\"},{\"prop\":\"ordinary\",\"value\":\"ordinary-value\"}");
+
+        for (String logMsg : tcs.keySet()) {
+            String maskedLog = SensitiveDataConverter.maskSensitiveData(logMsg);
+            assertEquals(tcs.get(logMsg), maskedLog);
+        }
+    }
+
     @Test
     void testPostJdbcInfoLogMsgConverter() {
         String POST_JDBC_INFO_REGEX = "(?<=(post jdbc info:)).*(?=)";
