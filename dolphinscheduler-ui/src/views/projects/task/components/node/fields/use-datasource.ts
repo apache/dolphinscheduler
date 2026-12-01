@@ -167,6 +167,11 @@ export function useDatasource(
       id: 28,
       code: 'DOLPHINDB',
       disabled: false
+    },
+    {
+      id: 29,
+      code: 'NEBULAGRAPH',
+      disabled: false
     }
   ]
 
