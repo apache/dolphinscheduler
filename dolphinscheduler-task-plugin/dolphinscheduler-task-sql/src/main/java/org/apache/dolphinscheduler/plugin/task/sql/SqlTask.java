@@ -54,6 +54,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -73,6 +74,7 @@ import lombok.extern.slf4j.Slf4j;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.common.annotations.VisibleForTesting;
 
 @Slf4j
 public class SqlTask extends AbstractTask {
@@ -519,7 +521,7 @@ public class SqlTask extends AbstractTask {
             if (timeoutFlag) {
                 stmt.setQueryTimeout(taskExecutionContext.getTaskTimeout());
             }
-            stmt.setMaxRows(sqlParameters.getLimit() <= 0 ? QUERY_LIMIT : sqlParameters.getLimit());
+            setMaxRowsIfSupported(stmt, sqlParameters.getLimit() <= 0 ? QUERY_LIMIT : sqlParameters.getLimit());
             Map<Integer, Property> params = sqlBinds.getParamsMap();
             if (params != null) {
                 for (Map.Entry<Integer, Property> entry : params.entrySet()) {
@@ -533,6 +535,22 @@ public class SqlTask extends AbstractTask {
             return stmt;
         } catch (Exception exception) {
             throw new TaskException("SQL task prepareStatementAndBind error", exception);
+        }
+    }
+
+    /**
+     * Set the row limit when the JDBC driver supports it.
+     * <p> Some drivers (for example nebula-jdbc) do not implement {@link Statement#setMaxRows(int)} and throw
+     * {@link SQLFeatureNotSupportedException}. The task limit is an upper bound rather than a correctness
+     * requirement, so a driver without support should not fail the whole task.
+     */
+    @VisibleForTesting
+    void setMaxRowsIfSupported(PreparedStatement statement, int maxRows) throws SQLException {
+        try {
+            statement.setMaxRows(maxRows);
+        } catch (SQLFeatureNotSupportedException e) {
+            log.warn("The JDBC driver does not support Statement#setMaxRows, the SQL task limit will not be applied "
+                    + "by the driver: {}", e.getMessage());
         }
     }
 

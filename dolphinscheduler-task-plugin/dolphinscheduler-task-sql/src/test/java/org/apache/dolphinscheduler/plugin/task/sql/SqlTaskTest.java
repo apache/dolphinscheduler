@@ -17,7 +17,9 @@
 
 package org.apache.dolphinscheduler.plugin.task.sql;
 
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.common.enums.AlertType;
@@ -45,8 +47,11 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1074,6 +1079,33 @@ class SqlTaskTest {
         TaskExecutionContext ctx2 = new TaskExecutionContext();
         Assertions.assertFalse(ctx2.isNeedAlert());
         Assertions.assertNull(ctx2.getTaskAlertInfo());
+    }
+
+    @Test
+    void testSetMaxRowsIfSupported_ignoresDriverWithoutSupport() throws Exception {
+        PreparedStatement statement = mock(PreparedStatement.class);
+        doThrow(new SQLFeatureNotSupportedException("setMaxRows is not supported"))
+                .when(statement).setMaxRows(1000);
+
+        Assertions.assertDoesNotThrow(() -> sqlTask.setMaxRowsIfSupported(statement, 1000));
+        verify(statement).setMaxRows(1000);
+    }
+
+    @Test
+    void testSetMaxRowsIfSupported_appliesLimitWhenSupported() throws Exception {
+        PreparedStatement statement = mock(PreparedStatement.class);
+
+        sqlTask.setMaxRowsIfSupported(statement, 1000);
+
+        verify(statement).setMaxRows(1000);
+    }
+
+    @Test
+    void testSetMaxRowsIfSupported_propagatesOtherSqlExceptions() throws Exception {
+        PreparedStatement statement = mock(PreparedStatement.class);
+        doThrow(new SQLException("connection lost")).when(statement).setMaxRows(1000);
+
+        Assertions.assertThrows(SQLException.class, () -> sqlTask.setMaxRowsIfSupported(statement, 1000));
     }
 
 }
