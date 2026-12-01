@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -57,12 +58,14 @@ import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 import org.apache.dolphinscheduler.service.process.ProcessService;
 import org.apache.dolphinscheduler.service.process.ProcessServiceImpl;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -99,6 +102,12 @@ public class TaskDefinitionServiceImplTest {
 
     @Mock
     private TaskDefinitionLogMapper taskDefinitionLogMapper;
+
+    @Mock
+    private TaskDefinitionLogDao taskDefinitionLogDao;
+
+    @Mock
+    private WorkflowDefinitionService workflowDefinitionService;
 
     @Mock
     private ProjectDao projectDao;
@@ -433,9 +442,18 @@ public class TaskDefinitionServiceImplTest {
                 workflowDefinition.getCode(), insertVersion, processTaskRelationLogList, taskDefinitionLogs,
                 Boolean.TRUE);
         assertEquals(Constants.EXIT_CODE_SUCCESS, insertResult);
+        WorkflowTaskRelation downstreamRelation = workflowTaskRelationList.get(0);
+        downstreamRelation.setPostTaskVersion(VERSION);
+        TaskDefinitionLog downstreamTask = getTaskDefinitionLog();
+        downstreamTask.setCode(downstreamRelation.getPostTaskCode());
+        List<TaskDefinitionLog> dagTasks = Collections.singletonList(downstreamTask);
+        when(taskDefinitionLogDao.queryTaskDefineLogList(anyList())).thenReturn(dagTasks);
+
         Assertions.assertDoesNotThrow(
                 () -> taskDefinitionService.updateDag(loginUser, workflowDefinition.getCode(), workflowTaskRelationList,
                         taskDefinitionLogs));
+        verify(workflowDefinitionService).saveWorkflowLineage(eq(workflowDefinition.getCode()), eq(insertVersion),
+                anyList(), eq(dagTasks));
     }
 
     @Test

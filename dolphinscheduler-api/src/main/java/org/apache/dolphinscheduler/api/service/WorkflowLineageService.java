@@ -74,6 +74,9 @@ public interface WorkflowLineageService {
      */
     Optional<String> taskDependentMsg(User loginUser, long projectCode, long workflowDefinitionCode, long taskCode);
 
+    Optional<String> taskDependentMsg(User loginUser, long projectCode, long workflowDefinitionCode, long taskCode,
+                                      boolean includeSameWorkflow);
+
     List<DependentLineageTask> queryDependentWorkflowDefinitions(User loginUser, long projectCode,
                                                                  long workflowDefinitionCode,
                                                                  Long taskCode);

@@ -64,7 +64,9 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
@@ -84,11 +86,16 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
     private static final long EXTERNAL_TASK_CODE = 8877122L;
     private static final long REFERENCED_TASK_CODE = 8877123L;
     private static final long REMAINING_TASK_CODE = 8877124L;
+    private static final long SELF_DEPENDENT_TASK_CODE = 8877125L;
+    private static final long OTHER_TARGET_TASK_CODE = 8877126L;
+    private static final long UNCHANGED_DEPENDENT_TASK_CODE = 8877127L;
 
     @Autowired
     private WorkflowDefinitionService workflowDefinitionService;
     @Autowired
     private WorkflowInstanceService workflowInstanceService;
+    @Autowired
+    private TaskDefinitionService taskDefinitionService;
     @Autowired
     private WorkflowLineageService workflowLineageService;
     @Autowired
@@ -243,23 +250,22 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    public void replacingActiveDagPreservesReferencedTask(boolean syncInstance) {
+    @CsvSource({"false, false", "true, false", "false, true", "true, true"})
+    public void replacingActiveDagChecksReferencesThatSurvive(boolean syncInstance, boolean externalReference) {
         TaskDefinitionLog remaining = shellTask(REMAINING_TASK_CODE, "remaining-task");
         WorkflowDefinition original = createUpstreamWorkflow(remaining);
         long workflowCode = original.getCode();
         int originalVersion = original.getVersion();
         TaskDefinitionLog referenced = shellTask(REFERENCED_TASK_CODE, "referenced-task");
-        WorkflowTaskRelationLog remainingRelation = relation(TARGET_PROJECT_CODE, workflowCode, REMAINING_TASK_CODE);
-        WorkflowDefinition active = workflowDefinitionService.updateWorkflowDefinition(user,
-                TARGET_PROJECT_CODE, original.getName(), workflowCode, "", "[]", "[]", 0,
-                JSONUtils.toJsonString(Arrays.asList(remainingRelation,
-                        relation(TARGET_PROJECT_CODE, workflowCode, REFERENCED_TASK_CODE))),
-                JSONUtils.toJsonString(Arrays.asList(remaining, referenced)), WorkflowExecutionTypeEnum.PARALLEL);
+        TaskDefinitionLog selfDependent = dependentTask(SELF_DEPENDENT_TASK_CODE, TARGET_PROJECT_CODE,
+                "same-workflow-dependent", TARGET_PROJECT_CODE, workflowCode, REFERENCED_TASK_CODE);
+        WorkflowDefinition active = updateWorkflow(original, remaining, referenced, selfDependent);
         int activeVersion = active.getVersion();
-        createCrossProjectDependent(workflowCode);
+        if (externalReference) {
+            createCrossProjectDependent(workflowCode);
+        }
 
-        ServiceException exception;
+        Executable replaceDag;
         if (syncInstance) {
             WorkflowInstance instance = new WorkflowInstance();
             instance.setName("finished-upstream-instance");
@@ -272,32 +278,98 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
             instance.setExecutorId(user.getId());
             workflowInstanceMapper.insert(instance);
 
-            exception = Assertions.assertThrows(ServiceException.class,
-                    () -> workflowInstanceService.updateWorkflowInstance(user, TARGET_PROJECT_CODE, instance.getId(),
-                            JSONUtils.toJsonString(Collections.singletonList(remainingRelation)),
-                            JSONUtils.toJsonString(Collections.singletonList(remaining)),
-                            null, true, "[]", "[]", 0));
-            Assertions.assertEquals(originalVersion,
-                    workflowInstanceMapper.selectById(instance.getId()).getWorkflowDefinitionVersion());
+            replaceDag = () -> workflowInstanceService.updateWorkflowInstance(user, TARGET_PROJECT_CODE,
+                    instance.getId(),
+                    JSONUtils.toJsonString(Collections.singletonList(
+                            relation(TARGET_PROJECT_CODE, workflowCode, REMAINING_TASK_CODE))),
+                    JSONUtils.toJsonString(Collections.singletonList(remaining)), null, true, "[]", "[]", 0);
         } else {
-            exception = Assertions.assertThrows(ServiceException.class,
-                    () -> workflowDefinitionService.switchWorkflowDefinitionVersion(user, TARGET_PROJECT_CODE,
-                            workflowCode, originalVersion));
+            replaceDag = () -> workflowDefinitionService.switchWorkflowDefinitionVersion(user, TARGET_PROJECT_CODE,
+                    workflowCode, originalVersion);
         }
 
+        if (externalReference) {
+            ServiceException exception = Assertions.assertThrows(ServiceException.class, replaceDag);
+            Assertions.assertTrue(exception.getMessage().contains("external-dependent"));
+            Assertions.assertEquals(activeVersion, workflowDefinitionMapper.queryByCode(workflowCode).getVersion());
+            assertThat(workflowTaskRelationMapper.queryByWorkflowDefinitionCode(workflowCode))
+                    .extracting(WorkflowTaskRelation::getPostTaskCode)
+                    .containsExactlyInAnyOrder(REMAINING_TASK_CODE, REFERENCED_TASK_CODE, SELF_DEPENDENT_TASK_CODE);
+        } else {
+            Assertions.assertDoesNotThrow(replaceDag);
+            assertThat(workflowTaskRelationMapper.queryByWorkflowDefinitionCode(workflowCode))
+                    .extracting(WorkflowTaskRelation::getPostTaskCode)
+                    .containsExactly(REMAINING_TASK_CODE);
+            Assertions.assertTrue(workflowTaskLineageMapper.queryByWorkflowDefinitionCode(workflowCode).isEmpty());
+        }
+    }
+
+    @Test
+    public void replacingDagRejectsRetainingASelfReferenceToARemovedTask() {
+        TaskDefinitionLog remaining = shellTask(REMAINING_TASK_CODE, "remaining-task");
+        TaskDefinitionLog referenced = shellTask(REFERENCED_TASK_CODE, "referenced-task");
+        WorkflowDefinition upstream = createUpstreamWorkflow(remaining, referenced);
+        TaskDefinitionLog selfDependent = dependentTask(SELF_DEPENDENT_TASK_CODE, TARGET_PROJECT_CODE,
+                "same-workflow-dependent", TARGET_PROJECT_CODE, upstream.getCode(), REFERENCED_TASK_CODE);
+        WorkflowDefinition active = updateWorkflow(upstream, remaining, referenced, selfDependent);
+
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> updateWorkflow(active, remaining, selfDependent));
+        Assertions.assertTrue(exception.getMessage().contains("same-workflow-dependent"));
+        Assertions.assertEquals(active.getVersion(),
+                workflowDefinitionMapper.queryByCode(active.getCode()).getVersion());
+    }
+
+    @Test
+    public void switchingDependentTaskVersionRebuildsLineageForTheWholeDag() {
+        TaskDefinitionLog originalTarget = shellTask(REFERENCED_TASK_CODE, "original-target");
+        TaskDefinitionLog newTarget = shellTask(OTHER_TARGET_TASK_CODE, "new-target");
+        TaskDefinitionLog unchangedTarget = shellTask(REMAINING_TASK_CODE, "unchanged-target");
+        WorkflowDefinition upstream = createUpstreamWorkflow(originalTarget, newTarget, unchangedTarget);
+        TaskDefinitionLog dependent = dependentTask(EXTERNAL_TASK_CODE, DEPENDENT_PROJECT_CODE,
+                "external-dependent", TARGET_PROJECT_CODE, upstream.getCode(), REFERENCED_TASK_CODE);
+        TaskDefinitionLog unchangedDependent = dependentTask(UNCHANGED_DEPENDENT_TASK_CODE, DEPENDENT_PROJECT_CODE,
+                "unchanged-dependent", TARGET_PROJECT_CODE, upstream.getCode(), REMAINING_TASK_CODE);
+        WorkflowDefinition downstream = createWorkflow(DEPENDENT_PROJECT_CODE, "downstream-workflow",
+                dependent, unchangedDependent);
+        int originalTaskVersion = taskDefinitionMapper.queryByCode(EXTERNAL_TASK_CODE).getVersion();
+        TaskDefinitionLog retargeted = dependentTask(EXTERNAL_TASK_CODE, DEPENDENT_PROJECT_CODE,
+                "external-dependent", TARGET_PROJECT_CODE, upstream.getCode(), OTHER_TARGET_TASK_CODE);
+        updateWorkflow(downstream, retargeted, unchangedDependent);
+
+        taskDefinitionService.switchVersion(user, DEPENDENT_PROJECT_CODE, EXTERNAL_TASK_CODE, originalTaskVersion);
+
+        assertThat(workflowLineageService.queryDependentWorkflowDefinitions(user, TARGET_PROJECT_CODE,
+                upstream.getCode(), REFERENCED_TASK_CODE)).hasSize(1);
+        assertThat(workflowLineageService.queryDependentWorkflowDefinitions(user, TARGET_PROJECT_CODE,
+                upstream.getCode(), OTHER_TARGET_TASK_CODE)).isEmpty();
+        assertThat(workflowLineageService.queryDependentWorkflowDefinitions(user, TARGET_PROJECT_CODE,
+                upstream.getCode(), REMAINING_TASK_CODE)).hasSize(1);
+        WorkflowDefinition updatedUpstream = updateWorkflow(upstream, originalTarget, unchangedTarget);
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> updateWorkflow(updatedUpstream, unchangedTarget));
         Assertions.assertTrue(exception.getMessage().contains("external-dependent"));
-        Assertions.assertEquals(activeVersion, workflowDefinitionMapper.queryByCode(workflowCode).getVersion());
-        assertThat(workflowTaskRelationMapper.queryByWorkflowDefinitionCode(workflowCode))
-                .extracting(WorkflowTaskRelation::getPostTaskCode)
-                .containsExactlyInAnyOrder(REMAINING_TASK_CODE, REFERENCED_TASK_CODE);
+    }
+
+    private WorkflowDefinition updateWorkflow(WorkflowDefinition workflow, TaskDefinitionLog... tasks) {
+        List<WorkflowTaskRelationLog> relations = Arrays.stream(tasks)
+                .map(task -> relation(workflow.getProjectCode(), workflow.getCode(), task.getCode()))
+                .collect(Collectors.toList());
+        return workflowDefinitionService.updateWorkflowDefinition(user, workflow.getProjectCode(), workflow.getName(),
+                workflow.getCode(), "", "[]", "[]", 0, JSONUtils.toJsonString(relations),
+                JSONUtils.toJsonString(Arrays.asList(tasks)), WorkflowExecutionTypeEnum.PARALLEL);
     }
 
     private WorkflowDefinition createUpstreamWorkflow(TaskDefinitionLog... tasks) {
+        return createWorkflow(TARGET_PROJECT_CODE, "upstream-workflow", tasks);
+    }
+
+    private WorkflowDefinition createWorkflow(long projectCode, String name, TaskDefinitionLog... tasks) {
         List<WorkflowTaskRelationLog> relations = Arrays.stream(tasks)
-                .map(task -> relation(TARGET_PROJECT_CODE, 0, task.getCode()))
+                .map(task -> relation(projectCode, 0, task.getCode()))
                 .collect(Collectors.toList());
         return workflowDefinitionService.createWorkflowDefinition(user,
-                TARGET_PROJECT_CODE, "upstream-workflow", "", "[]", "[]", 0,
+                projectCode, name, "", "[]", "[]", 0,
                 JSONUtils.toJsonString(relations), JSONUtils.toJsonString(Arrays.asList(tasks)), null,
                 WorkflowExecutionTypeEnum.PARALLEL);
     }

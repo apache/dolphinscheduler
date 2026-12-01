@@ -224,10 +224,11 @@ public interface WorkflowDefinitionService {
     void checkRemovedTasksAreNotReferenced(User loginUser,
                                            WorkflowDefinition workflowDefinition,
                                            List<WorkflowTaskRelation> currentTaskRelations,
-                                           List<? extends WorkflowTaskRelation> newTaskRelations);
+                                           List<? extends WorkflowTaskRelation> newTaskRelations,
+                                           List<TaskDefinitionLog> newTasks);
 
-    void saveWorkflowLineage(long projectCode,
-                             long workflowDefinitionCode,
+    void saveWorkflowLineage(long workflowDefinitionCode,
                              int workflowDefinitionVersion,
+                             List<? extends WorkflowTaskRelation> taskRelations,
                              List<TaskDefinitionLog> taskDefinitionLogList);
 }

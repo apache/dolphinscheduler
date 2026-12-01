@@ -27,6 +27,7 @@ import org.apache.dolphinscheduler.api.permission.TaskDatasourcePermissionChecke
 import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.service.TaskDefinitionService;
+import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
 import org.apache.dolphinscheduler.api.service.WorkflowTaskRelationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
@@ -48,6 +49,7 @@ import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 import org.apache.dolphinscheduler.service.process.ProcessService;
@@ -61,6 +63,8 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -89,6 +93,12 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
 
     @Autowired
     private TaskDefinitionLogMapper taskDefinitionLogMapper;
+
+    @Autowired
+    private TaskDefinitionLogDao taskDefinitionLogDao;
+
+    @Autowired
+    private WorkflowDefinitionService workflowDefinitionService;
 
     @Autowired
     private WorkflowTaskRelationDao workflowTaskRelationDao;
@@ -175,6 +185,18 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
                     workflowDefinition.getProjectCode(), workflowDefinitionCode);
             throw new ServiceException(Status.UPDATE_WORKFLOW_DEFINITION_ERROR);
         }
+
+        // saveTaskRelation resolves each relation's task versions, including the switched task.
+        List<TaskDefinitionLog> dagTasks = taskDefinitionLogDao.queryTaskDefineLogList(new ArrayList<>(relationLogs));
+        Map<Long, Integer> taskVersions = dagTasks.stream()
+                .collect(Collectors.toMap(TaskDefinitionLog::getCode, TaskDefinitionLog::getVersion));
+        for (WorkflowTaskRelationLog relation : relationLogs) {
+            if (relation.getPostTaskCode() > 0
+                    && !Objects.equals(taskVersions.get(relation.getPostTaskCode()), relation.getPostTaskVersion())) {
+                throw new ServiceException(Status.TASK_DEFINE_NOT_EXIST, relation.getPostTaskCode());
+            }
+        }
+        workflowDefinitionService.saveWorkflowLineage(workflowDefinitionCode, insertVersion, relationLogs, dagTasks);
     }
 
     /**

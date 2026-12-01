@@ -188,6 +188,12 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
     @Override
     public Optional<String> taskDependentMsg(User loginUser, long projectCode, long workflowDefinitionCode,
                                              long taskCode) {
+        return taskDependentMsg(loginUser, projectCode, workflowDefinitionCode, taskCode, true);
+    }
+
+    @Override
+    public Optional<String> taskDependentMsg(User loginUser, long projectCode, long workflowDefinitionCode,
+                                             long taskCode, boolean includeSameWorkflow) {
         Project project = projectDao.queryByCode(projectCode);
         if (project == null) {
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
@@ -217,7 +223,8 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
         List<String> taskDepStrList = new ArrayList<>();
 
         for (WorkflowTaskLineage workflowTaskLineage : dependentWorkflowList) {
-            if (taskCode == 0 && workflowTaskLineage.getWorkflowDefinitionCode() == workflowDefinitionCode) {
+            if ((taskCode == 0 || !includeSameWorkflow)
+                    && workflowTaskLineage.getWorkflowDefinitionCode() == workflowDefinitionCode) {
                 continue;
             }
             WorkflowDefinition workflowDefinition =

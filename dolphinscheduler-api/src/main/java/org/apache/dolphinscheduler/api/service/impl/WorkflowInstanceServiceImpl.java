@@ -497,7 +497,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs);
         if (Boolean.TRUE.equals(syncDefine)) {
             workflowDefinitionService.checkRemovedTasksAreNotReferenced(loginUser, workflowDefinition,
-                    currentTaskRelations, taskRelationList);
+                    currentTaskRelations, taskRelationList, taskDefinitionLogs);
         }
         int saveTaskResult = processService.saveTaskDefine(loginUser, projectCode, taskDefinitionLogs, syncDefine);
         if (saveTaskResult == Constants.DEFINITION_FAILURE) {
@@ -522,8 +522,8 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
 
         // save workflow lineage
         if (syncDefine) {
-            workflowDefinitionService.saveWorkflowLineage(projectCode, workflowDefinition.getCode(),
-                    insertVersion, taskDefinitionLogs);
+            workflowDefinitionService.saveWorkflowLineage(workflowDefinition.getCode(),
+                    insertVersion, taskRelationList, taskDefinitionLogs);
         }
 
         int insertResult = processService.saveTaskRelation(loginUser, workflowDefinition.getProjectCode(),
