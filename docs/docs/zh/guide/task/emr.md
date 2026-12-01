@@ -8,6 +8,14 @@ Amazon EMR 任务类型，用于在AWS上操作EMR集群并执行计算任务。
 * `RUN_JOB_FLOW` 使用 [API_RunJobFlow](https://docs.aws.amazon.com/emr/latest/APIReference/API_RunJobFlow.html#API_RunJobFlow_Examples) 提交 [RunJobFlowRequest](https://docs.aws.amazon.com/AWSJavaSDK/latest/javadoc/com/amazonaws/services/elasticmapreduce/model/RunJobFlowRequest.html) 对象
 * `ADD_JOB_FLOW_STEPS` 使用 [API_AddJobFlowSteps](https://docs.aws.amazon.com/emr/latest/APIReference/API_AddJobFlowSteps.html#API_AddJobFlowSteps_Examples) 提交 [AddJobFlowStepsRequest](https://docs.aws.amazon.com/AWSJavaSDK/latest/javadoc/com/amazonaws/services/elasticmapreduce/model/AddJobFlowStepsRequest.html) 对象
 
+## 前置条件
+
+- 在每个可能执行任务的 Worker 上配置 `aws.emr`，参见 [AWS 认证配置](../../architecture/configuration.md#aws-认证配置)。Amazon EMR on EC2 使用该配置指定的凭证提供器。此任务类型不使用 SDK 默认凭证链，包括标准 AWS 凭证环境变量和 `~/.aws/credentials`。
+- 使用 `ADD_JOB_FLOW_STEPS` 时，填写配置区域内可接收步骤的集群的 `JobFlowId`。Worker 身份需要 `elasticmapreduce:AddJobFlowSteps` 提交步骤、`elasticmapreduce:DescribeStep` 查询状态，以及 `elasticmapreduce:CancelSteps` 取消步骤。
+- 使用 `RUN_JOB_FLOW` 时，Worker 身份需要 `elasticmapreduce:RunJobFlow` 创建集群、`elasticmapreduce:DescribeCluster` 查询状态，以及 `elasticmapreduce:TerminateJobFlows` 终止集群。如果请求传入 `ServiceRole` 或 `JobFlowRole`，还需检查对相应角色的 `iam:PassRole` 权限。Worker 身份用于签名，EMR 服务和集群实例分别使用请求中对应的角色。
+
+如使用 Serverless 任务类型，请参见 [Amazon EMR Serverless](https://github.com/apache/dolphinscheduler/blob/dev/docs/docs/zh/guide/task/emr-serverless.md)。
+
 ## 任务参数
 
 - 默认参数说明请参考[DolphinScheduler任务参数附录](appendix.md)`默认任务参数`一栏。
@@ -94,6 +102,17 @@ stepsDefineJson 参数样例
   ]
 }
 ```
+
+## 故障排查
+
+如果 `AddJobFlowSteps` 返回 `UnrecognizedClientException: The security token included in the request is invalid`，请检查用于请求签名的凭证。
+
+1. 找到实际执行任务的 Worker，在任务日志中定位首条 AWS 错误，记录 API、错误码和 AWS 请求 ID。如果后续 `CancelSteps` 调用也失败，先排查最初的提交错误。
+2. 核对该 Worker 上生效的 `aws.emr` 配置及其覆盖项。使用静态凭证时，检查访问密钥 ID 和私有访问密钥是否匹配、密钥是否仍处于启用状态，以及是否误用了需要会话令牌的临时凭证。使用 EC2 实例角色时，检查实例配置文件的关联情况，以及 Worker 能否访问实例元数据服务。
+3. 确认凭证有效后，核对 AWS 账户、区域、端点和 `JobFlowId`。如果用 `aws sts get-caller-identity` 检查账户和调用者，请确保 CLI 和 Worker 使用同一身份。
+4. 如果 AWS 返回 `AccessDenied`，按前置条件中列出的操作检查 Worker 身份的权限。
+
+DolphinScheduler 3.2.2 的 Amazon EMR 任务使用 `common.properties` 中的 `resource.aws.access.key.id`、`resource.aws.secret.access.key` 和 `resource.aws.region`。
 
 ## 注意事项：
 
