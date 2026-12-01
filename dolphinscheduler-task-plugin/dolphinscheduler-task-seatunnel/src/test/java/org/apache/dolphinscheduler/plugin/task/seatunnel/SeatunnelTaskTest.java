@@ -24,6 +24,8 @@ import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.resource.ResourceContext;
+import org.apache.dolphinscheduler.plugin.task.seatunnel.self.SeatunnelEngineParameters;
+import org.apache.dolphinscheduler.plugin.task.seatunnel.self.SeatunnelEngineTask;
 
 import org.apache.commons.io.FileUtils;
 
@@ -132,6 +134,33 @@ public class SeatunnelTaskTest {
         String command = String.join(" ", seatunnelTask.buildOptions());
         String expectedCommand = String.format("--config %s/seatunnel_%s.conf -i key1='value1'", EXECUTE_PATH, taskId);
         Assertions.assertEquals(expectedCommand, command);
+    }
+
+    @Test
+    public void testEngineDeployModeUsesMasterOption() throws Exception {
+        for (DeployModeEnum deployMode : DeployModeEnum.values()) {
+            String taskId = "4567";
+            SeatunnelEngineParameters seatunnelParameters = new SeatunnelEngineParameters();
+            seatunnelParameters.setStartupScript("seatunnel.sh");
+            seatunnelParameters.setUseCustom(true);
+            seatunnelParameters.setRawScript(RAW_SCRIPT);
+            seatunnelParameters.setDeployMode(deployMode);
+
+            TaskExecutionContext taskExecutionContext = new TaskExecutionContext();
+            taskExecutionContext.setExecutePath(EXECUTE_PATH);
+            taskExecutionContext.setTaskAppId(taskId);
+            taskExecutionContext.setTaskParams(JSONUtils.toJsonString(seatunnelParameters));
+
+            SeatunnelEngineTask seatunnelTask = new SeatunnelEngineTask(taskExecutionContext);
+            seatunnelTask.init();
+            String command = String.join(" ", seatunnelTask.buildOptions());
+
+            DeployModeEnum expectedMode =
+                    DeployModeEnum.client == deployMode ? DeployModeEnum.cluster : deployMode;
+            Assertions.assertFalse(command.contains(Constants.DEPLOY_MODE_OPTIONS), command);
+            Assertions.assertTrue(command.endsWith(Constants.MASTER_OPTIONS + " " + expectedMode.getCommand()),
+                    command);
+        }
     }
 
     @Test
