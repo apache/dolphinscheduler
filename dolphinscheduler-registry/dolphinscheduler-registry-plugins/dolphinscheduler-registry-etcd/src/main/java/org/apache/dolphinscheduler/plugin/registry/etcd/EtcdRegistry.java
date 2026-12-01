@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -57,6 +58,7 @@ import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
 import io.etcd.jetcd.Util;
 import io.etcd.jetcd.Watch;
+import io.etcd.jetcd.lock.LockResponse;
 import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
 import io.etcd.jetcd.options.PutOption;
@@ -355,23 +357,47 @@ public class EtcdRegistry implements Registry {
         // get the lock with a lease
         try {
             long leaseId = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS)).get().getID();
+            CompletableFuture<LockResponse> lockFuture = lockClient.lock(byteSequence(key), leaseId);
+            try {
+                lockFuture.get(timeout, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException timeoutException) {
+                log.debug("Acquire lock: {} in {}/ms timeout", key, timeout);
+                discardLockAcquisition(leaseClient, lockFuture, leaseId);
+                return false;
+            } catch (InterruptedException interruptedException) {
+                discardLockAcquisition(leaseClient, lockFuture, leaseId);
+                throw interruptedException;
+            }
             // keep the lease
-            lockClient.lock(byteSequence(key), leaseId).get(timeout, TimeUnit.MILLISECONDS);
             client.getLeaseClient().keepAlive(leaseId, Observers.observer(response -> {
             }));
 
             // save the leaseId for release Lock
             threadHeldLocks.put(key, new LockEntry(leaseId));
             return true;
-        } catch (TimeoutException timeoutException) {
-            log.debug("Acquire lock: {} in {}/ms timeout", key, timeout);
-            return false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RegistryException("etcd get lock error", e);
         } catch (Exception e) {
             throw new RegistryException("etcd get lock error, lockKey: " + key, e);
         }
+    }
+
+    /**
+     * Discard a lock acquisition attempt which will not be reported to the caller as a success. The outstanding lock
+     * request is cancelled, and the lease granted for the attempt is revoked asynchronously, so a lock which is handed
+     * to the request after the caller has already given up is released immediately instead of being held until the
+     * lease ttl expires.
+     */
+    private static void discardLockAcquisition(final Lease leaseClient,
+                                               final CompletableFuture<LockResponse> lockFuture,
+                                               final long leaseId) {
+        lockFuture.whenComplete((lockResponse, throwable) -> leaseClient.revoke(leaseId).whenComplete((r, e) -> {
+            if (e != null) {
+                log.debug("Failed to revoke lease {} of a discarded lock acquisition", leaseId, e);
+            }
+        }));
+        lockFuture.cancel(true);
     }
 
     /**
