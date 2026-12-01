@@ -367,6 +367,10 @@ export default {
                                 title: 'DolphinDB',
                                 link: '/en-us/docs/dev/user_doc/guide/datasource/dolphindb.html',
                             },
+                            {
+                                title: 'NebulaGraph',
+                                link: '/en-us/docs/dev/user_doc/guide/datasource/nebulagraph.html',
+                            },
                         ],
                     },
                     {
@@ -1102,6 +1106,10 @@ export default {
                             {
                                 title: 'DolphinDB',
                                 link: '/zh-cn/docs/dev/user_doc/guide/datasource/dolphindb.html',
+                            },
+                            {
+                                title: 'NebulaGraph',
+                                link: '/zh-cn/docs/dev/user_doc/guide/datasource/nebulagraph.html',
                             },
                         ],
                     },
