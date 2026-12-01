@@ -266,14 +266,16 @@ public class ObsStorageOperator extends AbstractStorageOperator implements Close
         ObjectMetadata metadata = object.getMetadata();
         String fileAbsolutePath = transformObsKeyToAbsolutePath(object.getObjectKey());
         ResourceMetadata resourceMetaData = getResourceMetaData(fileAbsolutePath);
-        String fileExtension = com.google.common.io.Files.getFileExtension(resourceMetaData.getResourceAbsolutePath());
+        // An object key ending with "/" is a directory marker; every other object is a file. The file
+        // extension cannot be used here: README or Makefile would be misclassified as a directory.
+        boolean isDirectory = object.getObjectKey().endsWith("/");
 
         return StorageEntity.builder()
                 .fileName(new File(fileAbsolutePath).getName())
                 .fullName(fileAbsolutePath)
                 .pfullName(resourceMetaData.getResourceParentAbsolutePath())
                 .type(resourceMetaData.getResourceType())
-                .isDirectory(StringUtils.isEmpty(fileExtension))
+                .isDirectory(isDirectory)
                 .size(metadata.getContentLength())
                 .relativePath(resourceMetaData.getResourceRelativePath())
                 .createTime(metadata.getLastModified())

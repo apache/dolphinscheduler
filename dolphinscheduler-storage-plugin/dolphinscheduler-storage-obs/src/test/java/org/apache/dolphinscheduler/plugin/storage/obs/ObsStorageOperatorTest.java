@@ -132,6 +132,24 @@ public class ObsStorageOperatorTest {
     }
 
     @Test
+    public void testListStorageEntity_fileWithoutExtensionIsNotADirectory() {
+        ObsObject readme = createObsObject("tmp/dolphinscheduler/default/resources/README", 512L);
+
+        ObjectListing objectListing = mockObjectListing(Collections.singletonList(readme), Collections.emptyList());
+
+        when(mockObsClient.listObjects(any(ListObjectsRequest.class))).thenReturn(objectListing);
+
+        List<StorageEntity> result =
+                obsStorageOperator.listStorageEntity("tmp/dolphinscheduler/default/resources");
+
+        assertThat(result).hasSize(1);
+        StorageEntity file = result.get(0);
+        assertThat(file.getFileName()).isEqualTo("README");
+        assertThat(file.isDirectory()).isFalse();
+        assertThat(file.getSize()).isEqualTo(512L);
+    }
+
+    @Test
     public void testListStorageEntity_onlyFiles() {
         ObsObject fileObject = createObsObject("tmp/dolphinscheduler/default/resources/test.sql", 512L);
 
