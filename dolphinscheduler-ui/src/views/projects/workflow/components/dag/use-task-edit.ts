@@ -30,6 +30,7 @@ import type {
 } from './types'
 
 interface Options {
+  readonly: Ref<boolean>
   graph: Ref<Graph | undefined>
   definition: Ref<WorkflowDefinition | undefined>
 }
@@ -40,7 +41,7 @@ interface Options {
  * @returns
  */
 export function useTaskEdit(options: Options) {
-  const { graph, definition } = options
+  const { graph, definition, readonly } = options
   const {
     addNode,
     removeNode,
@@ -148,11 +149,12 @@ export function useTaskEdit(options: Options) {
     const definition = workflowDefinition.value.taskDefinitionList.find(
       (t) => t.code === code
     )
-    if (definition) {
-      currTask.value = definition
+    if (!definition) return
+    currTask.value = definition
+    if (!readonly.value) {
+      updatePreTasks(getSources(String(code)), code)
+      updatePostTasks(code)
     }
-    updatePreTasks(getSources(String(code)), code)
-    updatePostTasks(code)
     taskModalVisible.value = true
   }
 
@@ -250,8 +252,8 @@ export function useTaskEdit(options: Options) {
 
   onMounted(() => {
     if (graph.value) {
-      graph.value.on('cell:dblclick', ({ cell }) => {
-        const code = Number(cell.id)
+      graph.value.on('node:dblclick', ({ node }) => {
+        const code = Number(node.id)
         editTask(code)
       })
     }
