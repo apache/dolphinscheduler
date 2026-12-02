@@ -106,10 +106,10 @@ class EtcdRegistryLockTest {
         assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertFalse(registry.acquireLock(key, 100)));
         verify(lock, never()).lock(any(ByteSequence.class), anyLong());
         verify(lease, never()).revoke(anyLong());
-        verify(timedLeaseGrantClient, never()).revoke(anyLong(), any(Deadline.class));
+        verify(timedLeaseGrantClient, never()).revoke(anyLong());
 
         assertTrue(pendingGrant.complete(LEASE_ID));
-        verify(timedLeaseGrantClient).revoke(eq(LEASE_ID), any(Deadline.class));
+        verify(timedLeaseGrantClient).revoke(LEASE_ID);
     }
 
     @Test
@@ -127,7 +127,7 @@ class EtcdRegistryLockTest {
         verify(lock, never()).lock(any(ByteSequence.class), anyLong());
 
         assertTrue(pendingGrant.complete(LEASE_ID));
-        verify(timedLeaseGrantClient).revoke(eq(LEASE_ID), any(Deadline.class));
+        verify(timedLeaseGrantClient).revoke(LEASE_ID);
     }
 
     @Test

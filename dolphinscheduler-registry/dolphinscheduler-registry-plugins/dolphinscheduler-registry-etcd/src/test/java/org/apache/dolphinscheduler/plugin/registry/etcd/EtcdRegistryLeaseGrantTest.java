@@ -35,6 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
@@ -104,8 +106,9 @@ class EtcdRegistryLeaseGrantTest {
         }
     }
 
-    @Test
-    void revokesTheCommittedLeaseAfterItsGrantResponseIsLost() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = Status.Code.class, names = {"UNAVAILABLE", "DEADLINE_EXCEEDED"})
+    void revokesTheCommittedLeaseAfterItsGrantResponseIsLost(Status.Code grantFailure) throws Exception {
         Set<Long> leases = ConcurrentHashMap.newKeySet();
         AtomicInteger allocatedIds = new AtomicInteger(100);
         AtomicInteger lockRequests = new AtomicInteger();
@@ -113,6 +116,7 @@ class EtcdRegistryLeaseGrantTest {
         CompletableFuture<Long> firstId = new CompletableFuture<>();
         CompletableFuture<Long> retryId = new CompletableFuture<>();
         CompletableFuture<Long> revokedId = new CompletableFuture<>();
+        CompletableFuture<Long> revokeBudgetMillis = new CompletableFuture<>();
         Server server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
                 .addService(new LeaseGrpc.LeaseImplBase() {
 
@@ -142,6 +146,9 @@ class EtcdRegistryLeaseGrantTest {
                     @Override
                     public void leaseRevoke(LeaseRevokeRequest request, StreamObserver<LeaseRevokeResponse> observer) {
                         leases.remove(request.getID());
+                        Deadline deadline = Context.current().getDeadline();
+                        revokeBudgetMillis.complete(deadline == null ? Long.MAX_VALUE
+                                : deadline.timeRemaining(TimeUnit.MILLISECONDS));
                         observer.onNext(LeaseRevokeResponse.getDefaultInstance());
                         observer.onCompleted();
                         revokedId.complete(request.getID());
@@ -160,13 +167,22 @@ class EtcdRegistryLeaseGrantTest {
             try (EtcdRegistry registry = new EtcdRegistry(properties)) {
                 assertTimeoutPreemptively(Duration.ofMillis(1_600),
                         () -> assertFalse(registry.acquireLock("/lost-grant", 1_000)));
-                lostGrant.get(3, TimeUnit.SECONDS).onError(Status.UNAVAILABLE.asRuntimeException());
+                if (grantFailure == Status.Code.UNAVAILABLE) {
+                    lostGrant.get(3, TimeUnit.SECONDS).onError(Status.UNAVAILABLE.asRuntimeException());
+                }
+                // In the deadline case the server never replies and gRPC expires the committed grant.
 
                 long revoked = revokedId.get(3, TimeUnit.SECONDS);
-                assertEquals(firstId.get(), retryId.get());
+                if (grantFailure == Status.Code.UNAVAILABLE) {
+                    assertEquals(firstId.get(), retryId.get());
+                } else {
+                    assertFalse(retryId.isDone());
+                }
                 assertEquals(firstId.get().longValue(), revoked);
                 assertTrue(leases.isEmpty());
                 assertEquals(0, lockRequests.get());
+                long budget = revokeBudgetMillis.get();
+                assertTrue(budget > 0 && budget <= 1_100, "LeaseRevoke must have its own bounded deadline");
             }
         } finally {
             server.shutdownNow();

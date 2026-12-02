@@ -363,7 +363,7 @@ public class EtcdRegistry implements Registry {
         Lock lockClient = client.getLockClient();
         Lease leaseClient = client.getLeaseClient();
         Deadline deadline = Deadline.after(timeout, TimeUnit.MILLISECONDS);
-        // Allow a late grant and its cleanup without extending the caller's wait.
+        // Allow a late grant without extending the caller's wait.
         Deadline grantDeadline = deadline.offset(1, TimeUnit.SECONDS);
         CompletableFuture<Long> grantRequest = null;
         long leaseId = 0;
@@ -407,8 +407,7 @@ public class EtcdRegistry implements Registry {
                     revokeLeaseAfterFailedAcquisition(leaseClient, leaseId, key);
                 } else if (grantRequest != null) {
                     // An interrupted or timed-out caller can still receive a successful grant.
-                    grantRequest
-                            .thenAccept(grantedLeaseId -> timedLeaseGrantClient.revoke(grantedLeaseId, grantDeadline));
+                    grantRequest.thenAccept(timedLeaseGrantClient::revoke);
                 }
             }
         }

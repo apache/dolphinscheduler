@@ -22,6 +22,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -62,6 +63,7 @@ final class EtcdTimedLeaseGrantClient implements AutoCloseable {
 
     private static final Context.Key<Deadline> LEASE_DEADLINE = Context.key("etcd-lease-deadline");
     private static final String LEASE_ALREADY_EXISTS = "etcdserver: lease already exists";
+    private static final long REVOKE_TIMEOUT_SECONDS = 1;
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
     private final ManagedChannel channel;
@@ -138,15 +140,13 @@ final class EtcdTimedLeaseGrantClient implements AutoCloseable {
                 })).whenComplete((response, failure) -> {
                     // All grant attempts have ended. Clean up the known ID even if no grant response arrived.
                     if (failure != null && possiblyCommitted.get()) {
-                        revoke(leaseId, deadline);
+                        revoke(leaseId);
                     }
                 });
     }
 
-    void revoke(long leaseId, Deadline deadline) {
-        if (deadline.isExpired()) {
-            return;
-        }
+    void revoke(long leaseId) {
+        Deadline deadline = Deadline.after(REVOKE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         LeaseRevokeRequest request = LeaseRevokeRequest.newBuilder().setID(leaseId).build();
         execute(deadline, () -> toCompletableFuture(stub.withDeadline(deadline).leaseRevoke(request)))
                 .whenComplete((response, failure) -> {
