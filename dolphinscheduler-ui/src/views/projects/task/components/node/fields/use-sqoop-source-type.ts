@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { h, onMounted, Ref, ref, watch } from 'vue'
+import { h, inject, onMounted, Ref, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDatasource } from './use-sqoop-datasource'
 import { useCustomParams } from '.'
@@ -34,7 +34,10 @@ export function useSourceType(
   const hiveSpan = ref(0)
   const hdfsSpan = ref(0)
   const datasourceSpan = ref(24)
-  const isChange: any = ref(false)
+  const formInitializing = inject<Ref<boolean>>(
+    'taskFormInitializing',
+    ref(false)
+  )
   const rdbmsSourceTypes = ref([
     {
       label: 'MYSQL',
@@ -82,10 +85,7 @@ export function useSourceType(
         : 0
   }
   const resetValue = () => {
-    if (!isChange.value) {
-      isChange.value = true
-      return
-    }
+    if (formInitializing.value) return
     switch (model.modelType) {
       case 'import':
         model.sourceMysqlDatasource = ''
@@ -116,11 +116,14 @@ export function useSourceType(
     sourceTypes.value = [...rdbmsSourceTypes.value]
   })
 
+  watch(() => [model.modelType, model.sourceType], resetValue)
   watch(
     () => model.modelType,
     (modelType: ModelType) => {
       sourceTypes.value = getSourceTypesByModelType(modelType)
-      model.sourceType = sourceTypes.value[0].value
+      if (!formInitializing.value) {
+        model.sourceType = sourceTypes.value[0].value
+      }
     }
   )
   watch(
@@ -131,7 +134,6 @@ export function useSourceType(
       model.srcColumnType
     ],
     () => {
-      resetValue()
       resetSpan()
     }
   )
@@ -174,12 +176,7 @@ export function useSourceType(
           label: 'SQL',
           value: '1'
         }
-      ],
-      props: {
-        'on-update:value': (value: '0' | '1') => {
-          model.targetType = value === '0' ? 'HIVE' : 'HDFS'
-        }
-      }
+      ]
     },
     {
       type: 'input',
