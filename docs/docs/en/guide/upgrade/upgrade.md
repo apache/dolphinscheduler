@@ -62,7 +62,7 @@ After upgrading the metadata database, keep DolphinScheduler services stopped an
 bash ./tools/bin/migrate-lineage.sh
 ```
 
-The script inserts missing records into `t_ds_workflow_task_lineage` and corrects existing records for the dependencies it migrates. It preserves other records. Running it again with the same workflow definitions adds no duplicate records.
+For existing workflows, the script reconciles `t_ds_workflow_task_lineage` with the dependencies from their current version's task relation logs. It inserts missing records and removes obsolete or duplicate records. Records whose workflow definition no longer exists are preserved. Running the script again with the same workflow definitions adds no duplicate records.
 
 #### Recover Incorrect Lineage
 
@@ -74,7 +74,7 @@ bash ./tools/bin/migrate-lineage.sh --rebuild-lineage
 
 The rebuild validates the workflow task references and dependency parameters before replacing all rows in the lineage table in a single transaction. It uses the task versions referenced by the current workflows.
 
-If either command fails, the script exits with a nonzero status and rolls back any changes. For a validation error, use the reported workflow code, task code, and task version to correct the dependency parameters or restore the referenced task version before retrying.
+If either command fails, the script exits with a nonzero status and rolls back any changes. For a validation error, use the reported workflow code, task code, and task version to correct the dependency parameters or restore the referenced task version before retrying. If the script reports a missing workflow task relation log, restore the relation log for the reported workflow code and version before retrying.
 
 ### Upgrade Service
 

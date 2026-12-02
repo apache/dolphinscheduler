@@ -26,6 +26,7 @@ public class WorkflowTaskLineageSource {
     private int workflowDefinitionVersion;
     private long taskDefinitionCode;
     private int taskDefinitionVersion;
+    private boolean taskRelationLogged;
     private boolean taskVersionFound;
     private String taskParams;
 }

@@ -36,13 +36,13 @@ import org.apache.commons.collections4.ListUtils;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import lombok.Value;
 
@@ -69,7 +69,7 @@ public class MigrateLineageService {
         Map<LineageKey, WorkflowTaskLineage> lineages = getAllProcessLineages();
         if (rebuildLineage) {
             workflowTaskLineageDao.deleteAll();
-        } else if (!lineages.isEmpty()) {
+        } else {
             reconcileExistingLineages(lineages);
         }
 
@@ -81,15 +81,25 @@ public class MigrateLineageService {
     }
 
     private void reconcileExistingLineages(Map<LineageKey, WorkflowTaskLineage> lineages) {
+        List<WorkflowTaskLineage> existingLineages = workflowTaskLineageDao.queryAll();
+        List<Long> workflowCodes = existingLineages.stream()
+                .map(WorkflowTaskLineage::getWorkflowDefinitionCode)
+                .distinct()
+                .collect(Collectors.toList());
+        Set<Long> currentWorkflowCodes = queryWorkflowsByCodes(workflowCodes)
+                .map(WorkflowDefinition::getCode)
+                .collect(Collectors.toSet());
+
         Set<LineageKey> retained = new HashSet<>();
         List<Integer> obsoleteIds = new ArrayList<>();
-        for (WorkflowTaskLineage existing : workflowTaskLineageDao.queryAll()) {
-            LineageKey key = new LineageKey(existing);
-            WorkflowTaskLineage expected = lineages.get(key);
-            if (expected == null) {
+        for (WorkflowTaskLineage existing : existingLineages) {
+            if (!currentWorkflowCodes.contains(existing.getWorkflowDefinitionCode())) {
                 continue;
             }
-            if (existing.getDeptProjectCode() != expected.getDeptProjectCode() || !retained.add(key)) {
+            LineageKey key = new LineageKey(existing);
+            WorkflowTaskLineage expected = lineages.get(key);
+            if (expected == null || existing.getDeptProjectCode() != expected.getDeptProjectCode()
+                    || !retained.add(key)) {
                 obsoleteIds.add(existing.getId());
             }
         }
@@ -116,20 +126,28 @@ public class MigrateLineageService {
                 .map(WorkflowTaskLineage::getDeptWorkflowDefinitionCode)
                 .distinct()
                 .collect(Collectors.toList());
-        Map<Long, Long> upstreamProjects = new HashMap<>();
-        for (List<Long> codes : ListUtils.partition(upstreamWorkflowCodes, BATCH_SIZE)) {
-            for (WorkflowDefinition workflow : workflowDefinitionDao.queryByCodes(codes)) {
-                upstreamProjects.put(workflow.getCode(), workflow.getProjectCode());
-            }
-        }
+        Map<Long, Long> upstreamProjects = queryWorkflowsByCodes(upstreamWorkflowCodes)
+                .collect(Collectors.toMap(WorkflowDefinition::getCode, WorkflowDefinition::getProjectCode));
         for (WorkflowTaskLineage lineage : lineages) {
             lineage.setDeptProjectCode(upstreamProjects.getOrDefault(
                     lineage.getDeptWorkflowDefinitionCode(), lineage.getDeptProjectCode()));
         }
     }
 
+    private Stream<WorkflowDefinition> queryWorkflowsByCodes(List<Long> workflowCodes) {
+        return ListUtils.partition(workflowCodes, BATCH_SIZE).stream()
+                .flatMap(codes -> workflowDefinitionDao.queryByCodes(codes).stream());
+    }
+
     private void appendTaskLineages(WorkflowTaskLineageSource source,
                                     Map<LineageKey, WorkflowTaskLineage> lineages) {
+        if (!source.isTaskRelationLogged()) {
+            throw new IllegalStateException(
+                    String.format("Missing workflow task relation log for workflowCode=%d, workflowVersion=%d, "
+                            + "taskCode=%d, taskVersion=%d",
+                            source.getWorkflowDefinitionCode(), source.getWorkflowDefinitionVersion(),
+                            source.getTaskDefinitionCode(), source.getTaskDefinitionVersion()));
+        }
         String taskReference = String.format("workflowCode=%d, taskCode=%d, taskVersion=%d",
                 source.getWorkflowDefinitionCode(), source.getTaskDefinitionCode(), source.getTaskDefinitionVersion());
         if (!source.isTaskVersionFound()) {

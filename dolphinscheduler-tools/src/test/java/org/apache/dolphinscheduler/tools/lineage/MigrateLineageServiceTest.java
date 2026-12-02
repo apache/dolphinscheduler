@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.DaoConfiguration;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskLineageDao;
@@ -35,6 +36,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,6 +69,7 @@ class MigrateLineageServiceTest {
     void clearTables() {
         jdbcTemplate.update("delete from t_ds_workflow_task_lineage");
         jdbcTemplate.update("delete from t_ds_workflow_task_relation");
+        jdbcTemplate.update("delete from t_ds_workflow_task_relation_log");
         jdbcTemplate.update("delete from t_ds_task_definition_log");
         jdbcTemplate.update("delete from t_ds_workflow_definition");
     }
@@ -117,6 +120,107 @@ class MigrateLineageServiceTest {
                         WorkflowTaskLineage::getTaskDefinitionVersion,
                         WorkflowTaskLineage::getDeptWorkflowDefinitionCode)
                 .containsExactly(tuple(100L, 5, 2, 401L));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void usesCurrentRelationLogWhenTheRelationTableOnlyHasAnOlderVersion(boolean rebuildLineage) {
+        insertDependentTask(1, dependencyParameters(301, 1));
+        insertWorkflowRelation(100L, 4, 1);
+        insertCurrentTableRelation(100L, 3, 2);
+        insertCrossProjectLineage(300L);
+
+        assertThat(migrateLineageService.migrateLineageOnce(rebuildLineage)).isEqualTo(rebuildLineage ? 1 : 0);
+        assertThat(workflowTaskLineageDao.queryByWorkflowDefinitionCode(100L))
+                .extracting(WorkflowTaskLineage::getWorkflowDefinitionVersion,
+                        WorkflowTaskLineage::getTaskDefinitionVersion,
+                        WorkflowTaskLineage::getDeptWorkflowDefinitionCode)
+                .containsExactly(tuple(4, 1, 301L));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsMissingCurrentRelationLogBeforeWritingLineage(boolean rebuildLineage) {
+        insertDependentTask(1, dependencyParameters(301, 1));
+        insertWorkflowRelation(100L, 4, 1);
+        insertWorkflowRelation(200L, 5, 1);
+        jdbcTemplate.update("delete from t_ds_workflow_task_relation_log where workflow_definition_code = 100");
+        insertCurrentTableRelation(100L, 3, 1);
+        insertCrossProjectLineage(300L);
+        List<WorkflowTaskLineage> existing = workflowTaskLineageDao.queryAll();
+
+        assertThatThrownBy(() -> migrateLineageService.migrateLineageOnce(rebuildLineage))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Missing workflow task relation log")
+                .hasMessageContaining("workflowCode=100, workflowVersion=4");
+        assertThat(workflowTaskLineageDao.queryAll()).containsExactlyElementsOf(existing);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, 4", "true, 4", "false, 3", "true, 3"})
+    void rejectsPartiallyMissingCurrentRelationLogsBeforeWritingLineage(boolean rebuildLineage,
+                                                                        int currentTableWorkflowVersion) {
+        insertDependentTask(1, dependencyParameters(301, 1));
+        insertDependentTask(2, dependencyParameters(401, 1));
+        insertTaskDefinition(22L, 1, "SHELL", "{}");
+        insertWorkflow(100L, 4);
+        insertWorkflowRelation(200L, 5, 2);
+        insertCurrentTableRelation(100L, currentTableWorkflowVersion, 1);
+        insertRelation("t_ds_workflow_task_relation", 100L, currentTableWorkflowVersion, 22L, 1, 1L);
+        insertRelation("t_ds_workflow_task_relation_log", 100L, 4, 22L, 1, 1L);
+        insertRelation(100L, 3, 1, 1L);
+        insertCrossProjectLineage(300L);
+        List<WorkflowTaskLineage> existing = workflowTaskLineageDao.queryAll();
+
+        assertThatThrownBy(() -> migrateLineageService.migrateLineageOnce(rebuildLineage))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Missing workflow task relation log")
+                .hasMessageContaining("workflowCode=100, workflowVersion=4, taskCode=11, taskVersion=1");
+        assertThat(workflowTaskLineageDao.queryAll()).containsExactlyElementsOf(existing);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {4, 5})
+    void reconcilesSupersededLineageOnNormalRuns(int workflowVersion) {
+        insertDependentTask(2, dependencyParameters(401, 1));
+        insertWorkflowRelation(100L, workflowVersion, 2);
+        insertRelation(100L, 3, 1, 2L);
+        insertCrossProjectLineage(300L);
+
+        assertThat(migrateLineageService.migrateLineageOnce(false)).isEqualTo(1);
+        assertOnlyCurrentDependency(workflowVersion);
+
+        assertThat(migrateLineageService.migrateLineageOnce(false)).isZero();
+        assertOnlyCurrentDependency(workflowVersion);
+    }
+
+    private void assertOnlyCurrentDependency(int workflowVersion) {
+        assertThat(workflowTaskLineageDao.queryWorkFlowLineageByDept(Constants.DEFAULT_PROJECT_CODE, 301L,
+                Constants.DEPENDENT_ALL_TASK)).isEmpty();
+        assertThat(workflowTaskLineageDao.queryWorkFlowLineageByDept(Constants.DEFAULT_PROJECT_CODE, 401L,
+                Constants.DEPENDENT_ALL_TASK))
+                        .extracting(WorkflowTaskLineage::getWorkflowDefinitionCode,
+                                WorkflowTaskLineage::getWorkflowDefinitionVersion,
+                                WorkflowTaskLineage::getTaskDefinitionCode,
+                                WorkflowTaskLineage::getTaskDefinitionVersion)
+                        .containsExactly(tuple(100L, workflowVersion, 11L, 2));
+    }
+
+    @Test
+    void removesLineageWhenTheCurrentWorkflowHasNoDependentTasks() {
+        insertTaskDefinition(22L, 1, "SHELL", "{}");
+        insertWorkflow(100L, 4);
+        insertRelation("t_ds_workflow_task_relation", 100L, 4, 22L, 1, 1L);
+        insertRelation("t_ds_workflow_task_relation_log", 100L, 4, 22L, 1, 1L);
+        insertCrossProjectLineage(300L);
+        insertIncorrectLineage();
+
+        assertThat(migrateLineageService.migrateLineageOnce(false)).isZero();
+
+        assertThat(workflowTaskLineageDao.queryWorkFlowLineageByDept(Constants.DEFAULT_PROJECT_CODE, 301L,
+                Constants.DEPENDENT_ALL_TASK))
+                        .extracting(WorkflowTaskLineage::getWorkflowDefinitionCode)
+                        .containsExactly(999L);
     }
 
     @ParameterizedTest
@@ -261,23 +365,49 @@ class MigrateLineageServiceTest {
     }
 
     private void insertDependentTask(int version, String params) {
+        insertTaskDefinition(version, "DEPENDENT", params);
+    }
+
+    private void insertTaskDefinition(int version, String taskType, String params) {
+        insertTaskDefinition(11L, version, taskType, params);
+    }
+
+    private void insertTaskDefinition(long taskCode, int version, String taskType, String params) {
         jdbcTemplate.update("insert into t_ds_task_definition_log "
                 + "(code, version, project_code, task_type, task_params, create_time, update_time) "
-                + "values (11, ?, 1, 'DEPENDENT', ?, current_timestamp, current_timestamp)", version, params);
+                + "values (?, ?, 1, ?, ?, current_timestamp, current_timestamp)", taskCode, version, taskType, params);
     }
 
     private void insertWorkflowRelation(long workflowCode, int workflowVersion, int taskVersion) {
-        jdbcTemplate.update("insert into t_ds_workflow_definition (code, version, project_code, create_time) "
-                + "values (?, ?, 1, current_timestamp)", workflowCode, workflowVersion);
+        insertWorkflow(workflowCode, workflowVersion);
         insertRelation(workflowCode, workflowVersion, taskVersion, 1L);
     }
 
+    private void insertWorkflow(long workflowCode, int workflowVersion) {
+        jdbcTemplate.update("insert into t_ds_workflow_definition (code, version, project_code, create_time) "
+                + "values (?, ?, 1, current_timestamp)", workflowCode, workflowVersion);
+    }
+
     private void insertRelation(long workflowCode, int workflowVersion, int taskVersion, long projectCode) {
-        jdbcTemplate.update("insert into t_ds_workflow_task_relation "
-                + "(workflow_definition_code, workflow_definition_version, project_code, pre_task_code, "
+        insertRelation("t_ds_workflow_task_relation_log", workflowCode, workflowVersion, taskVersion, projectCode);
+    }
+
+    private void insertCurrentTableRelation(long workflowCode, int workflowVersion, int taskVersion) {
+        insertRelation("t_ds_workflow_task_relation", workflowCode, workflowVersion, taskVersion, 1L);
+    }
+
+    private void insertRelation(String tableName, long workflowCode, int workflowVersion, int taskVersion,
+                                long projectCode) {
+        insertRelation(tableName, workflowCode, workflowVersion, 11L, taskVersion, projectCode);
+    }
+
+    private void insertRelation(String tableName, long workflowCode, int workflowVersion, long taskCode,
+                                int taskVersion, long projectCode) {
+        jdbcTemplate.update("insert into " + tableName
+                + " (workflow_definition_code, workflow_definition_version, project_code, pre_task_code, "
                 + "pre_task_version, post_task_code, post_task_version, create_time, update_time) "
-                + "values (?, ?, ?, 0, 0, 11, ?, current_timestamp, current_timestamp)",
-                workflowCode, workflowVersion, projectCode, taskVersion);
+                + "values (?, ?, ?, 0, 0, ?, ?, current_timestamp, current_timestamp)",
+                workflowCode, workflowVersion, projectCode, taskCode, taskVersion);
     }
 
     private void insertCrossProjectLineage(long upstreamProjectCode) {

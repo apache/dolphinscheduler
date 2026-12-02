@@ -24,6 +24,7 @@ import org.apache.dolphinscheduler.dao.BaseDaoTest;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
 import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 
@@ -39,6 +40,9 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
 
     @Autowired
     private WorkflowTaskRelationMapper workflowTaskRelationMapper;
+
+    @Autowired
+    private WorkflowTaskRelationLogMapper workflowTaskRelationLogMapper;
 
     @Autowired
     private TaskDefinitionLogMapper taskDefinitionLogMapper;
@@ -98,6 +102,8 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
         insertWorkflow(200L, 5);
         insertWorkflow(300L, 6);
         insertWorkflow(400L, 7);
+        insertWorkflow(500L, 8);
+        insertWorkflow(600L, 9);
         insertTaskDefinitionLog(1, "DEPENDENT", "{\"upstream\":301}");
         insertTaskDefinitionLog(2, "DEPENDENT", "{\"upstream\":401}");
         insertTaskDefinitionLog(3, "SHELL", "{}");
@@ -107,18 +113,31 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
         insertRelation(200L, 5, 0L, 2);
         insertRelation(300L, 6, 0L, 3);
         insertRelation(400L, 7, 0L, 5);
+        // Neither a different workflow version nor a different task version satisfies the current relation.
+        insertRelation(500L, 7, 0L, 2);
+        insertRelation(500L, 8, 0L, 3);
+        workflowTaskRelationMapper.insert(WorkflowTaskRelation.builder()
+                .projectCode(1L)
+                .workflowDefinitionCode(500L)
+                .workflowDefinitionVersion(8)
+                .postTaskCode(88L)
+                .postTaskVersion(2)
+                .createTime(new Date())
+                .build());
 
         assertThat(workflowTaskRelationDao.queryLineageSourcesByTaskType("DEPENDENT"))
                 .extracting(WorkflowTaskLineageSource::getWorkflowDefinitionCode,
                         WorkflowTaskLineageSource::getWorkflowDefinitionVersion,
                         WorkflowTaskLineageSource::getTaskDefinitionCode,
                         WorkflowTaskLineageSource::getTaskDefinitionVersion,
+                        WorkflowTaskLineageSource::isTaskRelationLogged,
                         WorkflowTaskLineageSource::isTaskVersionFound,
                         WorkflowTaskLineageSource::getTaskParams)
                 .containsExactlyInAnyOrder(
-                        tuple(100L, 4, 88L, 1, true, "{\"upstream\":301}"),
-                        tuple(200L, 5, 88L, 2, true, "{\"upstream\":401}"),
-                        tuple(400L, 7, 88L, 5, false, null));
+                        tuple(100L, 4, 88L, 1, true, true, "{\"upstream\":301}"),
+                        tuple(200L, 5, 88L, 2, true, true, "{\"upstream\":401}"),
+                        tuple(400L, 7, 88L, 5, true, false, null),
+                        tuple(500L, 8, 88L, 2, false, true, "{\"upstream\":401}"));
     }
 
     @Test
@@ -151,7 +170,7 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
     }
 
     private void insertRelation(long workflowCode, int workflowVersion, long preTaskCode, int postTaskVersion) {
-        workflowTaskRelationMapper.insert(WorkflowTaskRelation.builder()
+        workflowTaskRelationLogMapper.insert(new WorkflowTaskRelationLog(WorkflowTaskRelation.builder()
                 .projectCode(1L)
                 .workflowDefinitionCode(workflowCode)
                 .workflowDefinitionVersion(workflowVersion)
@@ -159,7 +178,7 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
                 .postTaskCode(88L)
                 .postTaskVersion(postTaskVersion)
                 .createTime(new Date())
-                .build());
+                .build()));
     }
 
 }
