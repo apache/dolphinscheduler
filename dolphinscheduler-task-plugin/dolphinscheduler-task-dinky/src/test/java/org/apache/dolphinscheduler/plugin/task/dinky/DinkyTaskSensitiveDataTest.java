@@ -18,23 +18,24 @@
 package org.apache.dolphinscheduler.plugin.task.dinky;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
-import org.apache.dolphinscheduler.plugin.task.api.log.SensitiveDataConverter;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 class DinkyTaskSensitiveDataTest {
 
     @Test
-    void testMaskSensitiveLocalParamsInSerializedDinkyParameters() {
+    void testMaskSensitiveLocalParamsInCopiedDinkyParameters() {
         DinkyParameters parameters = new DinkyParameters();
         parameters.setAddress("http://localhost:8888");
         parameters.setTaskId("1");
@@ -43,13 +44,13 @@ class DinkyTaskSensitiveDataTest {
                         .prop("access-key")
                         .direct(Direct.IN)
                         .type(DataType.VARCHAR)
-                        .value("access-secret-value")
+                        .value("access-secret!with,punctuation")
                         .build(),
                 Property.builder()
                         .prop("secret-key")
                         .direct(Direct.IN)
                         .type(DataType.VARCHAR)
-                        .value("secret-value")
+                        .value("secret/value:with;punctuation")
                         .build(),
                 Property.builder()
                         .prop("ordinary-param")
@@ -58,20 +59,36 @@ class DinkyTaskSensitiveDataTest {
                         .value("ordinary-value")
                         .build()));
 
-        String serializedParams = JSONUtils.toPrettyJsonString(parameters);
-        String maskedLog = SensitiveDataConverter.maskSensitiveData(serializedParams);
+        DinkyParameters logParameters = DinkyTask.copyAndMaskSensitiveParameters(parameters);
+        String maskedLog = JSONUtils.toPrettyJsonString(logParameters);
 
+        assertNotSame(parameters, logParameters);
         assertTrue(maskedLog.contains("\"prop\" : \"access-key\""));
         assertTrue(maskedLog.contains("\"prop\" : \"secret-key\""));
         assertTrue(maskedLog.contains("\"value\" : \"******\""));
-        assertTrue(maskedLog.contains("\"prop\" : \"ordinary-param\""));
-        assertTrue(maskedLog.contains("\"value\" : \"ordinary-value\""));
-        assertFalse(maskedLog.contains("access-secret-value"));
-        assertFalse(maskedLog.contains("secret-value"));
-
-        // Masking is for the log representation only; the task parameters remain unchanged.
-        assertEquals("access-secret-value", parameters.getLocalParams().get(0).getValue());
-        assertEquals("secret-value", parameters.getLocalParams().get(1).getValue());
+        assertTrue(maskedLog.contains("\"ordinary-value\""));
+        assertEquals("access-secret!with,punctuation", parameters.getLocalParams().get(0).getValue());
+        assertEquals("secret/value:with;punctuation", parameters.getLocalParams().get(1).getValue());
         assertEquals("ordinary-value", parameters.getLocalParams().get(2).getValue());
+        assertEquals("******", logParameters.getLocalParams().get(0).getValue());
+        assertEquals("******", logParameters.getLocalParams().get(1).getValue());
+    }
+
+    @Test
+    void testMaskSensitiveVariablesInCopyAndPreserveValuesForDinky() {
+        Map<String, String> variables = new HashMap<>();
+        variables.put("accessKeyId", "AKIA:secret,with!punctuation");
+        variables.put("secret.access.key", "another/secret:value;with,punctuation");
+        variables.put("username", "ordinary-value");
+
+        Map<String, String> logVariables = DinkyTask.copyAndMaskSensitiveVariables(variables);
+
+        assertNotSame(variables, logVariables);
+        assertEquals("******", logVariables.get("accessKeyId"));
+        assertEquals("******", logVariables.get("secret.access.key"));
+        assertEquals("ordinary-value", logVariables.get("username"));
+        assertEquals("AKIA:secret,with!punctuation", variables.get("accessKeyId"));
+        assertEquals("another/secret:value;with,punctuation", variables.get("secret.access.key"));
+        assertEquals("ordinary-value", variables.get("username"));
     }
 }
