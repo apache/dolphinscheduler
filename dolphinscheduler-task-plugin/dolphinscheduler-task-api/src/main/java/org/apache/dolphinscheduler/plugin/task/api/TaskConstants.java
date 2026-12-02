@@ -38,44 +38,6 @@ public class TaskConstants {
     public static final String DATASOURCE_PASSWORD_REGEX =
             "(?<=((?i)password((\" : \")|(\":\")|(\\\\\":\\\\\")|(=')))).*?(?=((\")|(\\\\\")|(')))";
 
-    /**
-     * Regex to mask S3/OSS/COS access keys and secret keys in task instance logs, see issue #17398.
-     * Covers the key names used in the codebase: "access-key", "secret-key", "accessKey",
-     * "secretKey", "accessKeyId", "accessKeySecret", "access.key.id", "access.key.secret"
-     * and "secret.access.key". The value is masked no matter whether the log line is JSON-like
-     * ({@code "access-key":"..."}, {@code "access-key" : "..."} or escaped nested JSON),
-     * Java {@code toString()} style ({@code accessKey='...'}) or key=value / properties-like
-     * output ({@code access.key.id=...}).
-     * <p>
-     * The bare {@code =} separator is guarded by {@code (?!['"])} so that a quoted value such as
-     * {@code accessKeyId='...'} is masked as {@code accessKeyId='******'} instead of matching
-     * an empty value right after {@code =} and leaking the value.
-     */
-    public static final String STORAGE_ACCESS_KEY_REGEX =
-            "(?<=((?i)(access-key|secret-key|accessKeyId|accessKeySecret|accessKey|secretKey|access\\.key\\.id|access\\.key\\.secret|secret\\.access\\.key)((\" : \")|(\":\")|(\": \")|(\\\\\":\\\\\")|(='|=(?!['\"]))))).*?(?=((\")|(\\\\\")|(')|(,)|(\\))|(})|($)))";
-
-    /**
-     * Regex to mask credential values stored in a {@code prop}/{@code value} pair, see issue #17398.
-     * Some parameters do not use the credential name as the JSON field name: in
-     * {@code AbstractParameters.localParams} (a list of {@code Property}) the parameter name is
-     * the value of {@code "prop"} and the parameter value is the value of {@code "value"}, e.g.
-     * {@code { "prop" : "access-key", "direct" : "IN", "type" : "VARCHAR", "value" : "..." }}
-     * as logged by {@code DinkyTask.init()} via {@code JSONUtils.toPrettyJsonString(dinkyParameters)}.
-     * {@link #STORAGE_ACCESS_KEY_REGEX} cannot mask that form, because the credential name never
-     * appears directly before the secret value.
-     * <p>
-     * Group 1 is everything up to and including the opening quote of the {@code "value"} field,
-     * group 2 is the secret value itself and group 3 is its closing quote, so the caller can
-     * rebuild the match with only group 2 replaced by the mask. The credential names are the
-     * same set as in {@link #STORAGE_ACCESS_KEY_REGEX}, matched case-insensitively and as the
-     * whole {@code "prop"} value. The {@code [^}]*} between {@code "prop"} and {@code "value"}
-     * keeps the match inside a single {@code Property} object, so a credential {@code prop}
-     * without a {@code value} never masks a following parameter, and ordinary parameter names
-     * are never matched. Plain and escaped ({@code \"}) quotes are both supported.
-     */
-    public static final String STORAGE_ACCESS_KEY_PROP_VALUE_REGEX =
-            "((?:\\\\?\")prop(?:\\\\?\")\\s*:\\s*(?:\\\\?\")(?i:accessKeyId|accessKeySecret|access\\.key\\.id|access\\.key\\.secret|secret\\.access\\.key|access-key|secret-key|accessKey|secretKey)(?:\\\\?\")[^}]*?(?:\\\\?\")value(?:\\\\?\")\\s*:\\s*(?:\\\\?\"))([^\"]*)((?:\\\\?\"))";
-
     public static final int EXIT_CODE_KILL = 137;
     public static final int EXIT_CODE_HARD_KILL = 143;
     public static final int EXIT_CODE_SIGINT_KILL = 130;
