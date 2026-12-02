@@ -94,7 +94,12 @@ public class EtcdRegistryTestCase extends RegistryTestCase<EtcdRegistry> {
             }
             lockProperties.setEndpoints(endpoint);
             lockProperties.setTtl(Duration.ofSeconds(30));
-            URL metrics = new URL(endpoint + "/metrics");
+            String metricsUrl = endpoint + "/metrics";
+            if (useExternalMember) {
+                // A member requiring client certificates can expose metrics on a separate listener.
+                metricsUrl = System.getProperty("registry.test.metrics-url", metricsUrl);
+            }
+            URL metrics = new URL(metricsUrl);
             String selectorPath = "/coordinator-" + System.nanoTime();
             String electionLock = selectorPath + "-lock";
             ExecutorService executor = Executors.newSingleThreadExecutor();

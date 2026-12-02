@@ -23,8 +23,11 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +36,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import io.etcd.jetcd.ByteSequence;
+import io.etcd.jetcd.Client;
+import io.etcd.jetcd.api.AuthGrpc;
+import io.etcd.jetcd.api.AuthenticateRequest;
+import io.etcd.jetcd.api.AuthenticateResponse;
 import io.etcd.jetcd.api.LeaseGrantRequest;
 import io.etcd.jetcd.api.LeaseGrantResponse;
 import io.etcd.jetcd.api.LeaseGrpc;
@@ -42,6 +50,7 @@ import io.etcd.jetcd.api.lock.LockGrpc;
 import io.etcd.jetcd.api.lock.LockRequest;
 import io.etcd.jetcd.api.lock.LockResponse;
 import io.grpc.Context;
+import io.grpc.Deadline;
 import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.netty.NettyServerBuilder;
@@ -50,6 +59,119 @@ import io.grpc.stub.StreamObserver;
 
 @Timeout(8)
 class EtcdRegistryLeaseGrantTest {
+
+    @Test
+    void retriesAuthenticationWithinTheOriginalDeadline() throws Exception {
+        CompletableFuture<Long> firstDeadline = new CompletableFuture<>();
+        CompletableFuture<Long> retryDeadline = new CompletableFuture<>();
+        AtomicInteger grants = new AtomicInteger();
+        Server server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+                .addService(new AuthGrpc.AuthImplBase() {
+
+                    @Override
+                    public void authenticate(AuthenticateRequest request,
+                                             StreamObserver<AuthenticateResponse> observer) {
+                        long deadline = System.nanoTime()
+                                + Context.current().getDeadline().timeRemaining(TimeUnit.NANOSECONDS);
+                        if (firstDeadline.complete(deadline)) {
+                            observer.onError(Status.UNAVAILABLE.asRuntimeException());
+                        } else {
+                            retryDeadline.complete(deadline);
+                            observer.onNext(AuthenticateResponse.newBuilder().setToken("test-token").build());
+                            observer.onCompleted();
+                        }
+                    }
+                }).addService(new LeaseGrpc.LeaseImplBase() {
+
+                    @Override
+                    public void leaseGrant(LeaseGrantRequest request, StreamObserver<LeaseGrantResponse> observer) {
+                        grants.incrementAndGet();
+                        observer.onNext(LeaseGrantResponse.newBuilder().setID(request.getID()).build());
+                        observer.onCompleted();
+                    }
+                }).build().start();
+        try (
+                EtcdTimedLeaseGrantClient client = new EtcdTimedLeaseGrantClient(Client.builder()
+                        .endpoints("http://127.0.0.1:" + server.getPort())
+                        .user(ByteSequence.from("test-user", StandardCharsets.UTF_8))
+                        .password(ByteSequence.from("test-password", StandardCharsets.UTF_8)))) {
+            long id = client.grant(30, Deadline.after(3, TimeUnit.SECONDS)).get(4, TimeUnit.SECONDS);
+            assertTrue(id > 0);
+            assertEquals(1, grants.get());
+            assertTrue(Math.abs(firstDeadline.get() - retryDeadline.get()) < TimeUnit.MILLISECONDS.toNanos(100));
+        } finally {
+            server.shutdownNow();
+        }
+    }
+
+    @Test
+    void revokesTheCommittedLeaseAfterItsGrantResponseIsLost() throws Exception {
+        Set<Long> leases = ConcurrentHashMap.newKeySet();
+        AtomicInteger allocatedIds = new AtomicInteger(100);
+        AtomicInteger lockRequests = new AtomicInteger();
+        CompletableFuture<StreamObserver<LeaseGrantResponse>> lostGrant = new CompletableFuture<>();
+        CompletableFuture<Long> firstId = new CompletableFuture<>();
+        CompletableFuture<Long> retryId = new CompletableFuture<>();
+        CompletableFuture<Long> revokedId = new CompletableFuture<>();
+        Server server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+                .addService(new LeaseGrpc.LeaseImplBase() {
+
+                    @Override
+                    public void leaseGrant(LeaseGrantRequest request, StreamObserver<LeaseGrantResponse> observer) {
+                        if (request.getTTL() == 1) {
+                            observer.onNext(LeaseGrantResponse.getDefaultInstance());
+                            observer.onCompleted();
+                            return;
+                        }
+                        long id = request.getID() == 0 ? allocatedIds.incrementAndGet() : request.getID();
+                        boolean created = leases.add(id);
+                        if (firstId.complete(id)) {
+                            lostGrant.complete(observer);
+                            return;
+                        }
+                        retryId.complete(id);
+                        if (!created) {
+                            observer.onError(Status.FAILED_PRECONDITION
+                                    .withDescription("etcdserver: lease already exists").asRuntimeException());
+                            return;
+                        }
+                        observer.onNext(LeaseGrantResponse.newBuilder().setID(id).build());
+                        observer.onCompleted();
+                    }
+
+                    @Override
+                    public void leaseRevoke(LeaseRevokeRequest request, StreamObserver<LeaseRevokeResponse> observer) {
+                        leases.remove(request.getID());
+                        observer.onNext(LeaseRevokeResponse.getDefaultInstance());
+                        observer.onCompleted();
+                        revokedId.complete(request.getID());
+                    }
+                }).addService(new LockGrpc.LockImplBase() {
+
+                    @Override
+                    public void lock(LockRequest request, StreamObserver<LockResponse> observer) {
+                        lockRequests.incrementAndGet();
+                        observer.onError(Status.INTERNAL.asRuntimeException());
+                    }
+                }).build().start();
+        try {
+            EtcdRegistryProperties properties = new EtcdRegistryProperties();
+            properties.setEndpoints("http://127.0.0.1:" + server.getPort());
+            try (EtcdRegistry registry = new EtcdRegistry(properties)) {
+                assertTimeoutPreemptively(Duration.ofMillis(1_600),
+                        () -> assertFalse(registry.acquireLock("/lost-grant", 1_000)));
+                lostGrant.get(3, TimeUnit.SECONDS).onError(Status.UNAVAILABLE.asRuntimeException());
+
+                long revoked = revokedId.get(3, TimeUnit.SECONDS);
+                assertEquals(firstId.get(), retryId.get());
+                assertEquals(firstId.get().longValue(), revoked);
+                assertTrue(leases.isEmpty());
+                assertEquals(0, lockRequests.get());
+            }
+        } finally {
+            server.shutdownNow();
+        }
+    }
 
     @Test
     void grantRetryUsesTheOriginalCleanupDeadline() throws Exception {
@@ -101,7 +223,7 @@ class EtcdRegistryLeaseGrantTest {
     @Test
     void aGrantResponseAfterTheAcquisitionDeadlineStillRevokesTheLease() throws Exception {
         long timeoutMillis = 1_000;
-        long leaseId = 123;
+        CompletableFuture<Long> grantedLease = new CompletableFuture<>();
         CompletableFuture<ServerCallStreamObserver<LeaseGrantResponse>> delayedGrant = new CompletableFuture<>();
         CompletableFuture<Long> revokedLease = new CompletableFuture<>();
         AtomicInteger lockRequests = new AtomicInteger();
@@ -116,6 +238,7 @@ class EtcdRegistryLeaseGrantTest {
                             observer.onCompleted();
                             return;
                         }
+                        grantedLease.complete(request.getID());
                         // Delay beyond a transport deadline of timeoutMillis, measured from request arrival.
                         replyTimer.schedule(
                                 () -> delayedGrant.complete((ServerCallStreamObserver<LeaseGrantResponse>) observer),
@@ -148,6 +271,7 @@ class EtcdRegistryLeaseGrantTest {
 
                 ServerCallStreamObserver<LeaseGrantResponse> grant = delayedGrant.get(3, TimeUnit.SECONDS);
                 assertFalse(grant.isCancelled(), "The grant RPC must remain open for the late response");
+                long leaseId = grantedLease.get();
                 grant.onNext(LeaseGrantResponse.newBuilder().setID(leaseId).build());
                 grant.onCompleted();
 

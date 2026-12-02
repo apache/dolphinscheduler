@@ -58,7 +58,6 @@ import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
 import io.etcd.jetcd.Util;
 import io.etcd.jetcd.Watch;
-import io.etcd.jetcd.lease.LeaseGrantResponse;
 import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
 import io.etcd.jetcd.options.PutOption;
@@ -364,16 +363,16 @@ public class EtcdRegistry implements Registry {
         Lock lockClient = client.getLockClient();
         Lease leaseClient = client.getLeaseClient();
         Deadline deadline = Deadline.after(timeout, TimeUnit.MILLISECONDS);
-        // Let a late grant return its lease ID for revocation without extending the caller's wait.
+        // Allow a late grant and its cleanup without extending the caller's wait.
         Deadline grantDeadline = deadline.offset(1, TimeUnit.SECONDS);
-        CompletableFuture<LeaseGrantResponse> grantRequest = null;
+        CompletableFuture<Long> grantRequest = null;
         long leaseId = 0;
         CompletableFuture<Void> cancellation = new CompletableFuture<>();
         boolean acquired = false;
         try {
             grantRequest = timedLeaseGrantClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS),
                     grantDeadline);
-            leaseId = grantRequest.get(deadline.timeRemaining(TimeUnit.NANOSECONDS), TimeUnit.NANOSECONDS).getID();
+            leaseId = grantRequest.get(deadline.timeRemaining(TimeUnit.NANOSECONDS), TimeUnit.NANOSECONDS);
             if (deadline.isExpired()) {
                 throw new TimeoutException();
             }
@@ -409,7 +408,7 @@ public class EtcdRegistry implements Registry {
                 } else if (grantRequest != null) {
                     // An interrupted or timed-out caller can still receive a successful grant.
                     grantRequest
-                            .thenAccept(grant -> revokeLeaseAfterFailedAcquisition(leaseClient, grant.getID(), key));
+                            .thenAccept(grantedLeaseId -> timedLeaseGrantClient.revoke(grantedLeaseId, grantDeadline));
                 }
             }
         }

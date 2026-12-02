@@ -53,7 +53,6 @@ import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
 import io.etcd.jetcd.api.lock.LockGrpc;
 import io.etcd.jetcd.api.lock.LockRequest;
-import io.etcd.jetcd.lease.LeaseGrantResponse;
 import io.etcd.jetcd.lease.LeaseRevokeResponse;
 import io.etcd.jetcd.lock.LockResponse;
 import io.grpc.CallOptions;
@@ -71,7 +70,6 @@ class EtcdRegistryLockTest {
     private final Client client = mock(Client.class);
     private final Lease lease = mock(Lease.class);
     private final EtcdTimedLeaseGrantClient timedLeaseGrantClient = mock(EtcdTimedLeaseGrantClient.class);
-    private final LeaseGrantResponse grant = mock(LeaseGrantResponse.class);
     private final Lock lock = mock(Lock.class);
     private final EtcdLockRequestCancellation lockRequestCancellation = new EtcdLockRequestCancellation();
     private final Channel channel = mock(Channel.class);
@@ -89,9 +87,8 @@ class EtcdRegistryLockTest {
         ReflectionTestUtils.setField(registry, "lockRequestCancellation", lockRequestCancellation);
         when(client.getLeaseClient()).thenReturn(lease);
         when(client.getLockClient()).thenReturn(lock);
-        when(grant.getID()).thenReturn(LEASE_ID);
         when(timedLeaseGrantClient.grant(anyLong(), any(Deadline.class)))
-                .thenReturn(CompletableFuture.completedFuture(grant));
+                .thenReturn(CompletableFuture.completedFuture(LEASE_ID));
         when(channel.newCall(LockGrpc.getLockMethod(), CallOptions.DEFAULT)).thenReturn(call);
         when(lock.lock(any(ByteSequence.class), eq(LEASE_ID))).thenAnswer(invocation -> {
             sendLockRequest();
@@ -103,21 +100,21 @@ class EtcdRegistryLockTest {
 
     @Test
     void timeoutDuringGrantRevokesLateLeaseWithoutSendingLock() {
-        CompletableFuture<LeaseGrantResponse> pendingGrant = new CompletableFuture<>();
+        CompletableFuture<Long> pendingGrant = new CompletableFuture<>();
         when(timedLeaseGrantClient.grant(anyLong(), any(Deadline.class))).thenReturn(pendingGrant);
 
         assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertFalse(registry.acquireLock(key, 100)));
         verify(lock, never()).lock(any(ByteSequence.class), anyLong());
         verify(lease, never()).revoke(anyLong());
+        verify(timedLeaseGrantClient, never()).revoke(anyLong(), any(Deadline.class));
 
-        assertTrue(pendingGrant.complete(grant));
-        verify(lease).revoke(LEASE_ID);
-        assertFalse(revocation.isDone());
+        assertTrue(pendingGrant.complete(LEASE_ID));
+        verify(timedLeaseGrantClient).revoke(eq(LEASE_ID), any(Deadline.class));
     }
 
     @Test
     void interruptionDuringGrantRevokesLateLeaseWithoutSendingLock() {
-        CompletableFuture<LeaseGrantResponse> pendingGrant = new CompletableFuture<>();
+        CompletableFuture<Long> pendingGrant = new CompletableFuture<>();
         when(timedLeaseGrantClient.grant(anyLong(), any(Deadline.class))).thenReturn(pendingGrant);
 
         Thread.currentThread().interrupt();
@@ -129,13 +126,13 @@ class EtcdRegistryLockTest {
         }
         verify(lock, never()).lock(any(ByteSequence.class), anyLong());
 
-        assertTrue(pendingGrant.complete(grant));
-        verify(lease).revoke(LEASE_ID);
+        assertTrue(pendingGrant.complete(LEASE_ID));
+        verify(timedLeaseGrantClient).revoke(eq(LEASE_ID), any(Deadline.class));
     }
 
     @Test
     void grantRpcDeadlineReturnsTimeoutWithoutSendingLock() {
-        CompletableFuture<LeaseGrantResponse> expiredGrant = new CompletableFuture<>();
+        CompletableFuture<Long> expiredGrant = new CompletableFuture<>();
         expiredGrant.completeExceptionally(Status.DEADLINE_EXCEEDED.asRuntimeException());
         when(timedLeaseGrantClient.grant(anyLong(), any(Deadline.class))).thenReturn(expiredGrant);
 
@@ -149,7 +146,7 @@ class EtcdRegistryLockTest {
     void lockWaitUsesTheRemainingBudgetAfterGrant() {
         when(timedLeaseGrantClient.grant(anyLong(), any(Deadline.class))).thenAnswer(invocation -> {
             TimeUnit.MILLISECONDS.sleep(50);
-            return CompletableFuture.completedFuture(grant);
+            return CompletableFuture.completedFuture(LEASE_ID);
         });
         CompletableFuture<LockResponse> contendedLock = new CompletableFuture<LockResponse>() {
 
@@ -249,7 +246,7 @@ class EtcdRegistryLockTest {
 
     @Test
     void failedGrantDoesNotRevokeAnUnknownLease() {
-        CompletableFuture<LeaseGrantResponse> grant = new CompletableFuture<>();
+        CompletableFuture<Long> grant = new CompletableFuture<>();
         grant.completeExceptionally(new IllegalStateException("Lease grant failed"));
         when(timedLeaseGrantClient.grant(anyLong(), any(Deadline.class))).thenReturn(grant);
 
