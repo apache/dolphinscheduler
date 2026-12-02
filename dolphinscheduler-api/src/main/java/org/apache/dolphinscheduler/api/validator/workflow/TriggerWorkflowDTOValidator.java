@@ -53,7 +53,7 @@ public class TriggerWorkflowDTOValidator implements IValidator<TriggerWorkflowDT
             throw new IllegalStateException("The workflowDefinition should be online");
         }
 
-        tenantExistValidator.validate(triggerWorkflowDTO.getTenantCode());
+        tenantExistValidator.validate(triggerWorkflowDTO.getLoginUser(), triggerWorkflowDTO.getTenantCode());
 
         startParamListValidator.validate(triggerWorkflowDTO.getStartParamList());
     }

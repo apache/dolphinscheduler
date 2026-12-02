@@ -148,7 +148,7 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
         Schedule scheduleObj = new Schedule();
         Date now = new Date();
 
-        tenantExistValidator.validate(tenantCode);
+        tenantExistValidator.validate(loginUser, tenantCode);
 
         scheduleObj.setTenantCode(tenantCode);
         scheduleObj.setProjectName(project.getName());
@@ -258,7 +258,7 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
                     String.valueOf(schedule.getWorkflowDefinitionCode()));
         }
 
-        return updateSchedule(schedule, workflowDefinition, scheduleExpression, warningType, warningGroupId,
+        return updateSchedule(loginUser, schedule, workflowDefinition, scheduleExpression, warningType, warningGroupId,
                 failureStrategy, workflowInstancePriority, workerGroup, tenantCode, environmentCode);
     }
 
@@ -445,7 +445,7 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
                     String.valueOf(workflowDefinitionCode));
         }
 
-        return updateSchedule(schedule, workflowDefinition, scheduleExpression, warningType, warningGroupId,
+        return updateSchedule(loginUser, schedule, workflowDefinition, scheduleExpression, warningType, warningGroupId,
                 failureStrategy, workflowInstancePriority, workerGroup, tenantCode, environmentCode);
     }
 
@@ -534,7 +534,7 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
         }
     }
 
-    private Schedule updateSchedule(Schedule schedule, WorkflowDefinition workflowDefinition,
+    private Schedule updateSchedule(User loginUser, Schedule schedule, WorkflowDefinition workflowDefinition,
                                     String scheduleExpression, WarningType warningType, int warningGroupId,
                                     FailureStrategy failureStrategy, Priority workflowInstancePriority,
                                     String workerGroup, String tenantCode, long environmentCode) {
@@ -546,7 +546,7 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
 
         Date now = new Date();
 
-        tenantExistValidator.validate(tenantCode);
+        tenantExistValidator.validate(loginUser, tenantCode);
         schedule.setTenantCode(tenantCode);
 
         // updateWorkflowInstance param

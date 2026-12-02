@@ -156,6 +156,41 @@ public class SchedulerServiceTest extends BaseServiceTestTool {
         Mockito.verify(scheduleDao).insert(scheduleCaptor.capture());
         Assertions.assertEquals(ScheduleMissedFirePolicy.FIRE_ALL_MISSED,
                 scheduleCaptor.getValue().getMissedFirePolicy());
+        Mockito.verify(tenantExistValidator).validate(user, "tenantCode");
+    }
+
+    @Test
+    public void testInsertScheduleRejectsTenantTheUserIsNotBoundTo() {
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(this.getProject());
+        Mockito.when(scheduleDao.queryByWorkflowDefinitionCode(processDefinitionCode)).thenReturn(null);
+        Mockito.when(workflowDefinitionDao.queryByCode(processDefinitionCode))
+                .thenReturn(Optional.of(this.getProcessDefinition()));
+        Mockito.doThrow(new ServiceException(Status.USER_TENANT_NOT_BOUND, user.getUserName(), "other-tenant"))
+                .when(tenantExistValidator).validate(user, "other-tenant");
+
+        ServiceException serviceException = Assertions.assertThrows(ServiceException.class,
+                () -> schedulerService.insertSchedule(
+                        user, projectCode, processDefinitionCode, scheduleExpression(null), WarningType.NONE, 0,
+                        FailureStrategy.CONTINUE, Priority.MEDIUM, "default", "other-tenant", environmentCode));
+
+        Assertions.assertEquals(Status.USER_TENANT_NOT_BOUND.getCode(), serviceException.getCode());
+        Mockito.verify(scheduleDao, Mockito.never()).insert(Mockito.any(Schedule.class));
+    }
+
+    @Test
+    public void testUpdateScheduleChecksTenantAgainstLoginUser() {
+        Schedule schedule = this.getSchedule();
+        schedule.setReleaseState(ReleaseState.OFFLINE);
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(this.getProject());
+        Mockito.when(scheduleDao.queryById(scheduleId)).thenReturn(schedule);
+        Mockito.when(workflowDefinitionDao.queryByCode(processDefinitionCode))
+                .thenReturn(Optional.of(this.getProcessDefinition()));
+
+        schedulerService.updateSchedule(
+                user, projectCode, scheduleId, scheduleExpression(null), WarningType.NONE, 0,
+                FailureStrategy.CONTINUE, Priority.MEDIUM, "default", "tenantCode", environmentCode);
+
+        Mockito.verify(tenantExistValidator).validate(user, "tenantCode");
     }
 
     @Test

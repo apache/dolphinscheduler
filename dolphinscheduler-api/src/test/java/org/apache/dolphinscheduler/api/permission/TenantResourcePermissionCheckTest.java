@@ -22,6 +22,7 @@ import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
+import org.apache.dolphinscheduler.dao.repository.UserDao;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -49,6 +50,9 @@ public class TenantResourcePermissionCheckTest {
     @Mock
     private TenantDao tenantDao;
 
+    @Mock
+    private UserDao userDao;
+
     @Test
     public void testPermissionCheck() {
         User user = getLoginUser();
@@ -62,16 +66,48 @@ public class TenantResourcePermissionCheckTest {
     }
 
     @Test
-    public void testListAuthorizedResourceIds() {
+    public void testListAuthorizedResourceIdsForGeneralUserReturnsOnlyBoundTenant() {
         User user = getLoginUser();
-        Tenant tenant = new Tenant();
-        Set<Integer> ids = new HashSet();
-        ids.add(tenant.getId());
-        List<Tenant> tenants = Arrays.asList(tenant);
+        user.setTenantId(2);
+        Tenant boundTenant = new Tenant();
+        boundTenant.setId(2);
+        Tenant otherTenant = new Tenant();
+        otherTenant.setId(9);
+        Mockito.when(userDao.queryById(user.getId())).thenReturn(user);
 
-        Mockito.when(tenantDao.queryAll()).thenReturn(tenants);
+        Set<Integer> ids = tenantResourcePermissionCheck.listAuthorizedResourceIds(user.getId(), logger);
 
-        Assertions.assertEquals(ids, tenantResourcePermissionCheck.listAuthorizedResourceIds(user.getId(), logger));
+        Assertions.assertEquals(Collections.singleton(boundTenant.getId()), ids);
+        Assertions.assertFalse(ids.contains(otherTenant.getId()));
+        Mockito.verify(tenantDao, Mockito.never()).queryAll();
+    }
+
+    @Test
+    public void testListAuthorizedResourceIdsForAdminReturnsEveryTenant() {
+        Tenant first = new Tenant();
+        first.setId(2);
+        Tenant second = new Tenant();
+        second.setId(9);
+        Mockito.when(tenantDao.queryAll()).thenReturn(Arrays.asList(first, second));
+
+        Set<Integer> ids = tenantResourcePermissionCheck.listAuthorizedResourceIds(0, logger);
+
+        Assertions.assertEquals(new HashSet<>(Arrays.asList(first.getId(), second.getId())), ids);
+        Mockito.verify(userDao, Mockito.never()).queryById(Mockito.anyInt());
+    }
+
+    @Test
+    public void testListAuthorizedResourceIdsWhenGeneralUserHasNoTenant() {
+        User user = getLoginUser();
+        user.setTenantId(0);
+        Mockito.when(userDao.queryById(user.getId())).thenReturn(user);
+
+        Assertions.assertTrue(
+                tenantResourcePermissionCheck.listAuthorizedResourceIds(user.getId(), logger).isEmpty());
+
+        Mockito.when(userDao.queryById(user.getId())).thenReturn(null);
+        Assertions.assertTrue(
+                tenantResourcePermissionCheck.listAuthorizedResourceIds(user.getId(), logger).isEmpty());
     }
 
     private User getLoginUser() {

@@ -357,8 +357,11 @@ public class ResourcePermissionCheckServiceImpl
 
         private final TenantDao tenantDao;
 
-        public TenantResourcePermissionCheck(TenantDao tenantDao) {
+        private final UserDao userDao;
+
+        public TenantResourcePermissionCheck(TenantDao tenantDao, UserDao userDao) {
             this.tenantDao = tenantDao;
+            this.userDao = userDao;
         }
 
         @Override
@@ -371,10 +374,21 @@ public class ResourcePermissionCheckServiceImpl
             return false;
         }
 
+        /**
+         * Administrators are passed as user id {@code 0} by {@code userOwnedResourceIdsAcquisition} and may use every
+         * tenant. A general user may use only the tenant bound on the user. There is no tenant-grant relation.
+         */
         @Override
         public Set<Integer> listAuthorizedResourceIds(int userId, Logger logger) {
-            List<Tenant> tenantList = tenantDao.queryAll();
-            return tenantList.stream().map(Tenant::getId).collect(Collectors.toSet());
+            if (userId == 0) {
+                List<Tenant> tenantList = tenantDao.queryAll();
+                return tenantList.stream().map(Tenant::getId).collect(Collectors.toSet());
+            }
+            User user = userDao.queryById(userId);
+            if (user == null || user.getTenantId() <= 0) {
+                return Collections.emptySet();
+            }
+            return Collections.singleton(user.getTenantId());
         }
     }
 

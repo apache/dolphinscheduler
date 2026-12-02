@@ -65,7 +65,7 @@ public class BackfillWorkflowDTOValidator implements IValidator<BackfillWorkflow
             throw new IllegalStateException("The workflowDefinition should be online");
         }
 
-        tenantExistValidator.validate(backfillWorkflowDTO.getTenantCode());
+        tenantExistValidator.validate(backfillWorkflowDTO.getLoginUser(), backfillWorkflowDTO.getTenantCode());
 
         startParamListValidator.validate(backfillWorkflowDTO.getStartParamList());
     }

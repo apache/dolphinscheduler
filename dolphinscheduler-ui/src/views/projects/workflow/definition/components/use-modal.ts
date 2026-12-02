@@ -211,6 +211,18 @@ export function useModal(
         label: item.tenantCode,
         value: item.tenantCode
       }))
+      // Keep the built-in "default" selection when that tenant is still offered.
+      // Otherwise select a tenant the current user is allowed to use.
+      const form = state.startForm || state.timingForm
+      if (!form || variables.tenantList.length === 0) {
+        return
+      }
+      const authorized = variables.tenantList.some(
+        (item) => item.value === form.tenantCode
+      )
+      if (!authorized) {
+        form.tenantCode = variables.tenantList[0].value
+      }
     })
   }
 
