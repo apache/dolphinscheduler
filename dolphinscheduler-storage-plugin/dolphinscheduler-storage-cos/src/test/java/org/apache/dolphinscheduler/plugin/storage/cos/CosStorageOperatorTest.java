@@ -460,6 +460,8 @@ public class CosStorageOperatorTest {
         verify(mockCosClient).listObjects(captor.capture());
         assertThat(captor.getValue().getPrefix()).isEqualTo(toCosDirKey(slashlessPath));
         assertThat(result).extracting(StorageEntity::getFileName).containsExactly("child.sql");
+        // the same-name object must not influence the listing at all
+        verify(mockCosClient, never()).doesObjectExist(BUCKET, slashlessPath);
     }
 
     @Test
@@ -485,6 +487,8 @@ public class CosStorageOperatorTest {
         verify(mockCosClient, times(2)).listObjects(captor.capture());
         assertThat(captor.getAllValues().get(0).getPrefix()).isEqualTo(toCosDirKey(rootPrefix));
         assertThat(captor.getAllValues().get(1).getPrefix()).isEqualTo(toCosDirKey(readmePrefix));
+        // every step is known to be a directory, so no object probe should happen
+        verify(mockCosClient, never()).doesObjectExist(BUCKET, rootPrefix + "README");
     }
 
     @Test
