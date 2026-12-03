@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { ref, onMounted, watch, h, computed } from 'vue'
+import { ref, onMounted, watch, h, computed, inject, Ref, unref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NEllipsis, NIcon } from 'naive-ui'
 import { useRelationCustomParams, useDependentTimeout } from '.'
@@ -34,7 +34,8 @@ import type {
   IDependTaskOptions,
   IDependTask,
   ITaskState,
-  IDateType
+  IDateType,
+  EditWorkflowDefinition
 } from '../types'
 import { IRenderOption } from '../types'
 
@@ -42,6 +43,8 @@ export function useDependent(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
   const router: Router = useRouter()
   const nodeStore = useTaskNodeStore()
+  const detailData =
+    inject<Ref<{ definition?: Ref<EditWorkflowDefinition> }>>('data')
 
   const dependentFailurePolicyOptions = computed(() => {
     return [
@@ -219,11 +222,22 @@ export function useDependent(model: { [field: string]: any }): IJsonItem[] {
       return workflowCache[code]
     }
     const result = await queryWorkflowDefinitionList(code)
-    const workflowList = result.map((item: { code: number; name: string }) => ({
-      value: item.code,
-      label: () => h(NEllipsis, null, item.name),
-      filterLabel: item.name
-    }))
+    const snapshot = unref(detailData?.value.definition)
+    const workflowList = result.map((item: { code: number; name: string }) => {
+      const name =
+        snapshot &&
+        router.currentRoute.value.name ===
+          'workflow-definition-version-detail' &&
+        snapshot.workflowDefinition.projectCode === code &&
+        snapshot.workflowDefinition.code === item.code
+          ? snapshot.workflowDefinition.name
+          : item.name
+      return {
+        value: item.code,
+        label: () => h(NEllipsis, null, name),
+        filterLabel: name
+      }
+    })
     workflowCache[code] = workflowList
 
     return workflowList
@@ -233,7 +247,14 @@ export function useDependent(model: { [field: string]: any }): IJsonItem[] {
     if (taskCache[workflowCode]) {
       return taskCache[workflowCode]
     }
-    const result = await getTasksByDefinitionList(code, workflowCode)
+    const snapshot = unref(detailData?.value.definition)
+    const result =
+      snapshot &&
+      router.currentRoute.value.name === 'workflow-definition-version-detail' &&
+      snapshot.workflowDefinition.projectCode === code &&
+      snapshot.workflowDefinition.code === workflowCode
+        ? snapshot.taskDefinitionList
+        : await getTasksByDefinitionList(code, workflowCode)
     const taskList = result.map((item: { code: number; name: string }) => ({
       value: item.code,
       label: () => h(NEllipsis, null, item.name),
