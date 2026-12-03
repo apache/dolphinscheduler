@@ -17,10 +17,15 @@
 
 package org.apache.dolphinscheduler.api.dto.resources.visitor;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.apache.dolphinscheduler.api.dto.resources.Directory;
 import org.apache.dolphinscheduler.api.dto.resources.ResourceComponent;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
+import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Assertions;
@@ -66,6 +71,45 @@ public class ResourceTreeVisitorTest {
         ResourceTreeVisitor resourceTreeVisitor = new ResourceTreeVisitor(resourceList);
         Assertions.assertTrue(resourceTreeVisitor.rootNode(resource1, "/default"));
         Assertions.assertFalse(resourceTreeVisitor.rootNode(resource2, "/default"));
+    }
+
+    @Test
+    public void childOfSameNameDirectoryIsAttachedOnlyToTheDirectory() {
+        String baseDirectory = "/tmp/dolphinscheduler/default/resources";
+        String readmePath = baseDirectory + "/README";
+        List<StorageEntity> resourceList = Arrays.asList(
+                buildEntity(readmePath, baseDirectory, "README", false),
+                buildEntity(readmePath, baseDirectory, "README", true),
+                buildEntity(readmePath + "/child.sql", readmePath, "child.sql", false));
+
+        ResourceTreeVisitor resourceTreeVisitor = new ResourceTreeVisitor(resourceList);
+        List<ResourceComponent> rootEntries = resourceTreeVisitor.visit(baseDirectory).getChildren();
+
+        assertThat(rootEntries).hasSize(2);
+        ResourceComponent fileEntry = rootEntries.stream()
+                .filter(entry -> !(entry instanceof Directory))
+                .findFirst()
+                .orElseThrow();
+        ResourceComponent directoryEntry = rootEntries.stream()
+                .filter(Directory.class::isInstance)
+                .findFirst()
+                .orElseThrow();
+
+        // the object and the directory share the same fullName, only the directory owns the child
+        assertThat(fileEntry.getChildren()).isEmpty();
+        assertThat(directoryEntry.getChildren())
+                .extracting(ResourceComponent::getFullName)
+                .containsExactly(readmePath + "/child.sql");
+    }
+
+    private StorageEntity buildEntity(String fullName, String pfullName, String fileName, boolean isDirectory) {
+        return StorageEntity.builder()
+                .fullName(fullName)
+                .pfullName(pfullName)
+                .fileName(fileName)
+                .isDirectory(isDirectory)
+                .type(ResourceType.FILE)
+                .build();
     }
 
 }

@@ -41,7 +41,10 @@ export function useFileState(
         type: type,
         searchVal,
         pageNo,
-        pageSize
+        pageSize,
+        // Resource Center always pages the contents of a directory, so an object sharing the
+        // folder name must not be returned instead of the children
+        isDirectory: true
       }).then((res: ResourceListRes): any => {
         const { total } = res
         setPagination(total)

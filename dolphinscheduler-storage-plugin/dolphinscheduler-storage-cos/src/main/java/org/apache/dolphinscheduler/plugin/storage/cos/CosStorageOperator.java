@@ -140,7 +140,9 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     @SneakyThrows
     @Override
     public void download(String srcFilePath, String dstFilePath, boolean overwrite) {
-        String cosKey = transformAbsolutePathToCOSKey(srcFilePath);
+        // the download target is always a file, so the exact object key is used: a dotless name must
+        // not be turned into a "name/" directory lookup
+        String cosKey = normalizeToCOSKey(srcFilePath);
         Path dsTempFolder = Paths.get(FileUtils.DATA_BASEDIR).normalize().toAbsolutePath();
         Path fileDownloadPathNormalized = dsTempFolder.resolve(dstFilePath).normalize().toAbsolutePath();
         if (!fileDownloadPathNormalized.startsWith(dsTempFolder)) {
@@ -198,11 +200,6 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     @Override
     public void delete(String filePath, boolean recursive) {
         ResourceKind resourceKind = resolveResourceKind(filePath);
-        if (resourceKind == ResourceKind.AMBIGUOUS) {
-            throw new IllegalArgumentException(String.format(
-                    "The path %s matches both an object and a directory, please delete it with an explicit resource type",
-                    filePath));
-        }
         if (resourceKind == ResourceKind.MISSING) {
             return;
         }
@@ -226,25 +223,17 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
 
     /**
      * Resolve which entry a path denotes when the caller did not specify the resource type.
-     * <p> A trailing slash is taken as explicit directory intent. A slashless path is only resolved
-     * when storage holds exactly one candidate; when both an object and a same-name directory exist
-     * the intent is unknown and must be reported as {@link ResourceKind#AMBIGUOUS} instead of
-     * silently picking one and deleting the wrong entry.
+     * <p> A trailing slash is taken as explicit directory intent. A slashless path always keeps the
+     * exact-object interpretation: if the object is missing the path does not exist, even when a
+     * same-name directory with children is present. Otherwise a legacy request for a missing
+     * {@code report.sql} would silently turn into a recursive delete of {@code report.sql/}.
      */
     private ResourceKind resolveResourceKind(String filePath) {
         String cosKey = normalizeToCOSKey(filePath);
         if (cosKey.endsWith("/")) {
             return hasDirectoryContent(cosKey) ? ResourceKind.DIRECTORY : ResourceKind.MISSING;
         }
-        boolean objectExists = cosClient.doesObjectExist(bucketName, cosKey);
-        boolean directoryExists = hasDirectoryContent(directoryKey(cosKey));
-        if (objectExists && directoryExists) {
-            return ResourceKind.AMBIGUOUS;
-        }
-        if (objectExists) {
-            return ResourceKind.FILE;
-        }
-        return directoryExists ? ResourceKind.DIRECTORY : ResourceKind.MISSING;
+        return cosClient.doesObjectExist(bucketName, cosKey) ? ResourceKind.FILE : ResourceKind.MISSING;
     }
 
     private boolean hasDirectoryContent(String directoryKey) {
@@ -260,7 +249,6 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
 
         FILE,
         DIRECTORY,
-        AMBIGUOUS,
         MISSING
     }
 

@@ -94,8 +94,8 @@ class CosFileDeleteResourceCenterTest {
     }
 
     @Test
-    void deleteFailsWhenOnlyTheSameNameDirectoryMarkerExists() {
-        // the marker must not satisfy the validation of a file deletion
+    void deleteFailsWhenOnlyTheSameNameDirectoryWithChildrenExists() {
+        // only "report.sql/child.sql" exists: the slashless delete must not remove that directory
         when(storageOperator.existsForRecursiveDelete(FILE_PATH, false)).thenReturn(false);
 
         DeleteResourceRequest deleteRequest = DeleteResourceRequest.builder()
@@ -108,6 +108,19 @@ class CosFileDeleteResourceCenterTest {
                 "Internal Server Error: Thr resource is not exists: " + FILE_PATH,
                 () -> resourcesService.delete(deleteRequest));
         verify(storageOperator, never()).delete(FILE_PATH, true, false);
-        verify(storageOperator, never()).exists(FILE_PATH);
+    }
+
+    @Test
+    void deleteDirectoryRecursivelySucceedsWhenTheDirectoryIsExplicit() {
+        when(storageOperator.existsForRecursiveDelete(FILE_PATH, true)).thenReturn(true);
+
+        DeleteResourceRequest deleteRequest = DeleteResourceRequest.builder()
+                .loginUser(loginUser)
+                .resourceAbsolutePath(FILE_PATH)
+                .resourceIsDirectory(true)
+                .build();
+
+        assertDoesNotThrow(() -> resourcesService.delete(deleteRequest));
+        verify(storageOperator).delete(FILE_PATH, true, true);
     }
 }

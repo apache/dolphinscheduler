@@ -358,17 +358,17 @@ public class CosStorageOperatorTest {
     }
 
     @Test
-    void deleteWithoutTypeRejectsWhenAnObjectAndADirectoryShareTheSameName() {
+    void deleteWithoutTypeKeepsTheExactObjectWhenADirectorySharesTheName() {
         String fileKey = toCosKey(DIRECTORY);
         String dirKey = toCosDirKey(DIRECTORY);
         when(mockCosClient.doesObjectExist(BUCKET, fileKey)).thenReturn(true);
-        when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(true);
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> cosStorageOperator.delete(DIRECTORY, true));
-        assertThat(exception.getMessage()).contains("explicit resource type");
-        verify(mockCosClient, never()).deleteObject(anyString(), anyString());
+        cosStorageOperator.delete(DIRECTORY, true);
+
+        // a legacy slashless request never turns into a recursive delete of the same-name directory
+        verify(mockCosClient).deleteObject(eq(BUCKET), eq(fileKey));
+        verify(mockCosClient, never()).deleteObject(eq(BUCKET), eq(dirKey));
+        verify(mockCosClient, never()).listObjects(any(ListObjectsRequest.class));
         verify(mockCosClient, never()).deleteObjects(any(DeleteObjectsRequest.class));
     }
 
@@ -398,36 +398,20 @@ public class CosStorageOperatorTest {
     }
 
     @Test
-    void deleteWithoutTypeRecursivelyRemovesMarkerlessDottedDirectory() {
+    void deleteWithoutTypeDoesNotTouchMarkerlessDottedDirectory() {
         String dirKey = toCosDirKey(DIRECTORY);
         when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(false);
-        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
-                .thenReturn(listResult(false, null, dirKey + "child.sql"),
-                        listResult(false, null, dirKey + "child.sql"));
 
         cosStorageOperator.delete(DIRECTORY, true);
 
-        ArgumentCaptor<ListObjectsRequest> listCaptor = ArgumentCaptor.forClass(ListObjectsRequest.class);
-        verify(mockCosClient, times(2)).listObjects(listCaptor.capture());
-        assertThat(listCaptor.getAllValues()).allSatisfy(
-                request -> assertThat(request.getPrefix()).isEqualTo(dirKey));
-
-        ArgumentCaptor<DeleteObjectsRequest> deleteCaptor = ArgumentCaptor.forClass(DeleteObjectsRequest.class);
-        verify(mockCosClient).deleteObjects(deleteCaptor.capture());
-        assertThat(deleteCaptor.getValue().getKeys().stream()
-                .map(DeleteObjectsRequest.KeyVersion::getKey)
-                .collect(Collectors.toList()))
-                        .containsExactly(dirKey + "child.sql");
+        // deleting the directory needs explicit directory intent, so a missing object is a no-op
         verify(mockCosClient, never()).deleteObject(anyString(), anyString());
+        verify(mockCosClient, never()).deleteObjects(any(DeleteObjectsRequest.class));
+        verify(mockCosClient, never()).listObjects(any(ListObjectsRequest.class));
     }
 
     @Test
     void deleteWithoutTypeIsNoOpWhenNothingExists() {
-        String dirKey = toCosDirKey(DIRECTORY);
-        when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(false);
-        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
-                .thenReturn(listResult(false, null));
-
         cosStorageOperator.delete(DIRECTORY, true);
 
         verify(mockCosClient, never()).deleteObject(anyString(), anyString());
@@ -504,48 +488,36 @@ public class CosStorageOperatorTest {
     }
 
     @Test
-    void existsForRecursiveDeleteTreatsLeftoverPrefixWithChildrenAsExisting() {
+    void existsForRecursiveDeleteKeepsExactFileSemanticsForMarkerlessDirectory() {
         String dirKey = toCosDirKey(DIRECTORY);
         when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(false);
-        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
-                .thenReturn(listResult(false, null, dirKey + "b.sql"));
 
-        assertThat(cosStorageOperator.existsForRecursiveDelete(DIRECTORY)).isTrue();
-
-        ArgumentCaptor<ListObjectsRequest> captor = ArgumentCaptor.forClass(ListObjectsRequest.class);
-        verify(mockCosClient).listObjects(captor.capture());
-        assertThat(captor.getValue().getPrefix()).isEqualTo(dirKey);
-        assertThat(captor.getValue().getMaxKeys()).isEqualTo(1);
+        // a legacy slashless request must not accept a same-name directory as the selected entry
+        assertThat(cosStorageOperator.existsForRecursiveDelete(DIRECTORY)).isFalse();
+        verify(mockCosClient, never()).listObjects(any(ListObjectsRequest.class));
     }
 
     @Test
     void existsForRecursiveDeleteIsFalseWhenDirectoryHasNoMarkerAndNoChildren() {
-        String dirKey = toCosDirKey(DIRECTORY);
-        when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(false);
-        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
-                .thenReturn(listResult(false, null));
-
         assertThat(cosStorageOperator.existsForRecursiveDelete(DIRECTORY)).isFalse();
     }
 
     @Test
-    void existsForRecursiveDeleteDoesNotListChildrenWhenDirectoryMarkerExists() {
+    void existsForRecursiveDeleteIsFalseForDirectoryMarkerWithoutExplicitType() {
         String dirKey = toCosDirKey(DIRECTORY);
         when(mockCosClient.doesObjectExist(BUCKET, dirKey)).thenReturn(true);
 
-        assertThat(cosStorageOperator.existsForRecursiveDelete(DIRECTORY)).isTrue();
+        // without explicit directory intent the marker is not the selected entry
+        assertThat(cosStorageOperator.existsForRecursiveDelete(DIRECTORY)).isFalse();
         verify(mockCosClient, never()).listObjects(any(ListObjectsRequest.class));
     }
 
     @Test
     void existsForRecursiveDeleteIsFalseWhenFileObjectIsMissing() {
         String filePath = FileUtils.concatFilePath(UPLOAD_PATH, "default", "resources", "file.sql");
-        String fileKey = toCosKey(filePath);
-        when(mockCosClient.doesObjectExist(BUCKET, fileKey)).thenReturn(false);
-        when(mockCosClient.listObjects(any(ListObjectsRequest.class)))
-                .thenReturn(listResult(false, null));
 
         assertThat(cosStorageOperator.existsForRecursiveDelete(filePath)).isFalse();
+        verify(mockCosClient, never()).listObjects(any(ListObjectsRequest.class));
     }
 
     @Test

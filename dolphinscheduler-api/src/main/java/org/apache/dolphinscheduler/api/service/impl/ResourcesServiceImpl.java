@@ -268,7 +268,8 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
         Integer pageSize = pagingResourceItemRequest.getPageSize();
 
         List<StorageEntity> storageEntities = resourceAbsolutePaths.stream()
-                .flatMap(resourceAbsolutePath -> storageOperator.listStorageEntity(resourceAbsolutePath, true).stream())
+                .flatMap(resourceAbsolutePath -> listStorageEntity(resourceAbsolutePath,
+                        pagingResourceItemRequest.getResourceIsDirectory()).stream())
                 .collect(Collectors.toList());
 
         List<ResourceItemVO> result = storageEntities
@@ -286,6 +287,14 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
                 .total(storageEntities.size())
                 .totalList(result)
                 .build();
+    }
+
+    private List<StorageEntity> listStorageEntity(String resourceAbsolutePath, Boolean resourceIsDirectory) {
+        if (resourceIsDirectory == null) {
+            // keep the legacy lookup for API clients which do not declare the resource type
+            return storageOperator.listStorageEntity(resourceAbsolutePath);
+        }
+        return storageOperator.listStorageEntity(resourceAbsolutePath, resourceIsDirectory);
     }
 
     @Override

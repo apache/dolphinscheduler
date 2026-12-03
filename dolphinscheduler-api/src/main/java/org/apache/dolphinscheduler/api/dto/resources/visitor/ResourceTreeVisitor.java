@@ -54,7 +54,9 @@ public class ResourceTreeVisitor implements Visitor {
                 // if it is a root node.
                 ResourceComponent tempResourceComponent = getResourceComponent(resource);
                 rootDirectory.add(tempResourceComponent);
-                tempResourceComponent.setChildren(setChildren(tempResourceComponent.getFullName(), resourceList));
+                if (resource.isDirectory()) {
+                    tempResourceComponent.setChildren(setChildren(tempResourceComponent.getFullName(), resourceList));
+                }
             }
         }
         return rootDirectory;
@@ -73,13 +75,12 @@ public class ResourceTreeVisitor implements Visitor {
             if (Objects.equals(fullName, resource.getPfullName())) {
                 ResourceComponent tempResourceComponent = getResourceComponent(resource);
                 childList.add(tempResourceComponent);
+                // An object and a directory can share the same path. Only the directory owns the
+                // entries under it, otherwise the same child would also be attached to the file.
+                if (resource.isDirectory()) {
+                    tempResourceComponent.setChildren(setChildren(resource.getFullName(), list));
+                }
             }
-        }
-        for (ResourceComponent resourceComponent : childList) {
-            resourceComponent.setChildren(setChildren(resourceComponent.getFullName(), list));
-        }
-        if (childList.size() == 0) {
-            return new ArrayList<>();
         }
         return childList;
     }

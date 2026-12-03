@@ -255,6 +255,7 @@ public class ResourcesController extends BaseController {
                                                                       @RequestParam(value = "fullName") String resourceAbsolutePath,
                                                                       @RequestParam(value = "type") ResourceType resourceType,
                                                                       @RequestParam(value = "searchVal", required = false) String resourceNameKeyWord,
+                                                                      @RequestParam(value = "isDirectory", required = false) Boolean isDirectory,
                                                                       @RequestParam("pageNo") Integer pageNo,
                                                                       @RequestParam("pageSize") Integer pageSize) {
         PagingResourceItemRequest pagingResourceItemRequest = PagingResourceItemRequest.builder()
@@ -262,6 +263,7 @@ public class ResourcesController extends BaseController {
                 .resourceAbsolutePath(resourceAbsolutePath)
                 .resourceType(resourceType)
                 .resourceNameKeyWord(StringUtils.trim(ParameterUtils.handleEscapes(resourceNameKeyWord)))
+                .resourceIsDirectory(isDirectory)
                 .pageNo(pageNo)
                 .pageSize(pageSize)
                 .build();
