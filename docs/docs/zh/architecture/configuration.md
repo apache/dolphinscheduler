@@ -228,6 +228,38 @@ common.properties配置文件目前主要是配置hadoop/s3/yarn/applicationId�
 | sql.task.alert.max.content.bytes              | 60000                                            | SQL 任务结果告警内容序列化后的最大 UTF-8 字节数，小于存储告警内容的 MySQL TEXT 列 65535 字节容量。修改后需重启 Worker Server 生效                                                                                                                              |
 | sql.task.query.max.rows                       | 10000                                            | 当 SQL 任务未设置任务级 `limit` 参数时，从数据源拉取的最大行数，必须为正整数，非正整数或非数字值会导致 SQL 任务启动失败。修改后需重启 Worker Server 生效                                                                                                                        |
 
+## AWS 认证配置
+
+DolphinScheduler 在 `aws.yaml` 中按服务组织 AWS 认证配置。对于 Amazon EMR 任务，请在每个可能执行该任务的 Worker 上配置 `aws.emr`。二进制部署使用 `worker-server/conf/aws.yaml`，Standalone 模式使用 `standalone-server/conf/aws.yaml`。容器部署时，确保容器内对应服务的 `conf` 目录中有此文件。修改配置后重启相应服务。
+
+### EC2 实例角色
+
+如果 Worker 运行在 EC2 上，请为实例关联包含 IAM 角色的实例配置文件，并为该角色授予调用所需 AWS API 的权限。Worker 进程需要能够访问 EC2 实例元数据服务来获取凭证。
+
+```yaml
+aws:
+  emr:
+    credentials.provider.type: InstanceProfileCredentialsProvider
+    region: us-east-1
+```
+
+### 静态访问密钥
+
+`AWSStaticCredentialsProvider` 是默认凭证提供器。将占位符替换为有效的访问密钥 ID 及其对应的私有访问密钥。此提供器只接受密钥对，需要会话令牌的临时凭证无法通过这两个字段配置。
+
+```yaml
+aws:
+  emr:
+    credentials.provider.type: AWSStaticCredentialsProvider
+    access.key.id: your-access-key-id
+    access.key.secret: your-secret-access-key
+    region: us-east-1
+```
+
+两种方式都需要将 `us-east-1` 替换为目标 EMR 资源所在的区域。对于 Amazon EMR on EC2，如需使用 AWS 标准端点，请删除 `aws.emr.endpoint` 中的样例值 `http://localhost:9000` 或将该项置空。如果 Worker 仍使用自定义端点，请检查该项是否被覆盖。
+
+对于已有的 `aws.emr` 配置键，DolphinScheduler 依次查找进程环境变量、JVM 系统属性、`common.properties` 和 `aws.yaml`。用环境变量覆盖时，可以直接使用原键名，也可以将点和连字符替换为下划线，再转为大写。例如，`AWS_EMR_REGION` 覆盖 `aws.emr.region`。若配置中存在 `aws.emr.endpoint`，`AWS_EMR_ENDPOINT` 可覆盖其值。
+
 ## Api-server相关配置
 
 位置：`api-server/conf/application.yaml`
