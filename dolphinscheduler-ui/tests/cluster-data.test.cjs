@@ -137,4 +137,32 @@ test('live metrics preserve zero and convert utilization ratios', () => {
   assert.equal(nodes[0].cpu, 0)
   assert.equal(nodes[0].memory, 50)
 })
+
+test('an API registration never substitutes its RPC port for missing HTTP metadata', () => {
+  const api = {
+    host: 'api-node',
+    port: 12346,
+    id: 1,
+    createTime: '2026-11-27 10:00:00',
+    metadataStale: false,
+    heartBeatInfo: JSON.stringify({ serverStatus: 'NORMAL', httpPort: 12345 })
+  }
+  const [live] = toClusterNodes('API', [api])
+  assert.equal(live.httpAddress, 'api-node:12345')
+  assert.equal(live.address, 'api-node:12346')
+
+  const [stale] = toClusterNodes('API', [{ ...api, metadataStale: true }])
+  assert.equal(stale.id, live.id)
+  assert.equal(stale.name, 'api-node')
+  assert.equal(stale.httpAddress, undefined)
+  assert.equal(stale.address, live.address)
+  assert.equal(stale.status, 'unknown')
+
+  for (const httpPort of [undefined, '12345', 0, 65536, 12345.5]) {
+    const [invalid] = toClusterNodes('API', [
+      { ...api, heartBeatInfo: JSON.stringify({ httpPort }) }
+    ])
+    assert.equal(invalid.httpAddress, undefined)
+  }
+})
 console.log(`${passed} cluster data tests passed`)

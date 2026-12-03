@@ -70,20 +70,21 @@ export function toClusterNodes(
         ? heartbeat.active
         : heartbeat?.isActive
     const httpPort = heartbeat?.httpPort
-    const port =
+    const httpAddress =
       type === 'API' &&
       typeof httpPort === 'number' &&
+      Number.isInteger(httpPort) &&
       httpPort > 0 &&
       httpPort <= 65535
-        ? httpPort
-        : server.port
-    const address = `${server.host}:${port}`
+        ? `${server.host}:${httpPort}`
+        : undefined
+    const address = `${server.host}:${server.port}`
     return {
       id: `${type}:${server.host}:${server.port}:${server.id}:${server.createTime}`,
-      name: address,
+      name: type === 'API' ? server.host : address,
       role: type === 'ALERT_SERVER' ? 'ALERT' : type,
       address,
-      rpcAddress: type === 'API' ? `${server.host}:${server.port}` : undefined,
+      httpAddress,
       status,
       cpu: percentage(heartbeat?.cpuUsage),
       memory: percentage(heartbeat?.memoryUsage),

@@ -40,6 +40,7 @@ export default {
     details: 'Details',
     process_id: 'Process ID',
     startup_time: 'Startup Time',
+    http_address: 'HTTP address: {address}',
     rpc_address: 'RPC Address',
     directory: 'Registry Directory',
     service_type: 'Service Type',

@@ -68,7 +68,7 @@ export interface ClusterNodeInfo {
   createTime?: string
   directory?: string
   processId?: number
-  rpcAddress?: string
+  httpAddress?: string
   role: 'API' | 'MASTER' | 'WORKER' | 'ALERT'
   address: string
   status: 'normal' | 'busy' | 'unknown'
@@ -112,6 +112,13 @@ export default defineComponent({
   emits: ['refresh'],
   setup(props, { emit }) {
     const { t } = useI18n()
+    const nodeName = (node: ClusterNodeInfo) => node.httpAddress ?? node.name
+    const displayAddress = (node: ClusterNodeInfo) =>
+      node.role === 'API'
+        ? t('monitor.cluster.http_address', {
+            address: node.httpAddress ?? t('monitor.cluster.unavailable')
+          })
+        : node.address
     const stateNames = computed(() => ({
       normal: t('monitor.cluster.normal'),
       busy: t('monitor.cluster.busy'),
@@ -297,7 +304,7 @@ export default defineComponent({
                 ]}
                 data-node={node.id}
                 aria-label={t('monitor.cluster.node_detail_label', {
-                  name: node.name,
+                  name: nodeName(node),
                   status: stateNames.value[node.status],
                   role:
                     node.role === 'ALERT'
@@ -322,7 +329,7 @@ export default defineComponent({
                   )}
                   <i class={styles.statusDot} />
                 </span>
-                <span class={styles.nodeName}>{node.name}</span>
+                <span class={styles.nodeName}>{nodeName(node)}</span>
                 <span class={styles.nodeCaption}>
                   {node.role === 'ALERT'
                     ? renderHaRole(node)
@@ -335,7 +342,7 @@ export default defineComponent({
               </button>
             ),
             default: () =>
-              `${node.address} · ${stateNames.value[node.status]}${
+              `${displayAddress(node)} · ${stateNames.value[node.status]}${
                 node.role === 'ALERT'
                   ? ` · ${haRoleNames.value[node.haRole || 'UNKNOWN']}`
                   : ''
@@ -596,9 +603,9 @@ export default defineComponent({
                       key: 'id',
                       render: (node: ClusterNodeInfo) => (
                         <span>
-                          {node.name}
+                          {nodeName(node)}
                           <small class={styles.tableAddress}>
-                            {node.address}
+                            {displayAddress(node)}
                           </small>
                         </span>
                       )
@@ -667,11 +674,14 @@ export default defineComponent({
               if (!show) selected.value = null
             }}
           >
-            <NDrawerContent title={detail?.name} closable>
+            <NDrawerContent
+              title={detail ? nodeName(detail) : undefined}
+              closable
+            >
               {detail && (
                 <div class={styles.detail}>
                   <div class={styles.detailIntro}>
-                    <span>{detail.address}</span>
+                    <span>{displayAddress(detail)}</span>
                     {statusTag(detail)}
                   </div>
                   <NDescriptions column={1} labelPlacement='left'>
@@ -689,11 +699,11 @@ export default defineComponent({
                         {detail.createTime}
                       </NDescriptionsItem>
                     )}
-                    {detail.rpcAddress && (
+                    {detail.role === 'API' && (
                       <NDescriptionsItem
                         label={t('monitor.cluster.rpc_address')}
                       >
-                        {detail.rpcAddress}
+                        {detail.address}
                       </NDescriptionsItem>
                     )}
                     {detail.directory && (

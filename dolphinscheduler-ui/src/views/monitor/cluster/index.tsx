@@ -74,6 +74,7 @@ export default defineComponent({
           .map((node) => ({
             ...node,
             status: 'unknown' as const,
+            httpAddress: undefined,
             cpu: null,
             memory: null,
             threads: undefined,

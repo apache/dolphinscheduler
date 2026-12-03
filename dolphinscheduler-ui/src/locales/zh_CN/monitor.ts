@@ -40,6 +40,7 @@ export default {
     details: '详情',
     process_id: '进程 ID',
     startup_time: '启动时间',
+    http_address: 'HTTP 地址：{address}',
     rpc_address: 'RPC 地址',
     directory: '注册目录',
     service_type: '服务类型',

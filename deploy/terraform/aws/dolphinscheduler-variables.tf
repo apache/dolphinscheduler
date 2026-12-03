@@ -39,6 +39,17 @@ variable "ds_component_replicas" {
   }
 }
 
+variable "api_rpc_port" {
+  type        = number
+  description = "Internal metadata RPC port for API replicas"
+  default     = 12346
+
+  validation {
+    condition     = var.api_rpc_port >= 1024 && var.api_rpc_port <= 65535 && floor(var.api_rpc_port) == var.api_rpc_port && var.api_rpc_port != 12345
+    error_message = "The API RPC port must be an integer between 1024 and 65535 other than the HTTP port 12345."
+  }
+}
+
 ## VM settings
 
 variable "vm_instance_type" {

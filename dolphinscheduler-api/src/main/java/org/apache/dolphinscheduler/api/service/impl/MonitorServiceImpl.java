@@ -98,7 +98,15 @@ public class MonitorServiceImpl extends BaseServiceImpl implements MonitorServic
 
     @Override
     public List<Server> listServer(RegistryNodeType nodeType) {
-        List<Server> servers = registryClient.getServerList(nodeType);
+        return queryServerHeartbeats(nodeType, registryClient.getServerList(nodeType));
+    }
+
+    @Override
+    public List<Server> listServerOrThrow(RegistryNodeType nodeType) {
+        return queryServerHeartbeats(nodeType, registryClient.getServerListOrThrow(nodeType));
+    }
+
+    private List<Server> queryServerHeartbeats(RegistryNodeType nodeType, List<Server> servers) {
         if (nodeType != RegistryNodeType.API && nodeType != RegistryNodeType.MASTER
                 && nodeType != RegistryNodeType.WORKER
                 && nodeType != RegistryNodeType.ALERT_SERVER) {

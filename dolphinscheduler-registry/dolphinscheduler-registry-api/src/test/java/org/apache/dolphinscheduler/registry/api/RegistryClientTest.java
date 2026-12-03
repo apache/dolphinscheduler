@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.registry.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,7 @@ import org.apache.dolphinscheduler.common.model.ServerIdentity;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
@@ -54,22 +56,45 @@ class RegistryClientTest {
         assertStableRegistration(RegistryNodeType.ALERT_SERVER);
     }
 
+    @Test
+    void strictDiscoveryRejectsPartialReadsButAllowsAnUnregisteredNode() {
+        Registry registry = mock(Registry.class);
+        when(registry.exists(anyString())).thenReturn(true);
+        RegistryClient client = new RegistryClient(registry);
+        RegistryNodeType type = RegistryNodeType.API;
+        String root = type.getRegistryPath();
+        String failedPath = root + "/localhost:1235";
+        when(registry.children(root)).thenReturn(Arrays.asList("localhost:1234", "localhost:1235"));
+        when(registry.get(root + "/localhost:1234")).thenReturn(registration());
+        when(registry.get(failedPath)).thenThrow(new RegistryException("registry read failed"));
+
+        assertThrows(RegistryException.class, () -> client.getServerListOrThrow(type));
+        assertEquals(1, client.getServerList(type).size());
+
+        when(registry.exists(failedPath)).thenReturn(false);
+        assertEquals(1, client.getServerListOrThrow(type).size());
+    }
+
     private void assertStableRegistration(RegistryNodeType type) {
         Registry registry = mock(Registry.class);
         when(registry.exists(anyString())).thenReturn(true);
-        ServerIdentity identity = new ServerIdentity();
-        identity.setHost("localhost");
-        identity.setPort(1234);
-        identity.setProcessId(10);
-        identity.setStartupTime(100);
         when(registry.children(type.getRegistryPath())).thenReturn(Collections.singletonList("localhost:1234"));
         when(registry.get(type.getRegistryPath() + "/localhost:1234"))
-                .thenReturn(JSONUtils.toJsonString(identity));
+                .thenReturn(registration());
         Server server = new RegistryClient(registry).getServerList(type).get(0);
         assertEquals("localhost", server.getHost());
         assertEquals(1234, server.getPort());
         assertEquals(10, server.getId());
         assertEquals(100, server.getCreateTime().getTime());
         assertNull(server.getLastHeartbeatTime());
+    }
+
+    private String registration() {
+        ServerIdentity identity = new ServerIdentity();
+        identity.setHost("localhost");
+        identity.setPort(1234);
+        identity.setProcessId(10);
+        identity.setStartupTime(100);
+        return JSONUtils.toJsonString(identity);
     }
 }
