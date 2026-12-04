@@ -183,6 +183,7 @@ class RenameDirectoryDtoValidatorTest {
                         .tenant("default")
                         .build());
 
+        when(storageOperator.isDirectoryRenameSupported()).thenReturn(true);
         assertDoesNotThrow(() -> renameDirectoryDtoValidator.validate(renameDirectoryDto));
     }
 }

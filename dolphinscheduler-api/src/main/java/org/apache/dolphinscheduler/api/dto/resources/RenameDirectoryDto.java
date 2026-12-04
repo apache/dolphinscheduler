@@ -36,4 +36,7 @@ public class RenameDirectoryDto {
 
     private String targetDirectoryAbsolutePath;
 
+    // the type of the renamed row, null when the caller does not know it
+    private Boolean isDirectory;
+
 }

@@ -88,12 +88,16 @@ class OpenApiControllerTest extends AbstractControllerTest {
         String multipart = ".requestBody.content['multipart/form-data'].schema";
         String upload = "$.paths['/resources'].post" + multipart;
         String update = "$.paths['/resources'].put" + multipart;
+        String updateForm = "$.paths['/resources'].put.requestBody.content['application/x-www-form-urlencoded'].schema";
         String download = "$.paths['/resources/download'].get.responses['200']";
         mockMvc.perform(get(API_DOCS))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(upload + ".properties.file.format").value("binary"))
                 .andExpect(jsonPath(upload + ".required", containsInAnyOrder("type", "name", "file", "currentDir")))
                 .andExpect(jsonPath(update + ".required", containsInAnyOrder("fullName", "name")))
+                .andExpect(jsonPath(update + ".properties.isDirectory.type").value("boolean"))
+                .andExpect(jsonPath(updateForm + ".required", containsInAnyOrder("fullName", "name")))
+                .andExpect(jsonPath(updateForm + ".properties.isDirectory.type").value("boolean"))
                 .andExpect(jsonPath(download + ".content['application/octet-stream'].schema.format").value("binary"))
                 .andExpect(jsonPath(download + ".headers['Content-Disposition']").exists());
     }

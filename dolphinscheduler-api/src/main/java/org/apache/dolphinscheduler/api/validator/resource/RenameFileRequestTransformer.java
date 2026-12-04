@@ -39,6 +39,7 @@ public class RenameFileRequestTransformer implements ITransformer<RenameFileRequ
                 storageOperator.getResourceMetaData(renameFileRequest.getFileAbsolutePath());
         return RenameFileDto.builder()
                 .loginUser(renameFileRequest.getLoginUser())
+                .isDirectory(renameFileRequest.getIsDirectory())
                 .originFileAbsolutePath(renameFileRequest.getFileAbsolutePath())
                 .targetFileAbsolutePath(FileUtils.concatFilePath(resourceMetaData.getResourceParentAbsolutePath(),
                         renameFileRequest.getNewFileName()))
