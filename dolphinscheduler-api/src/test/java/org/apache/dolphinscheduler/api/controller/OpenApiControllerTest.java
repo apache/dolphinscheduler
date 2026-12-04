@@ -31,6 +31,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.ResultActions;
 
 import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -87,16 +88,33 @@ class OpenApiControllerTest extends AbstractControllerTest {
         String multipart = ".requestBody.content['multipart/form-data'].schema";
         String upload = "$.paths['/resources'].post" + multipart;
         String update = "$.paths['/resources'].put" + multipart;
-        String dataSource = "$.paths['/datasources/{id}'].put.requestBody.content['application/json']";
         String download = "$.paths['/resources/download'].get.responses['200']";
         mockMvc.perform(get(API_DOCS))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(upload + ".properties.file.format").value("binary"))
                 .andExpect(jsonPath(upload + ".required", containsInAnyOrder("type", "name", "file", "currentDir")))
                 .andExpect(jsonPath(update + ".required", containsInAnyOrder("fullName", "name")))
-                .andExpect(jsonPath(dataSource + ".example.type").value("MYSQL"))
                 .andExpect(jsonPath(download + ".content['application/octet-stream'].schema.format").value("binary"))
                 .andExpect(jsonPath(download + ".headers['Content-Disposition']").exists());
+    }
+
+    @Test
+    void testExtensibleDataSourceRequest() throws Exception {
+        ResultActions docs = mockMvc.perform(get(API_DOCS))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.DataSourceRequest.additionalProperties").value(true))
+                .andExpect(jsonPath("$.components.schemas.DataSourceRequest.required", hasItem("type")))
+                .andExpect(jsonPath("$.components.schemas.DataSourceRequest.properties.type.type").value("string"));
+
+        String[] operations = {"['/datasources'].post", "['/datasources/{id}'].put", "['/datasources/connect'].post"};
+        for (String operation : operations) {
+            String content = "$.paths" + operation + ".requestBody.content['application/json']";
+            docs.andExpect(jsonPath(content + ".schema['$ref']").value("#/components/schemas/DataSourceRequest"))
+                    .andExpect(jsonPath(content + ".examples.MySQL.value.type").value("MYSQL"))
+                    .andExpect(jsonPath(content + ".examples.K8S.value.type").value("K8S"))
+                    .andExpect(jsonPath(content + ".examples.K8S.value.kubeConfig").isString())
+                    .andExpect(jsonPath(content + ".examples.K8S.value.namespace").value("default"));
+        }
     }
 
     @Test

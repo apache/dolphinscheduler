@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
+import static org.apache.dolphinscheduler.api.configuration.SwaggerConfiguration.DATA_SOURCE_REQUEST_SCHEMA_REF;
 import static org.apache.dolphinscheduler.api.enums.Status.AUTHORIZED_DATA_SOURCE;
 import static org.apache.dolphinscheduler.api.enums.Status.CONNECTION_TEST_FAILURE;
 import static org.apache.dolphinscheduler.api.enums.Status.CONNECT_DATASOURCE_FAILURE;
@@ -82,10 +83,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class DataSourceController extends BaseController {
 
     private static final String DATA_SOURCE_BODY_DESCRIPTION =
-            "Data source parameters. The type field selects the data source plugin.";
-    private static final String DATA_SOURCE_EXAMPLE =
+            "The type field selects the data source plugin. Include plugin-specific fields at the top level.";
+    private static final String MYSQL_EXAMPLE =
             "{\"type\":\"MYSQL\",\"name\":\"example\",\"host\":\"db.example.com\","
                     + "\"port\":3306,\"database\":\"example\",\"userName\":\"example\",\"password\":\"example\"}";
+    private static final String K8S_EXAMPLE =
+            "{\"type\":\"K8S\",\"name\":\"example\",\"kubeConfig\":\"<kubeconfig YAML>\",\"namespace\":\"default\"}";
 
     @Autowired
     private DataSourceService dataSourceService;
@@ -99,7 +102,10 @@ public class DataSourceController extends BaseController {
      * @return the created DataSource object
      * @throws ServiceException if the data source name already exists or parameters are invalid
      */
-    @Operation(summary = "createDataSource", description = "CREATE_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = BaseDataSourceParamDTO.class), examples = @ExampleObject(value = DATA_SOURCE_EXAMPLE))))
+    @Operation(summary = "createDataSource", description = "CREATE_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(ref = DATA_SOURCE_REQUEST_SCHEMA_REF), examples = {
+            @ExampleObject(name = "MySQL", value = MYSQL_EXAMPLE),
+            @ExampleObject(name = "K8S", value = K8S_EXAMPLE)
+    })))
     @PostMapping()
     @ResponseStatus(HttpStatus.CREATED)
     @ApiException(CREATE_DATASOURCE_ERROR)
@@ -121,7 +127,10 @@ public class DataSourceController extends BaseController {
      * @return the updated DataSource object
      * @throws ServiceException if the data source does not exist or parameters are invalid
      */
-    @Operation(summary = "updateDataSource", description = "UPDATE_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = BaseDataSourceParamDTO.class), examples = @ExampleObject(value = DATA_SOURCE_EXAMPLE))))
+    @Operation(summary = "updateDataSource", description = "UPDATE_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(ref = DATA_SOURCE_REQUEST_SCHEMA_REF), examples = {
+            @ExampleObject(name = "MySQL", value = MYSQL_EXAMPLE),
+            @ExampleObject(name = "K8S", value = K8S_EXAMPLE)
+    })))
     @Parameter(name = "id", description = "DATA_SOURCE_ID")
     @PutMapping(value = "/{id}")
     @ResponseStatus(HttpStatus.OK)
@@ -214,7 +223,10 @@ public class DataSourceController extends BaseController {
      * @return {@code true} if the connection test was successful
      * @throws ServiceException if the connection fails or parameters are invalid
      */
-    @Operation(summary = "connectDataSource", description = "CONNECT_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = BaseDataSourceParamDTO.class), examples = @ExampleObject(value = DATA_SOURCE_EXAMPLE))))
+    @Operation(summary = "connectDataSource", description = "CONNECT_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(ref = DATA_SOURCE_REQUEST_SCHEMA_REF), examples = {
+            @ExampleObject(name = "MySQL", value = MYSQL_EXAMPLE),
+            @ExampleObject(name = "K8S", value = K8S_EXAMPLE)
+    })))
     @PostMapping(value = "/connect")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(CONNECT_DATASOURCE_FAILURE)

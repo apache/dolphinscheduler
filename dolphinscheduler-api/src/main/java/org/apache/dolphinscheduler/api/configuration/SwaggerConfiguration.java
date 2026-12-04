@@ -22,6 +22,7 @@ import static org.apache.dolphinscheduler.api.configuration.AppConfiguration.LOG
 
 import org.apache.dolphinscheduler.dao.entity.DsVersion;
 import org.apache.dolphinscheduler.dao.repository.DsVersionDao;
+import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
 
 import java.util.Collections;
 
@@ -35,6 +36,9 @@ import org.springframework.context.annotation.PropertySource;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import io.swagger.v3.core.converter.AnnotatedType;
+import io.swagger.v3.core.converter.ModelConverters;
+import io.swagger.v3.core.converter.ResolvedSchema;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -51,6 +55,8 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 public class SwaggerConfiguration implements WebMvcConfigurer {
 
     private static final String ACCESS_TOKEN = "token";
+    private static final String DATA_SOURCE_REQUEST_SCHEMA = "DataSourceRequest";
+    public static final String DATA_SOURCE_REQUEST_SCHEMA_REF = "#/components/schemas/" + DATA_SOURCE_REQUEST_SCHEMA;
 
     @Autowired
     private DsVersionDao dsVersionDao;
@@ -68,9 +74,15 @@ public class SwaggerConfiguration implements WebMvcConfigurer {
                 .in(SecurityScheme.In.HEADER)
                 .name(ACCESS_TOKEN)
                 .description("DolphinScheduler access token");
+        Components components = new Components().addSecuritySchemes(ACCESS_TOKEN, token);
+        ResolvedSchema dataSourceRequest = ModelConverters.getInstance()
+                .resolveAsResolvedSchema(
+                        new AnnotatedType(BaseDataSourceParamDTO.class).name(DATA_SOURCE_REQUEST_SCHEMA));
+        dataSourceRequest.schema.addRequiredItem("type").additionalProperties(true);
+        dataSourceRequest.referencedSchemas.forEach(components::addSchemas);
         return new OpenAPI()
                 .info(info)
-                .components(new Components().addSecuritySchemes(ACCESS_TOKEN, token))
+                .components(components)
                 .addSecurityItem(new SecurityRequirement().addList(ACCESS_TOKEN));
     }
 
