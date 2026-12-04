@@ -120,9 +120,22 @@ public class ResourceTreeVisitor implements Visitor {
 
         tempResourceComponent.setName(resource.getFileName());
         tempResourceComponent.setFullName(resource.getFullName());
+        tempResourceComponent.setKey(buildResourceKey(resource));
         tempResourceComponent.setType(resource.getType());
         tempResourceComponent.setCurrentDir(resource.getRelativePath());
         return tempResourceComponent;
+    }
+
+    /**
+     * Build the identity of a component, a directory is identified by its path with a trailing slash so that
+     * a directory and an object sharing the same path do not collide, while a file keeps the exact object key.
+     */
+    private static String buildResourceKey(StorageEntity resource) {
+        String fullName = resource.getFullName();
+        if (!resource.isDirectory() || fullName.endsWith("/")) {
+            return fullName;
+        }
+        return fullName + "/";
     }
 
 }

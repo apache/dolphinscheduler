@@ -77,29 +77,37 @@ public class ResourceTreeVisitorTest {
     public void childOfSameNameDirectoryIsAttachedOnlyToTheDirectory() {
         String baseDirectory = "/tmp/dolphinscheduler/default/resources";
         String readmePath = baseDirectory + "/README";
+        // COS lists the common prefixes, so the directory comes before the object
         List<StorageEntity> resourceList = Arrays.asList(
-                buildEntity(readmePath, baseDirectory, "README", false),
                 buildEntity(readmePath, baseDirectory, "README", true),
+                buildEntity(readmePath, baseDirectory, "README", false),
                 buildEntity(readmePath + "/child.sql", readmePath, "child.sql", false));
 
         ResourceTreeVisitor resourceTreeVisitor = new ResourceTreeVisitor(resourceList);
         List<ResourceComponent> rootEntries = resourceTreeVisitor.visit(baseDirectory).getChildren();
 
         assertThat(rootEntries).hasSize(2);
-        ResourceComponent fileEntry = rootEntries.stream()
-                .filter(entry -> !(entry instanceof Directory))
-                .findFirst()
-                .orElseThrow();
         ResourceComponent directoryEntry = rootEntries.stream()
                 .filter(Directory.class::isInstance)
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow(() -> new AssertionError("the directory entry was not visited"));
+        ResourceComponent fileEntry = rootEntries.stream()
+                .filter(entry -> !(entry instanceof Directory))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("the file entry was not visited"));
 
         // the object and the directory share the same fullName, only the directory owns the child
         assertThat(fileEntry.getChildren()).isEmpty();
         assertThat(directoryEntry.getChildren())
                 .extracting(ResourceComponent::getFullName)
                 .containsExactly(readmePath + "/child.sql");
+
+        // the two entries need distinct identities, while the file keeps the exact object key
+        assertThat(directoryEntry.getKey()).isEqualTo(readmePath + "/");
+        assertThat(fileEntry.getKey()).isEqualTo(readmePath);
+        assertThat(directoryEntry.getKey()).isNotEqualTo(fileEntry.getKey());
+        assertThat(rootEntries).extracting(ResourceComponent::getKey)
+                .containsExactly(readmePath + "/", readmePath);
     }
 
     private StorageEntity buildEntity(String fullName, String pfullName, String fileName, boolean isDirectory) {
