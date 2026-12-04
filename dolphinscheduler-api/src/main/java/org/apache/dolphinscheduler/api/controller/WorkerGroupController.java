@@ -30,6 +30,7 @@ import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkerGroup;
+import org.apache.dolphinscheduler.dao.entity.WorkerGroupPageDetail;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.util.List;
@@ -130,6 +131,14 @@ public class WorkerGroupController extends BaseController {
     public Result<List<String>> queryAllWorkerGroups(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
         List<String> workerGroupNames = workerGroupService.queryAllGroup(loginUser);
         return Result.success(workerGroupNames);
+    }
+
+    @Operation(summary = "queryWorkerGroupMemberships", description = "Query persisted worker-group memberships available to the user")
+    @GetMapping(value = "/memberships")
+    @ResponseStatus(HttpStatus.OK)
+    @ApiException(QUERY_WORKER_GROUP_FAIL)
+    public Result<List<WorkerGroupPageDetail>> queryWorkerGroupMemberships(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
+        return Result.success(workerGroupService.queryWorkerGroupMemberships(loginUser));
     }
 
     /**
