@@ -93,7 +93,7 @@ export function useResources(
 
         // only a file matches, a directory with the same name does not
         if (!res.dirctory && res.fullName === fullName) {
-          return true
+          return !res.disable
         }
       }
     }
