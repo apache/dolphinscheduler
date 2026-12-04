@@ -158,4 +158,33 @@ public class WorkflowStartSwitchTestCase extends AbstractMasterIntegrationTestCa
         masterContainer.assertAllResourceReleased();
     }
 
+    @Test
+    @DisplayName("Test that a workflow switch skips a non-matching condition and runs the second branch")
+    public void testStartWorkflow_with_firstSwitchConditionFalse_runsSecondBranchOnly() {
+        final String yaml = "/it/start/workflow_with_switch_second_matching_branch.yaml";
+        final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
+        final WorkflowDefinition workflowDefinition = context.getOneWorkflow();
+
+        final WorkflowOperator.WorkflowTriggerDTO workflowTriggerDTO = WorkflowOperator.WorkflowTriggerDTO.builder()
+                .workflowDefinition(workflowDefinition)
+                .runWorkflowCommandParam(new RunWorkflowCommandParam())
+                .build();
+        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(workflowTriggerDTO);
+
+        await()
+                .atMost(Duration.ofMinutes(1))
+                .untilAsserted(() -> {
+                    assertThat(repository.queryWorkflowInstance(workflowInstanceId).getState())
+                            .isEqualTo(WorkflowExecutionStatus.SUCCESS);
+
+                    Assertions.assertThat(repository.queryTaskInstance(workflowInstanceId))
+                            .allSatisfy(taskInstance -> assertThat(taskInstance.getState())
+                                    .isEqualTo(TaskExecutionStatus.SUCCESS))
+                            .extracting(TaskInstance::getName)
+                            .containsExactlyInAnyOrder("switch_task", "second_matching_branch");
+                });
+
+        masterContainer.assertAllResourceReleased();
+    }
+
 }
