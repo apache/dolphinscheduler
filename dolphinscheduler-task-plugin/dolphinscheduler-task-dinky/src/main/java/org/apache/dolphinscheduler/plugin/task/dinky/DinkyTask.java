@@ -80,7 +80,8 @@ public class DinkyTask extends AbstractRemoteTask {
     public void init() {
         final String taskParams = taskExecutionContext.getTaskParams();
         this.dinkyParameters = JSONUtils.parseObject(taskParams, DinkyParameters.class);
-        log.info("Initialize dinky task params: {}", JSONUtils.toPrettyJsonString(dinkyParameters));
+        final DinkyParameters logParameters = copyAndMaskSensitiveParameters(dinkyParameters);
+        log.info("Initialize dinky task params: {}", JSONUtils.toPrettyJsonString(logParameters));
         if (this.dinkyParameters == null || !this.dinkyParameters.checkParameters()) {
             throw new DinkyTaskException("dinky task params is not valid");
         }
@@ -356,8 +357,47 @@ public class DinkyTask extends AbstractRemoteTask {
                 }
             }
         }
-        log.info("sending variables to dinky: {}", variables);
+        log.info("sending variables to dinky: {}", copyAndMaskSensitiveVariables(variables));
         return variables;
+    }
+
+    static DinkyParameters copyAndMaskSensitiveParameters(DinkyParameters parameters) {
+        if (parameters == null) {
+            return null;
+        }
+        DinkyParameters logParameters =
+                JSONUtils.parseObject(JSONUtils.toJsonString(parameters), DinkyParameters.class);
+        List<Property> localParams = logParameters.getLocalParams();
+        if (localParams != null) {
+            for (Property property : localParams) {
+                if (property != null && isStorageCredentialName(property.getProp())) {
+                    property.setValue(TaskConstants.SENSITIVE_DATA_MASK);
+                }
+            }
+        }
+        return logParameters;
+    }
+
+    static Map<String, String> copyAndMaskSensitiveVariables(Map<String, String> variables) {
+        Map<String, String> logVariables = new HashMap<>(variables);
+        logVariables.replaceAll((key, value) ->
+                isStorageCredentialName(key) ? TaskConstants.SENSITIVE_DATA_MASK : value);
+        return logVariables;
+    }
+
+    private static boolean isStorageCredentialName(String name) {
+        if (name == null) {
+            return false;
+        }
+        return "access-key".equalsIgnoreCase(name)
+                || "secret-key".equalsIgnoreCase(name)
+                || "accessKey".equalsIgnoreCase(name)
+                || "secretKey".equalsIgnoreCase(name)
+                || "accessKeyId".equalsIgnoreCase(name)
+                || "accessKeySecret".equalsIgnoreCase(name)
+                || "access.key.id".equalsIgnoreCase(name)
+                || "access.key.secret".equalsIgnoreCase(name)
+                || "secret.access.key".equalsIgnoreCase(name);
     }
 
     private String getDinkyVersion(String address) {
