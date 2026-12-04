@@ -83,3 +83,19 @@ sink {
 - 已验证：2.3.1、2.3.2、2.3.3
 - 其他版本：该任务类型本质是对 SeaTunnel CLI 的封装，如 SeaTunnel 启动脚本与命令行参数保持兼容，通常可直接使用更高版本（建议升级后先做回归验证）
 
+#### 使用 SeaTunnel 3.x 运行 Zeta 批任务
+
+使用 Java 11 和 `seatunnel.sh`，已验证 SeaTunnel 3.0.0 和 3.1.0 均可在 `local` 和 `cluster` 模式下运行从 `FakeSource` 到 `Console` 的批任务。
+
+SeaTunnel 3.1.0 要求使用 [Java 11 或更高版本](https://seatunnel.apache.org/docs/3.1.0/introduction/concepts/incompatible-changes/#runtime-requirements)。
+
+在每个可执行该任务的 DolphinScheduler Worker 上安装 SeaTunnel 和 Java，并在任务的[执行环境](../security/security.md#环境管理)中指定实际安装路径。`seatunnel.sh` 从 `PATH` 查找 `java`，因此要将所选 Java 的 `bin` 目录放在 `PATH` 最前面。
+
+```bash
+export SEATUNNEL_HOME=/opt/apache-seatunnel-3.1.0
+export JAVA_HOME=/opt/jdk-11
+export PATH="$JAVA_HOME/bin:$PATH"
+```
+
+在任务中选择该执行环境，并将启动脚本设为 `seatunnel.sh`。使用 `cluster` 模式时，配置 SeaTunnel 客户端连接已运行的 Zeta 集群，并确保集群节点使用 SeaTunnel 支持的 Java 版本。
+
