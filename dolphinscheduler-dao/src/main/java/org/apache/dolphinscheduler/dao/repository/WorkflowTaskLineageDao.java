@@ -24,6 +24,8 @@ import java.util.List;
 
 public interface WorkflowTaskLineageDao extends IDao<WorkflowTaskLineage> {
 
+    int deleteAll();
+
     int batchDeleteByWorkflowDefinitionCode(List<Long> workflowDefinitionCodes);
 
     int batchInsert(List<WorkflowTaskLineage> workflowTaskLineages);

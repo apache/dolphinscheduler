@@ -53,6 +53,64 @@
             </foreach>
         </if>
     </select>
+    <select id="queryLineageSourcesByTaskType" resultType="org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource">
+        select r.workflow_definition_code,
+               r.workflow_definition_version,
+               r.post_task_code as task_definition_code,
+               r.post_task_version as task_definition_version,
+               r.task_relation_logged,
+               case when t.id is null then false else true end as task_version_found,
+               t.task_params
+        from (
+            select distinct relation.workflow_definition_code, relation.workflow_definition_version,
+                            relation.post_task_code, relation.post_task_version, true as task_relation_logged
+            from t_ds_workflow_task_relation_log relation
+            join t_ds_workflow_definition workflow
+              on workflow.code = relation.workflow_definition_code
+             and workflow.version = relation.workflow_definition_version
+            where relation.post_task_code > 0
+            union all
+            select distinct workflow.code, workflow.version,
+                            current_relation.post_task_code, current_relation.post_task_version, false
+            from t_ds_workflow_task_relation current_relation
+            join t_ds_workflow_definition workflow
+              on workflow.code = current_relation.workflow_definition_code
+             and workflow.version = current_relation.workflow_definition_version
+            where current_relation.post_task_code > 0
+              and not exists (
+                  select 1 from t_ds_workflow_task_relation_log relation
+                  where relation.workflow_definition_code = workflow.code
+                    and relation.workflow_definition_version = workflow.version
+                    and relation.post_task_code = current_relation.post_task_code
+                    and relation.post_task_version = current_relation.post_task_version
+              )
+            union all
+            <!-- When the current relation table has no active DAG, old lineage can identify a missing task,
+                 but the relation log still determines which version of that task is active. -->
+            select distinct lineage.workflow_definition_code, lineage.workflow_definition_version,
+                            lineage.task_definition_code, lineage.task_definition_version, false
+            from t_ds_workflow_task_lineage lineage
+            join t_ds_workflow_definition workflow
+              on workflow.code = lineage.workflow_definition_code
+             and workflow.version = lineage.workflow_definition_version
+            where lineage.task_definition_code > 0
+              and not exists (
+                  select 1 from t_ds_workflow_task_relation current_relation
+                  where current_relation.workflow_definition_code = workflow.code
+                    and current_relation.workflow_definition_version = workflow.version
+                    and current_relation.post_task_code > 0
+              )
+              and not exists (
+                  select 1 from t_ds_workflow_task_relation_log relation
+                  where relation.workflow_definition_code = workflow.code
+                    and relation.workflow_definition_version = workflow.version
+                    and relation.post_task_code = lineage.task_definition_code
+              )
+        ) r
+        left join t_ds_task_definition_log t
+          on t.code = r.post_task_code and t.version = r.post_task_version
+        where r.task_relation_logged = false or t.task_type = #{taskType} or t.id is null
+    </select>
     <delete id="deleteByWorkflowDefinitionCode">
         delete from t_ds_workflow_task_relation
         WHERE project_code = #{projectCode}

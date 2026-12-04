@@ -31,6 +31,10 @@
         , update_time
     </sql>
 
+    <delete id="deleteAll">
+        delete from t_ds_workflow_task_lineage
+    </delete>
+
     <delete id="batchDeleteByWorkflowDefinitionCode">
         delete from t_ds_workflow_task_lineage
         where workflow_definition_code in
