@@ -66,6 +66,7 @@ import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionLogMapper;
@@ -433,10 +434,11 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         if (projectCode != recordedDefinition.getProjectCode()) {
             throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
         }
+        List<WorkflowTaskRelation> currentTaskRelations = Collections.emptyList();
         if (Boolean.TRUE.equals(syncDefine)) {
+            currentTaskRelations = workflowTaskRelationDao.queryByWorkflowDefinitionCode(workflowDefinition.getCode());
             workflowRelationValidator.validate(new WorkflowRelationValidator.Context(projectCode,
-                    workflowDefinition.getCode(),
-                    workflowTaskRelationDao.queryByWorkflowDefinitionCode(workflowDefinition.getCode())));
+                    workflowDefinition.getCode(), currentTaskRelations));
         }
 
         String timezoneId;
@@ -493,6 +495,10 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         }
         taskDatasourcePermissionChecker.checkPermission(loginUser, taskDefinitionLogs);
         taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs);
+        if (Boolean.TRUE.equals(syncDefine)) {
+            workflowDefinitionService.checkRemovedTasksAreNotReferenced(loginUser, workflowDefinition,
+                    currentTaskRelations, taskRelationList, taskDefinitionLogs);
+        }
         int saveTaskResult = processService.saveTaskDefine(loginUser, projectCode, taskDefinitionLogs, syncDefine);
         if (saveTaskResult == Constants.DEFINITION_FAILURE) {
             log.error("Update task definition error, projectCode:{}, workflowInstanceId:{}", projectCode,
@@ -516,8 +522,8 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
 
         // save workflow lineage
         if (syncDefine) {
-            workflowDefinitionService.saveWorkflowLineage(projectCode, workflowDefinition.getCode(),
-                    insertVersion, taskDefinitionLogs);
+            workflowDefinitionService.saveWorkflowLineage(workflowDefinition.getCode(),
+                    insertVersion, taskRelationList, taskDefinitionLogs);
         }
 
         int insertResult = processService.saveTaskRelation(loginUser, workflowDefinition.getProjectCode(),
