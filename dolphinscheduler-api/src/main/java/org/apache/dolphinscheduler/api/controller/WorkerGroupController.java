@@ -72,7 +72,7 @@ public class WorkerGroupController extends BaseController {
      */
     @Operation(summary = "saveWorkerGroup", description = "CREATE_WORKER_GROUP_NOTES")
     @Parameters({
-            @Parameter(name = "id", description = "WORKER_GROUP_ID", schema = @Schema(implementation = int.class, example = "10", defaultValue = "0")),
+            @Parameter(name = "id", description = "WORKER_GROUP_ID", example = "10"),
             @Parameter(name = "name", description = "WORKER_GROUP_NAME", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "addrList", description = "WORKER_ADDR_LIST", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "description", description = "WORKER_DESC", required = false, schema = @Schema(implementation = String.class)),

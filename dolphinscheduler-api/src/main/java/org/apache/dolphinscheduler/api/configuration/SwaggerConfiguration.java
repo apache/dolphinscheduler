@@ -17,19 +17,29 @@
 
 package org.apache.dolphinscheduler.api.configuration;
 
+import static org.apache.dolphinscheduler.api.configuration.AppConfiguration.LOGIN_INTERCEPTOR_EXCLUSIONS;
+import static org.apache.dolphinscheduler.api.configuration.AppConfiguration.LOGIN_INTERCEPTOR_PATH_PATTERN;
+
 import org.apache.dolphinscheduler.dao.entity.DsVersion;
 import org.apache.dolphinscheduler.dao.repository.DsVersionDao;
 
+import java.util.Collections;
+
 import org.springdoc.core.GroupedOpenApi;
+import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 
 /**
  * Swagger configuration, only enabled when the configuration item api.swagger.enable is true.
@@ -39,6 +49,8 @@ import io.swagger.v3.oas.models.info.Info;
 @ConditionalOnWebApplication
 @PropertySource("classpath:swagger.properties")
 public class SwaggerConfiguration implements WebMvcConfigurer {
+
+    private static final String ACCESS_TOKEN = "token";
 
     @Autowired
     private DsVersionDao dsVersionDao;
@@ -51,7 +63,26 @@ public class SwaggerConfiguration implements WebMvcConfigurer {
                 .title("Apache DolphinScheduler Api Docs")
                 .description("Apache DolphinScheduler Api Docs")
                 .version(getDsVersion());
-        return new OpenAPI().info(info);
+        SecurityScheme token = new SecurityScheme()
+                .type(SecurityScheme.Type.APIKEY)
+                .in(SecurityScheme.In.HEADER)
+                .name(ACCESS_TOKEN)
+                .description("DolphinScheduler access token");
+        return new OpenAPI()
+                .info(info)
+                .components(new Components().addSecuritySchemes(ACCESS_TOKEN, token))
+                .addSecurityItem(new SecurityRequirement().addList(ACCESS_TOKEN));
+    }
+
+    @Bean
+    public GlobalOpenApiCustomizer publicApiSecurity() {
+        AntPathMatcher pathMatcher = new AntPathMatcher();
+        return openApi -> openApi.getPaths().forEach((path, pathItem) -> {
+            if (!pathMatcher.match(LOGIN_INTERCEPTOR_PATH_PATTERN, path)
+                    || LOGIN_INTERCEPTOR_EXCLUSIONS.stream().anyMatch(pattern -> pathMatcher.match(pattern, path))) {
+                pathItem.readOperations().forEach(operation -> operation.setSecurity(Collections.emptyList()));
+            }
+        });
     }
 
     @Bean

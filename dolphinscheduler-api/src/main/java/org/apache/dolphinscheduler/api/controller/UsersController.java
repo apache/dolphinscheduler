@@ -352,14 +352,11 @@ public class UsersController extends BaseController {
     }
 
     @Operation(summary = "batchActivateUser", description = "BATCH_ACTIVATE_USER_NOTES")
-    @Parameters({
-            @Parameter(name = "userNames", description = "USER_NAMES", required = true, schema = @Schema(implementation = List.class)),
-    })
     @PostMapping("/batch/activate")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(UPDATE_USER_ERROR)
     public Result<Map<String, Object>> batchActivateUser(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                         @RequestBody List<String> userNames) {
+                                                         @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "User names to activate") @RequestBody List<String> userNames) {
         List<String> formatUserNames =
                 userNames.stream().map(ParameterUtils::handleEscapes).collect(Collectors.toList());
         return Result.success(usersService.batchActivateUser(loginUser, formatUserNames));
