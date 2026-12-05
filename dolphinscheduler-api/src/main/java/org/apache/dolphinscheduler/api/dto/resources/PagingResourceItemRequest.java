@@ -42,6 +42,12 @@ public class PagingResourceItemRequest {
 
     private String resourceNameKeyWord;
 
+    /**
+     * Whether the paged path is a directory. When it is absent the legacy exact-file lookup is kept,
+     * so existing API clients which page an existing file still get the file entry back.
+     */
+    private Boolean resourceIsDirectory;
+
     Integer pageNo;
 
     Integer pageSize;

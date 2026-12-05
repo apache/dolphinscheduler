@@ -268,7 +268,8 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
         Integer pageSize = pagingResourceItemRequest.getPageSize();
 
         List<StorageEntity> storageEntities = resourceAbsolutePaths.stream()
-                .flatMap(resourceAbsolutePath -> storageOperator.listStorageEntity(resourceAbsolutePath).stream())
+                .flatMap(resourceAbsolutePath -> listStorageEntity(resourceAbsolutePath,
+                        pagingResourceItemRequest.getResourceIsDirectory()).stream())
                 .collect(Collectors.toList());
 
         List<ResourceItemVO> result = storageEntities
@@ -288,6 +289,14 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
                 .build();
     }
 
+    private List<StorageEntity> listStorageEntity(String resourceAbsolutePath, Boolean resourceIsDirectory) {
+        if (resourceIsDirectory == null) {
+            // keep the legacy lookup for API clients which do not declare the resource type
+            return storageOperator.listStorageEntity(resourceAbsolutePath);
+        }
+        return storageOperator.listStorageEntity(resourceAbsolutePath, resourceIsDirectory);
+    }
+
     @Override
     public List<ResourceComponent> queryResourceFiles(User loginUser, ResourceType resourceType) {
         Tenant tenant = tenantDao.queryOptionalById(loginUser.getTenantId())
@@ -304,9 +313,15 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
         DeleteResourceDto deleteResourceDto = DeleteResourceDto.builder()
                 .loginUser(deleteResourceRequest.getLoginUser())
                 .resourceAbsolutePath(deleteResourceRequest.getResourceAbsolutePath())
+                .resourceIsDirectory(deleteResourceRequest.getResourceIsDirectory())
                 .build();
         deleteResourceDtoValidator.validate(deleteResourceDto);
-        storageOperator.delete(deleteResourceDto.getResourceAbsolutePath(), true);
+        Boolean resourceIsDirectory = deleteResourceDto.getResourceIsDirectory();
+        if (resourceIsDirectory != null) {
+            storageOperator.delete(deleteResourceDto.getResourceAbsolutePath(), true, resourceIsDirectory);
+        } else {
+            storageOperator.delete(deleteResourceDto.getResourceAbsolutePath(), true);
+        }
     }
 
     @Override

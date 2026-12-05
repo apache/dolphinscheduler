@@ -97,12 +97,41 @@ public interface StorageOperator {
     }
 
     /**
+     * Check whether the resource exists for a recursive delete, using the resource type selected by the caller.
+     * <p> Object stores treat the object key {@code a/README} and the prefix {@code a/README/} as unrelated
+     * entries, so the type of the selected entry cannot be derived from the path itself. Callers which know
+     * the type (for example the Resource Center, where every listed entry carries its type) should use this
+     * overload so that the existence check targets exactly the entry the user selected.
+     *
+     * @param resourceAbsolutePath the resource absolute path
+     * @param resourceIsDirectory  whether the selected resource is a directory
+     * @return true if the selected resource exists
+     */
+    default boolean existsForRecursiveDelete(String resourceAbsolutePath, boolean resourceIsDirectory) {
+        return existsForRecursiveDelete(resourceAbsolutePath);
+    }
+
+    /**
      * Delete the resource, if the resourceAbsolutePath is not exists, will do nothing.
      *
      * @param resourceAbsolutePath the resource absolute path
      * @param recursive            whether to delete all the sub file/directory under the given resource
      */
     void delete(String resourceAbsolutePath, boolean recursive);
+
+    /**
+     * Delete the resource, if the resourceAbsolutePath is not exists, will do nothing.
+     * <p> Object stores cannot tell the object key {@code a/README} from the prefix {@code a/README/}, so the
+     * type of the selected resource has to be provided by the caller. Implementations which are not affected
+     * by this ambiguity keep the default behavior and simply delegate to {@link #delete(String, boolean)}.
+     *
+     * @param resourceAbsolutePath the resource absolute path
+     * @param recursive            whether to delete all the sub file/directory under the given resource
+     * @param resourceIsDirectory  whether the selected resource is a directory
+     */
+    default void delete(String resourceAbsolutePath, boolean recursive, boolean resourceIsDirectory) {
+        delete(resourceAbsolutePath, recursive);
+    }
 
     /**
      * Copy the resource from the source path to the destination path.
@@ -152,6 +181,21 @@ public interface StorageOperator {
      * @param resourceAbsolutePath the resource absolute path, cannot be empty
      */
     List<StorageEntity> listStorageEntity(String resourceAbsolutePath);
+
+    /**
+     * List the entries under the given directory, using the resource type selected by the caller.
+     * <p> Object stores can hold both an object named {@code a/README} and a directory prefix
+     * {@code a/README/}. Listing the slashless path {@code a/README} then returns the object itself
+     * instead of the directory contents, so callers which know they are opening a directory should
+     * use this overload and pass {@code true}.
+     *
+     * @param resourceAbsolutePath the directory absolute path
+     * @param resourceIsDirectory  whether the selected resource is a directory
+     * @return the entries under the given directory
+     */
+    default List<StorageEntity> listStorageEntity(String resourceAbsolutePath, boolean resourceIsDirectory) {
+        return listStorageEntity(resourceAbsolutePath);
+    }
 
     /**
      * Return the {@link StorageEntity} which is file under the given path
