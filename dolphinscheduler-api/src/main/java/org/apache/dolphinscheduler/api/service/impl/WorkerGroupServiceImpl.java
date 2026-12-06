@@ -223,15 +223,7 @@ public class WorkerGroupServiceImpl extends BaseServiceImpl implements WorkerGro
         int toIndex = (pageNo - 1) * pageSize + pageSize;
 
         Result result = new Result();
-        List<WorkerGroupPageDetail> workerGroupPageDetails;
-        if (loginUser.getUserType().equals(UserType.ADMIN_USER)) {
-            workerGroupPageDetails = getUiWorkerGroupPageDetails(null);
-        } else {
-            Set<Integer> ids = resourcePermissionCheckService
-                    .userOwnedResourceIdsAcquisition(AuthorizationType.WORKER_GROUP, loginUser.getId(), log);
-            workerGroupPageDetails =
-                    getUiWorkerGroupPageDetails(ids.isEmpty() ? Collections.emptyList() : new ArrayList<>(ids));
-        }
+        List<WorkerGroupPageDetail> workerGroupPageDetails = queryWorkerGroupMemberships(loginUser);
         List<WorkerGroupPageDetail> resultDataList = new ArrayList<>();
         int total = 0;
 
@@ -275,14 +267,7 @@ public class WorkerGroupServiceImpl extends BaseServiceImpl implements WorkerGro
      */
     @Override
     public List<String> queryAllGroup(User loginUser) {
-        List<WorkerGroupPageDetail> workerGroups;
-        if (loginUser.getUserType().equals(UserType.ADMIN_USER)) {
-            workerGroups = getUiWorkerGroupPageDetails(null);
-        } else {
-            Set<Integer> ids = resourcePermissionCheckService
-                    .userOwnedResourceIdsAcquisition(AuthorizationType.WORKER_GROUP, loginUser.getId(), log);
-            workerGroups = getUiWorkerGroupPageDetails(ids.isEmpty() ? Collections.emptyList() : new ArrayList<>(ids));
-        }
+        List<WorkerGroupPageDetail> workerGroups = queryWorkerGroupMemberships(loginUser);
         List<String> configWorkerGroupNames = getConfigWorkerGroupPageDetail().stream()
                 .map(WorkerGroupPageDetail::getName)
                 .collect(Collectors.toList());
@@ -291,6 +276,16 @@ public class WorkerGroupServiceImpl extends BaseServiceImpl implements WorkerGro
                 .collect(Collectors.toList());
         availableWorkerGroupList.addAll(configWorkerGroupNames);
         return availableWorkerGroupList.stream().distinct().collect(Collectors.toList());
+    }
+
+    @Override
+    public List<WorkerGroupPageDetail> queryWorkerGroupMemberships(User loginUser) {
+        if (loginUser.getUserType().equals(UserType.ADMIN_USER)) {
+            return getUiWorkerGroupPageDetails(null);
+        }
+        Set<Integer> ids = resourcePermissionCheckService
+                .userOwnedResourceIdsAcquisition(AuthorizationType.WORKER_GROUP, loginUser.getId(), log);
+        return getUiWorkerGroupPageDetails(ids.isEmpty() ? Collections.emptyList() : new ArrayList<>(ids));
     }
 
     private List<WorkerGroupPageDetail> getUiWorkerGroupPageDetails(List<Integer> ids) {
