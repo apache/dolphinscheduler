@@ -31,6 +31,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.FileAlreadyExistsException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import lombok.SneakyThrows;
@@ -284,6 +285,35 @@ public class S3StorageOperatorTest {
                 s3StorageOperator.listStorageEntity("tmp/dolphinscheduler/notExist/resources");
         assertThat(storageEntities).isEmpty();
 
+    }
+
+    @Test
+    public void testRecursiveListingIncludesFilesUnderDottedDirectories() {
+        String root = "tmp/dolphinscheduler/browse-test/resources/catalog";
+        String nested = root + "/models.v1/predict.sql";
+        String control = root + "/models/predict.sql";
+        s3StorageOperator.upload(demoSql, nested, false, true);
+        s3StorageOperator.upload(demoSql, control, false, true);
+        s3StorageOperator.upload(demoSql, root + "-backup/other.sql", false, true);
+        s3StorageOperator.createStorageDir(root + "/empty");
+
+        List<StorageEntity> files = s3StorageOperator.listFileStorageEntityRecursively(root);
+
+        assertThat(files.stream().map(StorageEntity::getFullName).collect(Collectors.toList()))
+                .containsExactly(nested, control);
+    }
+
+    @Test
+    public void testRecursiveListingIncludesEveryPage() {
+        AtomicInteger calls = new AtomicInteger();
+        S3StorageOperator operator = new S3StorageOperator("dolphinscheduler", "tmp/dolphinscheduler",
+                createPagedAmazonS3Client(calls));
+
+        List<StorageEntity> files =
+                operator.listFileStorageEntityRecursively("tmp/dolphinscheduler/default/resources/largeDirectory");
+
+        assertThat(files).hasSize(1001);
+        assertThat(calls.get()).isEqualTo(2);
     }
 
     @Test

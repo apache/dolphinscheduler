@@ -74,6 +74,11 @@ public interface WorkflowLineageService {
      */
     Optional<String> taskDependentMsg(User loginUser, long projectCode, long workflowDefinitionCode, long taskCode);
 
+    /**
+     * Find dependents for a workflow the caller has already authorized for modification.
+     */
+    Optional<String> taskDependentMsg(WorkflowDefinition workflowDefinition, long taskCode);
+
     List<DependentLineageTask> queryDependentWorkflowDefinitions(User loginUser, long projectCode,
                                                                  long workflowDefinitionCode,
                                                                  Long taskCode);
