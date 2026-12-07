@@ -42,6 +42,7 @@ import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkerGroup;
+import org.apache.dolphinscheduler.dao.entity.WorkerGroupPageDetail;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.mapper.EnvironmentWorkerGroupRelationMapper;
 import org.apache.dolphinscheduler.dao.model.WorkflowInstanceSummaryDto;
@@ -55,6 +56,7 @@ import org.apache.dolphinscheduler.registry.api.RegistryClient;
 import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -167,6 +169,27 @@ public class WorkerGroupServiceTest {
                 () -> workerGroupService.queryAllGroupPaging(admin, 1, 10, null));
         Assertions.assertEquals(Status.QUERY_WORKER_GROUP_FAIL.getCode(), pagingError.getCode());
         Assertions.assertTrue(pagingError.getMessage().contains("pending:1234"));
+    }
+
+    @Test
+    void testPersistedMembershipsDoNotDependOnWorkerMetadata() {
+        User admin = new User();
+        admin.setUserType(UserType.ADMIN_USER);
+        WorkerGroup group = new WorkerGroup();
+        group.setName("analytics");
+        group.setAddrList("worker:1235,offline:1235");
+        when(workerGroupDao.queryAllWorkerGroup()).thenReturn(Collections.singletonList(group));
+        List<WorkerGroupPageDetail> memberships = workerGroupService.queryWorkerGroupMemberships(admin);
+        Assertions.assertEquals(1, memberships.size());
+        Assertions.assertEquals("analytics", memberships.get(0).getName());
+        Assertions.assertEquals("worker:1235,offline:1235", memberships.get(0).getAddrList());
+        Mockito.verifyNoInteractions(monitorService, registryClient, resourcePermissionCheckService);
+    }
+
+    @Test
+    void testPersistedMembershipsAreEmptyForNonAdmin() {
+        Assertions.assertTrue(workerGroupService.queryWorkerGroupMemberships(getLoginUser()).isEmpty());
+        Mockito.verifyNoInteractions(workerGroupDao, monitorService, registryClient, resourcePermissionCheckService);
     }
 
     private User getLoginUser() {

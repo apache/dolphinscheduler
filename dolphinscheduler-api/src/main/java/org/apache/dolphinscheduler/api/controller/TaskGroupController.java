@@ -63,7 +63,7 @@ public class TaskGroupController extends BaseController {
     @Operation(summary = "create", description = "CREATE_TASK_GROUP_NOTE")
     @Parameters({
             @Parameter(name = "name", description = "NAME", schema = @Schema(implementation = String.class)),
-            @Parameter(name = "projectCode", description = "Deprecated: task groups are shared resources", deprecated = true, schema = @Schema(implementation = long.class)),
+            @Parameter(name = "projectCode", description = "Deprecated: task groups are shared resources", deprecated = true),
             @Parameter(name = "description", description = "TASK_GROUP_DESCRIPTION", schema = @Schema(implementation = String.class)),
             @Parameter(name = "groupSize", description = "GROUP_SIZE", schema = @Schema(implementation = int.class)),
 
@@ -124,7 +124,7 @@ public class TaskGroupController extends BaseController {
     @Parameters({
             @Parameter(name = "pageNo", description = "PAGE_NO", required = true, schema = @Schema(implementation = int.class, example = "1")),
             @Parameter(name = "pageSize", description = "PAGE_SIZE", required = true, schema = @Schema(implementation = int.class, example = "20")),
-            @Parameter(name = "status", description = "TASK_GROUP_STATUS", required = true, schema = @Schema(implementation = int.class))
+            @Parameter(name = "status", description = "TASK_GROUP_STATUS")
     })
     @GetMapping(value = "/query-list-by-status")
     @ResponseStatus(HttpStatus.OK)
@@ -141,7 +141,7 @@ public class TaskGroupController extends BaseController {
     @Parameters({
             @Parameter(name = "pageNo", description = "PAGE_NO", required = true, schema = @Schema(implementation = int.class, example = "1")),
             @Parameter(name = "pageSize", description = "PAGE_SIZE", required = true, schema = @Schema(implementation = int.class, example = "20")),
-            @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true, schema = @Schema(implementation = String.class))
+            @Parameter(name = "projectCode", description = "PROJECT_CODE")
     })
     @GetMapping(value = "/query-list-by-projectCode")
     @ResponseStatus(HttpStatus.OK)
@@ -157,7 +157,7 @@ public class TaskGroupController extends BaseController {
 
     @Operation(summary = "closeTaskGroup", description = "CLOSE_TASK_GROUP_NOTES")
     @Parameters({
-            @Parameter(name = "id", description = "ID", required = true, schema = @Schema(implementation = int.class))
+            @Parameter(name = "id", description = "ID")
     })
     @PostMapping(value = "/close-task-group")
     @ResponseStatus(HttpStatus.CREATED)
@@ -171,7 +171,7 @@ public class TaskGroupController extends BaseController {
 
     @Operation(summary = "startTaskGroup", description = "START_TASK_GROUP_NOTES")
     @Parameters({
-            @Parameter(name = "id", description = "TASK_GROUP_ID", required = true, schema = @Schema(implementation = int.class))
+            @Parameter(name = "id", description = "TASK_GROUP_ID")
     })
     @PostMapping(value = "/start-task-group")
     @ResponseStatus(HttpStatus.CREATED)
@@ -218,7 +218,7 @@ public class TaskGroupController extends BaseController {
 
     @Operation(summary = "queryTaskGroupQueuesByGroupId", description = "QUERY_TASKS_GROUP_GROUP_QUEUES")
     @Parameters({
-            @Parameter(name = "groupId", description = "GROUP_ID", required = false, schema = @Schema(implementation = int.class, example = "1", defaultValue = "-1")),
+            @Parameter(name = "groupId", description = "GROUP_ID", example = "1"),
             @Parameter(name = "taskInstanceName", description = "TASK_INSTANCE_NAME", required = false, schema = @Schema(implementation = String.class, example = "taskName")),
             @Parameter(name = "workflowInstanceName", description = "WORKFLOW_INSTANCE_NAME", required = false, schema = @Schema(implementation = String.class, example = "workflowInstanceName")),
             @Parameter(name = "status", description = "TASK_GROUP_STATUS", required = false, schema = @Schema(implementation = int.class, example = "1")),

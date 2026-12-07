@@ -58,6 +58,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -295,6 +296,14 @@ public class WorkerGroupServiceImpl extends BaseServiceImpl implements WorkerGro
                 .collect(Collectors.toList());
         availableWorkerGroupList.addAll(configWorkerGroupNames);
         return availableWorkerGroupList.stream().distinct().collect(Collectors.toList());
+    }
+
+    @Override
+    public List<WorkerGroupPageDetail> queryWorkerGroupMemberships(User loginUser) {
+        if (isNotAdmin(loginUser)) {
+            return Collections.emptyList();
+        }
+        return getUiWorkerGroupPageDetails();
     }
 
     private List<WorkerGroupPageDetail> getUiWorkerGroupPageDetails() {

@@ -456,6 +456,102 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
     }
 
     @Test
+    public void testQueryWorkflowDefinitionByVersionRequiresProjectAccess() {
+        Project project = getProject(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM))
+                .when(projectService).checkProjectPermission(user, project, ProjectPermission.VIEW);
+
+        assertThatThrownBy(() -> workflowDefinitionService.queryWorkflowDefinitionByVersion(user, projectCode, 46L, 1))
+                .isInstanceOf(ServiceException.class);
+
+        Mockito.verifyNoInteractions(workflowDefinitionDao, workflowDefinitionLogDao, processService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testQueryWorkflowDefinitionByVersionRejectsMissingOrForeignWorkflow(boolean foreignProject) {
+        Project project = getProject(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        if (foreignProject) {
+            WorkflowDefinition current = getWorkflowDefinition();
+            current.setProjectCode(projectCodeOther);
+            when(workflowDefinitionDao.queryByCode(46L)).thenReturn(Optional.of(current));
+        }
+
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> workflowDefinitionService.queryWorkflowDefinitionByVersion(user, projectCode, 46L, 1));
+
+        Assertions.assertEquals(Status.WORKFLOW_DEFINITION_NOT_EXIST.getCode(), error.getCode());
+        Mockito.verifyNoInteractions(workflowDefinitionLogDao, processService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testQueryWorkflowDefinitionByVersionRejectsMissingOrForeignVersion(boolean foreignProject) {
+        Project project = getProject(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        when(workflowDefinitionDao.queryByCode(46L)).thenReturn(Optional.of(getWorkflowDefinition()));
+        if (foreignProject) {
+            WorkflowDefinitionLog history = new WorkflowDefinitionLog(getWorkflowDefinition());
+            history.setProjectCode(projectCodeOther);
+            when(workflowDefinitionLogDao.queryByDefinitionCodeAndVersion(46L, 1)).thenReturn(history);
+        }
+
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> workflowDefinitionService.queryWorkflowDefinitionByVersion(user, projectCode, 46L, 1));
+
+        Assertions.assertEquals(foreignProject ? Status.PROJECT_WORKFLOW_NOT_MATCH.getCode()
+                : Status.WORKFLOW_DEFINITION_NOT_EXIST.getCode(), error.getCode());
+        Mockito.verifyNoInteractions(processService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,0", "false,3", "true,0", "true,3"})
+    public void testQueryWorkflowDefinitionByVersionRejectsMissingTaskVersion(boolean preTask, int returnedVersion) {
+        when(projectDao.queryByCode(projectCode)).thenReturn(getProject(projectCode));
+        WorkflowDefinition definition = getWorkflowDefinition();
+        WorkflowDefinitionLog history = new WorkflowDefinitionLog(definition);
+        when(workflowDefinitionDao.queryByCode(46L)).thenReturn(Optional.of(definition));
+        when(workflowDefinitionLogDao.queryByDefinitionCodeAndVersion(46L, 1)).thenReturn(history);
+        WorkflowTaskRelation relation = new WorkflowTaskRelation();
+        relation.setPreTaskCode(preTask ? 123L : 0L);
+        relation.setPreTaskVersion(preTask ? 2 : 0);
+        relation.setPostTaskCode(preTask ? 456L : 123L);
+        relation.setPostTaskVersion(preTask ? 1 : 2);
+        List<TaskDefinition> tasks = new ArrayList<>();
+        if (preTask) {
+            tasks.add(new TaskDefinition(456L, 1));
+        }
+        if (returnedVersion != 0) {
+            tasks.add(new TaskDefinition(123L, returnedVersion));
+        }
+        when(processService.genDagData(history)).thenReturn(
+                new DagData(history, Collections.singletonList(relation), tasks));
+
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> workflowDefinitionService.queryWorkflowDefinitionByVersion(user, projectCode, 46L, 1));
+
+        Assertions.assertEquals(Status.TASK_DEFINE_NOT_EXIST.getCode(), error.getCode());
+        Assertions.assertTrue(error.getMessage().contains("123 (version 2)"));
+        Mockito.verifyNoInteractions(schedulerService, taskDefinitionDao);
+    }
+
+    @Test
+    public void testQueryWorkflowDefinitionByVersionAllowsEmptyWorkflow() {
+        when(projectDao.queryByCode(projectCode)).thenReturn(getProject(projectCode));
+        WorkflowDefinition definition = getWorkflowDefinition();
+        WorkflowDefinitionLog history = new WorkflowDefinitionLog(definition);
+        when(workflowDefinitionDao.queryByCode(46L)).thenReturn(Optional.of(definition));
+        when(workflowDefinitionLogDao.queryByDefinitionCodeAndVersion(46L, 1)).thenReturn(history);
+        DagData dagData = new DagData(history, Collections.emptyList(), Collections.emptyList());
+        when(processService.genDagData(history)).thenReturn(dagData);
+
+        Assertions.assertSame(dagData,
+                workflowDefinitionService.queryWorkflowDefinitionByVersion(user, projectCode, 46L, 1));
+    }
+
+    @Test
     public void testQueryWorkflowDefinitionByName() {
         Project project = getProject(projectCode);
         when(projectDao.queryByCode(projectCode)).thenReturn(project);
