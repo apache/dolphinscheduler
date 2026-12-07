@@ -21,7 +21,6 @@ import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 
 import java.util.List;
-import java.util.Set;
 
 public interface TaskDefinitionLogDao extends IDao<TaskDefinitionLog> {
 
@@ -30,5 +29,5 @@ public interface TaskDefinitionLogDao extends IDao<TaskDefinitionLog> {
 
     List<TaskDefinitionLog> queryTaskDefineLogList(List<WorkflowTaskRelation> workflowTaskRelations);
 
-    void deleteByTaskDefinitionCodes(Set<Long> taskDefinitionCodes);
+    void deleteByWorkflowDefinitionCode(long workflowCode);
 }

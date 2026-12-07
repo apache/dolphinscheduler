@@ -24,7 +24,6 @@ import org.apache.ibatis.annotations.Param;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -39,7 +38,8 @@ public interface TaskDefinitionLogMapper extends BaseMapper<TaskDefinitionLog> {
      * @param version version
      * @return task definition log
      */
-    TaskDefinitionLog queryByDefinitionCodeAndVersion(@Param("code") long code, @Param("version") int version);
+    TaskDefinitionLog queryByDefinitionCodeAndVersion(@Param("workflowCode") long workflowCode,
+                                                      @Param("code") long code, @Param("version") int version);
 
     /**
      * update
@@ -67,7 +67,8 @@ public interface TaskDefinitionLogMapper extends BaseMapper<TaskDefinitionLog> {
      * @param taskDefinitions taskDefinition list
      * @return list
      */
-    List<TaskDefinitionLog> queryByTaskDefinitions(@Param("taskDefinitions") Collection<TaskDefinition> taskDefinitions);
+    List<TaskDefinitionLog> queryByTaskDefinitions(@Param("workflowCode") long workflowCode,
+                                                   @Param("taskDefinitions") Collection<TaskDefinition> taskDefinitions);
 
     /**
      * batch insert task definition logs
@@ -88,5 +89,5 @@ public interface TaskDefinitionLogMapper extends BaseMapper<TaskDefinitionLog> {
     IPage<TaskDefinitionLog> queryTaskDefinitionVersionsPaging(Page<TaskDefinitionLog> page, @Param("code") long code,
                                                                @Param("projectCode") long projectCode);
 
-    void deleteByTaskDefinitionCodes(@Param("taskDefinitionCodes") Set<Long> taskDefinitionCodes);
+    boolean hasTaskInstances(@Param("workflowCode") long workflowCode, @Param("version") int version);
 }

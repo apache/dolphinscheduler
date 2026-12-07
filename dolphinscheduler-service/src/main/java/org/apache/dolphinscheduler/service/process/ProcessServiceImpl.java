@@ -398,8 +398,9 @@ public class ProcessServiceImpl implements ProcessService {
             return Constants.EXIT_CODE_FAILURE;
         } else {
             for (WorkflowTaskRelation taskRelation : workflowTaskRelationListFromLog) {
-                int switchResult = switchTaskDefinitionVersion(taskRelation.getPostTaskCode(),
-                        taskRelation.getPostTaskVersion());
+                int switchResult =
+                        switchTaskDefinitionVersion(workflowDefinition.getCode(), taskRelation.getPostTaskCode(),
+                                taskRelation.getPostTaskVersion());
                 if (switchResult == Constants.EXIT_CODE_FAILURE) {
                     return Constants.EXIT_CODE_FAILURE;
                 }
@@ -409,13 +410,13 @@ public class ProcessServiceImpl implements ProcessService {
     }
 
     @Override
-    public int switchTaskDefinitionVersion(long taskCode, int taskVersion) {
+    public int switchTaskDefinitionVersion(long workflowCode, long taskCode, int taskVersion) {
         TaskDefinition taskDefinition = taskDefinitionMapper.queryByCode(taskCode);
         if (taskDefinition != null && taskDefinition.getVersion() == taskVersion) {
             return Constants.EXIT_CODE_SUCCESS;
         }
         TaskDefinitionLog taskDefinitionUpdate =
-                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(taskCode, taskVersion);
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(workflowCode, taskCode, taskVersion);
         if (taskDefinitionUpdate == null) {
             return Constants.EXIT_CODE_FAILURE;
         }
@@ -431,88 +432,46 @@ public class ProcessServiceImpl implements ProcessService {
     }
 
     @Override
-    public int saveTaskDefine(User operator, long projectCode, List<TaskDefinitionLog> taskDefinitionLogs,
-                              Boolean syncDefine) {
-        Date now = new Date();
-        List<TaskDefinitionLog> newTaskDefinitionLogs = new ArrayList<>();
-        List<TaskDefinitionLog> updateTaskDefinitionLogs = new ArrayList<>();
-        for (TaskDefinitionLog taskDefinitionLog : taskDefinitionLogs) {
-            taskDefinitionLog.setProjectCode(projectCode);
-            taskDefinitionLog.setUpdateTime(now);
-            taskDefinitionLog.setOperateTime(now);
-            taskDefinitionLog.setOperator(operator.getId());
-            if (taskDefinitionLog.getCode() == 0) {
-                taskDefinitionLog.setCode(CodeGenerateUtils.genCode());
-            }
-            if (taskDefinitionLog.getVersion() == 0) {
-                // init first version
-                taskDefinitionLog.setVersion(Constants.VERSION_FIRST);
-            }
-
-            TaskDefinitionLog definitionCodeAndVersion = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(
-                    taskDefinitionLog.getCode(), taskDefinitionLog.getVersion());
-            if (definitionCodeAndVersion == null) {
-                taskDefinitionLog.setUserId(operator.getId());
-                taskDefinitionLog.setCreateTime(now);
-                newTaskDefinitionLogs.add(taskDefinitionLog);
-                continue;
-            }
-            if (taskDefinitionLog.equals(definitionCodeAndVersion)) {
-                // do nothing if equals
-                continue;
-            }
-            taskDefinitionLog.setUserId(definitionCodeAndVersion.getUserId());
-            Integer version = taskDefinitionLogMapper.queryMaxVersionForDefinition(taskDefinitionLog.getCode());
-            taskDefinitionLog.setVersion(version + 1);
-            taskDefinitionLog.setCreateTime(definitionCodeAndVersion.getCreateTime());
-            updateTaskDefinitionLogs.add(taskDefinitionLog);
+    public int saveTaskSnapshot(User operator, WorkflowDefinition workflow, List<TaskDefinitionLog> tasks,
+                                Boolean syncDefine) {
+        if (tasks.isEmpty()) {
+            return Constants.EXIT_CODE_SUCCESS;
         }
-
-        if (CollectionUtils.isNotEmpty(updateTaskDefinitionLogs)) {
-            List<Long> taskDefinitionCodes = updateTaskDefinitionLogs
-                    .stream()
-                    .map(TaskDefinition::getCode)
-                    .distinct()
-                    .collect(Collectors.toList());
-            Map<Long, TaskDefinition> taskDefinitionMap = taskDefinitionMapper.queryByCodeList(taskDefinitionCodes)
-                    .stream()
-                    .collect(Collectors.toMap(TaskDefinition::getCode, Function.identity()));
-            for (TaskDefinitionLog taskDefinitionToUpdate : updateTaskDefinitionLogs) {
-                TaskDefinition task = taskDefinitionMap.get(taskDefinitionToUpdate.getCode());
-                if (task == null) {
-                    newTaskDefinitionLogs.add(taskDefinitionToUpdate);
+        List<Long> codes = tasks.stream().map(TaskDefinition::getCode).collect(Collectors.toList());
+        Map<Long, TaskDefinition> currentTasks = taskDefinitionMapper.queryByCodeList(codes).stream()
+                .collect(Collectors.toMap(TaskDefinition::getCode, Function.identity()));
+        List<TaskDefinitionLog> newTasks = new ArrayList<>();
+        Date now = new Date();
+        for (TaskDefinitionLog task : tasks) {
+            TaskDefinition current = currentTasks.get(task.getCode());
+            if (task.getCode() == 0) {
+                task.setCode(CodeGenerateUtils.genCode());
+            }
+            task.setWorkflowDefinitionCode(workflow.getCode());
+            task.setProjectCode(workflow.getProjectCode());
+            task.setVersion(workflow.getVersion());
+            task.setCreateTime(current == null ? now : current.getCreateTime());
+            task.setUserId(current == null ? operator.getId() : current.getUserId());
+            task.setUpdateTime(now);
+            task.setOperateTime(now);
+            task.setOperator(operator.getId());
+            if (Boolean.TRUE.equals(syncDefine)) {
+                if (current == null) {
+                    newTasks.add(task);
                 } else {
-                    taskDefinitionToUpdate.setId(task.getId());
+                    task.setId(current.getId());
+                    if (taskDefinitionMapper.updateById(task) != 1) {
+                        return Constants.DEFINITION_FAILURE;
+                    }
                 }
             }
         }
-
-        // for each taskDefinitionLog, we will insert a new version into db
-        // and update the origin one if exist
-        int updateResult = 0;
-        int insertResult = 0;
-
-        // only insert new task definitions if they not in updateTaskDefinitionLogs
-        List<TaskDefinitionLog> newInsertTaskDefinitionLogs = newTaskDefinitionLogs.stream()
-                .filter(taskDefinitionLog -> !updateTaskDefinitionLogs.contains(taskDefinitionLog))
-                .collect(Collectors.toList());
-        if (CollectionUtils.isNotEmpty(newInsertTaskDefinitionLogs)) {
-            insertResult = taskDefinitionLogMapper.batchInsert(newInsertTaskDefinitionLogs);
+        if (!newTasks.isEmpty() && taskDefinitionMapper.batchInsert(newTasks) != newTasks.size()) {
+            return Constants.DEFINITION_FAILURE;
         }
-        if (CollectionUtils.isNotEmpty(updateTaskDefinitionLogs)) {
-            insertResult += taskDefinitionLogMapper.batchInsert(updateTaskDefinitionLogs);
-        }
-
-        if (CollectionUtils.isNotEmpty(newTaskDefinitionLogs) && Boolean.TRUE.equals(syncDefine)) {
-            updateResult += taskDefinitionMapper.batchInsert(newTaskDefinitionLogs);
-        }
-        if (CollectionUtils.isNotEmpty(updateTaskDefinitionLogs) && Boolean.TRUE.equals(syncDefine)) {
-            for (TaskDefinitionLog taskDefinitionLog : updateTaskDefinitionLogs) {
-                updateResult += taskDefinitionMapper.updateById(taskDefinitionLog);
-            }
-        }
-
-        return (insertResult & updateResult) > 0 ? 1 : Constants.EXIT_CODE_SUCCESS;
+        return taskDefinitionLogMapper.batchInsert(tasks) == tasks.size()
+                ? Constants.EXIT_CODE_SUCCESS
+                : Constants.DEFINITION_FAILURE;
     }
 
     /**
@@ -554,34 +513,18 @@ public class ProcessServiceImpl implements ProcessService {
     public int saveTaskRelation(User operator, long projectCode, long workflowDefinitionCode,
                                 int workflowDefinitionVersion,
                                 List<WorkflowTaskRelationLog> taskRelationList,
-                                List<TaskDefinitionLog> taskDefinitionLogs,
                                 Boolean syncDefine) {
         if (taskRelationList.isEmpty()) {
             return Constants.EXIT_CODE_SUCCESS;
-        }
-        Map<Long, TaskDefinitionLog> taskDefinitionLogMap = null;
-        if (CollectionUtils.isNotEmpty(taskDefinitionLogs)) {
-            taskDefinitionLogMap = taskDefinitionLogs
-                    .stream()
-                    .collect(Collectors.toMap(TaskDefinition::getCode, taskDefinitionLog -> taskDefinitionLog));
         }
         Date now = new Date();
         for (WorkflowTaskRelationLog workflowTaskRelationLog : taskRelationList) {
             workflowTaskRelationLog.setProjectCode(projectCode);
             workflowTaskRelationLog.setWorkflowDefinitionCode(workflowDefinitionCode);
             workflowTaskRelationLog.setWorkflowDefinitionVersion(workflowDefinitionVersion);
-            if (taskDefinitionLogMap != null) {
-                TaskDefinitionLog preTaskDefinitionLog =
-                        taskDefinitionLogMap.get(workflowTaskRelationLog.getPreTaskCode());
-                if (preTaskDefinitionLog != null) {
-                    workflowTaskRelationLog.setPreTaskVersion(preTaskDefinitionLog.getVersion());
-                }
-                TaskDefinitionLog postTaskDefinitionLog =
-                        taskDefinitionLogMap.get(workflowTaskRelationLog.getPostTaskCode());
-                if (postTaskDefinitionLog != null) {
-                    workflowTaskRelationLog.setPostTaskVersion(postTaskDefinitionLog.getVersion());
-                }
-            }
+            workflowTaskRelationLog.setPreTaskVersion(
+                    workflowTaskRelationLog.getPreTaskCode() == 0 ? 0 : workflowDefinitionVersion);
+            workflowTaskRelationLog.setPostTaskVersion(workflowDefinitionVersion);
             workflowTaskRelationLog.setCreateTime(now);
             workflowTaskRelationLog.setUpdateTime(now);
             workflowTaskRelationLog.setOperator(operator.getId());
@@ -592,14 +535,6 @@ public class ProcessServiceImpl implements ProcessService {
             List<WorkflowTaskRelation> workflowTaskRelationList =
                     workflowTaskRelationMapper.queryByWorkflowDefinitionCode(workflowDefinitionCode);
             if (!workflowTaskRelationList.isEmpty()) {
-                Set<Integer> workflowTaskRelationSet =
-                        workflowTaskRelationList.stream().map(WorkflowTaskRelation::hashCode).collect(toSet());
-                Set<Integer> taskRelationSet =
-                        taskRelationList.stream().map(WorkflowTaskRelationLog::hashCode).collect(toSet());
-                boolean result = CollectionUtils.isEqualCollection(workflowTaskRelationSet, taskRelationSet);
-                if (result) {
-                    return Constants.EXIT_CODE_SUCCESS;
-                }
                 workflowTaskRelationMapper.deleteByWorkflowDefinitionCode(projectCode, workflowDefinitionCode);
             }
             List<WorkflowTaskRelation> workflowTaskRelations =
@@ -607,7 +542,9 @@ public class ProcessServiceImpl implements ProcessService {
             insert = workflowTaskRelationMapper.batchInsert(workflowTaskRelations);
         }
         int resultLog = workflowTaskRelationLogMapper.batchInsert(taskRelationList);
-        return (insert & resultLog) > 0 ? Constants.EXIT_CODE_SUCCESS : Constants.EXIT_CODE_FAILURE;
+        return insert == taskRelationList.size() && resultLog == taskRelationList.size()
+                ? Constants.EXIT_CODE_SUCCESS
+                : Constants.EXIT_CODE_FAILURE;
     }
 
     @Override

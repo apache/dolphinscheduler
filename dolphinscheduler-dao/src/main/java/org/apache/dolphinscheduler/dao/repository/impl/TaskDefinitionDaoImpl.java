@@ -83,13 +83,14 @@ public class TaskDefinitionDaoImpl extends BaseDao<TaskDefinition, TaskDefinitio
         if (taskDefinitionSet.isEmpty()) {
             return Lists.newArrayList();
         }
-        List<TaskDefinitionLog> taskDefinitionLogs = taskDefinitionLogMapper.queryByTaskDefinitions(taskDefinitionSet);
+        List<TaskDefinitionLog> taskDefinitionLogs =
+                taskDefinitionLogMapper.queryByTaskDefinitions(workflowDefinitionCode, taskDefinitionSet);
         return Lists.newArrayList(taskDefinitionLogs);
     }
 
     @Override
-    public TaskDefinition findTaskDefinition(long taskCode, int taskDefinitionVersion) {
-        return taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(taskCode, taskDefinitionVersion);
+    public TaskDefinition findTaskDefinition(long workflowCode, long taskCode, int taskDefinitionVersion) {
+        return taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(workflowCode, taskCode, taskDefinitionVersion);
     }
 
     @Override

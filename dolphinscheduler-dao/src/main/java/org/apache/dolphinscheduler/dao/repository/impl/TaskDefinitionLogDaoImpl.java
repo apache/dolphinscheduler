@@ -21,7 +21,6 @@ import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
-import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
 import org.apache.dolphinscheduler.dao.repository.BaseDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 
@@ -34,8 +33,9 @@ import java.util.stream.Collectors;
 
 import lombok.NonNull;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
 /**
  * Task Definition Log DAP implementation
@@ -45,9 +45,6 @@ public class TaskDefinitionLogDaoImpl extends BaseDao<TaskDefinitionLog, TaskDef
         implements
             TaskDefinitionLogDao {
 
-    @Autowired
-    private WorkflowTaskRelationLogMapper workflowTaskRelationLogMapper;
-
     public TaskDefinitionLogDaoImpl(@NonNull TaskDefinitionLogMapper taskDefinitionLogMapper) {
         super(taskDefinitionLogMapper);
     }
@@ -56,12 +53,9 @@ public class TaskDefinitionLogDaoImpl extends BaseDao<TaskDefinitionLog, TaskDef
     public List<TaskDefinitionLog> queryByWorkflowDefinitionCodeAndVersion(Long workflowDefinitionCode,
                                                                            Integer workflowDefinitionVersion) {
 
-        List<WorkflowTaskRelation> workflowTaskRelationLogs = workflowTaskRelationLogMapper
-                .queryByWorkflowCodeAndVersion(workflowDefinitionCode, workflowDefinitionVersion)
-                .stream()
-                .map(p -> (WorkflowTaskRelation) p)
-                .collect(Collectors.toList());
-        return queryTaskDefineLogList(workflowTaskRelationLogs);
+        return mybatisMapper.selectList(new QueryWrapper<TaskDefinitionLog>()
+                .eq("workflow_definition_code", workflowDefinitionCode)
+                .eq("version", workflowDefinitionVersion));
     }
 
     @Override
@@ -77,14 +71,12 @@ public class TaskDefinitionLogDaoImpl extends BaseDao<TaskDefinitionLog, TaskDef
         if (CollectionUtils.isEmpty(taskDefinitionSet)) {
             return Collections.emptyList();
         }
-        return mybatisMapper.queryByTaskDefinitions(taskDefinitionSet);
+        return mybatisMapper.queryByTaskDefinitions(workflowTaskRelations.get(0).getWorkflowDefinitionCode(),
+                taskDefinitionSet);
     }
 
     @Override
-    public void deleteByTaskDefinitionCodes(Set<Long> taskDefinitionCodes) {
-        if (CollectionUtils.isEmpty(taskDefinitionCodes)) {
-            return;
-        }
-        mybatisMapper.deleteByTaskDefinitionCodes(taskDefinitionCodes);
+    public void deleteByWorkflowDefinitionCode(long workflowCode) {
+        mybatisMapper.delete(new QueryWrapper<TaskDefinitionLog>().eq("workflow_definition_code", workflowCode));
     }
 }

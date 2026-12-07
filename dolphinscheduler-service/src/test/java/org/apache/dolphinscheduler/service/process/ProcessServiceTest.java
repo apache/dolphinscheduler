@@ -123,7 +123,8 @@ public class ProcessServiceTest {
         TaskDefinitionLog taskDefinitionLog1 = new TaskDefinitionLog();
         taskDefinitionLog1.setTaskParams("{\"workflowDefinitionCode\": 123L}");
         taskDefinitionLogs.add(taskDefinitionLog1);
-        when(taskDefinitionLogMapper.queryByTaskDefinitions(Mockito.anySet())).thenReturn(taskDefinitionLogs);
+        when(taskDefinitionLogMapper.queryByTaskDefinitions(Mockito.anyLong(), Mockito.anySet()))
+                .thenReturn(taskDefinitionLogs);
 
         Assertions.assertTrue(processService.findAllSubWorkflowDefinitionCode(parentProcessDefineCode).isEmpty());
     }
@@ -150,10 +151,10 @@ public class ProcessServiceTest {
         version.setCode(101L);
         version.setVersion(2);
         version.setProjectCode(1L);
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(101L, 2)).thenReturn(version);
+        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(200L, 101L, 2)).thenReturn(version);
         when(taskDefinitionMapper.insert(any(TaskDefinition.class))).thenReturn(1);
 
-        Assertions.assertEquals(1, processService.switchTaskDefinitionVersion(101L, 2));
+        Assertions.assertEquals(1, processService.switchTaskDefinitionVersion(200L, 101L, 2));
 
         ArgumentCaptor<TaskDefinition> restored = ArgumentCaptor.forClass(TaskDefinition.class);
         Mockito.verify(taskDefinitionMapper).insert(restored.capture());
@@ -171,10 +172,10 @@ public class ProcessServiceTest {
         version.setCode(101L);
         version.setVersion(2);
         when(taskDefinitionMapper.queryByCode(101L)).thenReturn(current);
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(101L, 2)).thenReturn(version);
+        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(200L, 101L, 2)).thenReturn(version);
         when(taskDefinitionMapper.updateById(version)).thenReturn(0);
 
-        Assertions.assertEquals(Constants.EXIT_CODE_FAILURE, processService.switchTaskDefinitionVersion(101L, 2));
+        Assertions.assertEquals(Constants.EXIT_CODE_FAILURE, processService.switchTaskDefinitionVersion(200L, 101L, 2));
     }
 
     @Test
@@ -226,14 +227,22 @@ public class ProcessServiceTest {
         taskDefinition.setVersion(1);
         taskDefinition.setCreateTime(new Date());
         taskDefinition.setUpdateTime(new Date());
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(taskDefinition.getCode(),
-                taskDefinition.getVersion())).thenReturn(taskDefinition);
-        when(taskDefinitionLogMapper.queryMaxVersionForDefinition(taskDefinition.getCode())).thenReturn(1);
-        when(taskDefinitionMapper.queryByCodeList(Collections.singletonList(taskDefinition.getCode())))
+        WorkflowDefinition workflow = new WorkflowDefinition();
+        workflow.setProjectCode(projectCode);
+        workflow.setCode(400L);
+        workflow.setVersion(7);
+        taskDefinition.setId(23);
+        when(taskDefinitionMapper.queryByCodeList(Mockito.anyList()))
                 .thenReturn(Collections.singletonList(taskDefinition));
-        when(taskDefinitionMapper.queryByCode(Mockito.anyLong())).thenReturn(taskDefinition);
-        int result = processService.saveTaskDefine(operator, projectCode, taskDefinitionLogs, Boolean.TRUE);
-        Assertions.assertEquals(0, result);
+        when(taskDefinitionMapper.updateById(Mockito.any())).thenReturn(1);
+        when(taskDefinitionMapper.batchInsert(Mockito.anyList())).thenReturn(1);
+        when(taskDefinitionLogMapper.batchInsert(taskDefinitionLogs)).thenReturn(2);
+        int result = processService.saveTaskSnapshot(operator, workflow, taskDefinitionLogs, Boolean.TRUE);
+        Assertions.assertEquals(Constants.EXIT_CODE_SUCCESS, result);
+        for (TaskDefinitionLog task : taskDefinitionLogs) {
+            Assertions.assertEquals(workflow.getVersion(), task.getVersion());
+            Assertions.assertEquals(workflow.getCode(), task.getWorkflowDefinitionCode());
+        }
     }
 
     @Test

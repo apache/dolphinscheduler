@@ -261,10 +261,11 @@ public class WorkflowInstanceServiceTest {
                         () -> workflowInstanceService.updateWorkflowInstance(user, 1L, 1, taskRelationJson,
                                 taskDefinitionJson, "2020-02-21 00:00:00", true, "[]", "[]", 0));
                 Assertions.assertEquals(Status.PROJECT_WORKFLOW_NOT_MATCH.getCode(), error.getCode());
-                verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), any(), any());
+                verify(processService, never()).saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class), any(),
+                        any());
                 verify(processService, never()).saveWorkflowDefine(any(), any(), any(), any());
                 verify(processService, never()).saveTaskRelation(any(), Mockito.anyLong(), Mockito.anyLong(),
-                        Mockito.anyInt(), any(), any(), any());
+                        Mockito.anyInt(), any(), any());
                 verify(workflowInstanceDao, never()).updateById(any());
             } else {
                 Assertions.assertNotNull(workflowInstanceService.updateWorkflowInstance(user, 1L, 1,
@@ -346,7 +347,7 @@ public class WorkflowInstanceServiceTest {
                         taskDefinitionJson, "2020-02-21 00:00:00", syncDefine, "[]", "[]", 0));
 
         Assertions.assertEquals(Status.WORKFLOW_DEFINITION_NOT_EXIST.getCode(), error.getCode());
-        verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), any(), any());
+        verify(processService, never()).saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class), any(), any());
         verify(processService, never()).saveWorkflowDefine(any(), any(), any(), any());
         verify(workflowInstanceDao, never()).updateById(any());
     }
@@ -373,7 +374,7 @@ public class WorkflowInstanceServiceTest {
                         "[]", "[]", "2020-02-21 00:00:00", syncDefine, "[]", "[]", 0));
 
         Assertions.assertEquals(Status.PROJECT_WORKFLOW_NOT_MATCH.getCode(), error.getCode());
-        verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), any(), any());
+        verify(processService, never()).saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class), any(), any());
         verify(processService, never()).saveWorkflowDefine(any(), any(), any(), any());
     }
 
@@ -395,7 +396,7 @@ public class WorkflowInstanceServiceTest {
                         "[]", "[]", "2020-02-21 00:00:00", syncDefine, "[]", "[]", 0));
 
         Assertions.assertEquals(Status.PROJECT_WORKFLOW_NOT_MATCH.getCode(), error.getCode());
-        verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), any(), any());
+        verify(processService, never()).saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class), any(), any());
         verify(processService, never()).saveWorkflowDefine(any(), any(), any(), any());
     }
 
@@ -909,7 +910,8 @@ public class WorkflowInstanceServiceTest {
         assertThrowsServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH,
                 () -> workflowInstanceService.updateWorkflowInstance(loginUser, 1L, instance.getId(),
                         taskRelationJson, taskDefinitionJson, null, syncDefine, "", "", 0));
-        verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), Mockito.anyList(), any());
+        verify(processService, never()).saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class),
+                Mockito.anyList(), any());
         verify(processService, never()).saveWorkflowDefine(any(), any(), any(), any());
         verify(workflowInstanceDao, never()).updateById(any());
         Assertions.assertEquals(2L, definition.getProjectCode());
@@ -926,7 +928,8 @@ public class WorkflowInstanceServiceTest {
         assertThrowsServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH,
                 () -> workflowInstanceService.updateWorkflowInstance(getAdminUser(), 1L, 1,
                         taskRelationJson, taskDefinitionJson, null, true, "", "", 0));
-        verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), Mockito.anyList(), any());
+        verify(processService, never()).saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class),
+                Mockito.anyList(), any());
         verify(workflowInstanceDao, never()).updateById(any());
     }
 
@@ -953,7 +956,8 @@ public class WorkflowInstanceServiceTest {
                     () -> workflowInstanceService.updateWorkflowInstance(user, 1L, 1,
                             taskRelationJson, taskDefinitionJson, null, true, "", "", 0));
         }
-        verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), Mockito.anyList(), any());
+        verify(processService, never()).saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class),
+                Mockito.anyList(), any());
         verify(processService, never()).saveWorkflowDefine(any(), any(), any(), any());
         verify(workflowInstanceDao, never()).updateById(any());
     }
@@ -1114,7 +1118,8 @@ public class WorkflowInstanceServiceTest {
         }
 
         Mockito.verify(processService, Mockito.never())
-                .saveTaskDefine(eq(loginUser), eq(projectCode), Mockito.anyList(), eq(Boolean.TRUE));
+                .saveTaskSnapshot(eq(loginUser), Mockito.argThat(workflow -> workflow.getProjectCode() == projectCode),
+                        Mockito.anyList(), eq(Boolean.TRUE));
     }
 
     @Test
@@ -1131,8 +1136,10 @@ public class WorkflowInstanceServiceTest {
 
         doNothing().when(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.DEVELOP);
         when(processService.findWorkflowInstanceDetailById(1)).thenReturn(Optional.of(workflowInstance));
-        when(processService.saveTaskDefine(eq(loginUser), eq(projectCode), Mockito.anyList(), eq(Boolean.TRUE)))
-                .thenReturn(1);
+        when(processService.saveTaskSnapshot(eq(loginUser),
+                Mockito.argThat(workflow -> workflow.getProjectCode() == projectCode), Mockito.anyList(),
+                eq(Boolean.TRUE)))
+                        .thenReturn(1);
         when(workflowDefinitionDao.queryByCode(46L)).thenReturn(Optional.of(workflowDefinition));
         when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(46L, 1))
                 .thenReturn(new WorkflowDefinitionLog(workflowDefinition));
@@ -1155,7 +1162,7 @@ public class WorkflowInstanceServiceTest {
         // no invalid relation and no new definition version may be persisted when the check fails
         Mockito.verify(processService, Mockito.never())
                 .saveTaskRelation(Mockito.any(), Mockito.anyLong(), Mockito.anyLong(), Mockito.anyInt(),
-                        Mockito.anyList(), Mockito.anyList(), Mockito.anyBoolean());
+                        Mockito.anyList(), Mockito.anyBoolean());
         Mockito.verify(processService, Mockito.never())
                 .saveWorkflowDefine(Mockito.any(), Mockito.any(), Mockito.anyBoolean(), Mockito.anyBoolean());
     }
@@ -1205,7 +1212,8 @@ public class WorkflowInstanceServiceTest {
         version1Log.setVersion(1);
         version1Log.setTaskParams(
                 "{\"localParams\":[{\"prop\":\"token\",\"direct\":\"IN\",\"type\":\"VARCHAR\",\"value\":\"old-secret\",\"sensitive\":true}],\"rawScript\":\"echo 1\"}");
-        when(taskDefinitionLogMapper.queryByTaskDefinitions(any())).thenReturn(Collections.singletonList(version1Log));
+        when(taskDefinitionLogMapper.queryByTaskDefinitions(Mockito.anyLong(), any()))
+                .thenReturn(Collections.singletonList(version1Log));
 
         TaskDefinition currentTask = new TaskDefinition();
         currentTask.setCode(4254862762304L);
@@ -1223,7 +1231,8 @@ public class WorkflowInstanceServiceTest {
                         + "\"environmentCode\":-1}]";
 
         ArgumentCaptor<List> savedTaskLogs = ArgumentCaptor.forClass(List.class);
-        when(processService.saveTaskDefine(any(), Mockito.anyLong(), savedTaskLogs.capture(), any())).thenReturn(1);
+        when(processService.saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class), savedTaskLogs.capture(),
+                any())).thenReturn(1);
 
         try (
                 MockedStatic<TaskPluginManager> taskPluginManagerMockedStatic =
@@ -1243,8 +1252,9 @@ public class WorkflowInstanceServiceTest {
         Assertions.assertFalse(merged.getTaskParams().contains("new-secret"));
         Assertions.assertFalse(merged.getTaskParams().contains(TaskConstants.SENSITIVE_DATA_MASK));
         verify(taskDefinitionDao, never()).queryByCodes(any());
-        verify(taskDefinitionLogMapper, never()).queryByDefinitionCodeAndVersion(Mockito.anyLong(), Mockito.anyInt());
-        verify(taskDefinitionLogMapper).queryByTaskDefinitions(any());
+        verify(taskDefinitionLogMapper, never()).queryByDefinitionCodeAndVersion(Mockito.anyLong(), Mockito.anyLong(),
+                Mockito.anyInt());
+        verify(taskDefinitionLogMapper).queryByTaskDefinitions(Mockito.anyLong(), any());
     }
 
     @Test
@@ -1270,11 +1280,11 @@ public class WorkflowInstanceServiceTest {
         when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(46L, 1))
                 .thenReturn(new WorkflowDefinitionLog(workflowDefinition));
         when(workflowInstanceDao.updateById(workflowInstance)).thenReturn(true);
-        when(processService.saveTaskDefine(any(), Mockito.anyLong(), any(), any())).thenReturn(1);
+        when(processService.saveTaskSnapshot(any(), Mockito.any(WorkflowDefinition.class), any(), any())).thenReturn(1);
         Mockito.doNothing().when(workflowDefinitionService).checkWorkflowNodeList(any(), any());
         Mockito.doNothing().when(taskResourcePermissionChecker).checkPermission(Mockito.anyLong(), any());
         when(processService.saveTaskRelation(any(), Mockito.anyLong(), Mockito.anyLong(), Mockito.anyInt(), any(),
-                any(), any())).thenReturn(Constants.EXIT_CODE_SUCCESS);
+                any())).thenReturn(Constants.EXIT_CODE_SUCCESS);
 
         ArgumentCaptor<WorkflowDefinition> persisted = ArgumentCaptor.forClass(WorkflowDefinition.class);
         when(processService.saveWorkflowDefine(any(), persisted.capture(), eq(Boolean.TRUE), eq(Boolean.FALSE)))

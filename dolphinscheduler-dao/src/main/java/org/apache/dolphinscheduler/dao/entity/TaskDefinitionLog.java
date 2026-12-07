@@ -34,6 +34,8 @@ public class TaskDefinitionLog extends TaskDefinition {
 
     private Date operateTime;
 
+    private long workflowDefinitionCode;
+
     public TaskDefinitionLog() {
         super();
     }

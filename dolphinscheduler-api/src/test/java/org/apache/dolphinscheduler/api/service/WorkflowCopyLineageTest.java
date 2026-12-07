@@ -108,6 +108,7 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
         }
         TaskDefinitionLog task = dependentTask(SOURCE_TASK_CODE, SOURCE_PROJECT_CODE, "self-dependent",
                 SOURCE_PROJECT_CODE, SOURCE_WORKFLOW_CODE);
+        task.setWorkflowDefinitionCode(SOURCE_WORKFLOW_CODE);
         taskDefinitionLogMapper.insert(task);
         taskDefinitionMapper.insert(new TaskDefinitionLog(task));
         WorkflowDefinition workflow = new WorkflowDefinition();

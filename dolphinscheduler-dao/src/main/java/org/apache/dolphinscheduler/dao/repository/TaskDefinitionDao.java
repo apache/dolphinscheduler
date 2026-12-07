@@ -42,7 +42,7 @@ public interface TaskDefinitionDao extends IDao<TaskDefinition> {
      * @param taskDefinitionVersion task definition version
      * @return task definition
      */
-    TaskDefinition findTaskDefinition(long taskCode, int taskDefinitionVersion);
+    TaskDefinition findTaskDefinition(long workflowCode, long taskCode, int taskDefinitionVersion);
 
     void deleteByWorkflowDefinitionCodeAndVersion(long workflowDefinitionCode, int workflowDefinitionVersion);
 

@@ -515,6 +515,7 @@ CREATE TABLE t_ds_task_definition
 DROP TABLE IF EXISTS t_ds_task_definition_log CASCADE;
 CREATE TABLE t_ds_task_definition_log
 (
+    workflow_definition_code bigint NOT NULL DEFAULT 0,
     id                      int(11) NOT NULL AUTO_INCREMENT,
     code                    bigint(20) NOT NULL,
     name                    varchar(255) DEFAULT NULL,
@@ -546,6 +547,7 @@ CREATE TABLE t_ds_task_definition_log
     update_time             datetime     DEFAULT NULL,
     PRIMARY KEY (id)
 );
+CREATE UNIQUE INDEX uk_task_workflow_version_code ON t_ds_task_definition_log (workflow_definition_code, version, code);
 
 -- ----------------------------
 -- Table structure for t_ds_workflow_task_relation
@@ -901,6 +903,7 @@ CREATE TABLE t_ds_session
 DROP TABLE IF EXISTS t_ds_task_instance CASCADE;
 CREATE TABLE t_ds_task_instance
 (
+    task_definition_log_id int,
     id                      int(11) NOT NULL AUTO_INCREMENT,
     name                    varchar(255) DEFAULT NULL,
     task_type               varchar(50) NOT NULL,
@@ -941,6 +944,7 @@ CREATE TABLE t_ds_task_instance
     PRIMARY KEY (id),
     INDEX idx_project_submit_time (project_code ASC, submit_time DESC)
 );
+CREATE INDEX idx_task_instance_definition_log ON t_ds_task_instance (task_definition_log_id);
 
 -- ----------------------------
 -- Records of t_ds_task_instance

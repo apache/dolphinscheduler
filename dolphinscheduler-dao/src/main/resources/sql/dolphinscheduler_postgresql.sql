@@ -452,6 +452,7 @@ create index task_definition_index on t_ds_task_definition (project_code,id);
 
 DROP TABLE IF EXISTS t_ds_task_definition_log;
 CREATE TABLE t_ds_task_definition_log (
+    workflow_definition_code bigint NOT NULL DEFAULT 0,
   id int NOT NULL  ,
   code bigint NOT NULL,
   name varchar(255) DEFAULT NULL ,
@@ -483,6 +484,7 @@ CREATE TABLE t_ds_task_definition_log (
   update_time timestamp DEFAULT NULL ,
   PRIMARY KEY (id)
 ) ;
+CREATE UNIQUE INDEX uk_task_workflow_version_code ON t_ds_task_definition_log (workflow_definition_code, version, code);
 
 create index idx_task_definition_log_code_version on t_ds_task_definition_log (code,version);
 create index idx_task_definition_log_project_code on t_ds_task_definition_log (project_code);
@@ -820,6 +822,7 @@ CREATE TABLE t_ds_session (
 
 DROP TABLE IF EXISTS t_ds_task_instance;
 CREATE TABLE t_ds_task_instance (
+    task_definition_log_id int,
   id int NOT NULL  ,
   name varchar(255) DEFAULT NULL ,
   task_type varchar(50) DEFAULT NULL ,
@@ -859,6 +862,7 @@ CREATE TABLE t_ds_task_instance (
   memory_max int DEFAULT '-1' NOT NULL,
   PRIMARY KEY (id)
 ) ;
+CREATE INDEX idx_task_instance_definition_log ON t_ds_task_instance (task_definition_log_id);
 
 create index idx_task_instance_code_version on t_ds_task_instance (task_code, task_definition_version);
 create index idx_project_submit_time on t_ds_task_instance (project_code ASC, submit_time DESC);

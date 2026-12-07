@@ -80,6 +80,11 @@ class ProjectAuthorizationUpgradeIT {
                     ? "alter table t_ds_audit_log modify column detail varchar(100), modify column model_name varchar(100)"
                     : "alter table t_ds_audit_log alter column detail type varchar(255)");
             // Reconstruct the pre-3.5.0 state using the same legacy schema.
+            jdbc.execute(dbType == DbType.MYSQL
+                    ? "drop index uk_task_workflow_version_code on t_ds_task_definition_log"
+                    : "drop index uk_task_workflow_version_code");
+            jdbc.execute("alter table t_ds_task_definition_log drop column workflow_definition_code");
+            jdbc.execute("alter table t_ds_task_instance drop column task_definition_log_id");
             jdbc.execute("drop table t_ds_project_user_permission");
             jdbc.execute("drop table t_ds_project_resource_authorization");
             jdbc.update("update t_ds_version set version = '3.4.3'");

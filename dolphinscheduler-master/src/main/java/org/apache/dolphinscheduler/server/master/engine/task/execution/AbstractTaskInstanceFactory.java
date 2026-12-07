@@ -36,6 +36,7 @@ public abstract class AbstractTaskInstanceFactory<BUILDER extends ITaskInstanceF
         result.setWorkflowInstanceName(originTaskInstance.getWorkflowInstanceName());
         result.setProjectCode(originTaskInstance.getProjectCode());
         result.setTaskCode(originTaskInstance.getTaskCode());
+        result.setTaskDefinitionLogId(originTaskInstance.getTaskDefinitionLogId());
         result.setTaskDefinitionVersion(originTaskInstance.getTaskDefinitionVersion());
         result.setState(originTaskInstance.getState());
         result.setFirstSubmitTime(originTaskInstance.getFirstSubmitTime());
@@ -72,6 +73,7 @@ public abstract class AbstractTaskInstanceFactory<BUILDER extends ITaskInstanceF
         taskInstance.setName(taskDefinition.getName());
         taskInstance.setTaskType(taskDefinition.getTaskType());
         taskInstance.setTaskCode(taskDefinition.getCode());
+        taskInstance.setTaskDefinitionLogId(taskDefinition.getId());
         taskInstance.setTaskDefinitionVersion(taskDefinition.getVersion());
         taskInstance.setMaxRetryTimes(taskDefinition.getFailRetryTimes());
         taskInstance.setRetryInterval(taskDefinition.getFailRetryInterval());

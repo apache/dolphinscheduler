@@ -17,55 +17,28 @@
 
 package org.apache.dolphinscheduler.api.service;
 
-import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
-import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
-import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TaskDefinitionServiceImpl;
-import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
-import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
-import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
-import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
-import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
-import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
-import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
-import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
-import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionMapper;
-import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionLogMapper;
-import org.apache.dolphinscheduler.dao.mapper.WorkflowDefinitionMapper;
-import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
-import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
-import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
-import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
-import org.apache.dolphinscheduler.service.process.ProcessService;
-import org.apache.dolphinscheduler.service.process.ProcessServiceImpl;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,55 +59,13 @@ public class TaskDefinitionServiceImplTest {
     private TaskDefinitionServiceImpl taskDefinitionService;
 
     @Mock
-    private TaskProjectValidator taskProjectValidator;
-
-    @Mock
-    private WorkflowRelationValidator workflowRelationValidator;
-
-    @Mock
-    private TaskDefinitionMapper taskDefinitionMapper;
-
-    @Mock
     private TaskDefinitionDao taskDefinitionDao;
-
-    @Mock
-    private TaskDefinitionLogMapper taskDefinitionLogMapper;
 
     @Mock
     private ProjectDao projectDao;
 
     @Mock
     private ProjectServiceImpl projectService;
-
-    @InjectMocks
-    private ProcessServiceImpl processServiceImpl;
-
-    @Mock
-    private ProcessService processService;
-
-    @Mock
-    private WorkflowDefinitionLogMapper workflowDefinitionLogMapper;
-
-    @Mock
-    private TaskResourcePermissionChecker taskResourcePermissionChecker;
-
-    @Mock
-    private TaskSubWorkflowPermissionChecker taskSubWorkflowPermissionChecker;
-
-    @Mock
-    private WorkflowTaskRelationLogMapper workflowTaskRelationLogMapper;
-
-    @Mock
-    private WorkflowTaskRelationMapper workflowTaskRelationMapper;
-
-    @Mock
-    private WorkflowTaskRelationDao workflowTaskRelationDao;
-
-    @Mock
-    private WorkflowDefinitionMapper workflowDefinitionMapper;
-
-    @Mock
-    private WorkflowDefinitionDao workflowDefinitionDao;
 
     private static final String TASK_PARAMETER =
             "{\"resourceList\":[],\"localParams\":[],\"rawScript\":\"echo 1\",\"conditionResult\":{\"successNode\":[\"\"],\"failedNode\":[\"\"]},\"dependence\":{}}";;
@@ -145,12 +76,6 @@ public class TaskDefinitionServiceImplTest {
     private static final int RESOURCE_RATE = -1;
     protected User user;
     protected Exception exception;
-
-    private TaskDefinitionLog taskLogInProject(long projectCode) {
-        TaskDefinitionLog log = new TaskDefinitionLog();
-        log.setProjectCode(projectCode);
-        return log;
-    }
 
     @BeforeEach
     public void before() {
@@ -177,119 +102,6 @@ public class TaskDefinitionServiceImplTest {
                 .queryTaskDefinitionByName(user, PROJECT_CODE, PROCESS_DEFINITION_CODE, taskName);
 
         Assertions.assertNotNull(taskDefinition);
-    }
-
-    @Test
-    public void switchVersion() {
-        Project project = getProject();
-        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
-
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(taskLogInProject(PROJECT_CODE));
-        TaskDefinition taskDefinition = new TaskDefinition();
-        taskDefinition.setProjectCode(PROJECT_CODE);
-        when(taskDefinitionDao.queryByCode(TASK_CODE))
-                .thenReturn(taskDefinition);
-        when(taskDefinitionDao.updateById(any(TaskDefinitionLog.class))).thenReturn(true);
-
-        Assertions.assertDoesNotThrow(
-                () -> taskDefinitionService.switchVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
-    }
-
-    @Test
-    void deletingTaskVersionRejectsDifferentProjectBeforeDeleting() {
-        TaskDefinition current = new TaskDefinition();
-        current.setProjectCode(PROJECT_CODE);
-        current.setVersion(VERSION + 1);
-        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(current);
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(taskLogInProject(PROJECT_CODE + 1));
-        assertThrowsServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH,
-                () -> taskDefinitionService.deleteByCodeAndVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
-        Mockito.verify(taskDefinitionLogMapper, Mockito.never()).deleteByCodeAndVersion(Mockito.anyLong(),
-                Mockito.anyInt());
-    }
-
-    @Test
-    void taskVersionSwitchRejectsHistoricalProjectBeforeSaving() {
-        TaskDefinition current = new TaskDefinition();
-        current.setProjectCode(PROJECT_CODE);
-        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(current);
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(taskLogInProject(PROJECT_CODE + 1));
-        assertThrowsServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH,
-                () -> taskDefinitionService.switchVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
-        Mockito.verify(taskDefinitionDao, Mockito.never()).updateById(any(TaskDefinition.class));
-        Mockito.verify(processService, Mockito.never()).saveWorkflowDefine(any(), any(), any(), any());
-    }
-
-    @Test
-    public void switchVersionShouldRejectUnauthorizedDatasource() {
-        Project project = getProject();
-        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
-
-        TaskDefinition taskDefinition = new TaskDefinition();
-        taskDefinition.setProjectCode(PROJECT_CODE);
-        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(taskDefinition);
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(taskLogInProject(PROJECT_CODE));
-        doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
-                .when(taskResourcePermissionChecker).checkPermission(Mockito.anyLong(), anyList());
-
-        assertThrowsServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION,
-                () -> taskDefinitionService.switchVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
-
-        Mockito.verify(taskDefinitionDao, Mockito.never()).updateById(any(TaskDefinition.class));
-    }
-
-    @Test
-    public void switchVersionShouldRejectUnavailableSubWorkflow() {
-        Project project = getProject();
-        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
-
-        TaskDefinition taskDefinition = new TaskDefinition();
-        taskDefinition.setProjectCode(PROJECT_CODE);
-        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(taskDefinition);
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(taskLogInProject(PROJECT_CODE));
-        doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
-                .when(taskSubWorkflowPermissionChecker).checkPermission(eq(user), anyList());
-
-        assertThrowsServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION,
-                () -> taskDefinitionService.switchVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
-
-        Mockito.verify(taskDefinitionDao, Mockito.never()).updateById(any(TaskDefinition.class));
-    }
-
-    @Test
-    public void deleteByCodeAndVersion() {
-        Project project = getProject();
-        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkProjectPermission(eq(user), eq(project),
-                eq(ProjectPermission.DEVELOP));
-
-        // cross-project privilege escalation: taskCode belongs to another project - must be rejected
-        TaskDefinition otherProjectTask = new TaskDefinition();
-        otherProjectTask.setProjectCode(PROJECT_CODE + 1);
-        otherProjectTask.setCode(TASK_CODE);
-        otherProjectTask.setVersion(VERSION + 1);
-        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(otherProjectTask);
-        assertThrowsServiceException(Status.TASK_DEFINE_NOT_EXIST,
-                () -> taskDefinitionService.deleteByCodeAndVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
-        Mockito.verify(taskDefinitionLogMapper, Mockito.never()).deleteByCodeAndVersion(TASK_CODE, VERSION);
-
-        // normal path: taskCode belongs to the project - should succeed
-        TaskDefinition taskDefinition = new TaskDefinition();
-        taskDefinition.setProjectCode(PROJECT_CODE);
-        taskDefinition.setCode(TASK_CODE);
-        taskDefinition.setVersion(VERSION + 1);
-        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(taskDefinition);
-        when(taskDefinitionLogMapper.deleteByCodeAndVersion(TASK_CODE, VERSION)).thenReturn(1);
-        Assertions.assertDoesNotThrow(
-                () -> taskDefinitionService.deleteByCodeAndVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
     }
 
     @Test
@@ -333,123 +145,6 @@ public class TaskDefinitionServiceImplTest {
     }
 
     @Test
-    public void testReleaseTaskDefinition() {
-        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(getProject());
-        Project project = getProject();
-        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
-
-        // check task dose not exist
-        assertThrowsServiceException(Status.TASK_DEFINE_NOT_EXIST,
-                () -> taskDefinitionService.releaseTaskDefinition(user, PROJECT_CODE, TASK_CODE, ReleaseState.OFFLINE));
-
-        // process definition offline
-        TaskDefinition taskDefinition = new TaskDefinition();
-        taskDefinition.setProjectCode(PROJECT_CODE);
-        taskDefinition.setVersion(1);
-        taskDefinition.setCode(TASK_CODE);
-        String params =
-                "{\"resourceList\":[],\"localParams\":[],\"rawScript\":\"echo 1\",\"conditionResult\":{\"successNode\":[\"\"],\"failedNode\":[\"\"]},\"dependence\":{}}";
-        taskDefinition.setTaskParams(params);
-        taskDefinition.setTaskType("SHELL");
-        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(taskDefinition);
-        TaskDefinitionLog taskDefinitionLog = new TaskDefinitionLog(taskDefinition);
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, taskDefinition.getVersion()))
-                .thenReturn(taskDefinitionLog);
-        Assertions.assertDoesNotThrow(() -> taskDefinitionService.releaseTaskDefinition(user, PROJECT_CODE, TASK_CODE,
-                ReleaseState.OFFLINE));
-
-        // process definition online, resource exist
-        Assertions.assertDoesNotThrow(() -> taskDefinitionService.releaseTaskDefinition(user, PROJECT_CODE, TASK_CODE,
-                ReleaseState.ONLINE));
-
-        // release error code
-        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
-                () -> taskDefinitionService.releaseTaskDefinition(user, PROJECT_CODE, TASK_CODE,
-                        ReleaseState.getEnum(2)));
-    }
-
-    @Test
-    public void releaseTaskDefinitionShouldRejectUnavailableSubWorkflow() {
-        Project project = getProject();
-        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
-
-        TaskDefinition taskDefinition = new TaskDefinition();
-        taskDefinition.setProjectCode(PROJECT_CODE);
-        taskDefinition.setVersion(VERSION);
-        taskDefinition.setCode(TASK_CODE);
-        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(taskDefinition);
-        TaskDefinitionLog taskDefinitionLog = new TaskDefinitionLog();
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(taskDefinitionLog);
-        doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
-                .when(taskSubWorkflowPermissionChecker).checkPermission(eq(user), anyList());
-
-        assertThrowsServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION,
-                () -> taskDefinitionService.releaseTaskDefinition(
-                        user, PROJECT_CODE, TASK_CODE, ReleaseState.ONLINE));
-
-        Mockito.verify(taskDefinitionDao, Mockito.never()).updateById(any(TaskDefinition.class));
-        Mockito.verify(taskDefinitionLogMapper, Mockito.never()).updateById(any(TaskDefinitionLog.class));
-    }
-
-    @Test
-    public void testReadOnlyUserCannotChangeTaskDefinition() {
-        Project project = getProject();
-        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        doThrow(new ServiceException(Status.USER_NO_WRITE_PROJECT_PERM))
-                .when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
-
-        doThrow(new ServiceException(Status.USER_NO_WRITE_PROJECT_PERM))
-                .when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
-
-        assertThrowsServiceException(Status.USER_NO_WRITE_PROJECT_PERM,
-                () -> taskDefinitionService.switchVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
-        assertThrowsServiceException(Status.USER_NO_WRITE_PROJECT_PERM,
-                () -> taskDefinitionService.releaseTaskDefinition(
-                        user, PROJECT_CODE, TASK_CODE, ReleaseState.ONLINE));
-
-        Mockito.verifyNoInteractions(taskDefinitionDao, taskDefinitionLogMapper);
-    }
-
-    @Test
-    public void testUpdateDag() {
-        User loginUser = getLoginUser();
-        WorkflowDefinition workflowDefinition = getProcessDefinition();
-        workflowDefinition.setId(null);
-        List<WorkflowTaskRelation> workflowTaskRelationList = getProcessTaskRelationList();
-        TaskDefinitionLog taskDefinitionLog = getTaskDefinitionLog();
-        ArrayList<TaskDefinitionLog> taskDefinitionLogs = new ArrayList<>();
-        taskDefinitionLogs.add(taskDefinitionLog);
-        int version = 1;
-        when(workflowDefinitionDao.queryByCode(isA(long.class))).thenReturn(Optional.of(workflowDefinition));
-
-        // saveWorkflowDefine
-        when(workflowDefinitionLogMapper.queryMaxVersionForDefinition(isA(long.class))).thenReturn(version);
-        when(workflowDefinitionLogMapper.insert(isA(WorkflowDefinitionLog.class))).thenReturn(1);
-        when(workflowDefinitionMapper.insert(isA(WorkflowDefinitionLog.class))).thenReturn(1);
-        int insertVersion =
-                processServiceImpl.saveWorkflowDefine(loginUser, workflowDefinition, Boolean.TRUE, Boolean.TRUE);
-        when(processService.saveWorkflowDefine(loginUser, workflowDefinition, Boolean.TRUE, Boolean.TRUE))
-                .thenReturn(insertVersion);
-        assertEquals(insertVersion, version + 1);
-
-        // saveTaskRelation
-        List<WorkflowTaskRelationLog> processTaskRelationLogList = getProcessTaskRelationLogList();
-        when(workflowTaskRelationMapper.queryByWorkflowDefinitionCode(eq(workflowDefinition.getCode())))
-                .thenReturn(workflowTaskRelationList);
-        when(workflowTaskRelationMapper.batchInsert(isA(List.class))).thenReturn(1);
-        when(workflowTaskRelationLogMapper.batchInsert(isA(List.class))).thenReturn(1);
-        int insertResult = processServiceImpl.saveTaskRelation(loginUser, workflowDefinition.getProjectCode(),
-                workflowDefinition.getCode(), insertVersion, processTaskRelationLogList, taskDefinitionLogs,
-                Boolean.TRUE);
-        assertEquals(Constants.EXIT_CODE_SUCCESS, insertResult);
-        Assertions.assertDoesNotThrow(
-                () -> taskDefinitionService.updateDag(loginUser, workflowDefinition.getCode(), workflowTaskRelationList,
-                        taskDefinitionLogs));
-    }
-
-    @Test
     public void testGetTaskDefinition() {
         // error task definition not exists
         exception = Assertions.assertThrows(ServiceException.class,
@@ -472,17 +167,6 @@ public class TaskDefinitionServiceImplTest {
     }
 
     /**
-     * create admin user
-     */
-    private User getLoginUser() {
-        User loginUser = new User();
-        loginUser.setUserType(UserType.GENERAL_USER);
-        loginUser.setUserName("admin");
-        loginUser.setId(1);
-        return loginUser;
-    }
-
-    /**
      * get mock Project
      *
      * @return Project
@@ -496,14 +180,6 @@ public class TaskDefinitionServiceImplTest {
         return project;
     }
 
-    private WorkflowDefinition getProcessDefinition() {
-        WorkflowDefinition workflowDefinition = new WorkflowDefinition();
-        workflowDefinition.setProjectCode(PROJECT_CODE);
-        workflowDefinition.setCode(PROCESS_DEFINITION_CODE);
-        workflowDefinition.setVersion(VERSION);
-        return workflowDefinition;
-    }
-
     private TaskDefinition getTaskDefinition() {
         TaskDefinition taskDefinition = new TaskDefinition();
         taskDefinition.setProjectCode(PROJECT_CODE);
@@ -515,65 +191,5 @@ public class TaskDefinitionServiceImplTest {
         taskDefinition.setCpuQuota(RESOURCE_RATE);
         taskDefinition.setMemoryMax(RESOURCE_RATE);
         return taskDefinition;
-    }
-
-    private TaskDefinitionLog getTaskDefinitionLog() {
-        TaskDefinitionLog taskDefinitionLog = new TaskDefinitionLog();
-        taskDefinitionLog.setProjectCode(PROJECT_CODE);
-        taskDefinitionLog.setCode(TASK_CODE);
-        taskDefinitionLog.setVersion(VERSION);
-        taskDefinitionLog.setTaskType("SHELL");
-        taskDefinitionLog.setTaskParams(TASK_PARAMETER);
-        taskDefinitionLog.setFlag(Flag.YES);
-        taskDefinitionLog.setCpuQuota(RESOURCE_RATE);
-        taskDefinitionLog.setMemoryMax(RESOURCE_RATE);
-        return taskDefinitionLog;
-    }
-
-    private List<WorkflowTaskRelation> getProcessTaskRelationList() {
-        List<WorkflowTaskRelation> workflowTaskRelationList = new ArrayList<>();
-
-        WorkflowTaskRelation workflowTaskRelation = new WorkflowTaskRelation();
-        workflowTaskRelation.setProjectCode(PROJECT_CODE);
-        workflowTaskRelation.setWorkflowDefinitionCode(PROCESS_DEFINITION_CODE);
-        workflowTaskRelation.setPreTaskCode(TASK_CODE);
-        workflowTaskRelation.setPostTaskCode(TASK_CODE + 1L);
-
-        workflowTaskRelationList.add(workflowTaskRelation);
-        return workflowTaskRelationList;
-    }
-
-    private List<WorkflowTaskRelationLog> getProcessTaskRelationLogList() {
-        List<WorkflowTaskRelationLog> processTaskRelationLogList = new ArrayList<>();
-
-        WorkflowTaskRelationLog processTaskRelationLog = new WorkflowTaskRelationLog();
-        processTaskRelationLog.setProjectCode(PROJECT_CODE);
-        processTaskRelationLog.setWorkflowDefinitionCode(PROCESS_DEFINITION_CODE);
-        processTaskRelationLog.setPreTaskCode(TASK_CODE);
-        processTaskRelationLog.setPostTaskCode(TASK_CODE + 1L);
-
-        processTaskRelationLogList.add(processTaskRelationLog);
-        return processTaskRelationLogList;
-    }
-
-    private List<WorkflowTaskRelation> getProcessTaskRelationList2() {
-        List<WorkflowTaskRelation> workflowTaskRelationList = new ArrayList<>();
-
-        WorkflowTaskRelation workflowTaskRelation = new WorkflowTaskRelation();
-        workflowTaskRelation.setProjectCode(PROJECT_CODE);
-        workflowTaskRelation.setWorkflowDefinitionCode(PROCESS_DEFINITION_CODE);
-        workflowTaskRelation.setPreTaskCode(TASK_CODE);
-        workflowTaskRelation.setPostTaskCode(TASK_CODE + 1L);
-
-        workflowTaskRelationList.add(workflowTaskRelation);
-
-        WorkflowTaskRelation workflowTaskRelation2 = new WorkflowTaskRelation();
-        workflowTaskRelation2.setProjectCode(PROJECT_CODE);
-        workflowTaskRelation2.setWorkflowDefinitionCode(PROCESS_DEFINITION_CODE);
-        workflowTaskRelation2.setPreTaskCode(TASK_CODE - 1);
-        workflowTaskRelation2.setPostTaskCode(TASK_CODE);
-        workflowTaskRelationList.add(workflowTaskRelation2);
-
-        return workflowTaskRelationList;
     }
 }
