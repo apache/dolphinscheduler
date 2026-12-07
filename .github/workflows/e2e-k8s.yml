@@ -72,6 +72,24 @@ jobs:
             helm lint . --strict -f "${values}"
             helm template dolphinscheduler . -f "${values}" > /dev/null
           done
+      - name: Validate authenticated probes with empty exclusions
+        working-directory: deploy/kubernetes/dolphinscheduler
+        run: |
+          authorization=$(printf '%s' 'ci-user:ci-password' | base64)
+          for component in master worker api alert; do
+            case "${component}" in
+              master|worker) workload=statefulset ;;
+              api|alert) workload=deployment ;;
+            esac
+            manifest="${RUNNER_TEMP}/probes-${component}.yaml"
+            helm template dolphinscheduler . -f ../ci/security-empty-exclude.yaml \
+              --show-only "templates/${workload}-dolphinscheduler-${component}.yaml" > "${manifest}"
+            count=$(awk -v header="Authorization: Basic ${authorization}" 'index($0, header) {count++} END {print count+0}' "${manifest}")
+            if [[ "${count}" != 2 ]]; then
+              echo "Expected credentials in both ${component} probes with an empty security exclusion list; found ${count}"
+              exit 1
+            fi
+          done
   e2e-k8s:
     name: E2E-K8S-Execute
     needs: [paths-filter, helm-validation]
