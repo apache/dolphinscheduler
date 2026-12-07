@@ -105,6 +105,9 @@ jobs:
       matrix:
         java: [ '8', '11' ]
         module: ${{ fromJSON(needs.generate-matrix.outputs.matrix).module }}
+    env:
+      # The Registry parent POM has no tests. Run the etcd plugin in that matrix entry.
+      MAVEN_TEST_MODULE: ${{ matrix.module == 'dolphinscheduler-registry' && ':dolphinscheduler-registry-etcd' || matrix.module }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
@@ -139,7 +142,7 @@ jobs:
         run: |
           export MAVEN_OPTS="-Xmx14g -XX:MetaspaceSize=256m -XX:MaxMetaspaceSize=1024m"
           ./mvnw install -B \
-            -pl "dolphinscheduler-bom,${{ matrix.module }}" \
+            -pl "dolphinscheduler-bom,$MAVEN_TEST_MODULE" \
             -am \
             -DskipTests=true \
             -Dspotless.skip=true \
@@ -153,7 +156,7 @@ jobs:
         run: |
           export MAVEN_OPTS="-Xmx14g -XX:MetaspaceSize=256m -XX:MaxMetaspaceSize=1024m"
           ./mvnw verify -B \
-            -pl "${{ matrix.module }}" \
+            -pl "$MAVEN_TEST_MODULE" \
             -Dmaven.test.skip=false \
             -Dspotless.skip=true \
             -DskipUT=false \

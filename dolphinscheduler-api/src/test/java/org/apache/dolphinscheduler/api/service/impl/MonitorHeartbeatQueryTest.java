@@ -32,16 +32,24 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.apache.dolphinscheduler.api.controller.MonitorController;
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ApiExceptionHandler;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.model.Server;
+import org.apache.dolphinscheduler.common.model.ServerIdentity;
 import org.apache.dolphinscheduler.common.model.WorkerHeartBeat;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.WorkerGroupDao;
+import org.apache.dolphinscheduler.registry.api.Registry;
 import org.apache.dolphinscheduler.registry.api.RegistryClient;
+import org.apache.dolphinscheduler.registry.api.RegistryException;
 import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
 import java.time.Duration;
@@ -61,7 +69,10 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class MonitorHeartbeatQueryTest {
 
@@ -89,6 +100,37 @@ class MonitorHeartbeatQueryTest {
         assertEquals(101, monitor.listServer(RegistryNodeType.WORKER).get(0).getLastHeartbeatTime().getTime());
         verify(registry, times(2)).getServerList(RegistryNodeType.WORKER);
         verify(monitor, times(2)).fetchHeartbeat(RegistryNodeType.WORKER, "localhost:1234");
+    }
+
+    @Test
+    void monitorEndpointReportsDiscoveryFailureAfterSuccessfulLoad() throws Exception {
+        Registry backend = mock(Registry.class);
+        when(backend.exists(anyString())).thenReturn(true);
+        String path = RegistryNodeType.WORKER.getRegistryPath();
+        ServerIdentity registration = new ServerIdentity();
+        registration.setHost("localhost");
+        registration.setPort(1234);
+        when(backend.children(path)).thenReturn(Collections.singletonList("localhost:1234"))
+                .thenThrow(new RegistryException("registry unavailable"))
+                .thenReturn(Collections.emptyList());
+        when(backend.get(path + "/localhost:1234")).thenReturn(JSONUtils.toJsonString(registration));
+        ReflectionTestUtils.setField(monitor, "registryClient", new RegistryClient(backend));
+        MonitorController controller = new MonitorController();
+        ReflectionTestUtils.setField(controller, "monitorService", monitor);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new ApiExceptionHandler()).build();
+
+        mvc.perform(get("/monitor/WORKER").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data[0].port").value(1234));
+        mvc.perform(get("/monitor/WORKER").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.LIST_MASTERS_ERROR.getCode()));
+        mvc.perform(get("/monitor/WORKER").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data").isEmpty());
     }
 
     @Test

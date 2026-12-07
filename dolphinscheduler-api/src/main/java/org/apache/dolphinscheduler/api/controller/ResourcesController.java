@@ -62,7 +62,9 @@ import javax.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -80,7 +82,12 @@ import com.google.common.io.Files;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @Tag(name = "RESOURCES_TAG")
@@ -125,20 +132,21 @@ public class ResourcesController extends BaseController {
         return Result.success(null);
     }
 
-    @Operation(summary = "uploadFile", description = "CREATE_FILE")
-    @Parameters({
-            @Parameter(name = "type", description = "RESOURCE_TYPE", required = true, schema = @Schema(implementation = ResourceType.class)),
-            @Parameter(name = "name", description = "RESOURCE_NAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "file", description = "RESOURCE_FILE", required = true, schema = @Schema(implementation = MultipartFile.class)),
-            @Parameter(name = "currentDir", description = "RESOURCE_CURRENT_DIR", required = true, schema = @Schema(implementation = String.class))})
+    @Operation(summary = "uploadFile", description = "CREATE_FILE", requestBody = @RequestBody(required = true, content = @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE, schema = @Schema(type = "object", requiredProperties = {
+            "type", "name", "file", "currentDir"}), schemaProperties = {
+                    @SchemaProperty(name = "type", schema = @Schema(implementation = ResourceType.class)),
+                    @SchemaProperty(name = "name", schema = @Schema(type = "string")),
+                    @SchemaProperty(name = "file", schema = @Schema(type = "string", format = "binary")),
+                    @SchemaProperty(name = "currentDir", schema = @Schema(type = "string"))
+            })))
     @PostMapping()
     @ApiException(CREATE_RESOURCE_ERROR)
     @OperatorLog(auditType = AuditType.FILE_CREATE)
     public Result<Void> createFile(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                   @RequestParam(value = "type") ResourceType type,
-                                   @RequestParam(value = "name") String fileName,
-                                   @RequestParam("file") MultipartFile file,
-                                   @RequestParam(value = "currentDir") String parentDirectoryAbsolutePath) {
+                                   @Parameter(hidden = true) @RequestParam(value = "type") ResourceType type,
+                                   @Parameter(hidden = true) @RequestParam(value = "name") String fileName,
+                                   @Parameter(hidden = true) @RequestParam("file") MultipartFile file,
+                                   @Parameter(hidden = true) @RequestParam(value = "currentDir") String parentDirectoryAbsolutePath) {
 
         CreateFileRequest uploadFileRequest = CreateFileRequest.builder()
                 .loginUser(loginUser)
@@ -156,7 +164,6 @@ public class ResourcesController extends BaseController {
             @Parameter(name = "type", description = "RESOURCE_TYPE", required = true, schema = @Schema(implementation = ResourceType.class)),
             @Parameter(name = "fileName", description = "RESOURCE_NAME", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "suffix", description = "SUFFIX", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "description", description = "RESOURCE_DESC", schema = @Schema(implementation = String.class)),
             @Parameter(name = "content", description = "CONTENT", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "currentDir", description = "RESOURCE_CURRENTDIR", required = true, schema = @Schema(implementation = String.class))})
     @PostMapping(value = "/online-create")
@@ -182,8 +189,7 @@ public class ResourcesController extends BaseController {
     @Operation(summary = "updateFileContent", description = "UPDATE_RESOURCE_NOTES")
     @Parameters({
             @Parameter(name = "content", description = "CONTENT", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "fullName", description = "FULL_NAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "tenantCode", description = "TENANT_CODE", required = true, schema = @Schema(implementation = String.class))})
+            @Parameter(name = "fullName", description = "FULL_NAME", required = true, schema = @Schema(implementation = String.class))})
     @PutMapping(value = "/update-content")
     @ApiException(EDIT_RESOURCE_FILE_ON_LINE_ERROR)
     @OperatorLog(auditType = AuditType.FILE_UPDATE)
@@ -199,20 +205,26 @@ public class ResourcesController extends BaseController {
         return Result.success();
     }
 
-    @Operation(summary = "updateResource", description = "UPDATE_RESOURCE_NOTES")
-    @Parameters({
-            @Parameter(name = "fullName", description = "RESOURCE_FULLNAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "tenantCode", description = "TENANT_CODE", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "type", description = "RESOURCE_TYPE", required = true, schema = @Schema(implementation = ResourceType.class)),
-            @Parameter(name = "name", description = "RESOURCE_NAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "file", description = "RESOURCE_FILE", required = true, schema = @Schema(implementation = MultipartFile.class))})
+    @Operation(summary = "updateResource", description = "UPDATE_RESOURCE_NOTES", requestBody = @RequestBody(required = true, content = {
+            @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE, schema = @Schema(type = "object", requiredProperties = {
+                    "fullName", "name"}), schemaProperties = {
+                            @SchemaProperty(name = "fullName", schema = @Schema(type = "string")),
+                            @SchemaProperty(name = "name", schema = @Schema(type = "string")),
+                            @SchemaProperty(name = "file", schema = @Schema(type = "string", format = "binary"))
+                    }),
+            @Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE, schema = @Schema(type = "object", requiredProperties = {
+                    "fullName", "name"}), schemaProperties = {
+                            @SchemaProperty(name = "fullName", schema = @Schema(type = "string")),
+                            @SchemaProperty(name = "name", schema = @Schema(type = "string"))
+                    })
+    }))
     @PutMapping()
     @ApiException(UPDATE_RESOURCE_ERROR)
     @OperatorLog(auditType = AuditType.FILE_UPDATE)
     public Result<Void> updateResource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                       @RequestParam(value = "fullName") String resourceAbsolutePath,
-                                       @RequestParam(value = "name") String resourceName,
-                                       @RequestParam(value = "file", required = false) MultipartFile file) {
+                                       @Parameter(hidden = true) @RequestParam(value = "fullName") String resourceAbsolutePath,
+                                       @Parameter(hidden = true) @RequestParam(value = "name") String resourceName,
+                                       @Parameter(hidden = true) @RequestParam(value = "file", required = false) MultipartFile file) {
         if (StringUtils.isEmpty(Files.getFileExtension(resourceName))) {
             RenameDirectoryRequest renameDirectoryRequest = RenameDirectoryRequest.builder()
                     .loginUser(loginUser)
@@ -307,7 +319,6 @@ public class ResourcesController extends BaseController {
     @Operation(summary = "viewResource", description = "VIEW_RESOURCE_BY_ID_NOTES")
     @Parameters({
             @Parameter(name = "fullName", description = "RESOURCE_FULL_NAME", required = true, schema = @Schema(implementation = String.class, example = "tenant/1.png")),
-            @Parameter(name = "tenantCode", description = "TENANT_CODE", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "skipLineNum", description = "SKIP_LINE_NUM", required = true, schema = @Schema(implementation = int.class, example = "100")),
             @Parameter(name = "limit", description = "LIMIT", required = true, schema = @Schema(implementation = int.class, example = "100"))})
     @GetMapping(value = "/view")
@@ -326,6 +337,7 @@ public class ResourcesController extends BaseController {
     }
 
     @Operation(summary = "downloadResource", description = "DOWNLOAD_RESOURCE_NOTES")
+    @ApiResponse(responseCode = "200", description = "Resource file", headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION, schema = @Schema(type = "string")), content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE, schema = @Schema(type = "string", format = "binary")))
     @Parameters({
             @Parameter(name = "fullName", description = "RESOURCE_FULLNAME", required = true, schema = @Schema(implementation = String.class, example = "test/"))})
     @GetMapping(value = "/download")
