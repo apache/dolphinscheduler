@@ -226,8 +226,7 @@ public interface WorkflowDefinitionService {
      */
     WorkflowDefinitionVariablesDTO viewVariables(User loginUser, long projectCode, long code);
 
-    void checkRemovedTasksAreNotReferenced(User loginUser,
-                                           WorkflowDefinition workflowDefinition,
+    void checkRemovedTasksAreNotReferenced(WorkflowDefinition workflowDefinition,
                                            List<WorkflowTaskRelation> currentTaskRelations,
                                            List<? extends WorkflowTaskRelation> newTaskRelations,
                                            List<TaskDefinitionLog> newTasks);

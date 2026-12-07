@@ -31,6 +31,7 @@ import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.CommandType;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.Priority;
+import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TimeoutFlag;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
@@ -97,6 +98,8 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
     @Autowired
     private TaskDefinitionService taskDefinitionService;
     @Autowired
+    private ProjectResourceAuthorizationService projectResourceAuthorizationService;
+    @Autowired
     private WorkflowLineageService workflowLineageService;
     @Autowired
     private ProjectMapper projectMapper;
@@ -126,6 +129,8 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
             project.setUserId(user.getId());
             project.setCreateTime(new Date());
             projectMapper.insert(project);
+            projectResourceAuthorizationService.grantResource(user, projectCode, ProjectResourceType.WORKER_GROUP,
+                    "default");
         }
         TaskDefinitionLog task = dependentTask(SOURCE_TASK_CODE, SOURCE_PROJECT_CODE, "self-dependent",
                 SOURCE_PROJECT_CODE, SOURCE_WORKFLOW_CODE, 0);
@@ -315,9 +320,12 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
 
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> updateWorkflow(active, remaining, selfDependent));
-        Assertions.assertTrue(exception.getMessage().contains("same-workflow-dependent"));
+        Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), exception.getCode());
         Assertions.assertEquals(active.getVersion(),
                 workflowDefinitionMapper.queryByCode(active.getCode()).getVersion());
+        assertThat(workflowTaskRelationMapper.queryByWorkflowDefinitionCode(active.getCode()))
+                .extracting(WorkflowTaskRelation::getPostTaskCode)
+                .containsExactlyInAnyOrder(REMAINING_TASK_CODE, REFERENCED_TASK_CODE, SELF_DEPENDENT_TASK_CODE);
     }
 
     @Test

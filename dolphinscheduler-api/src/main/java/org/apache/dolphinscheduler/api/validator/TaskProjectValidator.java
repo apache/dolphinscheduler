@@ -73,6 +73,11 @@ public class TaskProjectValidator implements IValidator<TaskProjectValidator.Con
         }
     }
 
+    public void validateAndSetProjectCode(long projectCode, Collection<? extends TaskDefinition> tasks) {
+        validate(new Context(projectCode, tasks));
+        tasks.forEach(task -> task.setProjectCode(projectCode));
+    }
+
     @Getter
     @AllArgsConstructor
     public static class Context {

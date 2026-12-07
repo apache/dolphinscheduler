@@ -15,6 +15,8 @@
  * limitations under the License.
 */
 
+-- Historical permissions are retained in the legacy tables without migration.
+
 -- Store the project that owns the referenced workflow.
 UPDATE t_ds_workflow_task_lineage lineage
 SET dept_project_code = upstream.project_code
