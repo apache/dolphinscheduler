@@ -38,7 +38,7 @@ spec:
       {{- if or .Values.api.annotations .Values.conf.auto }}
       annotations:
         {{- if .Values.conf.auto }}
-        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/config: {{ include "dolphinscheduler.configuration" . | sha256sum }}
         {{- end }}
         {{- if .Values.api.annotations }}
         {{- toYaml .Values.api.annotations | nindent 8 }}
@@ -108,7 +108,7 @@ spec:
                     {{- end }}
                   {{- end }}
                   {{- $shouldPermitAll := has "health" $cleanList }}
-                  {{- $cmd := "curl -s http://localhost:12345/dolphinscheduler/actuator/health/liveness" }}
+                  {{- $cmd := "curl -fsS http://localhost:12345/dolphinscheduler/actuator/health/liveness" }}
                   {{- if (and $enableSecurity (not $shouldPermitAll)) }}
                       {{- $username := .Values.common.configmap.MANAGEMENT_SECURITY_USERNAME }}
                       {{- $password := .Values.common.configmap.MANAGEMENT_SECURITY_PASSWORD }}
@@ -142,7 +142,7 @@ spec:
                     {{- end }}
                   {{- end }}
                   {{- $shouldPermitAll := has "health" $cleanList }}
-                  {{- $cmd := "curl -s http://localhost:12345/dolphinscheduler/actuator/health/readiness" }}
+                  {{- $cmd := "curl -fsS http://localhost:12345/dolphinscheduler/actuator/health/readiness" }}
                   {{- if (and $enableSecurity (not $shouldPermitAll)) }}
                       {{- $username := .Values.common.configmap.MANAGEMENT_SECURITY_USERNAME }}
                       {{- $password := .Values.common.configmap.MANAGEMENT_SECURITY_PASSWORD }}
@@ -166,12 +166,12 @@ spec:
               subPath: common.properties
             {{- if .Values.api.taskTypeFilter.enabled }}
             - name: config-volume
-              mountPath: /opt/dolphinscheduler/conf/task-type-config.yaml
+              mountPath: /opt/dolphinscheduler/api-server/conf/task-type-config.yaml
               subPath: task-type-config.yaml
             {{- end }}
             {{- if .Values.api.enableCustomizedConfig }}
             - name: api-config-volume
-              mountPath: /opt/dolphinscheduler/conf/application.yaml
+              mountPath: /opt/dolphinscheduler/api-server/conf/application.yaml
               subPath: application.yaml
             {{- end }}
             {{- include "dolphinscheduler.sharedStorage.volumeMount" . | nindent 12 }}

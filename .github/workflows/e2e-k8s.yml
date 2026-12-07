@@ -26,6 +26,10 @@ on:
 
 name: E2E-K8S
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: E2E-K8S-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -47,10 +51,31 @@ jobs:
           filters: |
             not-ignore:
               - '!(docs/**)'
+  helm-validation:
+    name: E2E-K8S-Helm-Validation
+    needs: paths-filter
+    if: ${{ (needs.paths-filter.outputs.not-ignore == 'true') || (github.event_name == 'push') || (github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Helm
+        run: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | DESIRED_VERSION=v3.14.4 bash
+      - name: Validate chart configurations
+        working-directory: deploy/kubernetes/dolphinscheduler
+        run: |
+          helm dependency update .
+          helm lint . --strict
+          helm template dolphinscheduler . > /dev/null
+          for values in ../ci/*.yaml; do
+            echo "Validating ${values}"
+            helm lint . --strict -f "${values}"
+            helm template dolphinscheduler . -f "${values}" > /dev/null
+          done
   e2e-k8s:
     name: E2E-K8S-Execute
-    needs: paths-filter
-    if: ${{ (needs.paths-filter.outputs.not-ignore == 'true') || (github.event_name == 'push') }}
+    needs: [paths-filter, helm-validation]
+    if: ${{ (needs.paths-filter.outputs.not-ignore == 'true') || (github.event_name == 'push') || (github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -80,19 +105,21 @@ jobs:
           -Danalyze.skip=true
       - name: Create k8s Kind Cluster
         run: |
-          # install kubectl
-          curl -LO "https://dl.k8s.io/release/v1.28.3/bin/linux/amd64/kubectl"
+          kubernetes_version="v1.28.0"
+
+          # install kubectl matching the cluster version
+          curl -fLO "https://dl.k8s.io/release/${kubernetes_version}/bin/linux/amd64/kubectl"
           sudo chmod +x kubectl
           sudo mv kubectl /usr/local/bin/kubectl
 
           # install kind
-          curl -LO https://github.com/kubernetes-sigs/kind/releases/download/v0.20.0/kind-linux-amd64
+          curl -fLO https://github.com/kubernetes-sigs/kind/releases/download/v0.20.0/kind-linux-amd64
           sudo chmod +x kind-linux-amd64
           sudo mv kind-linux-amd64 /usr/local/bin/kind
           kind version
 
           # create kind cluster
-          kind_node_image="kindest/node:v1.23.17"
+          kind_node_image="kindest/node:${kubernetes_version}@sha256:b7a4cad12c197af3ba43202d3efe03246b3f0793f162afb40a33c923952d5b31"
           echo "Kubernetes version: ${kind_node_image}"
           kind create cluster --name dolphinscheduler --image ${kind_node_image}
           kubectl version
@@ -107,7 +134,7 @@ jobs:
         working-directory: ${{ github.workspace }}/deploy/kubernetes/dolphinscheduler
         run: |
           # install helm
-          curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | DESIRED_VERSION=v3.14.4 bash
 
           # install ds chart via helm
           helm repo add bitnami https://charts.bitnami.com/bitnami
@@ -142,25 +169,45 @@ jobs:
 
       - name: Wait for pods
         run: |
-          JSONPATH='{range .items[*]}{@.metadata.name}:{range @.status.conditions[*]}{@.type}={@.status};{end}{end}'; 
-          components=("master" "worker" "api" "alert")
-          for component in "${components[@]}"; do
-            until kubectl -n dolphinscheduler get pods -l app.kubernetes.io/component=${component} -o jsonpath="$JSONPATH" 2>&1 | grep -q "Ready=True"; do
-              echo "waiting for dolphinscheduler ${component} to be available"
-              sleep 10
-              kubectl get pods --all-namespaces
-              kubectl get events --all-namespaces
-              for pod in $(kubectl get pods -n dolphinscheduler -o jsonpath='{.items[*].metadata.name}'); do
-                echo "logs for pod $pod:"
-                kubectl logs --tail=1000 -n dolphinscheduler $pod
-              done
-            done
+          for workload in statefulset/dolphinscheduler-master statefulset/dolphinscheduler-worker deployment/dolphinscheduler-api deployment/dolphinscheduler-alert; do
+            kubectl -n dolphinscheduler rollout status "${workload}" --timeout=300s
           done
+      - name: Collect Kubernetes diagnostics
+        if: ${{ always() }}
+        env:
+          DIAGNOSTICS_DIR: ${{ runner.temp }}/k8s-diagnostics
+        run: |
+          mkdir -p "${DIAGNOSTICS_DIR}"
+          # Keep collecting after individual failures; save their errors and fail this step afterwards.
+          diagnostics_status=0
+          kubectl get pods -A -o wide > "${DIAGNOSTICS_DIR}/pods.txt" 2>&1 || diagnostics_status=1
+          kubectl get events -A --sort-by=.metadata.creationTimestamp > "${DIAGNOSTICS_DIR}/events.txt" 2>&1 || diagnostics_status=1
+          kubectl -n dolphinscheduler describe pods > "${DIAGNOSTICS_DIR}/describe-pods.txt" 2>&1 || diagnostics_status=1
+          kubectl -n dolphinscheduler get deployments,statefulsets,jobs,pvc -o wide > "${DIAGNOSTICS_DIR}/workloads.txt" 2>&1 || diagnostics_status=1
+          kubectl -n dolphinscheduler get pods -o json > "${DIAGNOSTICS_DIR}/pods.json" 2> "${DIAGNOSTICS_DIR}/pods-error.txt" || diagnostics_status=1
+          if [[ -s "${DIAGNOSTICS_DIR}/pods.json" ]]; then
+            jq -r '.items[] | .metadata.name as $pod | ((.status.initContainerStatuses // []) + (.status.containerStatuses // []))[] | [$pod, .name, .restartCount] | @tsv' "${DIAGNOSTICS_DIR}/pods.json" > "${DIAGNOSTICS_DIR}/containers.tsv"
+            while read -r pod container restarts; do
+              kubectl -n dolphinscheduler logs "${pod}" -c "${container}" --timestamps --tail=1000 > "${DIAGNOSTICS_DIR}/${pod}-${container}.log" 2>&1 || diagnostics_status=1
+              if (( restarts > 0 )); then
+                kubectl -n dolphinscheduler logs "${pod}" -c "${container}" --previous --timestamps --tail=1000 > "${DIAGNOSTICS_DIR}/${pod}-${container}-previous.log" 2>&1 || diagnostics_status=1
+              fi
+            done < "${DIAGNOSTICS_DIR}/containers.tsv"
+          fi
+          exit "${diagnostics_status}"
+      - name: Upload Kubernetes diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: k8s-diagnostics
+          path: ${{ runner.temp }}/k8s-diagnostics
+          if-no-files-found: error
+          retention-days: 7
   result:
     name: E2E-K8S-Result
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    needs: [ e2e-k8s, paths-filter ]
+    needs: [ e2e-k8s, helm-validation, paths-filter ]
     if: always()
     steps:
       - name: Status
@@ -169,7 +216,7 @@ jobs:
             echo "Skip E2E-K8S!"
             exit 0
           fi
-          if [[ ${{ needs.e2e-k8s.result }} != 'success' ]]; then
+          if [[ ${{ needs.helm-validation.result }} != 'success' || ${{ needs.e2e-k8s.result }} != 'success' ]]; then
             echo "E2E-K8S Failed!"
             exit -1
           fi
