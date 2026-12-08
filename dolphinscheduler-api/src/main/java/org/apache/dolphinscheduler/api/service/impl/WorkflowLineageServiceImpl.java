@@ -204,15 +204,23 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
                 throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
             }
         }
-        return queryTaskDependentMsg(projectCode, workflowDefinitionCode, taskCode);
+        return queryTaskDependentMsg(projectCode, workflowDefinitionCode, taskCode, true);
     }
 
     @Override
     public Optional<String> taskDependentMsg(WorkflowDefinition workflowDefinition, long taskCode) {
-        return queryTaskDependentMsg(workflowDefinition.getProjectCode(), workflowDefinition.getCode(), taskCode);
+        return taskDependentMsg(workflowDefinition, taskCode, true);
     }
 
-    private Optional<String> queryTaskDependentMsg(long projectCode, long workflowDefinitionCode, long taskCode) {
+    @Override
+    public Optional<String> taskDependentMsg(WorkflowDefinition workflowDefinition, long taskCode,
+                                             boolean includeSameWorkflow) {
+        return queryTaskDependentMsg(workflowDefinition.getProjectCode(), workflowDefinition.getCode(), taskCode,
+                includeSameWorkflow);
+    }
+
+    private Optional<String> queryTaskDependentMsg(long projectCode, long workflowDefinitionCode, long taskCode,
+                                                   boolean includeSameWorkflow) {
         // Workflow-level checks must include dependents from every project.
         long queryProjectCode = taskCode == 0 ? Constants.DEFAULT_PROJECT_CODE : projectCode;
         List<WorkflowTaskLineage> dependentWorkflowList =
@@ -224,7 +232,8 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
         List<String> taskDepStrList = new ArrayList<>();
 
         for (WorkflowTaskLineage workflowTaskLineage : dependentWorkflowList) {
-            if (taskCode == 0 && workflowTaskLineage.getWorkflowDefinitionCode() == workflowDefinitionCode) {
+            if ((taskCode == 0 || !includeSameWorkflow)
+                    && workflowTaskLineage.getWorkflowDefinitionCode() == workflowDefinitionCode) {
                 continue;
             }
             WorkflowDefinition workflowDefinition =
