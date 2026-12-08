@@ -47,10 +47,15 @@
 ## 3.4.3
 
 * 为 `t_ds_schedules` 表新增 `missed_fire_policy` 字段。现有定时默认使用 `FIRE_ALL_MISSED`，以保持原有 Quartz `IgnoreMisfires` 行为。([#18464](https://github.com/apache/dolphinscheduler/pull/18464))
+
 * 移除已废弃的 Dynamic Task 查询接口。([#18556](https://github.com/apache/dolphinscheduler/issues/18556))
+
 * 移除已废弃的任务及其上游关系更新接口 `PUT /projects/{projectCode}/task-definition/{code}/with-upstream`。([#18568](https://github.com/apache/dolphinscheduler/issues/18568))
+
 * 移除已废弃的集群查询接口 `GET /cluster/query-by-code`。
+
 * 工作流实例列表接口（`GET /projects/{projectCode}/workflow-instances`、`GET /projects/{projectCode}/workflow-instances/top-n`、`GET /projects/{projectCode}/workflow-instances/trigger`）的响应体不再返回以下属性：
+
   * **移除的大字段**：`commandParam`、`globalParams`、`historyCmd`、`varPool`、`stateHistory`
   * **移除的非数据库字段**：`stateDescList`、`workflowDefinition`、`dagData`、`queue`、`locations`、`dependenceScheduleTimes`
   * **移除的派生属性**：`cmdTypeIfComplement`、`complementData`（补数执行相关，如需获取请使用详情接口）
@@ -58,10 +63,21 @@
 
 ## 3.5.0
 
+* **数据源管理收敛为系统管理员专属操作**：普通用户不再具有数据源创建、全局列表查询、详情与敏感配置访问、修改、连接测试和删除权限，历史创建者身份及个人授权不会保留这些管理能力。普通用户仍可通过带 `projectCode` 的项目资源选择接口，凭项目 `VIEW` 查询已授权数据源，并按项目操作权限配置或执行任务。
+* 仅系统管理员或项目创建者可以修改项目信息、删除项目。修改项目信息保留原所有者，`DEVELOP` 不包含这些项目生命周期操作。
+* 项目操作权限为 `VIEW`、`DEVELOP`、`EXECUTE`、`MANAGE_MEMBERS` 四项：开发权限包含定义发布，执行权限包含定时调度管理。切换工作流版本需工作流与定时均已下线。全局资源名称校验限制为系统管理员。
+* 级联删除实例前，检查所有受影响实例（包括子实例）所属项目的 `DEVELOP` 权限。
+* 同项目及跨项目复制工作流均不再复制定时调度；需凭目标项目 `EXECUTE` 权限及所需资源授权单独配置调度。
+* 权限模型改为“用户拥有项目操作权限，项目获得资源使用授权”。升级程序新增 `t_ds_project_user_permission` 和 `t_ds_project_resource_authorization` 两张表，保留旧授权表及数据，但不自动迁移历史权限。管理员需要重新分配项目成员权限及项目资源授权，用户才能继续查询、配置、发布或人工执行项目任务。
+* 项目内的资源查询需要传入 `projectCode`，按项目 `VIEW` 权限及资源授权过滤；不带项目参数的全局资源目录仅管理员可查询。移除数据源和命名空间的个人授权接口，改为向项目授权。
+* 队列不纳入项目资源使用授权，保留旧队列管理、租户关联及原有队列数据，不进行队列数据修正。任务参数 `yarnQueue` 及 `others` 中的队列选项不校验项目授权。旧队列管理的废弃工作由 [#18784](https://github.com/apache/dolphinscheduler/issues/18784) 跟踪。
+* 保存、发布和人工启动、重跑时检查项目资源授权。撤销资源授权不重新鉴权既有运行或排队实例、后台定时触发和自动重试，也不会自动下线已有定时。
+* 工作流启动参数（`commandParam` 和合并后的 `globalParams`）改为在创建实例时持久化，启动命令不再携带这些参数。升级到 3.5.0 前，请停止新增触发，并等待旧版 Master 消费完普通队列（`t_ds_command`）和串行队列（`t_ds_serial_command`，包括 `SERIAL_WAIT` 实例）中的待启动命令。所有 Master 需统一升级，本次变更不支持新旧版 Master 混合执行。尚未执行的实例因暂停而已经丢失的参数无法自动恢复。([#18801](https://github.com/apache/dolphinscheduler/issues/18801))
+* Python Gateway 不再提供默认的 `api.python-gateway.auth-token`，启用时必须显式配置非空白 token。API、Master、Worker、Alert 和 Standalone 不再提供默认的 Actuator 账号密码；开启 `management.security.enabled` 前，必须为 `management.security.username` 和 `management.security.password` 配置非空白值。缺少必需凭据或凭据仅含空白字符时，服务启动失败；未启用的功能无需配置凭据。([#18812](https://github.com/apache/dolphinscheduler/issues/18812))
+* 移除工作流移动接口 `POST /projects/{projectCode}/workflow-definition/batch-move`。更新、实例同步及版本切换不再允许改变已有工作流或任务的项目归属；历史归属不一致的数据会被拒绝，不执行自动迁移。可通过跨项目复制创建新定义，但复制不保留原工作流标识或执行历史。 ([#18806](https://github.com/apache/dolphinscheduler/issues/18806))
+  * 被已有实例引用的历史工作流版本不再允许删除，包括已结束的实例。编辑实例时，其记录的工作流定义版本必须存在且属于同一项目，`syncDefine=false` 也不例外。如果该版本在升级前已被删除，编辑会返回 `WORKFLOW_DEFINITION_NOT_EXIST`，提交完整 DAG 也不会重建缺失版本。需要继续执行时，请从同一项目内的有效工作流定义启动新实例。
 * 内部 RPC 认证默认关闭。升级全部服务后，再协调所有服务在各自的 `common.properties` 中开启 `rpc.authentication.enabled=true` 并配置相同的 `rpc.authentication.secret`，认证开启与关闭的服务不能互通。凭据在进程内缓存，启用认证和轮换密钥需要重启服务。参见 [RPC 认证](../security/authentication-type.md#服务间-rpc-认证)。
-
 * Master、Worker 和 Alert Server 现在按 RPC 请求生成心跳快照，并发请求共享一秒刷新间隔的线程安全系统指标缓存。`BaseHeartBeatTask` 及 Master、Worker、Alert 的心跳任务子类已移除，自定义扩展如继承这些类，需要自行管理调度。Alert Server 取消定期写注册心跳，只在启动时注册稳定进程身份，并在重连时恢复注册。`alert.max-heartbeat-interval` 已移除，API 在收到查询请求时直接通过 RPC 获取 Alert 心跳。
-
 * Master、Worker 和 Alert 的心跳指标改名，用于区分心跳数据请求次数与原来的定时注册心跳次数：
 
   |             旧指标             |                 新指标                 |
@@ -83,4 +99,16 @@
 * `AlertSender#getAlertData` 对 null `alertType` 增加了显式拒绝（抛 `IllegalArgumentException` 并记录错误日志），而非直接抛 `NullPointerException`。滚动升级时**必须先升级 Alert Server，再升级 Master/Worker**，否则旧 Alert Server 无法识别新增的 `alert_type` 枚举值（如 `TASK_RESULT`），会导致告警投递失败。详见[升级文档](upgrade.md#滚动升降级顺序)。([#18549](https://github.com/apache/dolphinscheduler/pull/18549))
 
 * SQL 任务结果告警内容有大小限制：默认最多保留 30 行，超过 100 字符的字符串字段值会被截断并以省略号标记；序列化后内容总大小限制在 60000 UTF-8 字节以内（兼容 MySQL TEXT 列 65535 字节容量），超出预算的行以省略标记对象表示。以上默认值可通过 `common.properties` 中的 `sql.task.alert.max.rows`、`sql.task.alert.max.row.value.length`、`sql.task.alert.max.content.bytes` 配置调整，修改后需重启 Worker 生效。 ([#18549](https://github.com/apache/dolphinscheduler/pull/18549))
+
+* API 新增节点身份注册，并通过 `api.rpc-port`（默认 `12346`）提供元数据 RPC。需允许 API 实例之间访问该内部端口；如果端口已被占用，请修改配置。API HTTP 端口不变。原 Master、Worker、DB 监控地址跳转至集群总览，独立 DB 菜单入口移除。
+
+### 项目权限模型
+
+完整的操作权限、项目资源授权、跨项目校验及撤权生效边界见[安全中心（权限系统）](../security/security.md#授予权限)。
+
+以下架构图对比旧权限模型与 3.5.0 引入的项目权限模型。
+
+![旧权限模型](../../../../img/architecture-design/project-scoped-authorization-before.png)
+
+![项目权限模型](../../../../img/architecture-design/project-scoped-authorization.png)
 

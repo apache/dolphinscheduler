@@ -86,6 +86,11 @@ public interface WorkflowDefinitionService {
                                           long projectCode,
                                           long code);
 
+    /**
+     * query a workflow definition version without switching the current definition
+     */
+    DagData queryWorkflowDefinitionByVersion(User loginUser, long projectCode, long code, int version);
+
     Optional<WorkflowDefinition> queryWorkflowDefinition(long workflowDefinitionCode, int workflowDefinitionVersion);
 
     WorkflowDefinition queryWorkflowDefinitionThrowExceptionIfNotFound(long workflowDefinitionCode,
@@ -105,14 +110,6 @@ public interface WorkflowDefinitionService {
                                                                long projectCode,
                                                                String codes,
                                                                long targetProjectCode);
-
-    /**
-     * batch move workflow definition
-     */
-    void batchMoveWorkflowDefinition(User loginUser,
-                                     long projectCode,
-                                     String codes,
-                                     long targetProjectCode);
 
     /**
      * update workflow definition, with whole workflow definition object including task definition, task relation and location.

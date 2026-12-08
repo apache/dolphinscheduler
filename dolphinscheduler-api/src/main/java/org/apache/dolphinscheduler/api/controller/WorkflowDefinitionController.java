@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.api.controller;
 
 import static org.apache.dolphinscheduler.api.enums.Status.BATCH_COPY_WORKFLOW_DEFINITION_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.BATCH_DELETE_WORKFLOW_DEFINE_BY_CODES_ERROR;
-import static org.apache.dolphinscheduler.api.enums.Status.BATCH_MOVE_WORKFLOW_DEFINITION_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.CREATE_WORKFLOW_DEFINITION_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.DELETE_WORKFLOW_DEFINE_BY_CODE_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.DELETE_WORKFLOW_DEFINITION_VERSION_ERROR;
@@ -112,7 +111,7 @@ public class WorkflowDefinitionController extends BaseController {
     @Operation(summary = "createWorkflowDefinition", description = "CREATE_WORKFLOW_DEFINITION_NOTES")
     @Parameters({
             @Parameter(name = "name", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "locations", description = "WORKFLOW_DEFINITION_LOCATIONS", required = true, schema = @Schema(implementation = String.class)),
+            @Parameter(name = "locations", description = "WORKFLOW_DEFINITION_LOCATIONS"),
             @Parameter(name = "description", description = "WORKFLOW_DEFINITION_DESC", required = false, schema = @Schema(implementation = String.class)),
             @Parameter(name = "otherParamsJson", description = "OTHER_PARAMS_JSON", required = false, schema = @Schema(implementation = String.class))
     })
@@ -165,31 +164,6 @@ public class WorkflowDefinitionController extends BaseController {
     }
 
     /**
-     * move workflow definition
-     *
-     * @param loginUser         login user
-     * @param projectCode       project code
-     * @param codes             workflow definition codes
-     * @param targetProjectCode target project code
-     * @return move result code
-     */
-    @Operation(summary = "batchMoveByCodes", description = "MOVE_WORKFLOW_DEFINITION_NOTES")
-    @Parameters({
-            @Parameter(name = "codes", description = "WORKFLOW_DEFINITION_CODE_LIST", required = true, schema = @Schema(implementation = String.class, example = "3,4")),
-            @Parameter(name = "targetProjectCode", description = "TARGET_PROJECT_CODE", required = true, schema = @Schema(implementation = long.class, example = "123"))
-    })
-    @PostMapping(value = "/batch-move")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(BATCH_MOVE_WORKFLOW_DEFINITION_ERROR)
-    public Result<Void> moveWorkflowDefinition(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                               @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                               @RequestParam(value = "codes", required = true) String codes,
-                                               @RequestParam(value = "targetProjectCode", required = true) long targetProjectCode) {
-        workflowDefinitionService.batchMoveWorkflowDefinition(loginUser, projectCode, codes, targetProjectCode);
-        return Result.success();
-    }
-
-    /**
      * verify workflow definition name unique
      *
      * @param loginUser   login user
@@ -200,7 +174,7 @@ public class WorkflowDefinitionController extends BaseController {
     @Operation(summary = "verify-name", description = "VERIFY_WORKFLOW_DEFINITION_NAME_NOTES")
     @Parameters({
             @Parameter(name = "name", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", required = false, schema = @Schema(implementation = Long.class)),
+            @Parameter(name = "workflowDefinitionCode", description = "WORKFLOW_DEFINITION_CODE"),
     })
     @GetMapping(value = "/verify-name")
     @ResponseStatus(HttpStatus.OK)
@@ -232,9 +206,9 @@ public class WorkflowDefinitionController extends BaseController {
     @Parameters({
             @Parameter(name = "name", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "123456789")),
-            @Parameter(name = "locations", description = "WORKFLOW_DEFINITION_LOCATIONS", required = true, schema = @Schema(implementation = String.class)),
+            @Parameter(name = "locations", description = "WORKFLOW_DEFINITION_LOCATIONS"),
             @Parameter(name = "description", description = "WORKFLOW_DEFINITION_DESC", required = false, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "releaseState", description = "RELEASE_WORKFLOW_DEFINITION_NOTES", required = false, schema = @Schema(implementation = ReleaseState.class))
+            @Parameter(name = "releaseState", description = "RELEASE_WORKFLOW_DEFINITION_NOTES")
     })
     @PutMapping(value = "/{code}")
     @ResponseStatus(HttpStatus.OK)
@@ -302,6 +276,26 @@ public class WorkflowDefinitionController extends BaseController {
     }
 
     /**
+     * query a workflow definition version without changing the current definition
+     */
+    @Operation(summary = "queryWorkflowDefinitionByVersion", description = "QUERY_WORKFLOW_DEFINITION_BY_CODE_NOTES")
+    @Parameters({
+            @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "123456789")),
+            @Parameter(name = "version", description = "VERSION", required = true, schema = @Schema(implementation = int.class, example = "1"))
+    })
+    @GetMapping(value = "/{code}/versions/{version}/detail")
+    @ResponseStatus(HttpStatus.OK)
+    @ApiException(QUERY_DETAIL_OF_WORKFLOW_DEFINITION_ERROR)
+    public Result<DagData> queryWorkflowDefinitionByVersion(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                            @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
+                                                            @PathVariable long code,
+                                                            @PathVariable int version) {
+        DagData dagData =
+                workflowDefinitionService.queryWorkflowDefinitionByVersion(loginUser, projectCode, code, version);
+        return Result.success(SensitivePropertyUtils.mask(dagData));
+    }
+
+    /**
      * switch certain workflow definition version
      *
      * @param loginUser   login user info
@@ -355,7 +349,6 @@ public class WorkflowDefinitionController extends BaseController {
 
     @Operation(summary = "release", description = "RELEASE_WORKFLOW_DEFINITION_NOTES")
     @Parameters({
-            @Parameter(name = "name", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "123456789")),
             @Parameter(name = "releaseState", description = "WORKFLOW_DEFINITION_RELEASE", required = true, schema = @Schema(implementation = ReleaseState.class)),
     })
@@ -478,7 +471,7 @@ public class WorkflowDefinitionController extends BaseController {
     @Operation(summary = "queryListPaging", description = "QUERY_WORKFLOW_DEFINITION_LIST_PAGING_NOTES")
     @Parameters({
             @Parameter(name = "searchVal", description = "SEARCH_VAL", required = false, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "userId", description = "USER_ID", required = false, schema = @Schema(implementation = int.class, example = "100")),
+            @Parameter(name = "userId", description = "USER_ID", example = "100"),
             @Parameter(name = "pageNo", description = "PAGE_NO", required = true, schema = @Schema(implementation = int.class, example = "1")),
             @Parameter(name = "pageSize", description = "PAGE_SIZE", required = true, schema = @Schema(implementation = int.class, example = "10")),
             @Parameter(name = "otherParamsJson", description = "OTHER_PARAMS_JSON", required = false, schema = @Schema(implementation = String.class)),
@@ -641,7 +634,7 @@ public class WorkflowDefinitionController extends BaseController {
 
     @Operation(summary = "deleteByWorkflowDefinitionCode", description = "DELETE_WORKFLOW_DEFINITION_BY_ID_NOTES")
     @Parameters({
-            @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", schema = @Schema(implementation = int.class, example = "100"))
+            @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", example = "100")
     })
     @DeleteMapping(value = "/{code}")
     @ResponseStatus(HttpStatus.OK)

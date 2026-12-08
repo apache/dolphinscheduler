@@ -17,13 +17,12 @@
 
 package org.apache.dolphinscheduler.api.service.impl;
 
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.WORKFLOW_DEFINITION;
-
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.service.WorkflowLineageService;
 import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.dao.entity.DependentLineageTask;
 import org.apache.dolphinscheduler.dao.entity.DependentWorkflowDefinition;
@@ -89,7 +88,7 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
         if (project == null) {
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
         }
-        projectService.checkProjectAndAuthThrowException(loginUser, project, WORKFLOW_DEFINITION);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
         return workflowTaskLineageDao.queryWorkFlowLineageByName(projectCode, workflowDefinitionName);
     }
 
@@ -100,11 +99,15 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
         if (project == null) {
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
         }
-        projectService.checkProjectAndAuthThrowException(loginUser, project, WORKFLOW_DEFINITION);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
+        WorkflowDefinition workflowDefinition = workflowDefinitionDao.queryByCode(workflowDefinitionCode)
+                .orElseThrow(() -> new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST, workflowDefinitionCode));
+        projectService.checkProjectPermission(loginUser, workflowDefinition.getProjectCode(), ProjectPermission.VIEW);
         List<WorkflowTaskLineage> upstreamWorkflowTaskLineageList =
                 workflowTaskLineageDao.queryByWorkflowDefinitionCode(workflowDefinitionCode);
         List<WorkflowTaskLineage> downstreamWorkflowTaskLineageList =
-                workflowTaskLineageDao.queryWorkFlowLineageByDept(projectCode, workflowDefinitionCode,
+                workflowTaskLineageDao.queryWorkFlowLineageByDept(workflowDefinition.getProjectCode(),
+                        workflowDefinitionCode,
                         Constants.DEPENDENT_ALL_TASK);
         List<WorkflowTaskLineage> totalWorkflowTaskLineageList =
                 Stream.of(upstreamWorkflowTaskLineageList, downstreamWorkflowTaskLineageList)
@@ -133,7 +136,7 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
         if (project == null) {
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
         }
-        projectService.checkProjectAndAuthThrowException(loginUser, project, WORKFLOW_DEFINITION);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
         List<WorkflowTaskLineage> workflowTaskLineageList = workflowTaskLineageDao.queryByProjectCode(projectCode);
         List<WorkFlowRelation> workFlowRelationList = getWorkFlowRelations(workflowTaskLineageList);
         List<WorkFlowRelationDetail> workFlowRelationDetailList =
@@ -192,13 +195,28 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
         if (project == null) {
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
         }
-        projectService.checkProjectAndAuthThrowException(loginUser, project, WORKFLOW_DEFINITION);
-        long queryTaskCode = 0;
-        if (taskCode != 0) {
-            queryTaskCode = taskCode;
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
+        if (taskCode == 0) {
+            WorkflowDefinition workflowDefinition = workflowDefinitionDao.queryByCode(workflowDefinitionCode)
+                    .orElseThrow(() -> new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST,
+                            String.valueOf(workflowDefinitionCode)));
+            if (workflowDefinition.getProjectCode() != projectCode) {
+                throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
+            }
         }
+        return queryTaskDependentMsg(projectCode, workflowDefinitionCode, taskCode);
+    }
+
+    @Override
+    public Optional<String> taskDependentMsg(WorkflowDefinition workflowDefinition, long taskCode) {
+        return queryTaskDependentMsg(workflowDefinition.getProjectCode(), workflowDefinition.getCode(), taskCode);
+    }
+
+    private Optional<String> queryTaskDependentMsg(long projectCode, long workflowDefinitionCode, long taskCode) {
+        // Workflow-level checks must include dependents from every project.
+        long queryProjectCode = taskCode == 0 ? Constants.DEFAULT_PROJECT_CODE : projectCode;
         List<WorkflowTaskLineage> dependentWorkflowList =
-                workflowTaskLineageDao.queryWorkFlowLineageByDept(projectCode, workflowDefinitionCode, queryTaskCode);
+                workflowTaskLineageDao.queryWorkFlowLineageByDept(queryProjectCode, workflowDefinitionCode, taskCode);
         if (CollectionUtils.isEmpty(dependentWorkflowList)) {
             return Optional.empty();
         }
@@ -206,6 +224,9 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
         List<String> taskDepStrList = new ArrayList<>();
 
         for (WorkflowTaskLineage workflowTaskLineage : dependentWorkflowList) {
+            if (taskCode == 0 && workflowTaskLineage.getWorkflowDefinitionCode() == workflowDefinitionCode) {
+                continue;
+            }
             WorkflowDefinition workflowDefinition =
                     workflowDefinitionDao.queryByCode(workflowTaskLineage.getDeptWorkflowDefinitionCode())
                             .orElse(null);
@@ -310,7 +331,7 @@ public class WorkflowLineageServiceImpl extends BaseServiceImpl implements Workf
         if (project == null) {
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
         }
-        projectService.checkProjectAndAuthThrowException(loginUser, project, WORKFLOW_DEFINITION);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
         List<DependentLineageTask> dependentLineageTaskList = new ArrayList<>();
         List<WorkflowTaskLineage> workflowTaskLineageList =
                 workflowTaskLineageDao.queryWorkFlowLineageByDept(projectCode,

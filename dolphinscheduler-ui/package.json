@@ -5,6 +5,7 @@
     "dev": "vite",
     "build:prod": "vue-tsc --noEmit && vite build --mode production",
     "preview": "vite preview",
+    "test:cluster": "node tests/cluster-data.test.cjs",
     "lint": "eslint src --fix --ext .ts,.tsx,.vue",
     "prettier": "prettier --write \"src/**/*.{vue,ts,tsx}\""
   },

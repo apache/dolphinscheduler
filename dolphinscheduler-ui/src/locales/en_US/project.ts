@@ -16,6 +16,34 @@
  */
 
 export default {
+  authorization: {
+    members: 'Member Permissions',
+    select_member: 'Select a user',
+    save_permissions: 'Save permissions',
+    revoke_member: 'Revoke all permissions',
+    explicit_permissions: 'Only the selected operations are granted.',
+    permissions: {
+      VIEW: 'View',
+      DEVELOP: 'Develop and publish',
+      EXECUTE: 'Execute and schedule',
+      MANAGE_MEMBERS: 'Manage members'
+    },
+    resources: 'Resource Authorization',
+    resource: 'Resource',
+    select_resource: 'Select a resource',
+    grant: 'Grant',
+    revoke: 'Revoke',
+    revoke_confirm: 'Revoke this resource from the project?',
+    types: {
+      DATASOURCE: 'Datasource',
+      WORKER_GROUP: 'Worker Group',
+      TENANT: 'Tenant',
+      ENVIRONMENT: 'Environment',
+      ALERT_GROUP: 'Alert Group',
+      K8S_NAMESPACE: 'Kubernetes Namespace',
+      TASK_GROUP: 'Task Group'
+    }
+  },
   list: {
     create_project: 'Create Project',
     edit_project: 'Edit Project',
@@ -93,6 +121,8 @@ export default {
     tree_limit: 'Limit Size',
     batch_copy: 'Batch Copy',
     batch_delete: 'Batch Delete',
+    view_version: 'View',
+    version_preview: 'V{version} (Read-only)',
     version_info: 'Version Info',
     version: 'Version',
     file_upload: 'File Upload',
@@ -249,6 +279,8 @@ export default {
       'The downstream dependent tasks exists. You can not delete the task.',
     warning_delete_scheduler_dependent_tasks_desc:
       'The downstream dependent tasks exists. Are you sure to delete the scheduler?',
+    load_details_failed: 'Unable to load workflow details',
+    back_to_workflow_list: 'Back to workflow list',
     request_failed: 'Request failed, please retry',
     warning_too_large_parallelism_number:
       'The parallelism number is too large. It is better not to be over 10.'

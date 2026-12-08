@@ -44,6 +44,7 @@ public class ApiConfig implements Validator {
 
     private String baseUrl;
     private String uiUrl;
+    private int rpcPort = 12346;
     private boolean auditEnable = false;
     private Duration sessionTimeout = Duration.ofHours(2);
 
@@ -60,12 +61,15 @@ public class ApiConfig implements Validator {
     public void validate(Object target, Errors errors) {
         validatePythonGateway(errors);
         validateSessionTimeout(errors);
+        if (rpcPort < 1 || rpcPort > 65535) {
+            errors.rejectValue("rpcPort", null, "must be between 1 and 65535");
+        }
         printConfig();
     }
 
     private void validatePythonGateway(Errors errors) {
-        if (pythonGateway.isEnabled() && StringUtils.isEmpty(pythonGateway.getAuthToken())) {
-            errors.rejectValue("pythonGateway.auth-token", null, "should not be empty when enabled is true");
+        if (pythonGateway.isEnabled() && StringUtils.isBlank(pythonGateway.getAuthToken())) {
+            errors.rejectValue("pythonGateway.auth-token", null, "should not be blank when enabled is true");
         }
     }
 
@@ -109,7 +113,7 @@ public class ApiConfig implements Validator {
         private int pythonPort = 25334;
         private int connectTimeout = 0;
         private int readTimeout = 0;
-        private String authToken = "jwUDzpLsNKEFER4*a8gruBH_GsAurNxU7A@Xc";
+        private String authToken;
     }
 
 }
