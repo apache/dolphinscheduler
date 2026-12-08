@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -113,6 +114,66 @@ public class CosStorageOperatorTest {
         ArgumentCaptor<ListObjectsRequest> requests = ArgumentCaptor.forClass(ListObjectsRequest.class);
         verify(mockCosClient, times(2)).listObjects(requests.capture());
         assertThat(requests.getAllValues().get(1).getMarker()).isEqualTo("marker-1");
+    }
+
+    private ObjectListing mockDeletionPage(List<COSObjectSummary> summaries, boolean truncated, String nextMarker) {
+        ObjectListing objectListing = mock(ObjectListing.class);
+        when(objectListing.getObjectSummaries()).thenReturn(summaries);
+        when(objectListing.isTruncated()).thenReturn(truncated);
+        lenient().when(objectListing.getNextMarker()).thenReturn(nextMarker);
+        return objectListing;
+    }
+
+    @Test
+    public void testDelete_recursive_deletesAllObjectsUnderPrefixAcrossPages() {
+        String directory = RESOURCE_DIR + "dir1";
+        ObjectListing firstPage = mockDeletionPage(
+                Arrays.asList(
+                        createSummary(directory + "/", 0L),
+                        createSummary(directory + "/a.sql", 1L)),
+                true, "marker-1");
+        ObjectListing lastPage = mockDeletionPage(
+                Collections.singletonList(createSummary(directory + "/sub/b.sql", 2L)),
+                false, null);
+        when(mockCosClient.listObjects(any(ListObjectsRequest.class))).thenReturn(firstPage, lastPage);
+
+        cosStorageOperator.delete(directory, true);
+
+        verify(mockCosClient).deleteObject("test-bucket", directory + "/");
+        verify(mockCosClient).deleteObject("test-bucket", directory + "/a.sql");
+        verify(mockCosClient).deleteObject("test-bucket", directory + "/sub/b.sql");
+
+        ArgumentCaptor<ListObjectsRequest> requests = ArgumentCaptor.forClass(ListObjectsRequest.class);
+        verify(mockCosClient, times(2)).listObjects(requests.capture());
+        assertThat(requests.getAllValues().get(0).getDelimiter()).isNull();
+        assertThat(requests.getAllValues().get(1).getMarker()).isEqualTo("marker-1");
+    }
+
+    @Test
+    public void testDelete_nonRecursive_deletesOnlyTheExactKey() {
+        String file = RESOURCE_DIR + "dir1/a.sql";
+
+        cosStorageOperator.delete(file, false);
+
+        verify(mockCosClient).deleteObject("test-bucket", file);
+        verify(mockCosClient, Mockito.never()).listObjects(any(ListObjectsRequest.class));
+    }
+
+    @Test
+    public void testDelete_recursive_dottedDirectoryNameDoesNotMatchSiblingPrefix() {
+        // "dir.1" has a file-extension-like suffix, so the directory heuristic misses it and no
+        // trailing slash gets added upstream. delete() must still anchor the listing prefix itself,
+        // otherwise this would also sweep up "dir.10/..." and "dir.1-backup/...".
+        String directory = RESOURCE_DIR + "dir.1";
+        ObjectListing onlyPage =
+                mockDeletionPage(Collections.singletonList(createSummary(directory + "/a.sql", 1L)), false, null);
+        when(mockCosClient.listObjects(any(ListObjectsRequest.class))).thenReturn(onlyPage);
+
+        cosStorageOperator.delete(directory, true);
+
+        ArgumentCaptor<ListObjectsRequest> requests = ArgumentCaptor.forClass(ListObjectsRequest.class);
+        verify(mockCosClient).listObjects(requests.capture());
+        assertThat(requests.getValue().getPrefix()).isEqualTo(directory + "/");
     }
 
     @Test

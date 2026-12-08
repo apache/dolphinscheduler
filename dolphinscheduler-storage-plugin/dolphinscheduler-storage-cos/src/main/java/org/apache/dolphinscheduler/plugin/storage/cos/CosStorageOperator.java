@@ -165,7 +165,30 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     @Override
     public void delete(String filePath, boolean recursive) {
         String cosKey = transformAbsolutePathToCOSKey(filePath);
+        if (recursive) {
+            // Anchor at a directory boundary so deleting "dir1" never matches "dir10"
+            deleteObjectsByPrefix(cosKey.endsWith("/") ? cosKey : cosKey + "/");
+            return;
+        }
         cosClient.deleteObject(bucketName, cosKey);
+    }
+
+    private void deleteObjectsByPrefix(String prefix) {
+        // No delimiter: list every object under the prefix at any depth, not just one level
+        String marker = null;
+        ObjectListing result;
+        do {
+            ListObjectsRequest request = new ListObjectsRequest();
+            request.setBucketName(bucketName);
+            request.setPrefix(prefix);
+            request.setMarker(marker);
+
+            result = cosClient.listObjects(request);
+            for (COSObjectSummary summary : result.getObjectSummaries()) {
+                cosClient.deleteObject(bucketName, summary.getKey());
+            }
+            marker = result.getNextMarker();
+        } while (result.isTruncated() && marker != null);
     }
 
     @SneakyThrows

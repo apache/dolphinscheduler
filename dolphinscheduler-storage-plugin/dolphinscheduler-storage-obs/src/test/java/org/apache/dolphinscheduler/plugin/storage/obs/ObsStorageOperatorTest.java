@@ -212,6 +212,66 @@ public class ObsStorageOperatorTest {
     }
 
     @Test
+    public void testDelete_recursive_deletesAllObjectsUnderPrefixAcrossPages() {
+        String directory = "tmp/dolphinscheduler/default/resources/dir1";
+        ObjectListing firstPage = mockDeletionPage(
+                Arrays.asList(
+                        createObsObject(directory + "/", 0L),
+                        createObsObject(directory + "/a.sql", 1L)),
+                true, "marker-1");
+        ObjectListing lastPage = mockDeletionPage(
+                Collections.singletonList(createObsObject(directory + "/sub/b.sql", 2L)),
+                false, null);
+        when(mockObsClient.listObjects(any(ListObjectsRequest.class))).thenReturn(firstPage, lastPage);
+
+        obsStorageOperator.delete(directory, true);
+
+        verify(mockObsClient).deleteObject("test-bucket", directory + "/");
+        verify(mockObsClient).deleteObject("test-bucket", directory + "/a.sql");
+        verify(mockObsClient).deleteObject("test-bucket", directory + "/sub/b.sql");
+
+        ArgumentCaptor<ListObjectsRequest> requests = ArgumentCaptor.forClass(ListObjectsRequest.class);
+        verify(mockObsClient, times(2)).listObjects(requests.capture());
+        assertThat(requests.getAllValues().get(0).getDelimiter()).isNull();
+        assertThat(requests.getAllValues().get(1).getMarker()).isEqualTo("marker-1");
+    }
+
+    private ObjectListing mockDeletionPage(List<ObsObject> objects, boolean truncated, String nextMarker) {
+        ObjectListing objectListing = mock(ObjectListing.class);
+        when(objectListing.getObjects()).thenReturn(objects);
+        when(objectListing.isTruncated()).thenReturn(truncated);
+        lenient().when(objectListing.getNextMarker()).thenReturn(nextMarker);
+        return objectListing;
+    }
+
+    @Test
+    public void testDelete_nonRecursive_deletesOnlyTheExactKey() {
+        String file = "tmp/dolphinscheduler/default/resources/dir1/a.sql";
+
+        obsStorageOperator.delete(file, false);
+
+        verify(mockObsClient).deleteObject("test-bucket", file);
+        verify(mockObsClient, Mockito.never()).listObjects(any(ListObjectsRequest.class));
+    }
+
+    @Test
+    public void testDelete_recursive_dottedDirectoryNameDoesNotMatchSiblingPrefix() {
+        // "dir.1" has a file-extension-like suffix, so the directory heuristic misses it and no
+        // trailing slash gets added upstream. delete() must still anchor the listing prefix itself,
+        // otherwise this would also sweep up "dir.10/..." and "dir.1-backup/...".
+        String directory = "tmp/dolphinscheduler/default/resources/dir.1";
+        ObjectListing onlyPage = mockDeletionPage(Collections.singletonList(createObsObject(directory + "/a.sql", 1L)),
+                false, null);
+        when(mockObsClient.listObjects(any(ListObjectsRequest.class))).thenReturn(onlyPage);
+
+        obsStorageOperator.delete(directory, true);
+
+        ArgumentCaptor<ListObjectsRequest> requests = ArgumentCaptor.forClass(ListObjectsRequest.class);
+        verify(mockObsClient).listObjects(requests.capture());
+        assertThat(requests.getValue().getPrefix()).isEqualTo(directory + "/");
+    }
+
+    @Test
     public void testListStorageEntity_lastPageOnly_requestsOnce() {
         ObjectListing onlyPage = mockObjectListing(
                 Collections.singletonList(
