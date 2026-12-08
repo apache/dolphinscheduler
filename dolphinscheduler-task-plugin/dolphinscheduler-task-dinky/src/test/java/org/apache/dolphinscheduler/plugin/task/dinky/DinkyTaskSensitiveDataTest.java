@@ -89,6 +89,8 @@ class DinkyTaskSensitiveDataTest {
             assertTrue(appender.list.get(0).getFormattedMessage().contains("secret/value:with;punctuation"));
             assertTrue(appender.list.get(1).getFormattedMessage().contains("access-secret!with,punctuation"));
             assertTrue(appender.list.get(1).getFormattedMessage().contains("secret/value:with;punctuation"));
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("ordinary-value"));
+            assertTrue(appender.list.get(1).getFormattedMessage().contains("ordinary-value"));
         } finally {
             logger.detachAppender(appender);
             appender.stop();
