@@ -61,6 +61,12 @@
         from
         t_ds_workflow_task_lineage
         where workflow_definition_code in (select code from t_ds_workflow_definition where project_code = #{projectCode})
+        union
+        select
+            <include refid="baseSql"/>
+        from
+        t_ds_workflow_task_lineage
+        where dept_project_code = #{projectCode}
     </select>
 
     <select id="queryWorkFlowLineageByCode" resultType="org.apache.dolphinscheduler.dao.entity.WorkFlowRelationDetail">
