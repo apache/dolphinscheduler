@@ -18,24 +18,30 @@
 package org.apache.dolphinscheduler.plugin.task.dinky;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
+import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
+import org.apache.dolphinscheduler.plugin.task.api.log.TaskLogMarkers;
+import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
-import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 class DinkyTaskSensitiveDataTest {
 
     @Test
-    void testMaskSensitiveLocalParamsInCopiedDinkyParameters() {
+    void testCredentialBearingLogsAreExcludedFromTaskInstanceLog() throws Exception {
         DinkyParameters parameters = new DinkyParameters();
         parameters.setAddress("http://localhost:8888");
         parameters.setTaskId("1");
@@ -59,36 +65,33 @@ class DinkyTaskSensitiveDataTest {
                         .value("ordinary-value")
                         .build()));
 
-        DinkyParameters logParameters = DinkyTask.copyAndMaskSensitiveParameters(parameters);
-        String maskedLog = JSONUtils.toPrettyJsonString(logParameters);
+        TaskExecutionContext context = new TaskExecutionContext();
+        context.setTaskParams(JSONUtils.toJsonString(parameters));
+        context.setPrepareParamsMap(Collections.emptyMap());
 
-        assertNotSame(parameters, logParameters);
-        assertTrue(maskedLog.contains("\"prop\" : \"access-key\""));
-        assertTrue(maskedLog.contains("\"prop\" : \"secret-key\""));
-        assertTrue(maskedLog.contains("\"value\" : \"******\""));
-        assertTrue(maskedLog.contains("\"ordinary-value\""));
-        assertEquals("access-secret!with,punctuation", parameters.getLocalParams().get(0).getValue());
-        assertEquals("secret/value:with;punctuation", parameters.getLocalParams().get(1).getValue());
-        assertEquals("ordinary-value", parameters.getLocalParams().get(2).getValue());
-        assertEquals("******", logParameters.getLocalParams().get(0).getValue());
-        assertEquals("******", logParameters.getLocalParams().get(1).getValue());
-    }
+        Logger logger = (Logger) LoggerFactory.getLogger(DinkyTask.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            DinkyTask task = new DinkyTask(context);
+            task.init();
 
-    @Test
-    void testMaskSensitiveVariablesInCopyAndPreserveValuesForDinky() {
-        Map<String, String> variables = new HashMap<>();
-        variables.put("accessKeyId", "AKIA:secret,with!punctuation");
-        variables.put("secret.access.key", "another/secret:value;with,punctuation");
-        variables.put("username", "ordinary-value");
+            Method generateVariables = DinkyTask.class.getDeclaredMethod("generateVariables");
+            generateVariables.setAccessible(true);
+            generateVariables.invoke(task);
 
-        Map<String, String> logVariables = DinkyTask.copyAndMaskSensitiveVariables(variables);
-
-        assertNotSame(variables, logVariables);
-        assertEquals("******", logVariables.get("accessKeyId"));
-        assertEquals("******", logVariables.get("secret.access.key"));
-        assertEquals("ordinary-value", logVariables.get("username"));
-        assertEquals("AKIA:secret,with!punctuation", variables.get("accessKeyId"));
-        assertEquals("another/secret:value;with,punctuation", variables.get("secret.access.key"));
-        assertEquals("ordinary-value", variables.get("username"));
+            assertEquals(2, appender.list.size());
+            for (ILoggingEvent event : appender.list) {
+                assertTrue(event.getMarker().contains(TaskLogMarkers.excludeInTaskLog()));
+            }
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("access-secret!with,punctuation"));
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("secret/value:with;punctuation"));
+            assertTrue(appender.list.get(1).getFormattedMessage().contains("access-secret!with,punctuation"));
+            assertTrue(appender.list.get(1).getFormattedMessage().contains("secret/value:with;punctuation"));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 }
