@@ -165,8 +165,12 @@ public class SqlTask extends AbstractTask {
      * A misconfigured value (missing, malformed, zero or negative) is meant to fail fast
      * during worker/api startup, instead of surfacing as a dispatch retry loop when a task
      * executor is constructed. Retains the property name and the invalid value in the error.
+     * <p>
+     * Called from the {@link SqlTaskChannel} constructor, which is built once per process when
+     * the task plugin is loaded, so the check runs before any SQL task can be accepted. Kept
+     * package-private to avoid widening the public API of {@code SqlTask}.
      */
-    public static void validateQueryMaxRows() {
+    static void validateQueryMaxRows() {
         readQueryMaxRows();
     }
 

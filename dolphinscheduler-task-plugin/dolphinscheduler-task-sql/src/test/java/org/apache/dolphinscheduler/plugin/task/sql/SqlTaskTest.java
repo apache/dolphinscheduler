@@ -1110,13 +1110,14 @@ class SqlTaskTest {
     @Test
     void testQueryMaxRowsRejectedAtPluginLoad() {
         // A worker configured with an invalid value must fail while the SQL task plugin
-        // is loaded at startup, before it can accept any SQL task.
+        // is loaded at startup, before it can accept any SQL task. TaskPluginManager builds
+        // the channel once per process at load time, so constructing it is the load point.
         try (MockedStatic<PropertyUtils> propertyUtils = Mockito.mockStatic(PropertyUtils.class)) {
             propertyUtils.when(() -> PropertyUtils.getString("sql.task.query.max.rows"))
                     .thenReturn("0");
             IllegalArgumentException exception =
                     Assertions.assertThrows(IllegalArgumentException.class,
-                            () -> new SqlTaskChannelFactory().create());
+                            () -> new SqlTaskChannel());
             Assertions.assertEquals(
                     "Property sql.task.query.max.rows must be a positive integer, but got: 0",
                     exception.getMessage());
@@ -1128,7 +1129,7 @@ class SqlTaskTest {
         try (MockedStatic<PropertyUtils> propertyUtils = Mockito.mockStatic(PropertyUtils.class)) {
             propertyUtils.when(() -> PropertyUtils.getString("sql.task.query.max.rows"))
                     .thenReturn("7");
-            Assertions.assertNotNull(new SqlTaskChannelFactory().create());
+            Assertions.assertNotNull(new SqlTaskChannel());
         }
     }
 
