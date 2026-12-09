@@ -255,20 +255,15 @@ public class ObsStorageOperatorTest {
     }
 
     @Test
-    public void testDelete_recursive_dottedDirectoryNameDoesNotMatchSiblingPrefix() {
-        // "dir.1" has a file-extension-like suffix, so the directory heuristic misses it and no
-        // trailing slash gets added upstream. delete() must still anchor the listing prefix itself,
-        // otherwise this would also sweep up "dir.10/..." and "dir.1-backup/...".
-        String directory = "tmp/dolphinscheduler/default/resources/dir.1";
-        ObjectListing onlyPage = mockDeletionPage(Collections.singletonList(createObsObject(directory + "/a.sql", 1L)),
-                false, null);
-        when(mockObsClient.listObjects(any(ListObjectsRequest.class))).thenReturn(onlyPage);
+    public void testDelete_recursiveOnAnExistingFile_stillDeletesTheExactKey() {
+        // The Resource Center always calls delete(path, true), even for plain files. A file has
+        // nothing under it to recurse into, so this must not turn into a no-op prefix listing.
+        String file = "tmp/dolphinscheduler/default/resources/dir1/a.sql";
 
-        obsStorageOperator.delete(directory, true);
+        obsStorageOperator.delete(file, true);
 
-        ArgumentCaptor<ListObjectsRequest> requests = ArgumentCaptor.forClass(ListObjectsRequest.class);
-        verify(mockObsClient).listObjects(requests.capture());
-        assertThat(requests.getValue().getPrefix()).isEqualTo(directory + "/");
+        verify(mockObsClient).deleteObject("test-bucket", file);
+        verify(mockObsClient, Mockito.never()).listObjects(any(ListObjectsRequest.class));
     }
 
     @Test

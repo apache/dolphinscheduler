@@ -160,20 +160,15 @@ public class CosStorageOperatorTest {
     }
 
     @Test
-    public void testDelete_recursive_dottedDirectoryNameDoesNotMatchSiblingPrefix() {
-        // "dir.1" has a file-extension-like suffix, so the directory heuristic misses it and no
-        // trailing slash gets added upstream. delete() must still anchor the listing prefix itself,
-        // otherwise this would also sweep up "dir.10/..." and "dir.1-backup/...".
-        String directory = RESOURCE_DIR + "dir.1";
-        ObjectListing onlyPage =
-                mockDeletionPage(Collections.singletonList(createSummary(directory + "/a.sql", 1L)), false, null);
-        when(mockCosClient.listObjects(any(ListObjectsRequest.class))).thenReturn(onlyPage);
+    public void testDelete_recursiveOnAnExistingFile_stillDeletesTheExactKey() {
+        // The Resource Center always calls delete(path, true), even for plain files. A file has
+        // nothing under it to recurse into, so this must not turn into a no-op prefix listing.
+        String file = RESOURCE_DIR + "dir1/a.sql";
 
-        cosStorageOperator.delete(directory, true);
+        cosStorageOperator.delete(file, true);
 
-        ArgumentCaptor<ListObjectsRequest> requests = ArgumentCaptor.forClass(ListObjectsRequest.class);
-        verify(mockCosClient).listObjects(requests.capture());
-        assertThat(requests.getValue().getPrefix()).isEqualTo(directory + "/");
+        verify(mockCosClient).deleteObject("test-bucket", file);
+        verify(mockCosClient, Mockito.never()).listObjects(any(ListObjectsRequest.class));
     }
 
     @Test

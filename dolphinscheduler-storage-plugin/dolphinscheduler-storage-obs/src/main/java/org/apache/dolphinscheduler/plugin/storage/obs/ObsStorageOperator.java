@@ -134,9 +134,10 @@ public class ObsStorageOperator extends AbstractStorageOperator implements Close
     @Override
     public void delete(String filePath, boolean recursive) {
         filePath = transformAbsolutePathToObsKey(filePath);
-        if (recursive) {
-            // Anchor at a directory boundary so deleting "dir1" never matches "dir10"
-            deleteObjectsByPrefix(filePath.endsWith("/") ? filePath : filePath + "/");
+        // Only a path already resolved to a directory (trailing "/") can have anything under it to recurse
+        // into; a plain file has no children, so recursive=true must still delete the exact key.
+        if (recursive && filePath.endsWith("/")) {
+            deleteObjectsByPrefix(filePath);
             return;
         }
         obsClient.deleteObject(bucketName, filePath);

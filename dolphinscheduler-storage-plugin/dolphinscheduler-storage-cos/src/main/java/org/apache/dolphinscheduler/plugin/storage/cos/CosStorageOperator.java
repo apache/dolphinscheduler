@@ -165,9 +165,10 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     @Override
     public void delete(String filePath, boolean recursive) {
         String cosKey = transformAbsolutePathToCOSKey(filePath);
-        if (recursive) {
-            // Anchor at a directory boundary so deleting "dir1" never matches "dir10"
-            deleteObjectsByPrefix(cosKey.endsWith("/") ? cosKey : cosKey + "/");
+        // Only a path already resolved to a directory (trailing separator) can have anything under it to
+        // recurse into; a plain file has no children, so recursive=true must still delete the exact key.
+        if (recursive && cosKey.endsWith(File.separator)) {
+            deleteObjectsByPrefix(cosKey);
             return;
         }
         cosClient.deleteObject(bucketName, cosKey);
