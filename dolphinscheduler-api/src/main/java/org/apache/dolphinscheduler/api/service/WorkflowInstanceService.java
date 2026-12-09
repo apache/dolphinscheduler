@@ -21,7 +21,6 @@ import org.apache.dolphinscheduler.api.dto.gantt.GanttDto;
 import org.apache.dolphinscheduler.api.dto.workflowInstance.WorkflowInstanceTaskListDTO;
 import org.apache.dolphinscheduler.api.dto.workflowInstance.WorkflowInstanceVariablesDTO;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.WorkflowInstanceSummaryVO;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -71,18 +70,18 @@ public interface WorkflowInstanceService {
      * @param otherParamsJson   otherParamsJson handle other params
      * @return workflow instance list
      */
-    Result<PageInfo<WorkflowInstanceSummaryVO>> queryWorkflowInstanceList(User loginUser,
-                                                                          long projectCode,
-                                                                          long workflowDefinitionCode,
-                                                                          String startDate,
-                                                                          String endDate,
-                                                                          String searchVal,
-                                                                          String executorName,
-                                                                          WorkflowExecutionStatus stateType,
-                                                                          String host,
-                                                                          String otherParamsJson,
-                                                                          Integer pageNo,
-                                                                          Integer pageSize);
+    PageInfo<WorkflowInstanceSummaryVO> queryWorkflowInstanceList(User loginUser,
+                                                                  long projectCode,
+                                                                  long workflowDefinitionCode,
+                                                                  String startDate,
+                                                                  String endDate,
+                                                                  String searchVal,
+                                                                  String executorName,
+                                                                  WorkflowExecutionStatus stateType,
+                                                                  String host,
+                                                                  String otherParamsJson,
+                                                                  Integer pageNo,
+                                                                  Integer pageSize);
 
     /**
      * query task list by workflow instance id

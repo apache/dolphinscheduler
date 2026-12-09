@@ -37,6 +37,7 @@ import org.apache.dolphinscheduler.api.service.impl.LoggerServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowDefinitionServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowInstanceServiceImpl;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
@@ -403,112 +404,83 @@ public class WorkflowInstanceServiceTest {
     public void testQueryWorkflowInstanceList() {
         long projectCode = 1L;
         User loginUser = getAdminUser();
-        Project project = getProject(projectCode);
-
-        // project auth fail
-        doThrow(new ServiceException())
-                .when(projectService)
-                .checkProjectPermission(loginUser, projectCode, ProjectPermission.VIEW);
-        assertThrows(ServiceException.class, () -> {
-            workflowInstanceService.queryWorkflowInstanceList(
-                    loginUser,
-                    projectCode,
-                    46,
-                    "2020-01-01 00:00:00",
-                    "2020-01-02 00:00:00",
-                    "",
-                    "test_user",
-                    WorkflowExecutionStatus.RUNNING_EXECUTION,
-                    "192.168.xx.xx",
-                    "",
-                    1,
-                    10);
-        });
-
-        Date start = DateUtils.stringToDate("2020-01-01 00:00:00");
-        Date end = DateUtils.stringToDate("2020-01-02 00:00:00");
-        WorkflowInstance workflowInstance = getProcessInstance();
+        User executor = new User();
+        executor.setId(42);
+        executor.setUserName("workflow-executor");
+        String startDate = "2020-01-01 00:00:00";
+        String endDate = "2020-01-02 00:00:00";
         WorkflowInstanceSummaryDto summaryDto = getWorkflowInstanceSummaryDto();
-        List<WorkflowInstanceSummaryDto> workflowInstanceList = new ArrayList<>();
-        Page<WorkflowInstanceSummaryDto> pageReturn = new Page<>(1, 10);
-        workflowInstanceList.add(summaryDto);
-        pageReturn.setRecords(workflowInstanceList);
-
-        // data parameter check
-        when(projectDao.queryByCode(projectCode)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkProjectPermission(Mockito.any(), Mockito.any(Project.class),
-                eq(ProjectPermission.VIEW));
-        when(workflowDefinitionDao.queryById(Mockito.any())).thenReturn(getProcessDefinition());
-        when(workflowInstanceDao.queryWorkflowInstanceListPaging(Mockito.any(Page.class), Mockito.any(),
-                Mockito.any(),
-                Mockito.any(), Mockito.any(), Mockito.any(),
-                eq("192.168.xx.xx"), Mockito.any(), Mockito.any())).thenReturn(pageReturn);
-        assertThrows(ServiceException.class, () -> workflowInstanceService.queryWorkflowInstanceList(
-                loginUser,
-                projectCode,
-                1,
-                "20200101 00:00:00",
-                "20200102 00:00:00",
-                "",
-                loginUser.getUserName(),
-                WorkflowExecutionStatus.RUNNING_EXECUTION,
-                "192.168.xx.xx",
-                "",
-                1,
-                10));
-
-        // project auth success
-        doNothing().when(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.VIEW);
-        when(usersService.queryUser(loginUser.getId())).thenReturn(loginUser);
-        when(usersService.getUserIdByName(loginUser.getUserName())).thenReturn(loginUser.getId());
+        summaryDto.setExecutorId(executor.getId());
+        summaryDto.setState(WorkflowExecutionStatus.SUCCESS);
+        summaryDto.setStartTime(new Date(0L));
+        summaryDto.setEndTime(new Date(65_000L));
+        Page<WorkflowInstanceSummaryDto> pageReturn = new Page<>(2, 10, 11);
+        pageReturn.setRecords(Collections.singletonList(summaryDto));
         when(workflowInstanceDao.queryWorkflowInstanceListPaging(
-                Mockito.any(Page.class),
-                eq(project.getCode()),
-                eq(1L),
-                eq(""),
-                eq(""),
-                Mockito.any(),
-                eq("192.168.xx.xx"),
-                eq(start),
-                eq(end)))
+                Mockito.argThat(page -> page.getCurrent() == 2 && page.getSize() == 10),
+                eq(projectCode), eq(46L), eq("test"), eq(executor.getUserName()),
+                Mockito.eq(new int[]{WorkflowExecutionStatus.SUCCESS.getCode()}), eq("192.168.xx.xx"),
+                eq(DateUtils.stringToDate(startDate)), eq(DateUtils.stringToDate(endDate))))
                         .thenReturn(pageReturn);
-        when(usersService.queryUser(workflowInstance.getExecutorId())).thenReturn(loginUser);
+        when(usersService.queryUser(Collections.singletonList(executor.getId())))
+                .thenReturn(Collections.singletonList(executor));
 
-        Result successRes =
-                workflowInstanceService.queryWorkflowInstanceList(loginUser, projectCode, 1, "2020-01-01 00:00:00",
-                        "2020-01-02 00:00:00", "", loginUser.getUserName(), WorkflowExecutionStatus.RUNNING_EXECUTION,
-                        "192.168.xx.xx", "", 1, 10);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) successRes.getCode());
+        PageInfo<WorkflowInstanceSummaryVO> pageInfo = workflowInstanceService.queryWorkflowInstanceList(
+                loginUser, projectCode, 46L, startDate, endDate, "test", executor.getUserName(),
+                WorkflowExecutionStatus.SUCCESS, "192.168.xx.xx", "", 2, 10);
 
-        // data parameter empty
-        when(workflowInstanceDao.queryWorkflowInstanceListPaging(Mockito.any(Page.class), eq(project.getCode()),
-                eq(1L), eq(""), eq(""), Mockito.any(),
-                eq("192.168.xx.xx"), eq(null), eq(null))).thenReturn(pageReturn);
-        successRes = workflowInstanceService.queryWorkflowInstanceList(loginUser, projectCode, 1, "",
-                "", "", loginUser.getUserName(), WorkflowExecutionStatus.RUNNING_EXECUTION,
-                "192.168.xx.xx", "", 1, 10);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) successRes.getCode());
+        verify(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.VIEW);
+        Assertions.assertEquals(11, pageInfo.getTotal());
+        Assertions.assertEquals(2, pageInfo.getCurrentPage());
+        Assertions.assertEquals(10, pageInfo.getPageNo());
+        Assertions.assertEquals(10, pageInfo.getPageSize());
+        Assertions.assertEquals(1, pageInfo.getTotalList().size());
+        WorkflowInstanceSummaryVO summary = pageInfo.getTotalList().get(0);
+        Assertions.assertEquals(summaryDto.getId(), summary.getId());
+        Assertions.assertEquals(summaryDto.getName(), summary.getName());
+        Assertions.assertEquals(executor.getUserName(), summary.getExecutorName());
+        Assertions.assertEquals("1m 5s", summary.getDuration());
+    }
 
-        // executor null
-        when(usersService.queryUser(loginUser.getId())).thenReturn(null);
-        when(usersService.getUserIdByName(loginUser.getUserName())).thenReturn(-1);
-        Result executorExistRes =
-                workflowInstanceService.queryWorkflowInstanceList(loginUser, projectCode, 1, "2020-01-01 00:00:00",
-                        "2020-01-02 00:00:00", "", "admin", WorkflowExecutionStatus.RUNNING_EXECUTION,
-                        "192.168.xx.xx", "", 1, 10);
+    @Test
+    public void testQueryWorkflowInstanceListWithEmptyDatesAndMissingExecutor() {
+        User loginUser = getAdminUser();
+        WorkflowInstanceSummaryDto summaryDto = getWorkflowInstanceSummaryDto();
+        summaryDto.setExecutorId(42);
+        Page<WorkflowInstanceSummaryDto> pageReturn = new Page<>(1, 10, 1);
+        pageReturn.setRecords(Collections.singletonList(summaryDto));
+        when(workflowInstanceDao.queryWorkflowInstanceListPaging(
+                Mockito.any(Page.class), eq(1L), eq(0L), eq(""), eq(""), eq(null), eq(null), eq(null), eq(null)))
+                        .thenReturn(pageReturn);
+        when(usersService.queryUser(Collections.singletonList(42))).thenReturn(Collections.emptyList());
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) executorExistRes.getCode());
+        PageInfo<WorkflowInstanceSummaryVO> pageInfo = workflowInstanceService.queryWorkflowInstanceList(
+                loginUser, 1L, 0L, "", "", "", "", null, null, "", 1, 10);
 
-        // executor name empty
-        when(workflowInstanceDao.queryWorkflowInstanceListPaging(Mockito.any(Page.class), eq(project.getCode()),
-                eq(1L), eq(""), eq("admin"), Mockito.any(),
-                eq("192.168.xx.xx"), eq(start), eq(end))).thenReturn(pageReturn);
-        Result executorEmptyRes =
-                workflowInstanceService.queryWorkflowInstanceList(loginUser, projectCode, 1, "2020-01-01 00:00:00",
-                        "2020-01-02 00:00:00", "", "", WorkflowExecutionStatus.RUNNING_EXECUTION,
-                        "192.168.xx.xx", "", 1, 10);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) executorEmptyRes.getCode());
+        Assertions.assertEquals(1, pageInfo.getTotal());
+        Assertions.assertEquals(1, pageInfo.getTotalList().size());
+        Assertions.assertNull(pageInfo.getTotalList().get(0).getExecutorName());
+    }
 
+    @Test
+    public void testQueryWorkflowInstanceListRejectsInvalidDate() {
+        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                () -> workflowInstanceService.queryWorkflowInstanceList(
+                        getAdminUser(), 1L, 46L, "20200101 00:00:00", "2020-01-02 00:00:00",
+                        "", "", null, null, "", 1, 10));
+        Mockito.verifyNoInteractions(workflowInstanceDao);
+    }
+
+    @Test
+    public void testQueryWorkflowInstanceListRejectsUserWithoutViewPermission() {
+        User loginUser = getAdminUser();
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, loginUser.getUserName(), 1L))
+                .when(projectService).checkProjectPermission(loginUser, 1L, ProjectPermission.VIEW);
+
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
+                () -> workflowInstanceService.queryWorkflowInstanceList(
+                        loginUser, 1L, 46L, "", "", "", "", null, null, "", 1, 10));
+        Mockito.verifyNoInteractions(workflowInstanceDao);
     }
 
     @Test
