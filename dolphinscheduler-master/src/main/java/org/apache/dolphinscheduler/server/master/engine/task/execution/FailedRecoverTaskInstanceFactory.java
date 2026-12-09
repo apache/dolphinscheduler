@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.server.master.engine.task.execution;
 
 import org.apache.dolphinscheduler.common.enums.Flag;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
@@ -47,6 +48,9 @@ public class FailedRecoverTaskInstanceFactory
         final TaskInstance needRecoverTaskInstance = builder.needRecoverTaskInstance;
         final TaskInstance taskInstance = cloneTaskInstance(needRecoverTaskInstance);
         taskInstance.setId(null);
+        taskInstance.setTaskDefinitionLogId(builder.taskDefinition.getId());
+        taskInstance.setTaskDefinitionVersion(builder.taskDefinition.getVersion());
+        taskInstance.setTaskParams(builder.taskDefinition.getTaskParams());
         taskInstance.setState(TaskExecutionStatus.SUBMITTED_SUCCESS);
         taskInstance.setHost(null);
         taskInstance.setVarPool(null);
@@ -72,6 +76,7 @@ public class FailedRecoverTaskInstanceFactory
         private final FailedRecoverTaskInstanceFactory failedRecoverTaskInstanceFactory;
 
         private TaskInstance needRecoverTaskInstance;
+        private TaskDefinition taskDefinition;
 
         public FailedRecoverTaskInstanceBuilder(FailedRecoverTaskInstanceFactory failedRecoverTaskInstanceFactory) {
             this.failedRecoverTaskInstanceFactory = failedRecoverTaskInstanceFactory;
@@ -79,6 +84,11 @@ public class FailedRecoverTaskInstanceFactory
 
         public FailedRecoverTaskInstanceBuilder withTaskInstance(TaskInstance needRecoverTaskInstance) {
             this.needRecoverTaskInstance = needRecoverTaskInstance;
+            return this;
+        }
+
+        public FailedRecoverTaskInstanceBuilder withTaskDefinition(TaskDefinition taskDefinition) {
+            this.taskDefinition = taskDefinition;
             return this;
         }
 

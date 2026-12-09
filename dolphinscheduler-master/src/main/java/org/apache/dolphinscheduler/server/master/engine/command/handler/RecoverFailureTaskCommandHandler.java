@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.server.master.engine.command.handler;
 import org.apache.dolphinscheduler.common.enums.CommandType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.dao.entity.Command;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
@@ -198,7 +199,8 @@ public class RecoverFailureTaskCommandHandler extends AbstractCommandHandler {
                 continue;
             }
             if (isTaskNeedRecreate(taskInstance)) {
-                taskInstanceMap.put(task, createRecreatedTaskInstance(taskInstance));
+                taskInstanceMap.put(task,
+                        createRecreatedTaskInstance(taskInstance, workflowGraph.getTaskNodeByName(task)));
             }
         }
         return new ArrayList<>(taskInstanceMap.values());
@@ -216,9 +218,11 @@ public class RecoverFailureTaskCommandHandler extends AbstractCommandHandler {
                 || taskInstance.getState() == TaskExecutionStatus.KILL;
     }
 
-    private TaskInstance createRecreatedTaskInstance(final TaskInstance taskInstance) {
+    private TaskInstance createRecreatedTaskInstance(final TaskInstance taskInstance,
+                                                     final TaskDefinition taskDefinition) {
         return taskInstanceFactories.failedRecoverTaskInstanceFactory()
                 .builder()
+                .withTaskDefinition(taskDefinition)
                 .withTaskInstance(taskInstance)
                 .build();
     }

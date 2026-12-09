@@ -21,6 +21,7 @@ import static com.google.common.truth.Truth.assertThat;
 import static org.mockito.Mockito.verify;
 
 import org.apache.dolphinscheduler.common.enums.Flag;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
@@ -52,6 +53,7 @@ class FailedRecoverTaskInstanceFactoryTest {
 
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
+                .withTaskDefinition(new TaskDefinition())
                 .build();
 
         assertThat(taskInstance.getRetryTimes()).isEqualTo(0);
@@ -65,6 +67,7 @@ class FailedRecoverTaskInstanceFactoryTest {
 
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
+                .withTaskDefinition(new TaskDefinition())
                 .build();
 
         assertThat(taskInstance.getId()).isNull();
@@ -90,12 +93,37 @@ class FailedRecoverTaskInstanceFactoryTest {
 
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
+                .withTaskDefinition(new TaskDefinition())
                 .build();
 
         assertThat(taskInstance.getFlag()).isEqualTo(Flag.YES);
         assertThat(needRecoverTaskInstance.getFlag()).isEqualTo(Flag.NO);
         verify(taskInstanceDao).insert(taskInstance);
         verify(taskInstanceDao).updateById(needRecoverTaskInstance);
+    }
+
+    @Test
+    void testRecoveryAfterInstanceEditUsesTheExecutedSnapshot() {
+        TaskInstance failed = createExhaustedFailedTaskInstance();
+        failed.setTaskDefinitionLogId(101);
+        failed.setTaskDefinitionVersion(1);
+        failed.setTaskParams("old");
+        TaskDefinition edited = new TaskDefinition();
+        edited.setId(102);
+        edited.setVersion(2);
+        edited.setTaskParams("edited");
+
+        TaskInstance recovered = failedRecoverTaskInstanceFactory.builder()
+                .withTaskInstance(failed)
+                .withTaskDefinition(edited)
+                .build();
+
+        assertThat(recovered.getTaskDefinitionLogId()).isEqualTo(102);
+        assertThat(recovered.getTaskDefinitionVersion()).isEqualTo(2);
+        assertThat(recovered.getTaskParams()).isEqualTo("edited");
+        assertThat(failed.getTaskDefinitionLogId()).isEqualTo(101);
+        assertThat(failed.getTaskDefinitionVersion()).isEqualTo(1);
+        assertThat(failed.getTaskParams()).isEqualTo("old");
     }
 
     /**

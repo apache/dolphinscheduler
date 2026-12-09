@@ -122,6 +122,22 @@ class ProjectAuthorizationUpgradeIT {
             try (MockedStatic<SchemaUtils> schema = Mockito.mockStatic(SchemaUtils.class, Mockito.CALLS_REAL_METHODS)) {
                 schema.when(SchemaUtils::getAllSchemaList)
                         .thenReturn(Arrays.asList("3.4.3_schema", "3.5.0_schema"));
+                String relationColumns = " (project_code, workflow_definition_code, workflow_definition_version, "
+                        + "pre_task_code, pre_task_version, post_task_code, post_task_version, create_time, update_time) ";
+                jdbc.update("insert into t_ds_workflow_task_relation" + relationColumns
+                        + "values (200, 10, 2, 0, 0, 31, 1, current_timestamp, current_timestamp)");
+                jdbc.update("insert into t_ds_workflow_task_relation_log" + relationColumns
+                        + "values (200, 20, 1, 31, 1, 32, 1, current_timestamp, current_timestamp)");
+                IllegalStateException conflict = Assertions.assertThrows(IllegalStateException.class,
+                        manager::upgradeDolphinScheduler);
+                Assertions.assertEquals("Task code 31 belongs to multiple workflows (10 and 20). "
+                        + "Correct the workflow task relations before upgrading to 3.5.0.", conflict.getMessage());
+                Assertions.assertFalse(jdbc.queryForObject(
+                        "select count(*) > 0 from information_schema.tables where table_name = 't_ds_project_user_permission'",
+                        Boolean.class));
+                Assertions.assertEquals("3.4.3", jdbc.queryForObject("select version from t_ds_version", String.class));
+                jdbc.update("update t_ds_workflow_task_relation_log set workflow_definition_code = 10 "
+                        + "where workflow_definition_code = 20");
                 manager.upgradeDolphinScheduler();
 
                 Assertions.assertEquals("3.5.0", jdbc.queryForObject("select version from t_ds_version", String.class));
@@ -195,7 +211,7 @@ class ProjectAuthorizationUpgradeIT {
                     Assertions.assertTrue(grants.isAuthorized(200L, ProjectResourceType.WORKER_GROUP, "Workers"));
                     Assertions.assertTrue(grants.isAuthorized(200L, ProjectResourceType.WORKER_GROUP, "workers "));
                 }
-                Mockito.verify(upgradeDao).upgradeDolphinScheduler("3.5.0_schema");
+                Mockito.verify(upgradeDao, Mockito.times(2)).upgradeDolphinScheduler("3.5.0_schema");
                 Mockito.verify(upgradeDao, Mockito.never()).upgradeDolphinScheduler("3.4.3_schema");
             }
         }

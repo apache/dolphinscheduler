@@ -22,9 +22,14 @@ import static org.awaitility.Awaitility.await;
 
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
+import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
+import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 import org.apache.dolphinscheduler.extract.base.client.Clients;
 import org.apache.dolphinscheduler.extract.master.IWorkflowControlClient;
 import org.apache.dolphinscheduler.extract.master.transportor.workflow.WorkflowInstanceStopRequest;
@@ -32,19 +37,77 @@ import org.apache.dolphinscheduler.extract.master.transportor.workflow.WorkflowI
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 import org.apache.dolphinscheduler.server.master.AbstractMasterIntegrationTestCase;
 import org.apache.dolphinscheduler.server.master.integration.WorkflowTestCaseContext;
+import org.apache.dolphinscheduler.service.process.ProcessService;
 
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * The integration test for recover from failure tasks.
  */
 public class WorkflowInstanceRecoverFailureTaskTestCase extends AbstractMasterIntegrationTestCase {
+
+    @Autowired
+    private ProcessService processService;
+
+    @Autowired
+    private WorkflowInstanceDao workflowInstanceDao;
+
+    @Autowired
+    private TaskDefinitionDao taskDefinitionDao;
+
+    @Test
+    void recoverFailedTaskAfterEditingInstance() {
+        WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(
+                "/it/recover_failure_tasks/failure_workflow_with_two_serial_fake_task.yaml");
+        WorkflowDefinition workflow = context.getOneWorkflow();
+        WorkflowInstance instance = context.getWorkflowInstances().get(0);
+        TaskInstance failed = context.getTaskInstances().get(0);
+        User operator = new User();
+        operator.setId(instance.getExecutorId());
+        int editedVersion = processService.saveWorkflowDefine(operator, workflow, false, false);
+        workflow.setVersion(editedVersion);
+        List<TaskDefinitionLog> tasks = context.getTasks().stream().map(TaskDefinitionLog::new)
+                .collect(Collectors.toList());
+        String editedParams = "{\"localParams\":[{\"prop\":\"marker\",\"direct\":\"IN\","
+                + "\"type\":\"VARCHAR\",\"value\":\"edited\"}],\"varPool\":[],\"shellScript\":\"test '${marker}' = edited\"}";
+        tasks.get(0).setTaskParams(editedParams);
+        processService.saveTaskSnapshot(operator, workflow, tasks, false);
+        processService.saveTaskRelation(operator, workflow.getProjectCode(), workflow.getCode(), editedVersion,
+                context.getTaskRelations().stream().map(WorkflowTaskRelationLog::new).collect(Collectors.toList()),
+                false);
+        instance.setWorkflowDefinitionVersion(editedVersion);
+        workflowInstanceDao.updateById(instance);
+        int editedLogId = taskDefinitionDao.findTaskDefinition(workflow.getCode(), failed.getTaskCode(), editedVersion)
+                .getId();
+        assertThat(editedLogId).isNotEqualTo(failed.getTaskDefinitionLogId());
+
+        workflowOperator.recoverFailureTasks(instance.getId());
+
+        await().atMost(Duration.ofMinutes(1)).untilAsserted(() -> assertThat(repository
+                .queryWorkflowInstance(instance.getId()).getState()).isEqualTo(WorkflowExecutionStatus.SUCCESS));
+        assertThat(repository.queryTaskInstance(instance.getId()))
+                .filteredOn(t -> t.getTaskCode() == failed.getTaskCode())
+                .hasSize(2)
+                .anySatisfy(t -> {
+                    assertThat(t.getFlag()).isEqualTo(Flag.NO);
+                    assertThat(t.getTaskDefinitionLogId()).isEqualTo(failed.getTaskDefinitionLogId());
+                })
+                .anySatisfy(t -> {
+                    assertThat(t.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
+                    assertThat(t.getTaskDefinitionLogId()).isEqualTo(editedLogId);
+                    assertThat(t.getTaskDefinitionVersion()).isEqualTo(editedVersion);
+                    assertThat(t.getTaskParams()).isEqualTo(editedParams);
+                });
+        masterContainer.assertAllResourceReleased();
+    }
 
     @Test
     @DisplayName("Test recover from failure tasks")
