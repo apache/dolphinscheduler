@@ -74,31 +74,58 @@ class TaskGroupDaoImplTest extends BaseDaoTest {
     @Test
     void acquireTaskGroupSlot() {
         // Insert a full task group will acquire failed
-        TaskGroup taskGroup = createTaskGroup("testFull", 1, 1);
-        taskGroupDao.insert(taskGroup);
-        assertFalse(taskGroupDao.acquireTaskGroupSlot(taskGroup.getId()));
+        TaskGroup fullGroup = createTaskGroup("testFull", 1, 1);
+        taskGroupDao.insert(fullGroup);
+        assertFalse(taskGroupDao.acquireTaskGroupSlot(fullGroup.getId()));
 
-        taskGroup.setUseSize(0);
-        taskGroupDao.updateById(taskGroup);
-        assertTrue(taskGroupDao.acquireTaskGroupSlot(taskGroup.getId()));
+        TaskGroup emptyGroup = createTaskGroup("testNotFull", 0, 1);
+        taskGroupDao.insert(emptyGroup);
+        assertTrue(taskGroupDao.acquireTaskGroupSlot(emptyGroup.getId()));
 
-        taskGroup = taskGroupDao.queryById(taskGroup.getId());
-        assertEquals(1, taskGroup.getUseSize());
+        assertEquals(1, taskGroupDao.queryById(emptyGroup.getId()).getUseSize());
     }
 
     @Test
     void releaseTaskGroupSlot() {
         // Insert an empty task group will release failed
-        TaskGroup taskGroup = createTaskGroup("testEmpty", 0, 1);
+        TaskGroup emptyGroup = createTaskGroup("testEmpty", 0, 1);
+        taskGroupDao.insert(emptyGroup);
+        assertFalse(taskGroupDao.releaseTaskGroupSlot(emptyGroup.getId()));
+
+        TaskGroup usedGroup = createTaskGroup("testUsed", 1, 1);
+        taskGroupDao.insert(usedGroup);
+        assertTrue(taskGroupDao.releaseTaskGroupSlot(usedGroup.getId()));
+
+        assertEquals(0, taskGroupDao.queryById(usedGroup.getId()).getUseSize());
+    }
+
+    @Test
+    void amendTaskGroupUseSize() {
+        TaskGroup taskGroup = createTaskGroup("testAmend", 1, 3);
         taskGroupDao.insert(taskGroup);
-        assertFalse(taskGroupDao.releaseTaskGroupSlot(taskGroup.getId()));
+        int version = taskGroupDao.queryById(taskGroup.getId()).getVersion();
 
-        taskGroup.setUseSize(1);
-        taskGroupDao.updateById(taskGroup);
+        assertTrue(taskGroupDao.amendTaskGroupUseSize(taskGroup.getId(), version, 2));
+        TaskGroup amended = taskGroupDao.queryById(taskGroup.getId());
+        assertEquals(2, amended.getUseSize());
+        assertEquals(version + 1, amended.getVersion());
+
+        // A version read before the amendment, e.g. before a slot was acquired, must not overwrite.
+        assertFalse(taskGroupDao.amendTaskGroupUseSize(taskGroup.getId(), version, 2));
+        assertEquals(2, taskGroupDao.queryById(taskGroup.getId()).getUseSize());
+    }
+
+    @Test
+    void slotAcquireAndReleaseBumpVersion() {
+        TaskGroup taskGroup = createTaskGroup("testVersion", 0, 2);
+        taskGroupDao.insert(taskGroup);
+        int version = taskGroupDao.queryById(taskGroup.getId()).getVersion();
+
+        assertTrue(taskGroupDao.acquireTaskGroupSlot(taskGroup.getId()));
+        assertEquals(version + 1, taskGroupDao.queryById(taskGroup.getId()).getVersion());
+
         assertTrue(taskGroupDao.releaseTaskGroupSlot(taskGroup.getId()));
-
-        taskGroup = taskGroupDao.queryById(taskGroup.getId());
-        assertEquals(0, taskGroup.getUseSize());
+        assertEquals(version + 2, taskGroupDao.queryById(taskGroup.getId()).getVersion());
     }
 
     private TaskGroup createTaskGroup(String name, int useSize, int groupSize) {

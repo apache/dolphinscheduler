@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -235,6 +237,34 @@ class TaskGroupCoordinatorTest {
             taskGroupCoordinator.close();
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void amendTaskGroupUseSizeShouldWriteTheCountedValue() {
+        TaskGroup taskGroup = TaskGroup.builder().id(1).name("group").useSize(1).groupSize(3).version(5).build();
+        when(taskGroupDao.queryAllTaskGroups()).thenReturn(Collections.singletonList(taskGroup));
+        when(taskGroupQueueDao.countUsingTaskGroupQueueByGroupId(1)).thenReturn(2);
+        when(taskGroupDao.amendTaskGroupUseSize(1, 5, 2)).thenReturn(true);
+
+        ReflectionTestUtils.invokeMethod(taskGroupCoordinator, "amendTaskGroupUseSize");
+
+        verify(taskGroupDao).amendTaskGroupUseSize(1, 5, 2);
+        verify(taskGroupDao, never()).updateById(any(TaskGroup.class));
+    }
+
+    @Test
+    void amendTaskGroupUseSizeMustNotOverwriteConcurrentSlotAcquire() {
+        TaskGroup taskGroup = TaskGroup.builder().id(1).name("group").useSize(1).groupSize(3).version(5).build();
+        when(taskGroupDao.queryAllTaskGroups()).thenReturn(Collections.singletonList(taskGroup));
+        when(taskGroupQueueDao.countUsingTaskGroupQueueByGroupId(1)).thenReturn(2);
+        // A slot was acquired after the count, bumping the version, so the amend must lose and be dropped.
+        when(taskGroupDao.amendTaskGroupUseSize(1, 5, 2)).thenReturn(false);
+
+        ReflectionTestUtils.invokeMethod(taskGroupCoordinator, "amendTaskGroupUseSize");
+
+        verify(taskGroupDao).amendTaskGroupUseSize(1, 5, 2);
+        verify(taskGroupDao, never()).updateById(any(TaskGroup.class));
+        assertEquals(1, taskGroup.getUseSize());
     }
 
 }

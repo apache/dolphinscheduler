@@ -75,4 +75,8 @@ public interface TaskGroupMapper extends BaseMapper<TaskGroup> {
     int acquireTaskGroupSlot(@Param("id") Integer id);
 
     int releaseTaskGroupSlot(@Param("id") Integer id);
+
+    int amendTaskGroupUseSize(@Param("id") Integer id,
+                              @Param("expectVersion") Integer expectVersion,
+                              @Param("newUseSize") Integer newUseSize);
 }
