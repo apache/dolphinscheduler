@@ -81,7 +81,7 @@ public class AbsStorageOperator extends AbstractStorageOperator implements Close
     private final BlobServiceClient blobServiceClient;
 
     public AbsStorageOperator(AbsStorageProperties absStorageProperties) {
-        super(absStorageProperties.getResourceUploadPath(), FOLDER_SEPARATOR);
+        super(absStorageProperties.getResourceUploadPath());
         blobServiceClient = new BlobServiceClientBuilder()
                 .endpoint("https://" + absStorageProperties.getStorageAccountName() + ".blob.core.windows.net/")
                 .connectionString(absStorageProperties.getConnectionString())
