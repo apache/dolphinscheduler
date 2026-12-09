@@ -114,6 +114,24 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
         }
     }
 
+    /**
+     * Check that the resource exists as a file, not as a directory.
+     * <p> The typed existence check keeps the exact object key semantics, so a dotless object such as
+     * {@code README} is accepted while a same-name directory prefix does not satisfy it. Filesystem
+     * storages can hold real directories, and downloading one would copy the whole subtree before the
+     * response streaming fails, so the selected entry must be a file.
+     *
+     * @param resourceAbsolutePath the resource absolute path
+     */
+    public void exceptionResourceNotExistsAsFile(String resourceAbsolutePath) {
+        if (!storageOperator.existsForRecursiveDelete(resourceAbsolutePath, false)) {
+            throw new ServiceException("Thr resource is not exists: " + resourceAbsolutePath);
+        }
+        if (storageOperator.getStorageEntity(resourceAbsolutePath).isDirectory()) {
+            throw new ServiceException("The path is not a file: " + resourceAbsolutePath);
+        }
+    }
+
     public void exceptionResourceExists(String resourceAbsolutePath) {
         if (storageOperator.exists(resourceAbsolutePath)) {
             throw new ServiceException("The resource is already exist: " + resourceAbsolutePath);

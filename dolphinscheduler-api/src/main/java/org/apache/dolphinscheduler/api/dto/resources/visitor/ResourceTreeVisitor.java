@@ -95,7 +95,10 @@ public class ResourceTreeVisitor implements Visitor {
         boolean isRootNode = true;
         if (!Objects.equals(resource.getPfullName(), rootPath)) {
             for (StorageEntity parent : resourceList) {
-                if (Objects.equals(resource.getPfullName(), parent.getFullName())) {
+                // Children are only attached to directories, so a same-name file must not claim the
+                // entries below it: otherwise a storage that lists files only (such as S3) would drop
+                // them from the tree because their "parent" is a file that never receives children.
+                if (parent.isDirectory() && Objects.equals(resource.getPfullName(), parent.getFullName())) {
                     isRootNode = false;
                     break;
                 }

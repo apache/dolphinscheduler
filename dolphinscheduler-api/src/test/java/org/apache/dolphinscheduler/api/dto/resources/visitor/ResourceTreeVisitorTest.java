@@ -40,10 +40,11 @@ public class ResourceTreeVisitorTest {
         StorageEntity resource1 = new StorageEntity();
         resource1.setFullName("/default/a");
         resource1.setPfullName("/default");
+        resource1.setDirectory(true);
 
         StorageEntity resource2 = new StorageEntity();
-        resource1.setFullName("/default/a/a1.txt");
-        resource1.setPfullName("/default/a");
+        resource2.setFullName("/default/a/a1.txt");
+        resource2.setPfullName("/default/a");
 
         resourceList.add(resource1);
         resourceList.add(resource2);
@@ -60,10 +61,11 @@ public class ResourceTreeVisitorTest {
         StorageEntity resource1 = new StorageEntity();
         resource1.setFullName("/default/a");
         resource1.setPfullName("/default");
+        resource1.setDirectory(true);
 
         StorageEntity resource2 = new StorageEntity();
-        resource1.setFullName("/default/a/a1.txt");
-        resource1.setPfullName("/default/a");
+        resource2.setFullName("/default/a/a1.txt");
+        resource2.setPfullName("/default/a");
 
         resourceList.add(resource1);
         resourceList.add(resource2);
@@ -108,6 +110,24 @@ public class ResourceTreeVisitorTest {
         assertThat(directoryEntry.getKey()).isNotEqualTo(fileEntry.getKey());
         assertThat(rootEntries).extracting(ResourceComponent::getKey)
                 .containsExactly(readmePath + "/", readmePath);
+    }
+
+    @Test
+    public void filesOnlyListingKeepsFilesWithoutADirectoryParentReachable() {
+        String baseDirectory = "/tmp/dolphinscheduler/default/resources";
+        String readmePath = baseDirectory + "/catalog/README";
+        // A files-only listing (S3) has no directory entries, so catalog/README is a file and
+        // catalog/README/notes.sql only shares its path prefix with that file
+        List<StorageEntity> resourceList = Arrays.asList(
+                buildEntity(readmePath, baseDirectory + "/catalog", "README", false),
+                buildEntity(readmePath + "/notes.sql", readmePath, "notes.sql", false));
+
+        List<ResourceComponent> rootEntries = new ResourceTreeVisitor(resourceList).visit(baseDirectory).getChildren();
+
+        // the file cannot own the child, so the child must stay reachable as a root entry
+        assertThat(rootEntries)
+                .extracting(ResourceComponent::getFullName)
+                .containsExactlyInAnyOrder(readmePath, readmePath + "/notes.sql");
     }
 
     private StorageEntity buildEntity(String fullName, String pfullName, String fileName, boolean isDirectory) {

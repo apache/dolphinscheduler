@@ -38,8 +38,8 @@ public class DownloadFileDtoValidator extends AbstractResourceValidator<Download
 
         exceptionResourceAbsolutePathInvalidated(fileAbsolutePath);
         // A downloadable file can be dotless, such as README, so the exact object key is checked
-        // instead of the extension-based lookup, and the "must have an extension" rule is gone.
-        exceptionResourceNotExistsForRecursiveDelete(fileAbsolutePath, false);
+        // instead of the extension-based lookup, and a directory with the same path is rejected.
+        exceptionResourceNotExistsAsFile(fileAbsolutePath);
         exceptionUserNoResourcePermission(loginUser, fileAbsolutePath);
     }
 }

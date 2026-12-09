@@ -26,6 +26,7 @@ import org.apache.dolphinscheduler.api.dto.resources.DownloadFileDto;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
+import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
 
 import java.util.Locale;
@@ -72,6 +73,7 @@ class CosFileDownloadResourceCenterTest {
     @Test
     void downloadSucceedsForADotlessFile() {
         when(storageOperator.existsForRecursiveDelete(FILE_PATH, false)).thenReturn(true);
+        when(storageOperator.getStorageEntity(FILE_PATH)).thenReturn(fileEntity());
 
         assertDoesNotThrow(() -> downloadFileDtoValidator.validate(buildDto()));
         verify(storageOperator).existsForRecursiveDelete(FILE_PATH, false);
@@ -84,6 +86,14 @@ class CosFileDownloadResourceCenterTest {
         assertThrowServiceException(
                 "Internal Server Error: Thr resource is not exists: " + FILE_PATH,
                 () -> downloadFileDtoValidator.validate(buildDto()));
+    }
+
+    private StorageEntity fileEntity() {
+        return StorageEntity.builder()
+                .fullName(FILE_PATH)
+                .fileName("README")
+                .isDirectory(false)
+                .build();
     }
 
     private DownloadFileDto buildDto() {
