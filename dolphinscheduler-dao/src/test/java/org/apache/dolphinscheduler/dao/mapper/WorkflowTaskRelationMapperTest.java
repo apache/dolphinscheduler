@@ -104,18 +104,22 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
         insertWorkflow(400L, 7);
         insertWorkflow(500L, 8);
         insertWorkflow(600L, 9);
-        insertTaskDefinitionLog(1, "DEPENDENT", "{\"upstream\":301}");
-        insertTaskDefinitionLog(2, "DEPENDENT", "{\"upstream\":401}");
-        insertTaskDefinitionLog(3, "SHELL", "{}");
-        insertTaskDefinitionLog(4, "DEPENDENT", "{\"upstream\":501}");
-        insertRelation(100L, 4, 11L, 1);
-        insertRelation(100L, 4, 22L, 1);
-        insertRelation(200L, 5, 0L, 2);
-        insertRelation(300L, 6, 0L, 3);
-        insertRelation(400L, 7, 0L, 5);
+        insertTaskDefinitionLog(88L, 1, "DEPENDENT", "{\"upstream\":301}");
+        insertTaskDefinitionLog(88L, 2, "DEPENDENT", "{\"upstream\":401}");
+        insertTaskDefinitionLog(88L, 3, "SHELL", "{}");
+        insertTaskDefinitionLog(88L, 4, "DEPENDENT", "{\"upstream\":501}");
+        insertTaskDefinitionLog(11L, 1, "SHELL", "{}");
+        insertTaskDefinitionLog(22L, 1, "SHELL", "{}");
+        insertRelation(100L, 4, 0L, 0, 11L, 1);
+        insertRelation(100L, 4, 0L, 0, 22L, 1);
+        insertRelation(100L, 4, 11L, 1, 88L, 1);
+        insertRelation(100L, 4, 22L, 1, 88L, 1);
+        insertRelation(200L, 5, 0L, 0, 88L, 2);
+        insertRelation(300L, 6, 0L, 0, 88L, 3);
+        insertRelation(400L, 7, 0L, 0, 88L, 5);
         // Neither a different workflow version nor a different task version satisfies the current relation.
-        insertRelation(500L, 7, 0L, 2);
-        insertRelation(500L, 8, 0L, 3);
+        insertRelation(500L, 7, 0L, 0, 88L, 2);
+        insertRelation(500L, 8, 0L, 0, 88L, 3);
         workflowTaskRelationMapper.insert(WorkflowTaskRelation.builder()
                 .projectCode(1L)
                 .workflowDefinitionCode(500L)
@@ -147,9 +151,9 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
         Assertions.assertNotEquals(0, i);
     }
 
-    private void insertTaskDefinitionLog(int version, String taskType, String taskParams) {
+    private void insertTaskDefinitionLog(long taskCode, int version, String taskType, String taskParams) {
         TaskDefinitionLog taskDefinitionLog = new TaskDefinitionLog();
-        taskDefinitionLog.setCode(88L);
+        taskDefinitionLog.setCode(taskCode);
         taskDefinitionLog.setVersion(version);
         taskDefinitionLog.setProjectCode(1L);
         taskDefinitionLog.setTaskType(taskType);
@@ -169,13 +173,15 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
         workflowDefinitionMapper.insert(workflowDefinition);
     }
 
-    private void insertRelation(long workflowCode, int workflowVersion, long preTaskCode, int postTaskVersion) {
+    private void insertRelation(long workflowCode, int workflowVersion, long preTaskCode, int preTaskVersion,
+                                long postTaskCode, int postTaskVersion) {
         workflowTaskRelationLogMapper.insert(new WorkflowTaskRelationLog(WorkflowTaskRelation.builder()
                 .projectCode(1L)
                 .workflowDefinitionCode(workflowCode)
                 .workflowDefinitionVersion(workflowVersion)
                 .preTaskCode(preTaskCode)
-                .postTaskCode(88L)
+                .preTaskVersion(preTaskVersion)
+                .postTaskCode(postTaskCode)
                 .postTaskVersion(postTaskVersion)
                 .createTime(new Date())
                 .build()));

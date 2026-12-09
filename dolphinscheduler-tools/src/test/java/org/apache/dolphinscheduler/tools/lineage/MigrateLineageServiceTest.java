@@ -180,6 +180,28 @@ class MigrateLineageServiceTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"false, true", "true, true", "false, false", "true, false"})
+    void rejectsPredecessorMissingFromCurrentRelationLog(boolean rebuildLineage, boolean predecessorInRelationLog) {
+        insertDependentTask(1, dependencyParameters(301, 1));
+        insertTaskDefinition(22L, 1, "SHELL", "{}");
+        insertWorkflow(100L, 4);
+        insertRelation(100L, 3, 1, 1L);
+        insertRelation("t_ds_workflow_task_relation", 100L, 4, 22L, 1, 1L);
+        insertRelation("t_ds_workflow_task_relation_log", 100L, 4, 22L, 1, 1L);
+        String table = predecessorInRelationLog ? "t_ds_workflow_task_relation_log" : "t_ds_workflow_task_relation";
+        jdbcTemplate.update("update " + table + " set pre_task_code = 11, pre_task_version = 1 "
+                + "where workflow_definition_code = 100 and workflow_definition_version = 4 and post_task_code = 22");
+        insertCrossProjectLineage(300L);
+        List<WorkflowTaskLineage> existing = workflowTaskLineageDao.queryAll();
+
+        assertThatThrownBy(() -> migrateLineageService.migrateLineageOnce(rebuildLineage))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Missing workflow task relation log")
+                .hasMessageContaining("workflowCode=100, workflowVersion=4, taskCode=11, taskVersion=1");
+        assertThat(workflowTaskLineageDao.queryAll()).containsExactlyElementsOf(existing);
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {4, 5})
     void reconcilesSupersededLineageOnNormalRuns(int workflowVersion) {
         insertDependentTask(2, dependencyParameters(401, 1));

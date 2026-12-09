@@ -84,6 +84,7 @@
             <testResource>
                 <directory>../dolphinscheduler-dao/src/main/resources</directory>
                 <includes>
+                    <include>sql/dolphinscheduler_h2.sql</include>
                     <include>sql/dolphinscheduler_mysql.sql</include>
                     <include>sql/dolphinscheduler_postgresql.sql</include>
                     <include>sql/upgrade/3.5.0_schema/**</include>

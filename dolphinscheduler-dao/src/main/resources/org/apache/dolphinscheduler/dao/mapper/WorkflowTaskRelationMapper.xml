@@ -70,20 +70,40 @@
              and workflow.version = relation.workflow_definition_version
             where relation.post_task_code > 0
             union all
-            select distinct workflow.code, workflow.version,
-                            current_relation.post_task_code, current_relation.post_task_version, false
-            from t_ds_workflow_task_relation current_relation
-            join t_ds_workflow_definition workflow
-              on workflow.code = current_relation.workflow_definition_code
-             and workflow.version = current_relation.workflow_definition_version
-            where current_relation.post_task_code > 0
-              and not exists (
-                  select 1 from t_ds_workflow_task_relation_log relation
-                  where relation.workflow_definition_code = workflow.code
-                    and relation.workflow_definition_version = workflow.version
-                    and relation.post_task_code = current_relation.post_task_code
-                    and relation.post_task_version = current_relation.post_task_version
-              )
+            select distinct task_reference.workflow_definition_code, task_reference.workflow_definition_version,
+                            task_reference.task_code, task_reference.task_version, false
+            from (
+                select relation.workflow_definition_code, relation.workflow_definition_version,
+                       relation.pre_task_code as task_code, relation.pre_task_version as task_version
+                from t_ds_workflow_task_relation_log relation
+                join t_ds_workflow_definition workflow
+                  on workflow.code = relation.workflow_definition_code
+                 and workflow.version = relation.workflow_definition_version
+                where relation.pre_task_code > 0
+                union all
+                select relation.workflow_definition_code, relation.workflow_definition_version,
+                       relation.pre_task_code, relation.pre_task_version
+                from t_ds_workflow_task_relation relation
+                join t_ds_workflow_definition workflow
+                  on workflow.code = relation.workflow_definition_code
+                 and workflow.version = relation.workflow_definition_version
+                where relation.pre_task_code > 0
+                union all
+                select relation.workflow_definition_code, relation.workflow_definition_version,
+                       relation.post_task_code, relation.post_task_version
+                from t_ds_workflow_task_relation relation
+                join t_ds_workflow_definition workflow
+                  on workflow.code = relation.workflow_definition_code
+                 and workflow.version = relation.workflow_definition_version
+                where relation.post_task_code > 0
+            ) task_reference
+            where not exists (
+                select 1 from t_ds_workflow_task_relation_log relation
+                where relation.workflow_definition_code = task_reference.workflow_definition_code
+                  and relation.workflow_definition_version = task_reference.workflow_definition_version
+                  and relation.post_task_code = task_reference.task_code
+                  and relation.post_task_version = task_reference.task_version
+            )
             union all
             <!-- When the current relation table has no active DAG, old lineage can identify a missing task,
                  but the relation log still determines which version of that task is active. -->
