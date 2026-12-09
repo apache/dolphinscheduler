@@ -165,31 +165,7 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     @Override
     public void delete(String filePath, boolean recursive) {
         String cosKey = transformAbsolutePathToCOSKey(filePath);
-        // Only a path already resolved to a directory (trailing separator) can have anything under it to
-        // recurse into; a plain file has no children, so recursive=true must still delete the exact key.
-        if (recursive && cosKey.endsWith(File.separator)) {
-            deleteObjectsByPrefix(cosKey);
-            return;
-        }
         cosClient.deleteObject(bucketName, cosKey);
-    }
-
-    private void deleteObjectsByPrefix(String prefix) {
-        // No delimiter: list every object under the prefix at any depth, not just one level
-        String marker = null;
-        ObjectListing result;
-        do {
-            ListObjectsRequest request = new ListObjectsRequest();
-            request.setBucketName(bucketName);
-            request.setPrefix(prefix);
-            request.setMarker(marker);
-
-            result = cosClient.listObjects(request);
-            for (COSObjectSummary summary : result.getObjectSummaries()) {
-                cosClient.deleteObject(bucketName, summary.getKey());
-            }
-            marker = result.getNextMarker();
-        } while (result.isTruncated() && marker != null);
     }
 
     @SneakyThrows
@@ -261,45 +237,38 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
 
         String resourceAbsolutePath = path;
 
+        ListObjectsRequest request = new ListObjectsRequest();
+        request.setBucketName(bucketName);
+        request.setPrefix(resourceAbsolutePath);
+        request.setDelimiter(File.separator);
+
+        ObjectListing result = cosClient.listObjects(request);
         List<StorageEntity> storageEntitys = new ArrayList<>();
-        String marker = null;
-        ObjectListing result;
-        do {
-            ListObjectsRequest request = new ListObjectsRequest();
-            request.setBucketName(bucketName);
-            request.setPrefix(resourceAbsolutePath);
-            request.setDelimiter(File.separator);
-            request.setMarker(marker);
-
-            result = cosClient.listObjects(request);
-            // add directories
-            storageEntitys.addAll(result.getCommonPrefixes()
-                    .stream()
-                    .filter(x -> !resourceAbsolutePath.equals(x))
-                    .map(key -> {
-                        ObjectMetadata metadata = new ObjectMetadata();
-                        COSObject object = new COSObject();
-                        object.setObjectMetadata(metadata);
-                        object.setKey(key);
-                        return transformCOSObjectToStorageEntity(object);
-                    }).collect(Collectors.toList()));
-            // add files
-            storageEntitys.addAll(result.getObjectSummaries()
-                    .stream()
-                    .filter(x -> !x.getKey().endsWith(File.separator))
-                    .map((COSObjectSummary summary) -> {
-                        ObjectMetadata metadata = new ObjectMetadata();
-                        metadata.setContentLength(summary.getSize());
-                        metadata.setLastModified(summary.getLastModified());
-                        COSObject object = new COSObject();
-                        object.setObjectMetadata(metadata);
-                        object.setKey(summary.getKey());
-                        return transformCOSObjectToStorageEntity(object);
-                    })
-                    .collect(Collectors.toList()));
-
-            marker = result.getNextMarker();
-        } while (result.isTruncated() && marker != null);
+        // add directories
+        storageEntitys.addAll(result.getCommonPrefixes()
+                .stream()
+                .filter(x -> !resourceAbsolutePath.equals(x))
+                .map(key -> {
+                    ObjectMetadata metadata = new ObjectMetadata();
+                    COSObject object = new COSObject();
+                    object.setObjectMetadata(metadata);
+                    object.setKey(key);
+                    return transformCOSObjectToStorageEntity(object);
+                }).collect(Collectors.toList()));
+        // add files
+        storageEntitys.addAll(result.getObjectSummaries()
+                .stream()
+                .filter(x -> !x.getKey().endsWith(File.separator))
+                .map((COSObjectSummary summary) -> {
+                    ObjectMetadata metadata = new ObjectMetadata();
+                    metadata.setContentLength(summary.getSize());
+                    metadata.setLastModified(summary.getLastModified());
+                    COSObject object = new COSObject();
+                    object.setObjectMetadata(metadata);
+                    object.setKey(summary.getKey());
+                    return transformCOSObjectToStorageEntity(object);
+                })
+                .collect(Collectors.toList()));
         return storageEntitys;
     }
 
