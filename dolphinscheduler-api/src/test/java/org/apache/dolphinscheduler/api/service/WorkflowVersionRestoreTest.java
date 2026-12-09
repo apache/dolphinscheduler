@@ -50,9 +50,16 @@ import org.apache.dolphinscheduler.dao.mapper.WorkflowInstanceMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -218,6 +225,106 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
         Mockito.verifyNoInteractions(schedulerService);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anotherWorkflowCannotUseAnOwnedTask(boolean instanceOnly) {
+        int sourceVersion = instanceOnly ? saveInstanceWithNewTask() : 1;
+        long code = instanceOnly ? NEW_TASK_CODE : EXISTING_TASK_CODE;
+        String tasks = JSONUtils.toJsonString(Collections.singletonList(task(code, "overwritten")));
+        String edges = edgesForNewWorkflow(code);
+        ServiceException create = Assertions.assertThrows(ServiceException.class,
+                () -> createWorkflow("conflicting-workflow", edges, tasks));
+        Assertions.assertEquals(Status.CREATE_TASK_DEFINITION_ERROR.getCode(), create.getCode());
+
+        long otherTask = NEW_TASK_CODE + 1;
+        WorkflowDefinition other = createWorkflow("other-workflow", edgesForNewWorkflow(otherTask),
+                JSONUtils.toJsonString(Collections.singletonList(task(otherTask, "other"))));
+        ServiceException update = Assertions.assertThrows(ServiceException.class,
+                () -> workflowDefinitionService.updateWorkflowDefinition(user, PROJECT_CODE, other.getName(),
+                        other.getCode(), "", "[]", "[]", 0, edges, tasks, WorkflowExecutionTypeEnum.PARALLEL));
+        Assertions.assertEquals(Status.UPDATE_TASK_DEFINITION_ERROR.getCode(), update.getCode());
+        instance.setWorkflowDefinitionCode(other.getCode());
+        instance.setWorkflowDefinitionVersion(1);
+        workflowInstanceMapper.updateById(instance);
+        for (boolean sync : Arrays.asList(false, true)) {
+            ServiceException edit = Assertions.assertThrows(ServiceException.class,
+                    () -> workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(),
+                            edges, tasks, null, sync, "[]", "[]", 0));
+            Assertions.assertEquals(Status.UPDATE_TASK_DEFINITION_ERROR.getCode(), edit.getCode());
+        }
+        Assertions.assertNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(other.getCode(), code, 2));
+        Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(other.getCode()).getVersion());
+        Assertions.assertEquals(instanceOnly ? "new" : "existing",
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, code, sourceVersion).getName());
+        if (instanceOnly) {
+            Assertions.assertNull(taskDefinitionMapper.queryByCode(code));
+        } else {
+            Assertions.assertEquals("existing", taskDefinitionMapper.queryByCode(code).getName());
+        }
+    }
+
+    @Test
+    void deletingWorkflowRemovesItsInstanceOnlyTaskReservations() {
+        saveInstanceWithNewTask();
+        long otherCode = NEW_TASK_CODE + 1;
+        WorkflowDefinition other = createWorkflow("other-workflow", edgesForNewWorkflow(otherCode),
+                JSONUtils.toJsonString(Collections.singletonList(task(otherCode, "other"))));
+        workflowDefinitionService.deleteWorkflowDefinitionByCode(user, WORKFLOW_CODE);
+        Assertions.assertTrue(taskDefinitionMapper.queryTaskOwners(Arrays.asList(NEW_TASK_CODE, EXISTING_TASK_CODE))
+                .isEmpty());
+        Assertions.assertEquals(other.getCode(),
+                taskDefinitionMapper.queryByCode(otherCode).getWorkflowDefinitionCode());
+    }
+
+    @Test
+    void concurrentWorkflowsCannotClaimTheSameNewTask() throws Exception {
+        String tasks = JSONUtils.toJsonString(Collections.singletonList(task(NEW_TASK_CODE, "contended")));
+        String edges = edgesForNewWorkflow(NEW_TASK_CODE);
+        CyclicBarrier firstRead = new CyclicBarrier(2);
+        // Both transactions have observed that the task does not yet exist.
+        Mockito.doAnswer(invocation -> {
+            Assertions.assertEquals(0, jdbcTemplate.queryForObject(
+                    "select count(*) from t_ds_task_definition where code = ?", Integer.class, NEW_TASK_CODE));
+            firstRead.await(10, TimeUnit.SECONDS);
+            return Collections.emptyList();
+        }).when(taskDefinitionMapper).queryTaskOwners(Collections.singletonList(NEW_TASK_CODE));
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (String name : Arrays.asList("first-claim", "second-claim")) {
+                results.add(executor.submit(() -> {
+                    try {
+                        createWorkflow(name, edges, tasks);
+                        return true;
+                    } catch (ServiceException e) {
+                        Assertions.assertEquals(Status.CREATE_TASK_DEFINITION_ERROR.getCode(), e.getCode());
+                        return false;
+                    }
+                }));
+            }
+            Assertions.assertNotEquals(results.get(0).get(20, TimeUnit.SECONDS),
+                    results.get(1).get(20, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+        TaskDefinition current = taskDefinitionMapper.queryByCode(NEW_TASK_CODE);
+        Assertions.assertNotNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(
+                current.getWorkflowDefinitionCode(), NEW_TASK_CODE, 1));
+        Assertions.assertEquals(1, jdbcTemplate.queryForObject(
+                "select count(*) from t_ds_task_definition_log where code = ?", Integer.class, NEW_TASK_CODE));
+    }
+
+    private String edgesForNewWorkflow(long taskCode) {
+        WorkflowTaskRelationLog edge = relation(0, taskCode);
+        edge.setWorkflowDefinitionCode(0);
+        return JSONUtils.toJsonString(Collections.singletonList(edge));
+    }
+
+    private WorkflowDefinition createWorkflow(String name, String edges, String tasks) {
+        return workflowDefinitionService.createWorkflowDefinition(user, PROJECT_CODE, name, "", "[]", "[]", 0,
+                edges, tasks, null, WorkflowExecutionTypeEnum.PARALLEL);
+    }
+
     @Test
     public void metadataEditsCopyUnchangedTasksAndIdenticalSavesKeepTheVersion() {
         String tasks = JSONUtils.toJsonString(Arrays.asList(existingTask));
@@ -290,15 +397,15 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    public void rollsBackWorkflowRestoreIfTaskWriteFails(boolean failInsert) {
+    public void rollsBackWorkflowRestoreIfTaskWriteFails(boolean failNewTask) {
         int version = saveInstanceWithNewTask();
         TaskDefinition currentTask = taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE);
         currentTask.setVersion(9);
         taskDefinitionMapper.updateById(currentTask);
         taskDefinitionLogMapper.insert(new TaskDefinitionLog(currentTask));
-        if (failInsert) {
+        if (failNewTask) {
             Mockito.doReturn(0).when(taskDefinitionMapper)
-                    .insert(Mockito.argThat(task -> task.getCode() == NEW_TASK_CODE));
+                    .updateById(Mockito.argThat(task -> task.getCode() == NEW_TASK_CODE));
         } else {
             Mockito.doReturn(0).when(taskDefinitionMapper)
                     .updateById(Mockito.argThat(task -> task.getCode() == EXISTING_TASK_CODE));

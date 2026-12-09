@@ -45,6 +45,7 @@ class WorkflowSnapshotUpgradeIT {
             JdbcTemplate jdbc = new JdbcTemplate(source);
             new SqlScriptRunner(source, "sql/dolphinscheduler_" + dbType.getDb() + ".sql").execute();
             new SqlScriptRunner(source, "workflow-snapshot-history.sql").execute();
+            jdbc.update("delete from t_ds_task_definition where code = 11");
             new SqlScriptRunner(source, "sql/upgrade/3.5.0_schema/" + dbType.getDb() + "/dolphinscheduler_dml.sql")
                     .execute();
 
@@ -61,6 +62,9 @@ class WorkflowSnapshotUpgradeIT {
                     + "where post_task_version <> workflow_definition_version or "
                     + "(pre_task_code <> 0 and pre_task_version <> workflow_definition_version)", Integer.class));
             Assertions.assertEquals(2, jdbc.queryForObject("select version from t_ds_task_definition where code = 12",
+                    Integer.class));
+            Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from t_ds_task_definition "
+                    + "where workflow_definition_code = 10 and (code = 12 or (code = 11 and version = -1))",
                     Integer.class));
             String taskForInstance = "select d.task_params from t_ds_task_instance i "
                     + "join t_ds_task_definition_log d on d.id = i.task_definition_log_id where i.id = ?";

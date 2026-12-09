@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.server.master.engine.task.execution;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
+import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 
@@ -51,6 +52,7 @@ public class FailedRecoverTaskInstanceFactory
         taskInstance.setTaskDefinitionLogId(builder.taskDefinition.getId());
         taskInstance.setTaskDefinitionVersion(builder.taskDefinition.getVersion());
         taskInstance.setTaskParams(builder.taskDefinition.getTaskParams());
+        setDispatchSettings(taskInstance, builder.taskDefinition, builder.workflowInstance);
         taskInstance.setState(TaskExecutionStatus.SUBMITTED_SUCCESS);
         taskInstance.setHost(null);
         taskInstance.setVarPool(null);
@@ -77,6 +79,7 @@ public class FailedRecoverTaskInstanceFactory
 
         private TaskInstance needRecoverTaskInstance;
         private TaskDefinition taskDefinition;
+        private WorkflowInstance workflowInstance;
 
         public FailedRecoverTaskInstanceBuilder(FailedRecoverTaskInstanceFactory failedRecoverTaskInstanceFactory) {
             this.failedRecoverTaskInstanceFactory = failedRecoverTaskInstanceFactory;
@@ -89,6 +92,11 @@ public class FailedRecoverTaskInstanceFactory
 
         public FailedRecoverTaskInstanceBuilder withTaskDefinition(TaskDefinition taskDefinition) {
             this.taskDefinition = taskDefinition;
+            return this;
+        }
+
+        public FailedRecoverTaskInstanceBuilder withWorkflowInstance(WorkflowInstance workflowInstance) {
+            this.workflowInstance = workflowInstance;
             return this;
         }
 

@@ -414,6 +414,7 @@ create index workflow_definition_log_index_project_code on t_ds_workflow_definit
 
 DROP TABLE IF EXISTS t_ds_task_definition;
 CREATE TABLE t_ds_task_definition (
+    workflow_definition_code bigint NOT NULL DEFAULT 0,
   id int NOT NULL  ,
   code bigint NOT NULL,
   name varchar(255) DEFAULT NULL ,
@@ -443,6 +444,8 @@ CREATE TABLE t_ds_task_definition (
   update_time timestamp DEFAULT NULL ,
   PRIMARY KEY (id)
 ) ;
+CREATE UNIQUE INDEX uk_task_definition_code ON t_ds_task_definition (code);
+CREATE INDEX idx_task_owner ON t_ds_task_definition (workflow_definition_code);
 
 create index task_definition_index on t_ds_task_definition (project_code,id);
 

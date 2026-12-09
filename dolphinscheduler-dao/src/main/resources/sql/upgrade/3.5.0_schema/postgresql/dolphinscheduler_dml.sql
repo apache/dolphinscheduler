@@ -89,13 +89,26 @@ LEFT JOIN t_ds_task_definition_log s ON s.workflow_definition_code = w.workflow_
 UPDATE t_ds_task_instance i SET task_definition_log_id = m.snapshot_id, task_definition_version = m.snapshot_version
 FROM ds_snapshot_instance m WHERE i.id = m.instance_id;
 
-CREATE TEMPORARY TABLE ds_snapshot_current (task_code bigint PRIMARY KEY, workflow_version int NOT NULL);
-INSERT INTO ds_snapshot_current (task_code, workflow_version)
-SELECT DISTINCT t.code, r.workflow_definition_version
-FROM t_ds_task_definition t JOIN t_ds_workflow_task_relation r ON r.post_task_code = t.code
+-- Reserve every referenced code, including nodes that only exist in history.
+CREATE TEMPORARY TABLE ds_snapshot_current (task_code bigint PRIMARY KEY, workflow_code bigint NOT NULL, project_code bigint NOT NULL);
+INSERT INTO ds_snapshot_current (task_code, workflow_code, project_code)
+SELECT task_code, MIN(workflow_definition_code), MIN(project_code)
+FROM (
+    SELECT pre_task_code AS task_code, workflow_definition_code, project_code FROM t_ds_workflow_task_relation
+    UNION ALL SELECT post_task_code, workflow_definition_code, project_code FROM t_ds_workflow_task_relation
+    UNION ALL SELECT pre_task_code, workflow_definition_code, project_code FROM t_ds_workflow_task_relation_log
+    UNION ALL SELECT post_task_code, workflow_definition_code, project_code FROM t_ds_workflow_task_relation_log
+) refs WHERE task_code <> 0 GROUP BY task_code;
+
+UPDATE t_ds_task_definition t SET workflow_definition_code = m.workflow_code
+FROM ds_snapshot_current m WHERE t.code = m.task_code;
+UPDATE t_ds_task_definition t SET version = r.workflow_definition_version
+FROM t_ds_workflow_task_relation r WHERE r.post_task_code = t.code
     AND r.project_code = t.project_code AND r.post_task_version = t.version;
 
-UPDATE t_ds_task_definition t SET version = m.workflow_version FROM ds_snapshot_current m WHERE t.code = m.task_code;
+INSERT INTO t_ds_task_definition (code, workflow_definition_code, project_code, version, task_type, create_time, update_time)
+SELECT m.task_code, m.workflow_code, m.project_code, -1, '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM ds_snapshot_current m LEFT JOIN t_ds_task_definition t ON t.code = m.task_code WHERE t.id IS NULL;
 
 UPDATE t_ds_workflow_task_relation SET post_task_version = workflow_definition_version,
     pre_task_version = CASE WHEN pre_task_code = 0 THEN 0 ELSE workflow_definition_version END;

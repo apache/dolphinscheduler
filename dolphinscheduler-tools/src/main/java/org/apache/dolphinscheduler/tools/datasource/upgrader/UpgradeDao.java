@@ -110,6 +110,15 @@ public class UpgradeDao {
                                 + "Correct the workflow task relations before upgrading to 3.5.0.",
                         result.getLong(1), result.getLong(2), result.getLong(3)));
             }
+            try (
+                    PreparedStatement duplicates = connection.prepareStatement(
+                            "SELECT code FROM t_ds_task_definition GROUP BY code HAVING COUNT(*) > 1 LIMIT 1");
+                    ResultSet codes = duplicates.executeQuery()) {
+                if (codes.next()) {
+                    throw new IllegalStateException("Duplicate current task definitions for code " + codes.getLong(1)
+                            + ". Correct the task definitions before upgrading to 3.5.0.");
+                }
+            }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to validate task ownership before upgrading to 3.5.0", e);
         }

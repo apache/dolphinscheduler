@@ -22,12 +22,14 @@ import static org.awaitility.Awaitility.await;
 
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
+import org.apache.dolphinscheduler.dao.entity.Environment;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
+import org.apache.dolphinscheduler.dao.repository.IEnvironmentDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 import org.apache.dolphinscheduler.extract.base.client.Clients;
@@ -63,6 +65,9 @@ public class WorkflowInstanceRecoverFailureTaskTestCase extends AbstractMasterIn
     @Autowired
     private TaskDefinitionDao taskDefinitionDao;
 
+    @Autowired
+    private IEnvironmentDao environmentDao;
+
     @Test
     void recoverFailedTaskAfterEditingInstance() {
         WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(
@@ -76,9 +81,16 @@ public class WorkflowInstanceRecoverFailureTaskTestCase extends AbstractMasterIn
         workflow.setVersion(editedVersion);
         List<TaskDefinitionLog> tasks = context.getTasks().stream().map(TaskDefinitionLog::new)
                 .collect(Collectors.toList());
+        Environment editedEnvironment = new Environment();
+        editedEnvironment.setCode(42L);
+        editedEnvironment.setName("edited");
+        editedEnvironment.setConfig("export RECOVERY_ENV=changed");
+        environmentDao.insert(editedEnvironment);
         String editedParams = "{\"localParams\":[{\"prop\":\"marker\",\"direct\":\"IN\","
-                + "\"type\":\"VARCHAR\",\"value\":\"edited\"}],\"varPool\":[],\"shellScript\":\"test '${marker}' = edited\"}";
+                + "\"type\":\"VARCHAR\",\"value\":\"edited\"}],\"varPool\":[],\"shellScript\":\"test '${marker}' = edited && test $RECOVERY_ENV = changed\"}";
         tasks.get(0).setTaskParams(editedParams);
+        tasks.get(0).setWorkerGroup("edited-group");
+        tasks.get(0).setEnvironmentCode(editedEnvironment.getCode());
         processService.saveTaskSnapshot(operator, workflow, tasks, false);
         processService.saveTaskRelation(operator, workflow.getProjectCode(), workflow.getCode(), editedVersion,
                 context.getTaskRelations().stream().map(WorkflowTaskRelationLog::new).collect(Collectors.toList()),
@@ -105,6 +117,8 @@ public class WorkflowInstanceRecoverFailureTaskTestCase extends AbstractMasterIn
                     assertThat(t.getTaskDefinitionLogId()).isEqualTo(editedLogId);
                     assertThat(t.getTaskDefinitionVersion()).isEqualTo(editedVersion);
                     assertThat(t.getTaskParams()).isEqualTo(editedParams);
+                    assertThat(t.getWorkerGroup()).isEqualTo("edited-group");
+                    assertThat(t.getEnvironmentCode()).isEqualTo(editedEnvironment.getCode());
                 });
         masterContainer.assertAllResourceReleased();
     }

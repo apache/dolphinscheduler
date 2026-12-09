@@ -21,7 +21,6 @@ import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Task Instance DAO
@@ -46,7 +45,7 @@ public interface TaskDefinitionDao extends IDao<TaskDefinition> {
 
     void deleteByWorkflowDefinitionCodeAndVersion(long workflowDefinitionCode, int workflowDefinitionVersion);
 
-    void deleteByTaskDefinitionCodes(Set<Long> needToDeleteTaskDefinitionCodes);
+    void deleteByWorkflowDefinitionCode(long workflowCode);
 
     List<TaskDefinition> queryByCodes(Collection<Long> taskDefinitionCodes);
 

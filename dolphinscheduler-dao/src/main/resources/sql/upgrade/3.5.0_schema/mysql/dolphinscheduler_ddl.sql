@@ -42,6 +42,9 @@ CREATE INDEX idx_resource_authorization_project ON t_ds_project_resource_authori
 -- Preserve complete project authorization audit details.
 ALTER TABLE t_ds_audit_log MODIFY COLUMN detail varchar(2048) DEFAULT NULL, MODIFY COLUMN model_name varchar(255) DEFAULT NULL;
 
+ALTER TABLE t_ds_task_definition ADD COLUMN workflow_definition_code bigint NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX uk_task_definition_code ON t_ds_task_definition (code);
+CREATE INDEX idx_task_owner ON t_ds_task_definition (workflow_definition_code);
 ALTER TABLE t_ds_task_definition_log ADD COLUMN workflow_definition_code bigint NOT NULL DEFAULT 0;
 ALTER TABLE t_ds_task_instance ADD COLUMN task_definition_log_id int;
 CREATE INDEX idx_task_instance_definition_log ON t_ds_task_instance (task_definition_log_id);

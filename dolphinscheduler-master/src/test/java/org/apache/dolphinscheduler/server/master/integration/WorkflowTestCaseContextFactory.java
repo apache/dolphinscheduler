@@ -176,12 +176,13 @@ public class WorkflowTestCaseContextFactory {
             return;
         }
         for (final TaskDefinition taskDefinition : taskDefinitions) {
-            taskDefinitionDao.insert(taskDefinition);
 
             long workflowCode = Iterables.getOnlyElement(taskRelations.stream()
                     .filter(relation -> relation.getPostTaskCode() == taskDefinition.getCode())
                     .map(WorkflowTaskRelation::getWorkflowDefinitionCode)
                     .collect(Collectors.toSet()));
+            taskDefinition.setWorkflowDefinitionCode(workflowCode);
+            taskDefinitionDao.insert(taskDefinition);
             TaskDefinitionLog snapshot = new TaskDefinitionLog(taskDefinition);
             snapshot.setWorkflowDefinitionCode(workflowCode);
             snapshot.setOperator(taskDefinition.getUserId());

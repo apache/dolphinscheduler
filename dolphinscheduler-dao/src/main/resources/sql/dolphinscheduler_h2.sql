@@ -479,6 +479,7 @@ CREATE TABLE t_ds_workflow_definition_log
 DROP TABLE IF EXISTS t_ds_task_definition CASCADE;
 CREATE TABLE t_ds_task_definition
 (
+    workflow_definition_code bigint NOT NULL DEFAULT 0,
     id                      int(11) NOT NULL AUTO_INCREMENT,
     code                    bigint(20) NOT NULL,
     name                    varchar(255) DEFAULT NULL,
@@ -508,6 +509,8 @@ CREATE TABLE t_ds_task_definition
     update_time             datetime     DEFAULT NULL,
     PRIMARY KEY (id, code)
 );
+CREATE UNIQUE INDEX uk_task_definition_code ON t_ds_task_definition (code);
+CREATE INDEX idx_task_owner ON t_ds_task_definition (workflow_definition_code);
 
 -- ----------------------------
 -- Table structure for t_ds_task_definition_log

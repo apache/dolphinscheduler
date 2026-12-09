@@ -484,6 +484,7 @@ CREATE TABLE `t_ds_workflow_definition_log` (
 -- ----------------------------
 DROP TABLE IF EXISTS `t_ds_task_definition`;
 CREATE TABLE `t_ds_task_definition` (
+    workflow_definition_code bigint NOT NULL DEFAULT 0,
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'self-increasing id',
   `code` bigint(20) NOT NULL COMMENT 'encoding',
   `name` varchar(255) DEFAULT NULL COMMENT 'task definition name',
@@ -514,6 +515,8 @@ CREATE TABLE `t_ds_task_definition` (
   PRIMARY KEY (`id`,`code`),
   KEY `idx_project_code` (`project_code`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 COLLATE = utf8_bin;
+CREATE UNIQUE INDEX uk_task_definition_code ON t_ds_task_definition (code);
+CREATE INDEX idx_task_owner ON t_ds_task_definition (workflow_definition_code);
 
 -- ----------------------------
 -- Table structure for t_ds_task_definition_log

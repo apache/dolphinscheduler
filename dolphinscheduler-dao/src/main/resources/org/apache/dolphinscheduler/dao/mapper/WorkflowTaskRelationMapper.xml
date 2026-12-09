@@ -179,7 +179,7 @@
     <select id="queryTaskCodeByTaskName" resultType="java.lang.Long">
         select r.post_task_code
         from t_ds_workflow_task_relation r
-                 left join t_ds_task_definition d on d.code = r.post_task_code
+                 left join t_ds_task_definition d on d.code = r.post_task_code and d.version &lt;&gt; -1
         where r.workflow_definition_code = #{workflowCode}
           and d.name = #{taskName}
     </select>

@@ -40,9 +40,7 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
@@ -179,18 +177,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
 
     @Override
     public void deleteTaskByWorkflowDefinitionCode(long workflowDefinitionCode, int workflowDefinitionVersion) {
-        List<WorkflowTaskRelation> workflowTaskRelations = workflowTaskRelationService
-                .queryByWorkflowDefinitionCode(workflowDefinitionCode, workflowDefinitionVersion);
-        if (CollectionUtils.isEmpty(workflowTaskRelations)) {
-            return;
-        }
-        // delete task definition
-        Set<Long> needToDeleteTaskDefinitionCodes = new HashSet<>();
-        for (WorkflowTaskRelation workflowTaskRelation : workflowTaskRelations) {
-            needToDeleteTaskDefinitionCodes.add(workflowTaskRelation.getPreTaskCode());
-            needToDeleteTaskDefinitionCodes.add(workflowTaskRelation.getPostTaskCode());
-        }
-        taskDefinitionDao.deleteByTaskDefinitionCodes(needToDeleteTaskDefinitionCodes);
+        taskDefinitionDao.deleteByWorkflowDefinitionCode(workflowDefinitionCode);
         // delete task workflow relation
         workflowTaskRelationService.deleteByWorkflowDefinitionCode(workflowDefinitionCode, workflowDefinitionVersion);
     }

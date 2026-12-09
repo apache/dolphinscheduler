@@ -19,12 +19,12 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.apache.dolphinscheduler.dao.mapper.TaskDefinitionMapper">
     <sql id="baseSql">
-        id, code, name, version, description, project_code, user_id, task_type, task_params, flag, task_priority,
+        id, workflow_definition_code, code, name, version, description, project_code, user_id, task_type, task_params, flag, task_priority,
         worker_group, environment_code, fail_retry_times, fail_retry_interval, timeout_flag, timeout_notify_strategy, timeout, delay_time,
         resource_ids, create_time, update_time, task_group_id,task_group_priority, cpu_quota, memory_max, task_execute_type
     </sql>
     <sql id="baseSqlV2">
-        ${alias}.id, ${alias}.code, ${alias}.name, ${alias}.version, ${alias}.description, ${alias}.project_code, ${alias}.user_id,
+        ${alias}.id, ${alias}.workflow_definition_code, ${alias}.code, ${alias}.name, ${alias}.version, ${alias}.description, ${alias}.project_code, ${alias}.user_id,
         ${alias}.task_type, ${alias}.task_params, ${alias}.flag, ${alias}.task_priority, ${alias}.worker_group, ${alias}.environment_code,
         ${alias}.fail_retry_times, ${alias}.fail_retry_interval, ${alias}.timeout_flag, ${alias}.timeout_notify_strategy, ${alias}.timeout,
         ${alias}.delay_time, ${alias}.resource_ids, ${alias}.create_time, ${alias}.update_time, ${alias}.task_group_id,
@@ -37,7 +37,7 @@
         </include>
         from t_ds_task_definition td
         join t_ds_workflow_task_relation ptr on ptr.project_code = td.project_code
-        where td.project_code = #{projectCode}
+        where td.version &lt;&gt; -1 and td.project_code = #{projectCode}
         and td.name = #{name}
         and ptr.workflow_definition_code = #{workflowDefinitionCode}
         and td.code = ptr.post_task_code
@@ -47,7 +47,7 @@
         select
             worker_group
         from t_ds_task_definition
-        where project_code = #{projectCode}
+        where version &lt;&gt; -1 and project_code = #{projectCode}
         group by worker_group
     </select>
 
@@ -55,7 +55,7 @@
         SELECT td.user_id as user_id, tu.user_name as user_name, count(0) as count
         FROM t_ds_task_definition td
         JOIN t_ds_user tu on tu.id=td.user_id
-        where 1 = 1
+        where td.version &lt;&gt; -1
         <if test="projectCodes != null and projectCodes.length != 0">
             and td.project_code in
             <foreach collection="projectCodes" index="index" item="i" open="(" separator="," close=")">
@@ -69,7 +69,7 @@
         select
         <include refid="baseSql"/>
         from t_ds_task_definition
-        where code = #{code}
+        where code = #{code} and version &lt;&gt; -1
     </select>
 
     <delete id="deleteByCode">
@@ -77,20 +77,13 @@
         where code = #{code}
     </delete>
 
-    <delete id="deleteByBatchCodes">
-        delete from t_ds_task_definition where code in
-        <foreach collection="taskCodeList" item="taskCode" open="(" separator="," close=")">
-            #{taskCode}
-        </foreach>
-    </delete>
-
     <insert id="batchInsert">
-        insert into t_ds_task_definition (code, name, version, description, project_code, user_id,
+        insert into t_ds_task_definition (workflow_definition_code, code, name, version, description, project_code, user_id,
         task_type, task_params, flag, task_priority, worker_group, environment_code, fail_retry_times, fail_retry_interval,
         timeout_flag, timeout_notify_strategy, timeout, delay_time, resource_ids, create_time, update_time,task_group_id, task_execute_type)
         values
         <foreach collection="taskDefinitions" item="taskDefinition" separator=",">
-            (#{taskDefinition.code},#{taskDefinition.name},#{taskDefinition.version},#{taskDefinition.description},
+            (#{taskDefinition.workflowDefinitionCode},#{taskDefinition.code},#{taskDefinition.name},#{taskDefinition.version},#{taskDefinition.description},
             #{taskDefinition.projectCode},#{taskDefinition.userId},#{taskDefinition.taskType},#{taskDefinition.taskParams},#{taskDefinition.flag},
             #{taskDefinition.taskPriority},#{taskDefinition.workerGroup},#{taskDefinition.environmentCode},#{taskDefinition.failRetryTimes},
             #{taskDefinition.failRetryInterval},#{taskDefinition.timeoutFlag},#{taskDefinition.timeoutNotifyStrategy},#{taskDefinition.timeout},
@@ -107,7 +100,7 @@
         LEFT JOIN t_ds_workflow_task_relation pt ON td.code	= pt.post_task_code and td.version=pt.post_task_version
         LEFT JOIN t_ds_workflow_definition pd ON pt.workflow_definition_code = pd.code and pt.workflow_definition_version=pd.version
         LEFT JOIN t_ds_task_definition up on pt.pre_task_code=up.code and pt.pre_task_version=up.version
-        WHERE td.project_code = #{projectCode} and td.code in
+        WHERE td.version &lt;&gt; -1 and td.project_code = #{projectCode} and td.code in
         <foreach collection="codeList" item="code" open="(" separator="," close=")">
             #{code}
         </foreach>
@@ -117,7 +110,7 @@
         select
         <include refid="baseSql"/>
         from t_ds_task_definition
-        where 1 = 1
+        where version &lt;&gt; -1
         <if test="codes != null and codes.size != 0">
             and code in
             <foreach collection="codes" index="index" item="i" open="(" separator="," close=")">
@@ -125,6 +118,15 @@
             </foreach>
         </if>
     </select>
+    <select id="queryTaskOwners" resultType="org.apache.dolphinscheduler.dao.entity.TaskDefinition">
+        select id, code, workflow_definition_code, project_code, version, user_id, create_time
+        from t_ds_task_definition where code in
+        <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+    </select>
+    <update id="claimUnownedTask">
+        update t_ds_task_definition set workflow_definition_code = #{workflowCode}
+        where code = #{code} and project_code = #{projectCode} and workflow_definition_code = 0
+    </update>
     <select id="filterTaskDefinition"
             parameterType="org.apache.dolphinscheduler.dao.entity.TaskDefinition"
             resultType="org.apache.dolphinscheduler.dao.entity.TaskDefinition"
@@ -133,6 +135,7 @@
         <include refid="baseSql"/>
         FROM t_ds_task_definition
         <where>
+            version &lt;&gt; -1
             <if test=" task.projectCode != 0">
                 and project_code = #{task.projectCode}
             </if>
@@ -150,7 +153,7 @@
         select
             <include refid="baseSql"/>
         from t_ds_task_definition
-        where task_type = #{taskType}
+        where version &lt;&gt; -1 and task_type = #{taskType}
     </select>
 
 </mapper>

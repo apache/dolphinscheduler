@@ -83,6 +83,13 @@ class ProjectAuthorizationUpgradeIT {
             jdbc.execute(dbType == DbType.MYSQL
                     ? "drop index uk_task_workflow_version_code on t_ds_task_definition_log"
                     : "drop index uk_task_workflow_version_code");
+            jdbc.execute(dbType == DbType.MYSQL
+                    ? "drop index uk_task_definition_code on t_ds_task_definition"
+                    : "drop index uk_task_definition_code");
+            jdbc.execute(dbType == DbType.MYSQL
+                    ? "drop index idx_task_owner on t_ds_task_definition"
+                    : "drop index idx_task_owner");
+            jdbc.execute("alter table t_ds_task_definition drop column workflow_definition_code");
             jdbc.execute("alter table t_ds_task_definition_log drop column workflow_definition_code");
             jdbc.execute("alter table t_ds_task_instance drop column task_definition_log_id");
             jdbc.execute("drop table t_ds_project_user_permission");
@@ -138,6 +145,16 @@ class ProjectAuthorizationUpgradeIT {
                 Assertions.assertEquals("3.4.3", jdbc.queryForObject("select version from t_ds_version", String.class));
                 jdbc.update("update t_ds_workflow_task_relation_log set workflow_definition_code = 10 "
                         + "where workflow_definition_code = 20");
+                jdbc.update(
+                        "insert into t_ds_task_definition (code, project_code, task_type, create_time, update_time) "
+                                + "values (31, 200, 'SHELL', current_timestamp, current_timestamp), "
+                                + "(31, 200, 'SHELL', current_timestamp, current_timestamp)");
+                IllegalStateException duplicate = Assertions.assertThrows(IllegalStateException.class,
+                        manager::upgradeDolphinScheduler);
+                Assertions
+                        .assertTrue(duplicate.getMessage().contains("Duplicate current task definitions for code 31"));
+                Assertions.assertEquals("3.4.3", jdbc.queryForObject("select version from t_ds_version", String.class));
+                jdbc.update("delete from t_ds_task_definition where code = 31");
                 manager.upgradeDolphinScheduler();
 
                 Assertions.assertEquals("3.5.0", jdbc.queryForObject("select version from t_ds_version", String.class));
@@ -211,7 +228,7 @@ class ProjectAuthorizationUpgradeIT {
                     Assertions.assertTrue(grants.isAuthorized(200L, ProjectResourceType.WORKER_GROUP, "Workers"));
                     Assertions.assertTrue(grants.isAuthorized(200L, ProjectResourceType.WORKER_GROUP, "workers "));
                 }
-                Mockito.verify(upgradeDao, Mockito.times(2)).upgradeDolphinScheduler("3.5.0_schema");
+                Mockito.verify(upgradeDao, Mockito.times(3)).upgradeDolphinScheduler("3.5.0_schema");
                 Mockito.verify(upgradeDao, Mockito.never()).upgradeDolphinScheduler("3.4.3_schema");
             }
         }

@@ -34,8 +34,6 @@ public class TaskDefinitionLog extends TaskDefinition {
 
     private Date operateTime;
 
-    private long workflowDefinitionCode;
-
     public TaskDefinitionLog() {
         super();
     }
@@ -43,6 +41,7 @@ public class TaskDefinitionLog extends TaskDefinition {
     public TaskDefinitionLog(TaskDefinition taskDefinition) {
         super();
         this.setCode(taskDefinition.getCode());
+        this.setWorkflowDefinitionCode(taskDefinition.getWorkflowDefinitionCode());
         this.setVersion(taskDefinition.getVersion());
         this.setName(taskDefinition.getName());
         this.setDescription(taskDefinition.getDescription());

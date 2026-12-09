@@ -30,7 +30,6 @@ import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 
 import org.apache.commons.collections4.CollectionUtils;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -99,11 +98,9 @@ public class TaskDefinitionDaoImpl extends BaseDao<TaskDefinition, TaskDefinitio
     }
 
     @Override
-    public void deleteByTaskDefinitionCodes(Set<Long> needToDeleteTaskDefinitionCodes) {
-        if (CollectionUtils.isEmpty(needToDeleteTaskDefinitionCodes)) {
-            return;
-        }
-        mybatisMapper.deleteByBatchCodes(new ArrayList<>(needToDeleteTaskDefinitionCodes));
+    public void deleteByWorkflowDefinitionCode(long workflowCode) {
+        mybatisMapper.delete(new QueryWrapper<TaskDefinition>().lambda()
+                .eq(TaskDefinition::getWorkflowDefinitionCode, workflowCode));
     }
 
     @Override
@@ -127,19 +124,24 @@ public class TaskDefinitionDaoImpl extends BaseDao<TaskDefinition, TaskDefinitio
     @Override
     public List<TaskDefinition> queryByWorkerGroup(String workerGroup) {
         return mybatisMapper.selectList(
-                new QueryWrapper<TaskDefinition>().lambda().eq(TaskDefinition::getWorkerGroup, workerGroup));
+                new QueryWrapper<TaskDefinition>().lambda()
+                        .ne(TaskDefinition::getVersion, TaskDefinition.NO_CURRENT_VERSION)
+                        .eq(TaskDefinition::getWorkerGroup, workerGroup));
     }
 
     @Override
     public long countByEnvironmentCode(long environmentCode) {
         return mybatisMapper.selectCount(
-                new QueryWrapper<TaskDefinition>().lambda().eq(TaskDefinition::getEnvironmentCode, environmentCode));
+                new QueryWrapper<TaskDefinition>().lambda()
+                        .ne(TaskDefinition::getVersion, TaskDefinition.NO_CURRENT_VERSION)
+                        .eq(TaskDefinition::getEnvironmentCode, environmentCode));
     }
 
     @Override
     public List<TaskDefinition> queryByEnvironmentCodeAndWorkerGroup(long environmentCode, String workerGroup) {
         return mybatisMapper.selectList(
                 new QueryWrapper<TaskDefinition>().lambda()
+                        .ne(TaskDefinition::getVersion, TaskDefinition.NO_CURRENT_VERSION)
                         .eq(TaskDefinition::getEnvironmentCode, environmentCode)
                         .eq(TaskDefinition::getWorkerGroup, workerGroup));
     }

@@ -200,7 +200,8 @@ public class RecoverFailureTaskCommandHandler extends AbstractCommandHandler {
             }
             if (isTaskNeedRecreate(taskInstance)) {
                 taskInstanceMap.put(task,
-                        createRecreatedTaskInstance(taskInstance, workflowGraph.getTaskNodeByName(task)));
+                        createRecreatedTaskInstance(taskInstance, workflowGraph.getTaskNodeByName(task),
+                                workflowInstance));
             }
         }
         return new ArrayList<>(taskInstanceMap.values());
@@ -219,10 +220,12 @@ public class RecoverFailureTaskCommandHandler extends AbstractCommandHandler {
     }
 
     private TaskInstance createRecreatedTaskInstance(final TaskInstance taskInstance,
-                                                     final TaskDefinition taskDefinition) {
+                                                     final TaskDefinition taskDefinition,
+                                                     final WorkflowInstance workflowInstance) {
         return taskInstanceFactories.failedRecoverTaskInstanceFactory()
                 .builder()
                 .withTaskDefinition(taskDefinition)
+                .withWorkflowInstance(workflowInstance)
                 .withTaskInstance(taskInstance)
                 .build();
     }

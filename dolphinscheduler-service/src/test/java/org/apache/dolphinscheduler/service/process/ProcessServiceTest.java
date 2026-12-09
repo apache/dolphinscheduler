@@ -171,7 +171,9 @@ public class ProcessServiceTest {
         TaskDefinitionLog version = new TaskDefinitionLog();
         version.setCode(101L);
         version.setVersion(2);
-        when(taskDefinitionMapper.queryByCode(101L)).thenReturn(current);
+        current.setWorkflowDefinitionCode(200L);
+        when(taskDefinitionMapper.queryTaskOwners(Collections.singletonList(101L)))
+                .thenReturn(Collections.singletonList(current));
         when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(200L, 101L, 2)).thenReturn(version);
         when(taskDefinitionMapper.updateById(version)).thenReturn(0);
 
@@ -232,7 +234,8 @@ public class ProcessServiceTest {
         workflow.setCode(400L);
         workflow.setVersion(7);
         taskDefinition.setId(23);
-        when(taskDefinitionMapper.queryByCodeList(Mockito.anyList()))
+        taskDefinition.setWorkflowDefinitionCode(workflow.getCode());
+        when(taskDefinitionMapper.queryTaskOwners(Mockito.anyList()))
                 .thenReturn(Collections.singletonList(taskDefinition));
         when(taskDefinitionMapper.updateById(Mockito.any())).thenReturn(1);
         when(taskDefinitionMapper.batchInsert(Mockito.anyList())).thenReturn(1);

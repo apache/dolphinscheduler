@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
+import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 
@@ -31,6 +32,8 @@ import java.util.Date;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -54,6 +57,7 @@ class FailedRecoverTaskInstanceFactoryTest {
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
                 .withTaskDefinition(new TaskDefinition())
+                .withWorkflowInstance(new WorkflowInstance())
                 .build();
 
         assertThat(taskInstance.getRetryTimes()).isEqualTo(0);
@@ -68,6 +72,7 @@ class FailedRecoverTaskInstanceFactoryTest {
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
                 .withTaskDefinition(new TaskDefinition())
+                .withWorkflowInstance(new WorkflowInstance())
                 .build();
 
         assertThat(taskInstance.getId()).isNull();
@@ -94,6 +99,7 @@ class FailedRecoverTaskInstanceFactoryTest {
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
                 .withTaskDefinition(new TaskDefinition())
+                .withWorkflowInstance(new WorkflowInstance())
                 .build();
 
         assertThat(taskInstance.getFlag()).isEqualTo(Flag.YES);
@@ -102,22 +108,34 @@ class FailedRecoverTaskInstanceFactoryTest {
         verify(taskInstanceDao).updateById(needRecoverTaskInstance);
     }
 
-    @Test
-    void testRecoveryAfterInstanceEditUsesTheExecutedSnapshot() {
+    @ParameterizedTest
+    @CsvSource({"edited, 22, edited, 22", "default, -1, workflow, 33"})
+    void testRecoveryAfterInstanceEditUsesTheExecutedSnapshot(String taskGroup, long taskEnv,
+                                                              String expectedGroup, long expectedEnv) {
         TaskInstance failed = createExhaustedFailedTaskInstance();
         failed.setTaskDefinitionLogId(101);
         failed.setTaskDefinitionVersion(1);
         failed.setTaskParams("old");
+        failed.setWorkerGroup("old");
+        failed.setEnvironmentCode(11L);
+        WorkflowInstance workflow = new WorkflowInstance();
+        workflow.setWorkerGroup("workflow");
+        workflow.setEnvironmentCode(33L);
         TaskDefinition edited = new TaskDefinition();
         edited.setId(102);
         edited.setVersion(2);
         edited.setTaskParams("edited");
+        edited.setWorkerGroup(taskGroup);
+        edited.setEnvironmentCode(taskEnv);
 
         TaskInstance recovered = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(failed)
                 .withTaskDefinition(edited)
+                .withWorkflowInstance(workflow)
                 .build();
 
+        assertThat(recovered.getWorkerGroup()).isEqualTo(expectedGroup);
+        assertThat(recovered.getEnvironmentCode()).isEqualTo(expectedEnv);
         assertThat(recovered.getTaskDefinitionLogId()).isEqualTo(102);
         assertThat(recovered.getTaskDefinitionVersion()).isEqualTo(2);
         assertThat(recovered.getTaskParams()).isEqualTo("edited");

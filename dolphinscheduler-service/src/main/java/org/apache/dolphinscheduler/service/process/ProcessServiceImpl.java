@@ -90,6 +90,7 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -411,7 +412,11 @@ public class ProcessServiceImpl implements ProcessService {
 
     @Override
     public int switchTaskDefinitionVersion(long workflowCode, long taskCode, int taskVersion) {
-        TaskDefinition taskDefinition = taskDefinitionMapper.queryByCode(taskCode);
+        TaskDefinition taskDefinition = taskDefinitionMapper.queryTaskOwners(Collections.singletonList(taskCode))
+                .stream().findFirst().orElse(null);
+        if (taskDefinition != null && taskDefinition.getWorkflowDefinitionCode() != workflowCode) {
+            return Constants.EXIT_CODE_FAILURE;
+        }
         if (taskDefinition != null && taskDefinition.getVersion() == taskVersion) {
             return Constants.EXIT_CODE_SUCCESS;
         }
@@ -438,8 +443,21 @@ public class ProcessServiceImpl implements ProcessService {
             return Constants.EXIT_CODE_SUCCESS;
         }
         List<Long> codes = tasks.stream().map(TaskDefinition::getCode).collect(Collectors.toList());
-        Map<Long, TaskDefinition> currentTasks = taskDefinitionMapper.queryByCodeList(codes).stream()
+        Map<Long, TaskDefinition> currentTasks = taskDefinitionMapper.queryTaskOwners(codes).stream()
                 .collect(Collectors.toMap(TaskDefinition::getCode, Function.identity()));
+        for (TaskDefinition current : currentTasks.values()) {
+            if (current.getProjectCode() != workflow.getProjectCode()) {
+                return Constants.DEFINITION_FAILURE;
+            }
+            if (current.getWorkflowDefinitionCode() == workflow.getCode()) {
+                continue;
+            }
+            if (current.getWorkflowDefinitionCode() != 0 || taskDefinitionMapper.claimUnownedTask(
+                    current.getCode(), workflow.getProjectCode(), workflow.getCode()) != 1) {
+                log.warn("Task {} cannot be claimed by workflow {}", current.getCode(), workflow.getCode());
+                return Constants.DEFINITION_FAILURE;
+            }
+        }
         List<TaskDefinitionLog> newTasks = new ArrayList<>();
         Date now = new Date();
         for (TaskDefinitionLog task : tasks) {
@@ -455,18 +473,34 @@ public class ProcessServiceImpl implements ProcessService {
             task.setUpdateTime(now);
             task.setOperateTime(now);
             task.setOperator(operator.getId());
-            if (Boolean.TRUE.equals(syncDefine)) {
-                if (current == null) {
+            if (current == null) {
+                if (Boolean.TRUE.equals(syncDefine)) {
                     newTasks.add(task);
                 } else {
-                    task.setId(current.getId());
-                    if (taskDefinitionMapper.updateById(task) != 1) {
-                        return Constants.DEFINITION_FAILURE;
-                    }
+                    TaskDefinitionLog reservation = new TaskDefinitionLog();
+                    reservation.setCode(task.getCode());
+                    reservation.setWorkflowDefinitionCode(workflow.getCode());
+                    reservation.setProjectCode(workflow.getProjectCode());
+                    reservation.setUserId(task.getUserId());
+                    reservation.setTaskType("");
+                    reservation.setCreateTime(now);
+                    reservation.setUpdateTime(now);
+                    reservation.setVersion(TaskDefinition.NO_CURRENT_VERSION);
+                    newTasks.add(reservation);
+                }
+            } else if (Boolean.TRUE.equals(syncDefine)) {
+                task.setId(current.getId());
+                if (taskDefinitionMapper.updateById(task) != 1) {
+                    return Constants.DEFINITION_FAILURE;
                 }
             }
         }
-        if (!newTasks.isEmpty() && taskDefinitionMapper.batchInsert(newTasks) != newTasks.size()) {
+        try {
+            if (!newTasks.isEmpty() && taskDefinitionMapper.batchInsert(newTasks) != newTasks.size()) {
+                return Constants.DEFINITION_FAILURE;
+            }
+        } catch (DuplicateKeyException ex) {
+            log.warn("A task code was claimed concurrently while saving workflow {}", workflow.getCode(), ex);
             return Constants.DEFINITION_FAILURE;
         }
         return taskDefinitionLogMapper.batchInsert(tasks) == tasks.size()
