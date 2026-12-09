@@ -753,9 +753,11 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
                 depTaskCode);
         dependentTask.setTaskParams(taskParams);
         List<TaskDefinitionLog> tasks = Arrays.asList(shellTask, dependentTask);
+        WorkflowTaskRelation rootRelation = getWorkflowTaskRelation(2, 1, projectCode, processDefinitionCode,
+                0L, 0, 102L, 1);
         WorkflowTaskRelation relation = getWorkflowTaskRelation(1, 1, projectCode, processDefinitionCode,
                 102L, 1, 101L, 1);
-        List<WorkflowTaskRelation> relations = Collections.singletonList(relation);
+        List<WorkflowTaskRelation> relations = Arrays.asList(rootRelation, relation);
         when(workflowTaskRelationDao.queryByWorkflowDefinitionCode(processDefinitionCode)).thenReturn(relations);
         when(taskDefinitionLogDao.queryTaskDefineLogList(relations)).thenReturn(tasks);
 
@@ -2294,7 +2296,6 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
     @Test
     public void testSaveWorkflowLineageWithEmptyList() {
         // Test case: Empty lineage list should delete historical lineage
-        long projectCode = 1L;
         long workflowDefinitionCode = 100L;
         int workflowDefinitionVersion = 1;
         List<TaskDefinitionLog> emptyTaskDefinitionLogList = new ArrayList<>();
@@ -2305,8 +2306,8 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
 
         // Execute - should not throw exception
         Assertions.assertDoesNotThrow(() -> {
-            workflowDefinitionService.saveWorkflowLineage(projectCode, workflowDefinitionCode,
-                    workflowDefinitionVersion, emptyTaskDefinitionLogList);
+            workflowDefinitionService.saveWorkflowLineage(workflowDefinitionCode, workflowDefinitionVersion,
+                    Collections.emptyList(), emptyTaskDefinitionLogList);
         });
 
         // Verify that updateWorkflowLineage was called with empty list
@@ -2332,6 +2333,8 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
                 "{\"dependence\":{\"dependTaskList\":[{\"dependItemList\":[{\"definitionCode\":50,\"depTaskCode\":300}]}]}}";
         taskLog.setTaskParams(taskParams);
         taskDefinitionLogList.add(taskLog);
+        WorkflowTaskRelation relation = new WorkflowTaskRelation();
+        relation.setPostTaskCode(taskLog.getCode());
 
         // Mock updateWorkflowLineage to return success
         when(workflowLineageService.updateWorkflowLineage(eq(workflowDefinitionCode), anyList()))
@@ -2339,8 +2342,8 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
 
         // Execute - should not throw exception
         Assertions.assertDoesNotThrow(() -> {
-            workflowDefinitionService.saveWorkflowLineage(projectCode, workflowDefinitionCode,
-                    workflowDefinitionVersion, taskDefinitionLogList);
+            workflowDefinitionService.saveWorkflowLineage(workflowDefinitionCode, workflowDefinitionVersion,
+                    Collections.singletonList(relation), taskDefinitionLogList);
         });
 
         // Verify that updateWorkflowLineage was called
@@ -2365,6 +2368,8 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
                 "{\"dependence\":{\"dependTaskList\":[{\"dependItemList\":[{\"definitionCode\":50,\"depTaskCode\":300}]}]}}";
         taskLog.setTaskParams(taskParams);
         taskDefinitionLogList.add(taskLog);
+        WorkflowTaskRelation relation = new WorkflowTaskRelation();
+        relation.setPostTaskCode(taskLog.getCode());
 
         // Mock updateWorkflowLineage to throw exception (insert failure)
         when(workflowLineageService.updateWorkflowLineage(eq(workflowDefinitionCode), anyList()))
@@ -2372,8 +2377,8 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
 
         // Execute and verify exception
         ServiceException exception = Assertions.assertThrows(ServiceException.class, () -> {
-            workflowDefinitionService.saveWorkflowLineage(projectCode, workflowDefinitionCode,
-                    workflowDefinitionVersion, taskDefinitionLogList);
+            workflowDefinitionService.saveWorkflowLineage(workflowDefinitionCode, workflowDefinitionVersion,
+                    Collections.singletonList(relation), taskDefinitionLogList);
         });
 
         Assertions.assertEquals(Status.CREATE_WORKFLOW_LINEAGE_ERROR.getCode(), exception.getCode());

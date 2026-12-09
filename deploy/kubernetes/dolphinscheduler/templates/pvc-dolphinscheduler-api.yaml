@@ -27,7 +27,11 @@ spec:
   {{- range .Values.api.persistentVolumeClaim.accessModes }}
     - {{ . | quote }}
   {{- end }}
+  {{- if eq .Values.api.persistentVolumeClaim.storageClassName "-" }}
+  storageClassName: ""
+  {{- else if .Values.api.persistentVolumeClaim.storageClassName }}
   storageClassName: {{ .Values.api.persistentVolumeClaim.storageClassName | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .Values.api.persistentVolumeClaim.storage | quote }}
