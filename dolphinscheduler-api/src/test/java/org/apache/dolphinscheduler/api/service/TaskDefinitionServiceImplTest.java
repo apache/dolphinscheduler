@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.api.service;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TASK_DEFINITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -26,11 +25,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
-import org.apache.dolphinscheduler.api.permission.TaskDatasourcePermissionChecker;
+import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
 import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TaskDefinitionServiceImpl;
@@ -38,6 +38,7 @@ import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.Flag;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
@@ -57,12 +58,14 @@ import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 import org.apache.dolphinscheduler.service.process.ProcessService;
 import org.apache.dolphinscheduler.service.process.ProcessServiceImpl;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -101,6 +104,12 @@ public class TaskDefinitionServiceImplTest {
     private TaskDefinitionLogMapper taskDefinitionLogMapper;
 
     @Mock
+    private TaskDefinitionLogDao taskDefinitionLogDao;
+
+    @Mock
+    private WorkflowDefinitionService workflowDefinitionService;
+
+    @Mock
     private ProjectDao projectDao;
 
     @Mock
@@ -116,7 +125,7 @@ public class TaskDefinitionServiceImplTest {
     private WorkflowDefinitionLogMapper workflowDefinitionLogMapper;
 
     @Mock
-    private TaskDatasourcePermissionChecker taskDatasourcePermissionChecker;
+    private TaskResourcePermissionChecker taskResourcePermissionChecker;
 
     @Mock
     private TaskSubWorkflowPermissionChecker taskSubWorkflowPermissionChecker;
@@ -146,6 +155,12 @@ public class TaskDefinitionServiceImplTest {
     protected User user;
     protected Exception exception;
 
+    private TaskDefinitionLog taskLogInProject(long projectCode) {
+        TaskDefinitionLog log = new TaskDefinitionLog();
+        log.setProjectCode(projectCode);
+        return log;
+    }
+
     @BeforeEach
     public void before() {
         User loginUser = new User();
@@ -162,7 +177,7 @@ public class TaskDefinitionServiceImplTest {
         Project project = getProject();
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
         Mockito.doNothing().when(projectService)
-                .checkProjectAndAuthThrowException(user, project, TASK_DEFINITION);
+                .checkProjectPermission(user, project, ProjectPermission.VIEW);
 
         when(taskDefinitionDao.queryByName(project.getCode(), PROCESS_DEFINITION_CODE, taskName))
                 .thenReturn(new TaskDefinition());
@@ -177,12 +192,10 @@ public class TaskDefinitionServiceImplTest {
     public void switchVersion() {
         Project project = getProject();
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkHasProjectWritePermissionThrowException(user, project);
+        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
 
-        TaskDefinitionLog version = new TaskDefinitionLog();
-        version.setProjectCode(PROJECT_CODE);
         when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(version);
+                .thenReturn(taskLogInProject(PROJECT_CODE));
         TaskDefinition taskDefinition = new TaskDefinition();
         taskDefinition.setProjectCode(PROJECT_CODE);
         when(taskDefinitionDao.queryByCode(TASK_CODE))
@@ -194,40 +207,45 @@ public class TaskDefinitionServiceImplTest {
     }
 
     @Test
-    public void switchVersionRejectsForeignProject() {
+    void deletingTaskVersionRejectsDifferentProjectBeforeDeleting() {
         TaskDefinition current = new TaskDefinition();
         current.setProjectCode(PROJECT_CODE);
-        TaskDefinitionLog version = new TaskDefinitionLog();
-        version.setCode(TASK_CODE);
-        version.setVersion(VERSION);
-        version.setProjectCode(PROJECT_CODE + 1);
+        current.setVersion(VERSION + 1);
         when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(current);
-        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION)).thenReturn(version);
+        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
+                .thenReturn(taskLogInProject(PROJECT_CODE + 1));
+        assertThrowsServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH,
+                () -> taskDefinitionService.deleteByCodeAndVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
+        Mockito.verify(taskDefinitionLogMapper, Mockito.never()).deleteByCodeAndVersion(Mockito.anyLong(),
+                Mockito.anyInt());
+    }
 
-        when(taskDefinitionDao.updateById(any(TaskDefinitionLog.class))).thenReturn(true);
-
-        ServiceException error = Assertions.assertThrows(ServiceException.class,
+    @Test
+    void taskVersionSwitchRejectsHistoricalProjectBeforeSaving() {
+        TaskDefinition current = new TaskDefinition();
+        current.setProjectCode(PROJECT_CODE);
+        when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(current);
+        when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
+                .thenReturn(taskLogInProject(PROJECT_CODE + 1));
+        assertThrowsServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH,
                 () -> taskDefinitionService.switchVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
-
-        Assertions.assertEquals(Status.PROJECT_WORKFLOW_NOT_MATCH.getCode(), error.getCode());
-        Mockito.verify(taskDefinitionDao, Mockito.never()).updateById(any());
+        Mockito.verify(taskDefinitionDao, Mockito.never()).updateById(any(TaskDefinition.class));
+        Mockito.verify(processService, Mockito.never()).saveWorkflowDefine(any(), any(), any(), any());
     }
 
     @Test
     public void switchVersionShouldRejectUnauthorizedDatasource() {
         Project project = getProject();
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkHasProjectWritePermissionThrowException(user, project);
+        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
 
         TaskDefinition taskDefinition = new TaskDefinition();
         taskDefinition.setProjectCode(PROJECT_CODE);
         when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(taskDefinition);
-        TaskDefinitionLog version = new TaskDefinitionLog();
-        version.setProjectCode(PROJECT_CODE);
         when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(version);
+                .thenReturn(taskLogInProject(PROJECT_CODE));
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
-                .when(taskDatasourcePermissionChecker).checkPermission(eq(user), anyList());
+                .when(taskResourcePermissionChecker).checkPermission(Mockito.anyLong(), anyList());
 
         assertThrowsServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION,
                 () -> taskDefinitionService.switchVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
@@ -239,15 +257,13 @@ public class TaskDefinitionServiceImplTest {
     public void switchVersionShouldRejectUnavailableSubWorkflow() {
         Project project = getProject();
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkHasProjectWritePermissionThrowException(user, project);
+        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
 
         TaskDefinition taskDefinition = new TaskDefinition();
         taskDefinition.setProjectCode(PROJECT_CODE);
         when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(taskDefinition);
-        TaskDefinitionLog version = new TaskDefinitionLog();
-        version.setProjectCode(PROJECT_CODE);
         when(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(TASK_CODE, VERSION))
-                .thenReturn(version);
+                .thenReturn(taskLogInProject(PROJECT_CODE));
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION))
                 .when(taskSubWorkflowPermissionChecker).checkPermission(eq(user), anyList());
 
@@ -261,7 +277,8 @@ public class TaskDefinitionServiceImplTest {
     public void deleteByCodeAndVersion() {
         Project project = getProject();
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkHasProjectWritePermissionThrowException(eq(user), eq(project));
+        Mockito.doNothing().when(projectService).checkProjectPermission(eq(user), eq(project),
+                eq(ProjectPermission.DEVELOP));
 
         // cross-project privilege escalation: taskCode belongs to another project - must be rejected
         TaskDefinition otherProjectTask = new TaskDefinition();
@@ -328,7 +345,7 @@ public class TaskDefinitionServiceImplTest {
     public void testReleaseTaskDefinition() {
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(getProject());
         Project project = getProject();
-        Mockito.doNothing().when(projectService).checkHasProjectWritePermissionThrowException(user, project);
+        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
 
         // check task dose not exist
         assertThrowsServiceException(Status.TASK_DEFINE_NOT_EXIST,
@@ -364,7 +381,7 @@ public class TaskDefinitionServiceImplTest {
     public void releaseTaskDefinitionShouldRejectUnavailableSubWorkflow() {
         Project project = getProject();
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
-        Mockito.doNothing().when(projectService).checkHasProjectWritePermissionThrowException(user, project);
+        Mockito.doNothing().when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
 
         TaskDefinition taskDefinition = new TaskDefinition();
         taskDefinition.setProjectCode(PROJECT_CODE);
@@ -390,7 +407,10 @@ public class TaskDefinitionServiceImplTest {
         Project project = getProject();
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
         doThrow(new ServiceException(Status.USER_NO_WRITE_PROJECT_PERM))
-                .when(projectService).checkHasProjectWritePermissionThrowException(user, project);
+                .when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
+
+        doThrow(new ServiceException(Status.USER_NO_WRITE_PROJECT_PERM))
+                .when(projectService).checkProjectPermission(user, project, ProjectPermission.DEVELOP);
 
         assertThrowsServiceException(Status.USER_NO_WRITE_PROJECT_PERM,
                 () -> taskDefinitionService.switchVersion(user, PROJECT_CODE, TASK_CODE, VERSION));
@@ -433,9 +453,18 @@ public class TaskDefinitionServiceImplTest {
                 workflowDefinition.getCode(), insertVersion, processTaskRelationLogList, taskDefinitionLogs,
                 Boolean.TRUE);
         assertEquals(Constants.EXIT_CODE_SUCCESS, insertResult);
+        WorkflowTaskRelation downstreamRelation = workflowTaskRelationList.get(0);
+        downstreamRelation.setPostTaskVersion(VERSION);
+        TaskDefinitionLog downstreamTask = getTaskDefinitionLog();
+        downstreamTask.setCode(downstreamRelation.getPostTaskCode());
+        List<TaskDefinitionLog> dagTasks = Collections.singletonList(downstreamTask);
+        when(taskDefinitionLogDao.queryTaskDefineLogList(anyList())).thenReturn(dagTasks);
+
         Assertions.assertDoesNotThrow(
                 () -> taskDefinitionService.updateDag(loginUser, workflowDefinition.getCode(), workflowTaskRelationList,
                         taskDefinitionLogs));
+        verify(workflowDefinitionService).saveWorkflowLineage(eq(workflowDefinition.getCode()), eq(insertVersion),
+                anyList(), eq(dagTasks));
     }
 
     @Test
@@ -449,14 +478,14 @@ public class TaskDefinitionServiceImplTest {
         when(taskDefinitionDao.queryByCode(TASK_CODE)).thenReturn(getTaskDefinition());
         when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(getProject());
         doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM)).when(projectService)
-                .checkProjectAndAuthThrowException(user, getProject(), TASK_DEFINITION);
+                .checkProjectPermission(user, getProject(), ProjectPermission.VIEW);
         exception = Assertions.assertThrows(ServiceException.class,
                 () -> taskDefinitionService.getTaskDefinition(user, TASK_CODE));
         assertEquals(Status.USER_NO_OPERATION_PROJECT_PERM.getCode(),
                 ((ServiceException) exception).getCode());
 
         // success
-        doNothing().when(projectService).checkProjectAndAuthThrowException(user, getProject(), TASK_DEFINITION);
+        doNothing().when(projectService).checkProjectPermission(user, getProject(), ProjectPermission.VIEW);
         Assertions.assertDoesNotThrow(() -> taskDefinitionService.getTaskDefinition(user, TASK_CODE));
     }
 

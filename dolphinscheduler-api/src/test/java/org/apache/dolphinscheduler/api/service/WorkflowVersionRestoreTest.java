@@ -27,6 +27,7 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.CommandType;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.Priority;
+import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TimeoutFlag;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
@@ -79,6 +80,8 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
     @Autowired
     private WorkflowDefinitionService workflowDefinitionService;
     @Autowired
+    private ProjectResourceAuthorizationService projectResourceAuthorizationService;
+    @Autowired
     private TaskDefinitionService taskDefinitionService;
     @Autowired
     private ProjectMapper projectMapper;
@@ -106,7 +109,8 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
 
     @BeforeEach
     public void createWorkflow() {
-        for (String table : Arrays.asList("t_ds_workflow_instance", "t_ds_workflow_task_relation",
+        for (String table : Arrays.asList("t_ds_project_resource_authorization", "t_ds_workflow_instance",
+                "t_ds_workflow_task_relation",
                 "t_ds_workflow_task_relation_log", "t_ds_workflow_definition", "t_ds_workflow_definition_log",
                 "t_ds_task_definition", "t_ds_task_definition_log")) {
             jdbcTemplate.update("DELETE FROM " + table + " WHERE project_code = ?", PROJECT_CODE);
@@ -118,6 +122,8 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
         project.setUserId(user.getId());
         project.setCreateTime(new Date());
         projectMapper.insert(project);
+        projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.WORKER_GROUP,
+                "default");
 
         existingTask = task(EXISTING_TASK_CODE, "existing");
         taskDefinitionLogMapper.insert(existingTask);
@@ -152,6 +158,64 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
     }
 
     @Test
+    public void previewsHistoryWithoutRestoringCurrentDefinition() throws Exception {
+        int version = saveInstanceWithNewTask();
+        WorkflowDefinitionLog history =
+                workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, version);
+        history.setGlobalParams(
+                "[{\"prop\":\"version\",\"value\":\"historical\",\"direct\":\"IN\",\"type\":\"VARCHAR\"}]");
+        workflowDefinitionLogMapper.updateById(history);
+        TaskDefinition currentTask = taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE);
+        currentTask.setVersion(9);
+        currentTask.setTaskParams("{\"rawScript\":\"echo current\",\"localParams\":[]}");
+        taskDefinitionMapper.updateById(currentTask);
+
+        mockMvc.perform(get("/projects/{projectCode}/workflow-definition/{code}/versions/{version}/detail",
+                PROJECT_CODE, WORKFLOW_CODE, version).header(SESSION_ID, sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.workflowDefinition.version").value(version))
+                .andExpect(jsonPath("$.data.workflowDefinition.globalParamList[0].value").value("historical"))
+                .andExpect(jsonPath("$.data.workflowTaskRelationList.length()").value(2))
+                .andExpect(jsonPath("$.data.taskDefinitionList.length()").value(2))
+                .andExpect(jsonPath("$.data.taskDefinitionList[?(@.code == " + EXISTING_TASK_CODE + ")].version")
+                        .value(org.hamcrest.Matchers.contains(2)))
+                .andExpect(jsonPath(
+                        "$.data.taskDefinitionList[?(@.code == " + EXISTING_TASK_CODE + ")].taskParams.rawScript")
+                                .value(org.hamcrest.Matchers.contains("echo test")))
+                .andExpect(jsonPath("$.data.taskDefinitionList[?(@.code == " + NEW_TASK_CODE + ")].version")
+                        .value(org.hamcrest.Matchers.contains(1)));
+
+        Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
+        Assertions.assertEquals("[]", workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getGlobalParams());
+        Assertions.assertEquals(1, workflowTaskRelationMapper.queryByWorkflowDefinitionCode(WORKFLOW_CODE).size());
+        Assertions.assertEquals(9, taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE).getVersion());
+        Assertions.assertEquals(currentTask.getTaskParams(),
+                taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE).getTaskParams());
+        Assertions.assertNull(taskDefinitionMapper.queryByCode(NEW_TASK_CODE));
+        Mockito.verifyNoInteractions(schedulerService);
+    }
+
+    @Test
+    public void rejectsPreviewAfterARecordedTaskVersionIsDeleted() throws Exception {
+        int version = saveInstanceWithNewTask();
+        Assertions.assertNotNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(EXISTING_TASK_CODE, 2));
+        taskDefinitionService.deleteByCodeAndVersion(user, PROJECT_CODE, EXISTING_TASK_CODE, 2);
+
+        mockMvc.perform(get("/projects/{projectCode}/workflow-definition/{code}/versions/{version}/detail",
+                PROJECT_CODE, WORKFLOW_CODE, version).header(SESSION_ID, sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.TASK_DEFINE_NOT_EXIST.getCode()))
+                .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.containsString(
+                        EXISTING_TASK_CODE + " (version 2)")));
+
+        Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
+        Assertions.assertEquals(1, taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE).getVersion());
+        Assertions.assertNotNull(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, version));
+        Mockito.verifyNoInteractions(schedulerService);
+    }
+
+    @Test
     public void restoresTasksCreatedOnlyInInstanceHistory() throws Exception {
         int version = saveInstanceWithNewTask();
         ServiceException beforeRestore = Assertions.assertThrows(ServiceException.class,
@@ -172,7 +236,7 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
                     .andExpect(jsonPath("$.data.projectCode").value(PROJECT_CODE))
                     .andExpect(jsonPath("$.data.version").value(relation.getPostTaskVersion()));
         }
-        Mockito.verify(schedulerService).offlineSchedulerByWorkflowCode(WORKFLOW_CODE);
+        Mockito.verifyNoInteractions(schedulerService);
     }
 
     @ParameterizedTest
@@ -204,7 +268,7 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
         Assertions.assertEquals(1, currentRelations.get(0).getWorkflowDefinitionVersion());
         Assertions.assertEquals(9, taskDefinitionService.getTaskDefinition(user, EXISTING_TASK_CODE).getVersion());
         Assertions.assertNull(taskDefinitionMapper.queryByCode(NEW_TASK_CODE));
-        Mockito.verify(schedulerService, Mockito.never()).offlineSchedulerByWorkflowCode(WORKFLOW_CODE);
+        Mockito.verifyNoInteractions(schedulerService);
     }
 
     private int saveInstanceWithNewTask() {
