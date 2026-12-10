@@ -22,6 +22,7 @@ import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServi
 import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.USER_MANAGER;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -30,7 +31,6 @@ import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService
 import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.UsersServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.UserSimpleInfoVO;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -263,21 +263,29 @@ public class UsersServiceTest {
 
     @Test
     public void testQueryUserListPage() {
-        User user = new User();
-        IPage<User> page = new Page<>(1, 10);
-        page.setRecords(getUserList());
-        when(userDao.queryUserPaging(any(Page.class), eq("userTest"))).thenReturn(page);
+        List<User> records = getUserList();
+        IPage<User> page = new Page<>(2, 10, 11);
+        page.setRecords(records);
+        when(userDao.queryUserPaging(any(Page.class), eq("userTest"))).thenAnswer(invocation -> {
+            Page<User> requestedPage = invocation.getArgument(0);
+            Assertions.assertEquals(2L, requestedPage.getCurrent());
+            Assertions.assertEquals(10L, requestedPage.getSize());
+            return page;
+        });
 
-        // no operate
-        Result result = usersService.queryUserList(user, "userTest", 1, 10);
-        Assertions.assertEquals(Status.USER_NO_OPERATION_PERM.getCode(), (int) result.getCode());
+        PageInfo<User> pageInfo = usersService.queryUserList(getUser(), "userTest", 2, 10);
+        Assertions.assertEquals(records, pageInfo.getTotalList());
+        Assertions.assertEquals(11, pageInfo.getTotal());
+        Assertions.assertEquals(2, pageInfo.getCurrentPage());
+        Assertions.assertEquals(10, pageInfo.getPageSize());
+        Assertions.assertEquals(2, pageInfo.getTotalPage());
+    }
 
-        // success
-        user.setUserType(UserType.ADMIN_USER);
-        result = usersService.queryUserList(user, "userTest", 1, 10);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
-        PageInfo<User> pageInfo = (PageInfo<User>) result.getData();
-        Assertions.assertFalse(pageInfo.getTotalList().isEmpty());
+    @Test
+    public void testQueryUserListPageWithoutPermission() {
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> usersService.queryUserList(getGeneralUser(), "userTest", 1, 10));
+        verifyNoInteractions(userDao);
     }
 
     @Test
@@ -558,13 +566,15 @@ public class UsersServiceTest {
 
     @Test
     public void testVerifyUserName() {
-        // not exist user
-        Result result = usersService.verifyUserName("admin89899");
-        Assertions.assertEquals(Status.SUCCESS.getMsg(), result.getMsg());
-        // exist user
+        when(userDao.queryByUserNameAccurately("available")).thenReturn(null);
+        assertDoesNotThrow(() -> usersService.verifyUserName("available"));
+    }
+
+    @Test
+    public void testVerifyExistingUserName() {
         when(userDao.queryByUserNameAccurately("userTest0001")).thenReturn(getUser());
-        result = usersService.verifyUserName("userTest0001");
-        Assertions.assertEquals(Status.USER_NAME_EXIST.getMsg(), result.getMsg());
+        assertThrowsServiceException(Status.USER_NAME_EXIST,
+                () -> usersService.verifyUserName("userTest0001"));
     }
 
     @Test
