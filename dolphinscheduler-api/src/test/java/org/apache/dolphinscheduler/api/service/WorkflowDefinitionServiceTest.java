@@ -1191,11 +1191,6 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
 
     @Test
     public void testCheckWorkflowNodeListShouldReportMissingTaskCode() {
-        // the workflow-instance update path goes through checkWorkflowNodeList -> transformTask,
-        // the missing task code must be reported as an invalid dag naming the missing definitions
-        when(processService.transformTask(anyList(), anyList())).thenThrow(
-                new org.apache.dolphinscheduler.service.exceptions.ServiceException(
-                        "The task definitions of pre taskCodes: [123451235] do not exist"));
         List<TaskDefinitionLog> taskDefinitionLogs = JSONUtils.toList(taskDefinitionJson, TaskDefinitionLog.class);
 
         String taskRelationJsonWithUnknownPreTaskCode =

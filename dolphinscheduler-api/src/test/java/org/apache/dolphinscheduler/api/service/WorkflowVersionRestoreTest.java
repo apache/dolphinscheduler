@@ -263,6 +263,28 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void instanceEditRejectsAnEdgeToAnOmittedTask(boolean syncDefine) {
+        createWorkflow("other-workflow", edgesForNewWorkflow(NEW_TASK_CODE),
+                JSONUtils.toJsonString(Collections.singletonList(task(NEW_TASK_CODE, "foreign"))));
+        String edges = JSONUtils.toJsonString(Arrays.asList(relation(0, EXISTING_TASK_CODE),
+                relation(EXISTING_TASK_CODE, NEW_TASK_CODE)));
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(),
+                        edges, JSONUtils.toJsonString(Collections.singletonList(existingTask)),
+                        null, syncDefine, "[]", "[]", 0));
+        Assertions.assertEquals(Status.WORKFLOW_DAG_IS_INVALID.getCode(), error.getCode());
+        Assertions.assertTrue(error.getMessage().contains(String.valueOf(NEW_TASK_CODE)));
+        Assertions.assertEquals(1, workflowInstanceMapper.selectById(instance.getId()).getWorkflowDefinitionVersion());
+        Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
+        Assertions.assertNull(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, 2));
+        Assertions.assertTrue(workflowTaskRelationLogMapper.queryByWorkflowCodeAndVersion(WORKFLOW_CODE, 2).isEmpty());
+        List<WorkflowTaskRelation> current = workflowTaskRelationMapper.queryByWorkflowDefinitionCode(WORKFLOW_CODE);
+        Assertions.assertEquals(1, current.size());
+        Assertions.assertEquals(EXISTING_TASK_CODE, current.get(0).getPostTaskCode());
+    }
+
     @Test
     void deletingWorkflowRemovesItsInstanceOnlyTaskReservations() {
         saveInstanceWithNewTask();

@@ -49,6 +49,8 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -68,8 +70,9 @@ public class WorkflowInstanceRecoverFailureTaskTestCase extends AbstractMasterIn
     @Autowired
     private IEnvironmentDao environmentDao;
 
-    @Test
-    void recoverFailedTaskAfterEditingInstance() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void recoverFailedTaskAfterEditingInstance(boolean replaceTask) {
         WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(
                 "/it/recover_failure_tasks/failure_workflow_with_two_serial_fake_task.yaml");
         WorkflowDefinition workflow = context.getOneWorkflow();
@@ -88,16 +91,27 @@ public class WorkflowInstanceRecoverFailureTaskTestCase extends AbstractMasterIn
         environmentDao.insert(editedEnvironment);
         String editedParams = "{\"localParams\":[{\"prop\":\"marker\",\"direct\":\"IN\","
                 + "\"type\":\"VARCHAR\",\"value\":\"edited\"}],\"varPool\":[],\"shellScript\":\"test '${marker}' = edited && test $RECOVERY_ENV = changed\"}";
+        long editedTaskCode = replaceTask ? 100 : failed.getTaskCode();
+        tasks.get(0).setCode(editedTaskCode);
         tasks.get(0).setTaskParams(editedParams);
         tasks.get(0).setWorkerGroup("edited-group");
         tasks.get(0).setEnvironmentCode(editedEnvironment.getCode());
         processService.saveTaskSnapshot(operator, workflow, tasks, false);
+        List<WorkflowTaskRelationLog> relations = context.getTaskRelations().stream().map(WorkflowTaskRelationLog::new)
+                .collect(Collectors.toList());
+        for (WorkflowTaskRelationLog relation : relations) {
+            if (relation.getPreTaskCode() == failed.getTaskCode()) {
+                relation.setPreTaskCode(editedTaskCode);
+            }
+            if (relation.getPostTaskCode() == failed.getTaskCode()) {
+                relation.setPostTaskCode(editedTaskCode);
+            }
+        }
         processService.saveTaskRelation(operator, workflow.getProjectCode(), workflow.getCode(), editedVersion,
-                context.getTaskRelations().stream().map(WorkflowTaskRelationLog::new).collect(Collectors.toList()),
-                false);
+                relations, false);
         instance.setWorkflowDefinitionVersion(editedVersion);
         workflowInstanceDao.updateById(instance);
-        int editedLogId = taskDefinitionDao.findTaskDefinition(workflow.getCode(), failed.getTaskCode(), editedVersion)
+        int editedLogId = taskDefinitionDao.findTaskDefinition(workflow.getCode(), editedTaskCode, editedVersion)
                 .getId();
         assertThat(editedLogId).isNotEqualTo(failed.getTaskDefinitionLogId());
 
@@ -106,14 +120,16 @@ public class WorkflowInstanceRecoverFailureTaskTestCase extends AbstractMasterIn
         await().atMost(Duration.ofMinutes(1)).untilAsserted(() -> assertThat(repository
                 .queryWorkflowInstance(instance.getId()).getState()).isEqualTo(WorkflowExecutionStatus.SUCCESS));
         assertThat(repository.queryTaskInstance(instance.getId()))
-                .filteredOn(t -> t.getTaskCode() == failed.getTaskCode())
+                .filteredOn(t -> failed.getName().equals(t.getName()))
                 .hasSize(2)
                 .anySatisfy(t -> {
                     assertThat(t.getFlag()).isEqualTo(Flag.NO);
+                    assertThat(t.getTaskCode()).isEqualTo(failed.getTaskCode());
                     assertThat(t.getTaskDefinitionLogId()).isEqualTo(failed.getTaskDefinitionLogId());
                 })
                 .anySatisfy(t -> {
                     assertThat(t.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
+                    assertThat(t.getTaskCode()).isEqualTo(editedTaskCode);
                     assertThat(t.getTaskDefinitionLogId()).isEqualTo(editedLogId);
                     assertThat(t.getTaskDefinitionVersion()).isEqualTo(editedVersion);
                     assertThat(t.getTaskParams()).isEqualTo(editedParams);

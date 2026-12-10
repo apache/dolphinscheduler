@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 
 import java.util.Date;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -49,9 +50,11 @@ public class FailedRecoverTaskInstanceFactory
         final TaskInstance needRecoverTaskInstance = builder.needRecoverTaskInstance;
         final TaskInstance taskInstance = cloneTaskInstance(needRecoverTaskInstance);
         taskInstance.setId(null);
-        taskInstance.setTaskDefinitionLogId(builder.taskDefinition.getId());
-        taskInstance.setTaskDefinitionVersion(builder.taskDefinition.getVersion());
-        taskInstance.setTaskParams(builder.taskDefinition.getTaskParams());
+        if (needRecoverTaskInstance.getTaskCode() != builder.taskDefinition.getCode()
+                || !Objects.equals(needRecoverTaskInstance.getTaskType(), builder.taskDefinition.getTaskType())) {
+            taskInstance.setAppLink(null);
+        }
+        injectMetadataFromTaskDefinition(taskInstance, builder.taskDefinition);
         setDispatchSettings(taskInstance, builder.taskDefinition, builder.workflowInstance);
         taskInstance.setState(TaskExecutionStatus.SUBMITTED_SUCCESS);
         taskInstance.setHost(null);
