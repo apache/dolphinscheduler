@@ -156,6 +156,7 @@ public class S3StorageOperator extends AbstractStorageOperator implements Closea
         s3Client.deleteObject(bucketName, absolutePath);
     }
 
+    @SneakyThrows
     @Override
     public void copy(String srcPath, String dstPath, boolean deleteSource, boolean overwrite) {
         srcPath = transformAbsolutePathToS3Key(srcPath);
@@ -164,6 +165,10 @@ public class S3StorageOperator extends AbstractStorageOperator implements Closea
         ResourceMetadata resourceMetaData = getResourceMetaData(srcPath);
         if (resourceMetaData.isDirectory()) {
             throw new UnsupportedOperationException("S3 does not support copying directories.");
+        }
+        if (!overwrite && s3Client.doesObjectExist(bucketName, dstPath)) {
+            throw new FileAlreadyExistsException("The file " + dstPath + " already exists in the bucket "
+                    + bucketName + " and overwrite is not allowed.");
         }
         s3Client.copyObject(bucketName, srcPath, bucketName, dstPath);
         if (deleteSource) {
