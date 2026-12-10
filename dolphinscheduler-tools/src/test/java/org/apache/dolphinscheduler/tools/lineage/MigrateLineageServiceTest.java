@@ -355,6 +355,23 @@ class MigrateLineageServiceTest {
     }
 
     @Test
+    void migratesWhenReferencedTaskDefinitionsSpanMultipleBatches() {
+        insertDependentTask(1, dependencyParameters(301, 1));
+        insertWorkflowRelation(100L, 4, 1);
+        jdbcTemplate.update("insert into t_ds_task_definition_log "
+                + "(code, version, project_code, task_type, task_params, create_time, update_time) "
+                + "select \"X\", 1, 1, 'DEPENDENT', ?, current_timestamp, current_timestamp from system_range(1000, 1999)",
+                dependencyParameters(301, 1));
+        jdbcTemplate.update("insert into t_ds_workflow_task_relation_log "
+                + "(workflow_definition_code, workflow_definition_version, project_code, pre_task_code, "
+                + "pre_task_version, post_task_code, post_task_version, create_time, update_time) "
+                + "select 100, 4, 1, 0, 0, \"X\", 1, current_timestamp, current_timestamp from system_range(1000, 1999)");
+
+        assertThat(migrateLineageService.migrateLineageOnce(false)).isEqualTo(1001);
+        assertThat(workflowTaskLineageDao.queryAll()).hasSize(1001);
+    }
+
+    @Test
     void migratesMoreEdgesThanFitInOnePostgresqlStatement() {
         insertDependentTask(1, dependencyParameters(20000, 9363));
         insertWorkflowRelation(100L, 4, 1);

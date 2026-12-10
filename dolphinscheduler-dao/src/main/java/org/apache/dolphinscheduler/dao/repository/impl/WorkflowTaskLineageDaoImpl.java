@@ -42,8 +42,8 @@ public class WorkflowTaskLineageDaoImpl extends BaseDao<WorkflowTaskLineage, Wor
     }
 
     @Override
-    public int deleteAll() {
-        return mybatisMapper.deleteAll();
+    public List<WorkflowTaskLineage> queryCurrentTaskReferencesWithoutRelations() {
+        return mybatisMapper.queryCurrentTaskReferencesWithoutRelations();
     }
 
     @Override

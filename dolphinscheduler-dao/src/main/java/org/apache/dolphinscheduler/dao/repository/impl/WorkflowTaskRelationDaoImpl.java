@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.dao.repository.impl;
 
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
-import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
 import org.apache.dolphinscheduler.dao.repository.BaseDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 
@@ -44,8 +43,8 @@ public class WorkflowTaskRelationDaoImpl extends BaseDao<WorkflowTaskRelation, W
     }
 
     @Override
-    public List<WorkflowTaskLineageSource> queryLineageSourcesByTaskType(String taskType) {
-        return mybatisMapper.queryLineageSourcesByTaskType(taskType);
+    public List<WorkflowTaskRelation> queryCurrentRelations() {
+        return mybatisMapper.queryCurrentRelations();
     }
 
     @Override

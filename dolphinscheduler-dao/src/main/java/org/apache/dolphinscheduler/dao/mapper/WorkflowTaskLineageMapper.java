@@ -28,7 +28,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 public interface WorkflowTaskLineageMapper extends BaseMapper<WorkflowTaskLineage> {
 
-    int deleteAll();
+    List<WorkflowTaskLineage> queryCurrentTaskReferencesWithoutRelations();
 
     int batchDeleteByWorkflowDefinitionCode(@Param("workflowDefinitionCodes") List<Long> workflowDefinitionCodes);
 

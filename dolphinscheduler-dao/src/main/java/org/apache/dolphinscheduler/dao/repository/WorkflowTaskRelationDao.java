@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.dao.repository;
 
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
-import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
 
 import java.util.List;
 
@@ -26,7 +25,7 @@ public interface WorkflowTaskRelationDao extends IDao<WorkflowTaskRelation> {
 
     List<WorkflowTaskRelation> queryByWorkflowDefinitionCode(long workflowDefinitionCode);
 
-    List<WorkflowTaskLineageSource> queryLineageSourcesByTaskType(String taskType);
+    List<WorkflowTaskRelation> queryCurrentRelations();
 
     int batchInsert(List<WorkflowTaskRelation> taskRelationList);
 

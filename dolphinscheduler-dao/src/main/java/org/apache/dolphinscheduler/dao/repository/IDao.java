@@ -77,6 +77,11 @@ public interface IDao<Entity> {
     boolean deleteByIds(Collection<? extends Serializable> ids);
 
     /**
+     * Delete all entities.
+     */
+    int deleteAll();
+
+    /**
      * Delete the entities by condition.
      */
     boolean deleteByCondition(Entity queryCondition);

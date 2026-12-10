@@ -19,12 +19,16 @@ package org.apache.dolphinscheduler.tools.lineage;
 
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage;
-import org.apache.dolphinscheduler.dao.model.WorkflowTaskLineageSource;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskLineageDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
+import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationLogDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DependentType;
 import org.apache.dolphinscheduler.plugin.task.api.model.DependentItem;
 import org.apache.dolphinscheduler.plugin.task.api.model.DependentTaskModel;
@@ -36,6 +40,7 @@ import org.apache.commons.collections4.ListUtils;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,6 +53,7 @@ import lombok.Value;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -62,9 +68,15 @@ public class MigrateLineageService {
     private WorkflowTaskRelationDao workflowTaskRelationDao;
 
     @Autowired
+    private WorkflowTaskRelationLogDao workflowTaskRelationLogDao;
+
+    @Autowired
+    private TaskDefinitionLogDao taskDefinitionLogDao;
+
+    @Autowired
     private WorkflowDefinitionDao workflowDefinitionDao;
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public int migrateLineageOnce(boolean rebuildLineage) {
         Map<LineageKey, WorkflowTaskLineage> lineages = getAllProcessLineages();
         if (rebuildLineage) {
@@ -110,15 +122,79 @@ public class MigrateLineageService {
     }
 
     private Map<LineageKey, WorkflowTaskLineage> getAllProcessLineages() {
-        List<WorkflowTaskLineageSource> lineageSources =
-                workflowTaskRelationDao.queryLineageSourcesByTaskType(DependentLogicTaskChannelFactory.NAME);
-        Map<LineageKey, WorkflowTaskLineage> lineages = new LinkedHashMap<>();
+        List<WorkflowTaskRelationLog> relationLogs = workflowTaskRelationLogDao.queryCurrentRelations();
+        Map<WorkflowTask, WorkflowTaskRelation> loggedTasks = new LinkedHashMap<>();
+        for (WorkflowTaskRelationLog relation : relationLogs) {
+            if (relation.getPostTaskCode() > 0) {
+                loggedTasks.putIfAbsent(new WorkflowTask(relation, relation.getPostTaskCode(),
+                        relation.getPostTaskVersion()), relation);
+            }
+        }
+        validateCurrentTaskReferences(relationLogs, loggedTasks.keySet());
 
-        for (WorkflowTaskLineageSource source : lineageSources) {
-            appendTaskLineages(source, lineages);
+        Map<LineageKey, WorkflowTaskLineage> lineages = new LinkedHashMap<>();
+        for (List<WorkflowTaskRelation> batch : ListUtils.partition(new ArrayList<>(loggedTasks.values()),
+                BATCH_SIZE)) {
+            Map<TaskVersion, List<TaskDefinitionLog>> taskDefinitions =
+                    taskDefinitionLogDao.queryTaskDefineLogList(batch)
+                            .stream()
+                            .collect(Collectors.groupingBy(task -> new TaskVersion(task.getCode(), task.getVersion())));
+
+            for (WorkflowTaskRelation relation : batch) {
+                List<TaskDefinitionLog> definitions =
+                        taskDefinitions.get(new TaskVersion(relation.getPostTaskCode(), relation.getPostTaskVersion()));
+                if (definitions == null) {
+                    throw new IllegalStateException("Missing task definition log for " + taskReference(relation));
+                }
+                for (TaskDefinitionLog definition : definitions) {
+                    if (DependentLogicTaskChannelFactory.NAME.equals(definition.getTaskType())) {
+                        appendTaskLineages(relation, definition.getTaskParams(), lineages);
+                    }
+                }
+            }
         }
         resolveUpstreamProjects(lineages.values());
         return lineages;
+    }
+
+    private void validateCurrentTaskReferences(List<WorkflowTaskRelationLog> relationLogs,
+                                               Set<WorkflowTask> loggedTasks) {
+        for (WorkflowTaskRelationLog relation : relationLogs) {
+            requireLoggedTask(loggedTasks,
+                    new WorkflowTask(relation, relation.getPreTaskCode(), relation.getPreTaskVersion()));
+        }
+        for (WorkflowTaskRelation relation : workflowTaskRelationDao.queryCurrentRelations()) {
+            requireLoggedTask(loggedTasks,
+                    new WorkflowTask(relation, relation.getPreTaskCode(), relation.getPreTaskVersion()));
+            requireLoggedTask(loggedTasks,
+                    new WorkflowTask(relation, relation.getPostTaskCode(), relation.getPostTaskVersion()));
+        }
+
+        // Without current relations, old lineage can identify a missing task, but its version may be stale.
+        Map<Long, Set<Long>> loggedTaskCodesByWorkflow = loggedTasks.stream()
+                .collect(Collectors.groupingBy(WorkflowTask::getWorkflowCode,
+                        Collectors.mapping(WorkflowTask::getTaskCode, Collectors.toSet())));
+        for (WorkflowTaskLineage lineage : workflowTaskLineageDao.queryCurrentTaskReferencesWithoutRelations()) {
+            if (!loggedTaskCodesByWorkflow.getOrDefault(lineage.getWorkflowDefinitionCode(), Collections.emptySet())
+                    .contains(lineage.getTaskDefinitionCode())) {
+                throw missingRelationLog(new WorkflowTask(lineage.getWorkflowDefinitionCode(),
+                        lineage.getWorkflowDefinitionVersion(), lineage.getTaskDefinitionCode(),
+                        lineage.getTaskDefinitionVersion()));
+            }
+        }
+    }
+
+    private void requireLoggedTask(Set<WorkflowTask> loggedTasks, WorkflowTask task) {
+        if (task.getTaskCode() > 0 && !loggedTasks.contains(task)) {
+            throw missingRelationLog(task);
+        }
+    }
+
+    private IllegalStateException missingRelationLog(WorkflowTask task) {
+        return new IllegalStateException(
+                String.format("Missing workflow task relation log for workflowCode=%d, workflowVersion=%d, "
+                        + "taskCode=%d, taskVersion=%d",
+                        task.getWorkflowCode(), task.getWorkflowVersion(), task.getTaskCode(), task.getTaskVersion()));
     }
 
     private void resolveUpstreamProjects(Collection<WorkflowTaskLineage> lineages) {
@@ -139,24 +215,17 @@ public class MigrateLineageService {
                 .flatMap(codes -> workflowDefinitionDao.queryByCodes(codes).stream());
     }
 
-    private void appendTaskLineages(WorkflowTaskLineageSource source,
+    private String taskReference(WorkflowTaskRelation relation) {
+        return String.format("workflowCode=%d, taskCode=%d, taskVersion=%d",
+                relation.getWorkflowDefinitionCode(), relation.getPostTaskCode(), relation.getPostTaskVersion());
+    }
+
+    private void appendTaskLineages(WorkflowTaskRelation relation, String taskParams,
                                     Map<LineageKey, WorkflowTaskLineage> lineages) {
-        if (!source.isTaskRelationLogged()) {
-            throw new IllegalStateException(
-                    String.format("Missing workflow task relation log for workflowCode=%d, workflowVersion=%d, "
-                            + "taskCode=%d, taskVersion=%d",
-                            source.getWorkflowDefinitionCode(), source.getWorkflowDefinitionVersion(),
-                            source.getTaskDefinitionCode(), source.getTaskDefinitionVersion()));
-        }
-        String taskReference = String.format("workflowCode=%d, taskCode=%d, taskVersion=%d",
-                source.getWorkflowDefinitionCode(), source.getTaskDefinitionCode(), source.getTaskDefinitionVersion());
-        if (!source.isTaskVersionFound()) {
-            throw new IllegalStateException("Missing task definition log for " + taskReference);
-        }
-        String invalidParameters = "Invalid dependency parameters for " + taskReference;
+        String invalidParameters = "Invalid dependency parameters for " + taskReference(relation);
         DependentParameters parameters;
         try {
-            parameters = JSONUtils.parseObject(source.getTaskParams(), DependentParameters.class);
+            parameters = JSONUtils.parseObject(taskParams, DependentParameters.class);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(invalidParameters, e);
         }
@@ -175,15 +244,42 @@ public class MigrateLineageService {
                     throw new IllegalArgumentException(invalidParameters);
                 }
                 WorkflowTaskLineage lineage = new WorkflowTaskLineage();
-                lineage.setWorkflowDefinitionCode(source.getWorkflowDefinitionCode());
-                lineage.setWorkflowDefinitionVersion(source.getWorkflowDefinitionVersion());
-                lineage.setTaskDefinitionCode(source.getTaskDefinitionCode());
-                lineage.setTaskDefinitionVersion(source.getTaskDefinitionVersion());
+                lineage.setWorkflowDefinitionCode(relation.getWorkflowDefinitionCode());
+                lineage.setWorkflowDefinitionVersion(relation.getWorkflowDefinitionVersion());
+                lineage.setTaskDefinitionCode(relation.getPostTaskCode());
+                lineage.setTaskDefinitionVersion(relation.getPostTaskVersion());
                 lineage.setDeptProjectCode(item.getProjectCode());
                 lineage.setDeptWorkflowDefinitionCode(item.getDefinitionCode());
                 lineage.setDeptTaskDefinitionCode(item.getDepTaskCode());
                 lineages.putIfAbsent(new LineageKey(lineage), lineage);
             }
+        }
+    }
+
+    @Value
+    private static class TaskVersion {
+
+        long code;
+        int version;
+    }
+
+    @Value
+    private static class WorkflowTask {
+
+        long workflowCode;
+        int workflowVersion;
+        long taskCode;
+        int taskVersion;
+
+        WorkflowTask(WorkflowTaskRelation relation, long taskCode, int taskVersion) {
+            this(relation.getWorkflowDefinitionCode(), relation.getWorkflowDefinitionVersion(), taskCode, taskVersion);
+        }
+
+        WorkflowTask(long workflowCode, int workflowVersion, long taskCode, int taskVersion) {
+            this.workflowCode = workflowCode;
+            this.workflowVersion = workflowVersion;
+            this.taskCode = taskCode;
+            this.taskVersion = taskVersion;
         }
     }
 
