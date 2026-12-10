@@ -58,6 +58,7 @@ import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
 import io.etcd.jetcd.Util;
 import io.etcd.jetcd.Watch;
+import io.etcd.jetcd.op.Op;
 import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
 import io.etcd.jetcd.options.PutOption;
@@ -243,8 +244,19 @@ public class EtcdRegistry implements Registry {
     @Override
     public void delete(String key) {
         try {
-            DeleteOption deleteOption = DeleteOption.newBuilder().isPrefix(true).build();
-            client.getKVClient().delete(byteSequence(key), deleteOption).get();
+            String exactKey = key.endsWith(FOLDER_SEPARATOR) && key.length() > FOLDER_SEPARATOR.length()
+                    ? key.substring(0, key.length() - FOLDER_SEPARATOR.length())
+                    : key;
+            String prefix = exactKey.endsWith(FOLDER_SEPARATOR) ? exactKey : exactKey + FOLDER_SEPARATOR;
+            DeleteOption prefixDeleteOption = DeleteOption.newBuilder().withPrefix(byteSequence(prefix)).build();
+            if (exactKey.equals(prefix)) {
+                client.getKVClient().delete(byteSequence(prefix), prefixDeleteOption).get();
+            } else {
+                client.getKVClient().txn()
+                        .Then(Op.delete(byteSequence(exactKey), DeleteOption.DEFAULT),
+                                Op.delete(byteSequence(prefix), prefixDeleteOption))
+                        .commit().get();
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RegistryException("Failed to delete registry key: " + key, e);

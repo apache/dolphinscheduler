@@ -139,6 +139,52 @@ public class EtcdRegistryTestCase extends RegistryTestCase<EtcdRegistry> {
         }
     }
 
+    @Test
+    void deletingNodeDoesNotDeleteSiblingWithMatchingBytePrefix() throws Exception {
+        try (EtcdRegistry registry = createRegistry()) {
+            String node = "/nodes/worker";
+            String sibling = "/nodes/workers/keep";
+            registry.put(node + "/id", "worker", false);
+            registry.put(sibling, "keep", false);
+
+            registry.delete(node);
+
+            assertFalse(registry.exists(node + "/id"), "deleting /nodes/worker left a child node");
+            assertTrue(registry.exists(sibling), "deleting /nodes/worker removed sibling /nodes/workers");
+        }
+    }
+
+    @Test
+    void deletingNodeWithTrailingSeparatorDeletesExactNodeAndChildrenOnly() throws Exception {
+        try (EtcdRegistry registry = createRegistry()) {
+            String node = "/nodes/worker";
+            String child = node + "/id";
+            String sibling = "/nodes/workers/keep";
+            registry.put(node, "worker", false);
+            registry.put(child, "worker", false);
+            registry.put(sibling, "keep", false);
+
+            registry.delete(node + "/");
+
+            assertFalse(registry.exists(node), "deleting the node path left the exact key");
+            assertFalse(registry.exists(child), "deleting the node path left a child key");
+            assertTrue(registry.exists(sibling), "deleting the node path removed a sibling key");
+        }
+    }
+
+    @Test
+    void deletingRootDeletesAllKeys() throws Exception {
+        try (EtcdRegistry registry = createRegistry()) {
+            registry.put("/", "root", false);
+            registry.put("/nodes/worker/id", "worker", false);
+
+            registry.delete("/");
+
+            assertFalse(registry.exists("/"), "deleting the root left the exact key");
+            assertFalse(registry.exists("/nodes/worker/id"), "deleting the root left a child key");
+        }
+    }
+
     private static EtcdCluster newSingleMemberCluster() {
         return EtcdClusterExtension.builder()
                 .withNodes(1)
