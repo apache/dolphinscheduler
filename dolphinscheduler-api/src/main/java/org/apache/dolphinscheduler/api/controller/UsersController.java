@@ -29,9 +29,9 @@ import static org.apache.dolphinscheduler.api.enums.Status.VERIFY_USERNAME_ERROR
 
 import org.apache.dolphinscheduler.api.audit.OperatorLog;
 import org.apache.dolphinscheduler.api.audit.enums.AuditType;
-import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.service.UsersService;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.UserSimpleInfoVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
@@ -92,10 +92,7 @@ public class UsersController extends BaseController {
                                    @RequestParam(value = "email") String email,
                                    @RequestParam(value = "phone", required = false) String phone,
                                    @RequestParam(value = "state", required = false) int state) throws Exception {
-        Result verifyRet = usersService.verifyUserName(userName);
-        if (verifyRet.getCode() != Status.SUCCESS.getCode()) {
-            return verifyRet;
-        }
+        usersService.verifyUserName(userName);
         User user = usersService.createUser(loginUser, userName, userPassword, email, tenantId, phone, queue, state);
         return Result.success(user);
     }
@@ -109,13 +106,14 @@ public class UsersController extends BaseController {
     @GetMapping(value = "/list-paging")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_USER_LIST_PAGING_ERROR)
-    public Result queryUserList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                @RequestParam("pageNo") Integer pageNo,
-                                @RequestParam("pageSize") Integer pageSize,
-                                @RequestParam(value = "searchVal", required = false) String searchVal) {
+    public Result<PageInfo<User>> queryUserList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                @RequestParam("pageNo") Integer pageNo,
+                                                @RequestParam("pageSize") Integer pageSize,
+                                                @RequestParam(value = "searchVal", required = false) String searchVal) {
         checkPageParams(pageNo, pageSize);
         searchVal = ParameterUtils.handleEscapes(searchVal);
-        return usersService.queryUserList(loginUser, searchVal, pageNo, pageSize);
+        PageInfo<User> pageInfo = usersService.queryUserList(loginUser, searchVal, pageNo, pageSize);
+        return Result.success(pageInfo);
     }
 
     @Operation(summary = "updateUser", description = "UPDATE_USER_NOTES")
@@ -276,9 +274,10 @@ public class UsersController extends BaseController {
     @GetMapping(value = "/verify-user-name")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(VERIFY_USERNAME_ERROR)
-    public Result verifyUserName(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                 @RequestParam(value = "userName") String userName) {
-        return usersService.verifyUserName(userName);
+    public Result<Void> verifyUserName(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                       @RequestParam(value = "userName") String userName) {
+        usersService.verifyUserName(userName);
+        return Result.success();
     }
 
     @Operation(summary = "registerUser", description = "REGISTER_USER_NOTES")
@@ -299,10 +298,7 @@ public class UsersController extends BaseController {
         userPassword = ParameterUtils.handleEscapes(userPassword);
         repeatPassword = ParameterUtils.handleEscapes(repeatPassword);
         email = ParameterUtils.handleEscapes(email);
-        Result<Object> verifyRet = usersService.verifyUserName(userName);
-        if (verifyRet.getCode() != Status.SUCCESS.getCode()) {
-            return new Result<>(verifyRet.getCode(), verifyRet.getMsg());
-        }
+        usersService.verifyUserName(userName);
         return Result.success(usersService.registerUser(userName, userPassword, repeatPassword, email));
     }
 

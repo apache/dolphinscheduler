@@ -18,6 +18,11 @@
 package org.apache.dolphinscheduler.api.controller;
 
 import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -25,7 +30,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.UsersService;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
@@ -34,6 +41,7 @@ import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Assertions;
@@ -42,8 +50,10 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -52,7 +62,7 @@ public class UsersControllerTest extends AbstractControllerTest {
 
     private static final Logger logger = LoggerFactory.getLogger(UsersControllerTest.class);
 
-    @Autowired
+    @SpyBean
     private UsersService usersService;
 
     @Autowired
@@ -60,24 +70,96 @@ public class UsersControllerTest extends AbstractControllerTest {
 
     @Test
     public void testCreateUser() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("userName", "user_test");
-        paramsMap.add("userPassword", "123456qwe?");
-        paramsMap.add("tenantId", "109");
-        paramsMap.add("queue", "1");
-        paramsMap.add("email", "12343534@qq.com");
-        paramsMap.add("phone", "15800000000");
+        User created = new User();
+        created.setUserName("user_test");
+        doReturn(created).when(usersService)
+                .createUser(user, "user_test", "123456qwe?", "12343534@qq.com", 109, "15800000000", "1", 1);
 
-        MvcResult mvcResult = mockMvc.perform(post("/users/create")
-                .header(SESSION_ID, sessionId)
-                .params(paramsMap))
+        mockMvc.perform(createUserRequest().param("state", "1"))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.userName").value("user_test"));
+        verify(usersService).verifyUserName("user_test");
+    }
 
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.CREATE_USER_ERROR.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
+    @Test
+    public void testCreateUserWithExistingUserName() throws Exception {
+        doThrow(new ServiceException(Status.USER_NAME_EXIST)).when(usersService).verifyUserName("user_test");
+
+        mockMvc.perform(createUserRequest().param("state", "1"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.USER_NAME_EXIST.getCode()))
+                .andExpect(jsonPath("$.data", nullValue()));
+        verify(usersService, never())
+                .createUser(user, "user_test", "123456qwe?", "12343534@qq.com", 109, "15800000000", "1", 1);
+    }
+
+    @Test
+    public void testCreateUserWithoutState() throws Exception {
+        mockMvc.perform(createUserRequest())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.CREATE_USER_ERROR.getCode()));
+    }
+
+    private MockHttpServletRequestBuilder createUserRequest() {
+        return post("/users/create")
+                .header(SESSION_ID, sessionId)
+                .param("userName", "user_test")
+                .param("userPassword", "123456qwe?")
+                .param("tenantId", "109")
+                .param("queue", "1")
+                .param("email", "12343534@qq.com")
+                .param("phone", "15800000000");
+    }
+
+    @Test
+    public void testQueryUserList() throws Exception {
+        User listed = new User();
+        listed.setUserName("user_test");
+        PageInfo<User> page = new PageInfo<>(2, 10);
+        page.setTotal(11);
+        page.setTotalList(Collections.singletonList(listed));
+        doReturn(page).when(usersService).queryUserList(user, "user////%", 2, 10);
+
+        mockMvc.perform(get("/users/list-paging")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "2")
+                .param("pageSize", "10")
+                .param("searchVal", "user%"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.total").value(11))
+                .andExpect(jsonPath("$.data.currentPage").value(2))
+                .andExpect(jsonPath("$.data.pageSize").value(10))
+                .andExpect(jsonPath("$.data.totalList[0].userName").value("user_test"));
+    }
+
+    @Test
+    public void testQueryUserListWithInvalidPageNumber() throws Exception {
+        mockMvc.perform(get("/users/list-paging")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "0")
+                .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()))
+                .andExpect(jsonPath("$.data", nullValue()));
+        verify(usersService, never()).queryUserList(user, null, 0, 10);
+    }
+
+    @Test
+    public void testQueryUserListWithoutPermission() throws Exception {
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PERM)).when(usersService)
+                .queryUserList(user, null, 1, 10);
+
+        mockMvc.perform(get("/users/list-paging")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "1")
+                .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PERM.getCode()))
+                .andExpect(jsonPath("$.data", nullValue()));
     }
 
     @Test
@@ -243,18 +325,26 @@ public class UsersControllerTest extends AbstractControllerTest {
 
     @Test
     public void testVerifyUserName() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("userName", "hello");
-        MvcResult mvcResult = mockMvc.perform(get("/users/verify-user-name")
+        mockMvc.perform(get("/users/verify-user-name")
                 .header(SESSION_ID, sessionId)
-                .params(paramsMap))
+                .param("userName", "available"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data", nullValue()));
+        verify(usersService).verifyUserName("available");
+    }
 
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
+    @Test
+    public void testVerifyExistingUserName() throws Exception {
+        doThrow(new ServiceException(Status.USER_NAME_EXIST)).when(usersService).verifyUserName("user_test");
+
+        mockMvc.perform(get("/users/verify-user-name")
+                .header(SESSION_ID, sessionId)
+                .param("userName", "user_test"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NAME_EXIST.getCode()))
+                .andExpect(jsonPath("$.data", nullValue()));
     }
 
     @Test
@@ -290,21 +380,37 @@ public class UsersControllerTest extends AbstractControllerTest {
 
     @Test
     public void testRegisterUser() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("userName", "user_test");
-        paramsMap.add("userPassword", "123456qwe?");
-        paramsMap.add("repeatPassword", "123456qwe?");
-        paramsMap.add("email", "12343534@qq.com");
+        User registered = new User();
+        registered.setUserName("user_test");
+        doReturn(registered).when(usersService)
+                .registerUser("user_test", "123456qwe?", "123456qwe?", "12343534@qq.com");
 
-        MvcResult mvcResult = mockMvc.perform(post("/users/register")
-                .header(SESSION_ID, sessionId)
-                .params(paramsMap))
+        mockMvc.perform(registerUserRequest())
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.userName").value("user_test"));
+        verify(usersService).verifyUserName("user_test");
+    }
 
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+    @Test
+    public void testRegisterUserWithExistingUserName() throws Exception {
+        doThrow(new ServiceException(Status.USER_NAME_EXIST)).when(usersService).verifyUserName("user_test");
+
+        mockMvc.perform(registerUserRequest())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NAME_EXIST.getCode()))
+                .andExpect(jsonPath("$.data", nullValue()));
+        verify(usersService, never()).registerUser("user_test", "123456qwe?", "123456qwe?", "12343534@qq.com");
+    }
+
+    private MockHttpServletRequestBuilder registerUserRequest() {
+        return post("/users/register")
+                .header(SESSION_ID, sessionId)
+                .param("userName", "user_test")
+                .param("userPassword", "123456qwe?")
+                .param("repeatPassword", "123456qwe?")
+                .param("email", "12343534@qq.com");
     }
 
     @Test
