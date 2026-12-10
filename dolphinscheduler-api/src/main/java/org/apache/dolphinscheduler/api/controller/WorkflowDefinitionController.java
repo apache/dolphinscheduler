@@ -111,7 +111,7 @@ public class WorkflowDefinitionController extends BaseController {
     @Operation(summary = "createWorkflowDefinition", description = "CREATE_WORKFLOW_DEFINITION_NOTES")
     @Parameters({
             @Parameter(name = "name", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "locations", description = "WORKFLOW_DEFINITION_LOCATIONS", required = true, schema = @Schema(implementation = String.class)),
+            @Parameter(name = "locations", description = "WORKFLOW_DEFINITION_LOCATIONS"),
             @Parameter(name = "description", description = "WORKFLOW_DEFINITION_DESC", required = false, schema = @Schema(implementation = String.class)),
             @Parameter(name = "otherParamsJson", description = "OTHER_PARAMS_JSON", required = false, schema = @Schema(implementation = String.class))
     })
@@ -174,7 +174,7 @@ public class WorkflowDefinitionController extends BaseController {
     @Operation(summary = "verify-name", description = "VERIFY_WORKFLOW_DEFINITION_NAME_NOTES")
     @Parameters({
             @Parameter(name = "name", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", required = false, schema = @Schema(implementation = Long.class)),
+            @Parameter(name = "workflowDefinitionCode", description = "WORKFLOW_DEFINITION_CODE"),
     })
     @GetMapping(value = "/verify-name")
     @ResponseStatus(HttpStatus.OK)
@@ -206,9 +206,9 @@ public class WorkflowDefinitionController extends BaseController {
     @Parameters({
             @Parameter(name = "name", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "123456789")),
-            @Parameter(name = "locations", description = "WORKFLOW_DEFINITION_LOCATIONS", required = true, schema = @Schema(implementation = String.class)),
+            @Parameter(name = "locations", description = "WORKFLOW_DEFINITION_LOCATIONS"),
             @Parameter(name = "description", description = "WORKFLOW_DEFINITION_DESC", required = false, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "releaseState", description = "RELEASE_WORKFLOW_DEFINITION_NOTES", required = false, schema = @Schema(implementation = ReleaseState.class))
+            @Parameter(name = "releaseState", description = "RELEASE_WORKFLOW_DEFINITION_NOTES")
     })
     @PutMapping(value = "/{code}")
     @ResponseStatus(HttpStatus.OK)
@@ -349,7 +349,6 @@ public class WorkflowDefinitionController extends BaseController {
 
     @Operation(summary = "release", description = "RELEASE_WORKFLOW_DEFINITION_NOTES")
     @Parameters({
-            @Parameter(name = "name", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "123456789")),
             @Parameter(name = "releaseState", description = "WORKFLOW_DEFINITION_RELEASE", required = true, schema = @Schema(implementation = ReleaseState.class)),
     })
@@ -472,7 +471,7 @@ public class WorkflowDefinitionController extends BaseController {
     @Operation(summary = "queryListPaging", description = "QUERY_WORKFLOW_DEFINITION_LIST_PAGING_NOTES")
     @Parameters({
             @Parameter(name = "searchVal", description = "SEARCH_VAL", required = false, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "userId", description = "USER_ID", required = false, schema = @Schema(implementation = int.class, example = "100")),
+            @Parameter(name = "userId", description = "USER_ID", example = "100"),
             @Parameter(name = "pageNo", description = "PAGE_NO", required = true, schema = @Schema(implementation = int.class, example = "1")),
             @Parameter(name = "pageSize", description = "PAGE_SIZE", required = true, schema = @Schema(implementation = int.class, example = "10")),
             @Parameter(name = "otherParamsJson", description = "OTHER_PARAMS_JSON", required = false, schema = @Schema(implementation = String.class)),
@@ -635,7 +634,7 @@ public class WorkflowDefinitionController extends BaseController {
 
     @Operation(summary = "deleteByWorkflowDefinitionCode", description = "DELETE_WORKFLOW_DEFINITION_BY_ID_NOTES")
     @Parameters({
-            @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", schema = @Schema(implementation = int.class, example = "100"))
+            @Parameter(name = "code", description = "WORKFLOW_DEFINITION_CODE", example = "100")
     })
     @DeleteMapping(value = "/{code}")
     @ResponseStatus(HttpStatus.OK)

@@ -33,6 +33,13 @@ resource "aws_security_group" "api" {
     cidr_blocks = ["0.0.0.0/0"]
     description = "Allow incoming SSH connections (Linux)"
   }
+  ingress {
+    from_port   = var.api_rpc_port
+    to_port     = var.api_rpc_port
+    protocol    = "tcp"
+    self        = true
+    description = "Allow metadata RPC between API replicas"
+  }
   egress {
     from_port   = 0
     to_port     = 0
@@ -57,6 +64,7 @@ data "template_file" "api_user_data" {
     "database_password"          = aws_db_instance.database.password
     "zookeeper_connect_string"   = var.zookeeper_connect_string != "" ? var.zookeeper_connect_string : aws_instance.zookeeper[0].private_ip
     "alert_server_host"          = ""
+    "api_rpc_port"               = tostring(var.api_rpc_port)
     "s3_access_key_id"           = aws_iam_access_key.s3.id
     "s3_secret_access_key"       = aws_iam_access_key.s3.secret
     "s3_region"                  = var.aws_region
