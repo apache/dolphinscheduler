@@ -27,7 +27,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
@@ -45,7 +47,23 @@ public class TaskGroup implements Serializable {
     private long projectCode;
     private String description;
     private int groupSize;
+
+    /**
+     * Only {@code acquireTaskGroupSlot}, {@code releaseTaskGroupSlot} and
+     * {@code amendTaskGroupUseSize} write this column, and each of them bumps {@link #version}. Keeping
+     * it out of plain {@code updateById} stops a caller that read the row earlier from writing a stale
+     * count back without the version moving.
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private int useSize;
+    /**
+     * Optimistic lock counter, incremented by every slot acquire, release and useSize amendment.
+     *
+     * <p>Never written by a plain {@code updateById}: that would put a version read earlier back and
+     * could let a stale reconciliation match again.
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private int version;
     private int userId;
     private Flag status;
     private Date createTime;

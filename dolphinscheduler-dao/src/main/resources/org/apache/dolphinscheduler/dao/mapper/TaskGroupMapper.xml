@@ -24,6 +24,7 @@
         <result property="description" column="description" jdbcType="VARCHAR"/>
         <result property="groupSize" column="group_size" jdbcType="INTEGER"/>
         <result property="useSize" column="use_size" jdbcType="INTEGER"/>
+        <result property="version" column="version" jdbcType="INTEGER"/>
         <result property="userId" column="user_id" jdbcType="INTEGER"/>
         <result property="projectCode" column="project_code" jdbcType="INTEGER"/>
         <result property="status" column="status" jdbcType="INTEGER"/>
@@ -32,7 +33,7 @@
     </resultMap>
 
     <sql id = "baseSql">
-        id,name,description,user_id,project_code,group_size,use_size,status,create_time,update_time
+        id,name,description,user_id,project_code,group_size,use_size,version,status,create_time,update_time
     </sql>
 
     <select id="queryTaskGroupPaging" resultType="org.apache.dolphinscheduler.dao.entity.TaskGroup">
@@ -106,16 +107,26 @@
 
     <update id="acquireTaskGroupSlot">
         update t_ds_task_group
-        set use_size = use_size + 1
+        set use_size = use_size + 1,
+            version = version + 1
         where id = #{id}
         and use_size &lt; group_size
     </update>
 
     <update id="releaseTaskGroupSlot">
         update t_ds_task_group
-        set use_size = use_size - 1
+        set use_size = use_size - 1,
+            version = version + 1
         where id = #{id}
         and use_size > 0
+    </update>
+
+    <update id="amendTaskGroupUseSize">
+        update t_ds_task_group
+        set use_size = #{newUseSize},
+            version = version + 1
+        where id = #{id}
+        and version = #{expectVersion}
     </update>
 
 </mapper>

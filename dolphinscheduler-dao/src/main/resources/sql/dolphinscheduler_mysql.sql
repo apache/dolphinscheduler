@@ -1194,6 +1194,7 @@ CREATE TABLE `t_ds_task_group` (
    `description` varchar(255) DEFAULT NULL,
    `group_size` int (11) NOT NULL COMMENT'group size',
    `use_size` int (11) DEFAULT '0' COMMENT 'used size',
+   `version` int(11) NOT NULL DEFAULT '0' COMMENT 'optimistic lock version, bumped on every use size change',
    `user_id` int(11) DEFAULT NULL COMMENT 'creator id',
    `project_code` bigint(20) DEFAULT 0 COMMENT 'project code',
    `status` tinyint(4) DEFAULT '1' COMMENT '0 not available, 1 available',
