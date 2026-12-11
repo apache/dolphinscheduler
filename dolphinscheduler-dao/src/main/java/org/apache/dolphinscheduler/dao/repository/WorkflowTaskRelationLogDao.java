@@ -25,6 +25,8 @@ import java.util.List;
 
 public interface WorkflowTaskRelationLogDao extends IDao<WorkflowTaskRelationLog> {
 
+    List<WorkflowTaskRelationLog> queryCurrentRelations();
+
     List<WorkflowTaskRelationLog> queryByWorkflowDefinitionCode(long workflowDefinitionCode);
 
     void deleteByWorkflowDefinitionCode(long workflowDefinitionCode);
