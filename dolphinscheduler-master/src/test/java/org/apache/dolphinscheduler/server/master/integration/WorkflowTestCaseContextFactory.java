@@ -45,9 +45,12 @@ import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
+import com.google.common.collect.Iterables;
 
 @Component
 public class WorkflowTestCaseContextFactory {
@@ -95,7 +98,7 @@ public class WorkflowTestCaseContextFactory {
         normalizeDefaultMasterAddress(workflowTestCaseContext);
         initializeProjectToDB(workflowTestCaseContext.getProject());
         initializeWorkflowDefinitionToDB(workflowTestCaseContext.getWorkflows());
-        initializeTaskDefinitionsToDB(workflowTestCaseContext.getTasks());
+        initializeTaskDefinitionsToDB(workflowTestCaseContext.getTasks(), workflowTestCaseContext.getTaskRelations());
         initializeTaskRelationsToDB(workflowTestCaseContext.getTaskRelations());
 
         initializeWorkflowInstancesToDB(workflowTestCaseContext.getWorkflowInstances());
@@ -137,6 +140,10 @@ public class WorkflowTestCaseContextFactory {
             return;
         }
         for (TaskInstance taskInstance : taskInstances) {
+            WorkflowInstance workflow = workflowInstanceDao.queryById(taskInstance.getWorkflowInstanceId());
+            TaskDefinition snapshot = taskDefinitionDao.findTaskDefinition(workflow.getWorkflowDefinitionCode(),
+                    taskInstance.getTaskCode(), taskInstance.getTaskDefinitionVersion());
+            taskInstance.setTaskDefinitionLogId(snapshot.getId());
             taskInstanceDao.insert(taskInstance);
         }
     }
@@ -163,17 +170,24 @@ public class WorkflowTestCaseContextFactory {
         }
     }
 
-    private void initializeTaskDefinitionsToDB(final List<TaskDefinition> taskDefinitions) {
+    private void initializeTaskDefinitionsToDB(final List<TaskDefinition> taskDefinitions,
+                                               final List<WorkflowTaskRelation> taskRelations) {
         if (CollectionUtils.isEmpty(taskDefinitions)) {
             return;
         }
         for (final TaskDefinition taskDefinition : taskDefinitions) {
-            taskDefinitionDao.insert(taskDefinition);
 
-            final TaskDefinitionLog taskDefinitionLog = new TaskDefinitionLog(taskDefinition);
-            taskDefinitionLog.setOperator(taskDefinition.getUserId());
-            taskDefinitionLog.setOperateTime(new Date());
-            taskDefinitionLogDao.insert(taskDefinitionLog);
+            long workflowCode = Iterables.getOnlyElement(taskRelations.stream()
+                    .filter(relation -> relation.getPostTaskCode() == taskDefinition.getCode())
+                    .map(WorkflowTaskRelation::getWorkflowDefinitionCode)
+                    .collect(Collectors.toSet()));
+            taskDefinition.setWorkflowDefinitionCode(workflowCode);
+            taskDefinitionDao.insert(taskDefinition);
+            TaskDefinitionLog snapshot = new TaskDefinitionLog(taskDefinition);
+            snapshot.setWorkflowDefinitionCode(workflowCode);
+            snapshot.setOperator(taskDefinition.getUserId());
+            snapshot.setOperateTime(new Date());
+            taskDefinitionLogDao.insert(snapshot);
         }
     }
 

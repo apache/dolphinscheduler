@@ -59,6 +59,8 @@ public class TaskInstance implements Serializable {
 
     private int taskDefinitionVersion;
 
+    private Integer taskDefinitionLogId;
+
     @TableField(exist = false)
     private String processDefinitionName;
 

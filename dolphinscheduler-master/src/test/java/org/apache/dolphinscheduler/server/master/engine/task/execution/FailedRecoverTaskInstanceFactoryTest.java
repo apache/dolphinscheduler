@@ -21,15 +21,21 @@ import static com.google.common.truth.Truth.assertThat;
 import static org.mockito.Mockito.verify;
 
 import org.apache.dolphinscheduler.common.enums.Flag;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
+import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
+import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
+import org.apache.dolphinscheduler.plugin.task.api.task.SubWorkflowLogicTaskChannelFactory;
 
 import java.util.Date;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -50,8 +56,12 @@ class FailedRecoverTaskInstanceFactoryTest {
     void testCreateTaskInstance_resetRetryTimes() {
         final TaskInstance needRecoverTaskInstance = createExhaustedFailedTaskInstance();
 
+        TaskDefinition definition = new TaskDefinition();
+        definition.setFailRetryTimes(MAX_RETRY_TIMES);
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
+                .withTaskDefinition(definition)
+                .withWorkflowInstance(new WorkflowInstance())
                 .build();
 
         assertThat(taskInstance.getRetryTimes()).isEqualTo(0);
@@ -63,8 +73,15 @@ class FailedRecoverTaskInstanceFactoryTest {
     void testCreateTaskInstance_clearPreviousRuntimeState() {
         final TaskInstance needRecoverTaskInstance = createExhaustedFailedTaskInstance();
 
+        needRecoverTaskInstance.setTaskCode(10L);
+        needRecoverTaskInstance.setTaskType(SubWorkflowLogicTaskChannelFactory.NAME);
+        TaskDefinition definition = new TaskDefinition();
+        definition.setCode(10L);
+        definition.setTaskType(SubWorkflowLogicTaskChannelFactory.NAME);
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
+                .withTaskDefinition(definition)
+                .withWorkflowInstance(new WorkflowInstance())
                 .build();
 
         assertThat(taskInstance.getId()).isNull();
@@ -90,12 +107,87 @@ class FailedRecoverTaskInstanceFactoryTest {
 
         final TaskInstance taskInstance = failedRecoverTaskInstanceFactory.builder()
                 .withTaskInstance(needRecoverTaskInstance)
+                .withTaskDefinition(new TaskDefinition())
+                .withWorkflowInstance(new WorkflowInstance())
                 .build();
 
         assertThat(taskInstance.getFlag()).isEqualTo(Flag.YES);
         assertThat(needRecoverTaskInstance.getFlag()).isEqualTo(Flag.NO);
         verify(taskInstanceDao).insert(taskInstance);
         verify(taskInstanceDao).updateById(needRecoverTaskInstance);
+    }
+
+    @Test
+    void sameNameReplacementUsesTheNewTaskIdentityAndExecutionSettings() {
+        TaskInstance failed = createExhaustedFailedTaskInstance();
+        failed.setTaskType("SHELL");
+        failed.setTaskCode(10L);
+        TaskDefinition replacement = new TaskDefinition();
+        replacement.setName(failed.getName());
+        replacement.setTaskType("HTTP");
+        replacement.setCode(20L);
+        replacement.setTaskParams("{\"url\":\"http://example.test\"}");
+        replacement.setFailRetryTimes(5);
+        replacement.setFailRetryInterval(2);
+        replacement.setCpuQuota(3);
+        replacement.setMemoryMax(512);
+
+        TaskInstance recovered = failedRecoverTaskInstanceFactory.builder()
+                .withTaskInstance(failed)
+                .withTaskDefinition(replacement)
+                .withWorkflowInstance(new WorkflowInstance())
+                .build();
+
+        assertThat(recovered.getTaskCode()).isEqualTo(20L);
+        assertThat(recovered.getMaxRetryTimes()).isEqualTo(5);
+        assertThat(recovered.getRetryInterval()).isEqualTo(2);
+        assertThat(recovered.getRetryTimes()).isEqualTo(0);
+        recovered.setId(2);
+        TaskExecutionContext context = TaskExecutionContextBuilder.get().buildTaskInstanceRelatedInfo(recovered)
+                .buildTaskDefinitionRelatedInfo(replacement).buildWorkflowInstanceHost("localhost").create();
+        assertThat(context.getTaskType()).isEqualTo("HTTP");
+        assertThat(context.getTaskParams()).isEqualTo(replacement.getTaskParams());
+        assertThat(context.getCpuQuota()).isEqualTo(3);
+        assertThat(context.getMemoryMax()).isEqualTo(512);
+        assertThat(context.getAppIds()).isNull();
+        assertThat(failed.getTaskCode()).isEqualTo(10L);
+        assertThat(failed.getTaskType()).isEqualTo("SHELL");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"edited, 22, edited, 22", "default, -1, workflow, 33"})
+    void testRecoveryAfterInstanceEditUsesTheExecutedSnapshot(String taskGroup, long taskEnv,
+                                                              String expectedGroup, long expectedEnv) {
+        TaskInstance failed = createExhaustedFailedTaskInstance();
+        failed.setTaskDefinitionLogId(101);
+        failed.setTaskDefinitionVersion(1);
+        failed.setTaskParams("old");
+        failed.setWorkerGroup("old");
+        failed.setEnvironmentCode(11L);
+        WorkflowInstance workflow = new WorkflowInstance();
+        workflow.setWorkerGroup("workflow");
+        workflow.setEnvironmentCode(33L);
+        TaskDefinition edited = new TaskDefinition();
+        edited.setId(102);
+        edited.setVersion(2);
+        edited.setTaskParams("edited");
+        edited.setWorkerGroup(taskGroup);
+        edited.setEnvironmentCode(taskEnv);
+
+        TaskInstance recovered = failedRecoverTaskInstanceFactory.builder()
+                .withTaskInstance(failed)
+                .withTaskDefinition(edited)
+                .withWorkflowInstance(workflow)
+                .build();
+
+        assertThat(recovered.getWorkerGroup()).isEqualTo(expectedGroup);
+        assertThat(recovered.getEnvironmentCode()).isEqualTo(expectedEnv);
+        assertThat(recovered.getTaskDefinitionLogId()).isEqualTo(102);
+        assertThat(recovered.getTaskDefinitionVersion()).isEqualTo(2);
+        assertThat(recovered.getTaskParams()).isEqualTo("edited");
+        assertThat(failed.getTaskDefinitionLogId()).isEqualTo(101);
+        assertThat(failed.getTaskDefinitionVersion()).isEqualTo(1);
+        assertThat(failed.getTaskParams()).isEqualTo("old");
     }
 
     /**

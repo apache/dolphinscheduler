@@ -101,6 +101,11 @@ public interface TaskDefinitionMapper extends BaseMapper<TaskDefinition> {
      */
     List<TaskDefinition> queryByCodeList(@Param("codes") Collection<Long> codes);
 
+    List<TaskDefinition> queryTaskOwners(@Param("codes") Collection<Long> codes);
+
+    int claimUnownedTask(@Param("code") long code, @Param("projectCode") long projectCode,
+                         @Param("workflowCode") long workflowCode);
+
     /**
      * Filter task definition
      *
@@ -110,14 +115,6 @@ public interface TaskDefinitionMapper extends BaseMapper<TaskDefinition> {
      */
     IPage<TaskDefinition> filterTaskDefinition(IPage<TaskDefinition> page,
                                                @Param("task") TaskDefinition taskDefinition);
-
-    /**
-     * batch delete task by task code
-     *
-     * @param taskCodeList task code list
-     * @return deleted row count
-     */
-    int deleteByBatchCodes(@Param("taskCodeList") List<Long> taskCodeList);
 
     void deleteByWorkflowDefinitionCodeAndVersion(long workflowDefinitionCode, int workflowDefinitionVersion);
 

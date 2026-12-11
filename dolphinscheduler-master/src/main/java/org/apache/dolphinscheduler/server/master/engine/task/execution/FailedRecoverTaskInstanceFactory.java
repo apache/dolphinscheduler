@@ -18,11 +18,14 @@
 package org.apache.dolphinscheduler.server.master.engine.task.execution;
 
 import org.apache.dolphinscheduler.common.enums.Flag;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
+import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 
 import java.util.Date;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -47,6 +50,12 @@ public class FailedRecoverTaskInstanceFactory
         final TaskInstance needRecoverTaskInstance = builder.needRecoverTaskInstance;
         final TaskInstance taskInstance = cloneTaskInstance(needRecoverTaskInstance);
         taskInstance.setId(null);
+        if (needRecoverTaskInstance.getTaskCode() != builder.taskDefinition.getCode()
+                || !Objects.equals(needRecoverTaskInstance.getTaskType(), builder.taskDefinition.getTaskType())) {
+            taskInstance.setAppLink(null);
+        }
+        injectMetadataFromTaskDefinition(taskInstance, builder.taskDefinition);
+        setDispatchSettings(taskInstance, builder.taskDefinition, builder.workflowInstance);
         taskInstance.setState(TaskExecutionStatus.SUBMITTED_SUCCESS);
         taskInstance.setHost(null);
         taskInstance.setVarPool(null);
@@ -72,6 +81,8 @@ public class FailedRecoverTaskInstanceFactory
         private final FailedRecoverTaskInstanceFactory failedRecoverTaskInstanceFactory;
 
         private TaskInstance needRecoverTaskInstance;
+        private TaskDefinition taskDefinition;
+        private WorkflowInstance workflowInstance;
 
         public FailedRecoverTaskInstanceBuilder(FailedRecoverTaskInstanceFactory failedRecoverTaskInstanceFactory) {
             this.failedRecoverTaskInstanceFactory = failedRecoverTaskInstanceFactory;
@@ -79,6 +90,16 @@ public class FailedRecoverTaskInstanceFactory
 
         public FailedRecoverTaskInstanceBuilder withTaskInstance(TaskInstance needRecoverTaskInstance) {
             this.needRecoverTaskInstance = needRecoverTaskInstance;
+            return this;
+        }
+
+        public FailedRecoverTaskInstanceBuilder withTaskDefinition(TaskDefinition taskDefinition) {
+            this.taskDefinition = taskDefinition;
+            return this;
+        }
+
+        public FailedRecoverTaskInstanceBuilder withWorkflowInstance(WorkflowInstance workflowInstance) {
+            this.workflowInstance = workflowInstance;
             return this;
         }
 

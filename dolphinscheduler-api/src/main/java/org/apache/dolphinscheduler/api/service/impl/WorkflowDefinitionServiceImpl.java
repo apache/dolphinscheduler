@@ -49,6 +49,7 @@ import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
 import org.apache.dolphinscheduler.api.vo.WorkflowDefinitionCopyVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -301,15 +302,6 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         taskResourcePermissionChecker.checkPermission(workflowDefinition.getProjectCode(), taskDefinitionLogs);
         taskSubWorkflowPermissionChecker.checkPermission(loginUser, taskDefinitionLogs, workflowDefinition,
                 taskRelationList);
-        int saveTaskResult = processService.saveTaskDefine(loginUser, workflowDefinition.getProjectCode(),
-                taskDefinitionLogs, Boolean.TRUE);
-        if (saveTaskResult == Constants.EXIT_CODE_SUCCESS) {
-            log.info("The task has not changed, so skip");
-        }
-        if (saveTaskResult == Constants.DEFINITION_FAILURE) {
-            log.error("Save task definition error.");
-            throw new ServiceException(Status.CREATE_TASK_DEFINITION_ERROR);
-        }
         int insertVersion =
                 processService.saveWorkflowDefine(loginUser, workflowDefinition, Boolean.TRUE, Boolean.TRUE);
         if (insertVersion == 0) {
@@ -319,9 +311,13 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         log.info("Save workflow definition complete, workflowDefinitionCode:{}, workflowDefinitionVersion:{}.",
                 workflowDefinition.getCode(), insertVersion);
         workflowDefinition.setVersion(insertVersion);
+        if (processService.saveTaskSnapshot(loginUser, workflowDefinition, taskDefinitionLogs,
+                Boolean.TRUE) == Constants.DEFINITION_FAILURE) {
+            throw new ServiceException(Status.CREATE_TASK_DEFINITION_ERROR);
+        }
         int insertResult = processService.saveTaskRelation(loginUser, workflowDefinition.getProjectCode(),
                 workflowDefinition.getCode(),
-                insertVersion, taskRelationList, taskDefinitionLogs, Boolean.TRUE);
+                insertVersion, taskRelationList, Boolean.TRUE);
         if (insertResult != Constants.EXIT_CODE_SUCCESS) {
             log.error(
                     "Save workflow task relations error, projectCode:{}, workflowDefinitionCode:{}, workflowDefinitionVersion:{}.",
@@ -412,6 +408,27 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         }
     }
 
+    private void validateTaskRelationEndpoints(List<? extends WorkflowTaskRelation> relations,
+                                               List<TaskDefinitionLog> definitions) {
+        Set<Long> definedCodes = definitions.stream().map(TaskDefinition::getCode).collect(Collectors.toSet());
+        Set<Long> missingCodes = new HashSet<>();
+        for (WorkflowTaskRelation relation : relations) {
+            if (relation.getPreTaskCode() != 0 && !definedCodes.contains(relation.getPreTaskCode())) {
+                missingCodes.add(relation.getPreTaskCode());
+            }
+            if (!definedCodes.contains(relation.getPostTaskCode())) {
+                missingCodes.add(relation.getPostTaskCode());
+            } else if (relation.getPostTaskCode() == 0) {
+                throw new ServiceException(Status.CHECK_WORKFLOW_TASK_RELATION_ERROR);
+            }
+        }
+        if (!missingCodes.isEmpty()) {
+            throw new ServiceException(Status.WORKFLOW_DAG_IS_INVALID,
+                    "the task definitions of taskCodes: [" + StringUtils.join(missingCodes, Constants.COMMA)
+                            + "] do not exist");
+        }
+    }
+
     private List<WorkflowTaskRelationLog> generateTaskRelationList(String taskRelationJson,
                                                                    List<TaskDefinitionLog> taskDefinitionLogs) {
         try {
@@ -427,26 +444,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                             JSONUtils.toJsonString(workflowTaskRelationLog),
                             WorkflowTaskRelation.class))
                     .collect(Collectors.toList());
-            // Check that both the pre and post taskCodes in taskRelation exist in taskDefinition,
-            // otherwise transformTask will be broken by missing task definitions
-            Set<Long> taskDefinitionCodes =
-                    taskDefinitionLogs.stream().map(TaskDefinitionLog::getCode).collect(Collectors.toSet());
-            Set<Long> missedTaskCodes = new HashSet<>();
-            for (WorkflowTaskRelationLog workflowTaskRelationLog : taskRelationList) {
-                if (!taskDefinitionCodes.contains(workflowTaskRelationLog.getPostTaskCode())) {
-                    missedTaskCodes.add(workflowTaskRelationLog.getPostTaskCode());
-                }
-                if (workflowTaskRelationLog.getPreTaskCode() != 0L
-                        && !taskDefinitionCodes.contains(workflowTaskRelationLog.getPreTaskCode())) {
-                    missedTaskCodes.add(workflowTaskRelationLog.getPreTaskCode());
-                }
-            }
-            if (CollectionUtils.isNotEmpty(missedTaskCodes)) {
-                String taskCodes = StringUtils.join(missedTaskCodes, Constants.COMMA);
-                log.error("Task definitions do not exist, taskCodes:{}.", taskCodes);
-                throw new ServiceException(Status.WORKFLOW_DAG_IS_INVALID,
-                        "the task definitions of taskCodes: [" + taskCodes + "] do not exist");
-            }
+            validateTaskRelationEndpoints(taskRelationList, taskDefinitionLogs);
             List<TaskNode> taskNodeList = processService.transformTask(workflowTaskRelations, taskDefinitionLogs);
             if (taskNodeList.size() != taskRelationList.size()) {
                 Set<Long> postTaskCodes = taskRelationList.stream().map(WorkflowTaskRelationLog::getPostTaskCode)
@@ -465,14 +463,6 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                 throw new ServiceException(Status.WORKFLOW_NODE_HAS_CYCLE);
             }
 
-            // check whether the task relation json is normal
-            for (WorkflowTaskRelationLog workflowTaskRelationLog : taskRelationList) {
-                if (workflowTaskRelationLog.getPostTaskCode() == 0) {
-                    log.error("The post_task_code or post_task_version of workflowTaskRelationLog can not be zero, " +
-                            "workflowTaskRelationLogId:{}.", workflowTaskRelationLog.getId());
-                    throw new ServiceException(Status.CHECK_WORKFLOW_TASK_RELATION_ERROR);
-                }
-            }
             return taskRelationList;
         } catch (ServiceException ex) {
             throw ex;
@@ -753,7 +743,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         }
         List<TaskDefinitionLog> existingTaskLogs = CollectionUtils.isEmpty(versionKeys)
                 ? Collections.emptyList()
-                : taskDefinitionLogMapper.queryByTaskDefinitions(versionKeys);
+                : taskDefinitionLogMapper.queryByTaskDefinitions(workflowDefinition.getCode(), versionKeys);
         taskProjectValidator.validate(new TaskProjectValidator.Context(projectCode, taskDefinitionLogs));
         Map<String, String> existingTaskParamsMap = existingTaskLogs.stream()
                 .collect(Collectors.toMap(
@@ -767,11 +757,16 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
             submitted.setTaskParams(SensitivePropertyUtils.mergeLocalParams(
                     submitted.getTaskParams(), existingTaskParams));
         }
-        WorkflowDefinition workflowDefinitionDeepCopy =
-                JSONUtils.parseObject(JSONUtils.toJsonString(workflowDefinition), WorkflowDefinition.class);
+        boolean metadataChanged = !Objects.equals(name, workflowDefinition.getName())
+                || !Objects.equals(description, workflowDefinition.getDescription())
+                || !Objects.equals(globalParams, workflowDefinition.getGlobalParams())
+                || !Objects.equals(locations, workflowDefinition.getLocations())
+                || timeout != workflowDefinition.getTimeout()
+                || executionType != workflowDefinition.getExecutionType()
+                || workflowDefinition.getFlag() != Flag.YES;
         workflowDefinition.set(projectCode, name, description, globalParams, locations, timeout);
         workflowDefinition.setExecutionType(executionType);
-        return updateDagDefine(loginUser, taskRelationList, workflowDefinition, workflowDefinitionDeepCopy,
+        return updateDagDefine(loginUser, taskRelationList, workflowDefinition, metadataChanged,
                 taskDefinitionLogs);
     }
 
@@ -818,10 +813,22 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         return taskRelations.stream().map(WorkflowTaskRelation::getPostTaskCode).collect(Collectors.toSet());
     }
 
+    private List<WorkflowTaskRelation> edgeDefinitions(List<WorkflowTaskRelationLog> relations) {
+        return relations.stream()
+                .map(edge -> WorkflowTaskRelation.builder()
+                        .preTaskCode(edge.getPreTaskCode())
+                        .postTaskCode(edge.getPostTaskCode())
+                        .name(edge.getName())
+                        .conditionType(edge.getConditionType())
+                        .conditionParams(edge.getConditionParams())
+                        .build())
+                .collect(Collectors.toList());
+    }
+
     protected WorkflowDefinition updateDagDefine(User loginUser,
                                                  List<WorkflowTaskRelationLog> taskRelationList,
                                                  WorkflowDefinition workflowDefinition,
-                                                 WorkflowDefinition workflowDefinitionDeepCopy,
+                                                 boolean metadataChanged,
                                                  List<TaskDefinitionLog> taskDefinitionLogs) {
         List<WorkflowTaskRelation> currentTaskRelations =
                 workflowTaskRelationDao.queryByWorkflowDefinitionCode(workflowDefinition.getCode());
@@ -837,42 +844,19 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                 taskRelationList);
         checkRemovedTasksAreNotReferenced(workflowDefinition, currentTaskRelations, taskRelationList,
                 taskDefinitionLogs);
-        int saveTaskResult = processService.saveTaskDefine(loginUser, workflowDefinition.getProjectCode(),
-                taskDefinitionLogs, Boolean.TRUE);
-        if (saveTaskResult == Constants.EXIT_CODE_SUCCESS) {
-            log.info("The task has not changed, so skip");
-        }
-        if (saveTaskResult == Constants.DEFINITION_FAILURE) {
-            log.error("Update task definitions error, projectCode:{}, workflowDefinitionCode:{}.",
-                    workflowDefinition.getProjectCode(), workflowDefinition.getCode());
-            throw new ServiceException(Status.UPDATE_TASK_DEFINITION_ERROR);
-        }
-        boolean isChange = false;
-        if (workflowDefinition.equals(workflowDefinitionDeepCopy) && saveTaskResult == Constants.EXIT_CODE_SUCCESS) {
-            List<WorkflowTaskRelationLog> workflowTaskRelationLogList = workflowTaskRelationLogMapper
+        if (!metadataChanged) {
+            List<TaskDefinitionLog> previousTasks = taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(
+                    workflowDefinition.getCode(), workflowDefinition.getVersion());
+            Map<Long, TaskDefinitionLog> tasksByCode = previousTasks.stream()
+                    .collect(Collectors.toMap(TaskDefinition::getCode, Function.identity()));
+            List<WorkflowTaskRelationLog> previousRelations = workflowTaskRelationLogMapper
                     .queryByWorkflowCodeAndVersion(workflowDefinition.getCode(), workflowDefinition.getVersion());
-            if (taskRelationList.size() == workflowTaskRelationLogList.size()) {
-                Set<WorkflowTaskRelationLog> taskRelationSet = new HashSet<>(taskRelationList);
-                Set<WorkflowTaskRelationLog> workflowTaskRelationLogSet = new HashSet<>(workflowTaskRelationLogList);
-                if (taskRelationSet.size() == workflowTaskRelationLogSet.size()) {
-                    taskRelationSet.removeAll(workflowTaskRelationLogSet);
-                    if (!taskRelationSet.isEmpty()) {
-                        isChange = true;
-                    }
-                } else {
-                    isChange = true;
-                }
-            } else {
-                isChange = true;
+            if (taskDefinitionLogs.size() == tasksByCode.size()
+                    && taskDefinitionLogs.stream().allMatch(task -> task.equals(tasksByCode.get(task.getCode())))
+                    && CollectionUtils.isEqualCollection(edgeDefinitions(taskRelationList),
+                            edgeDefinitions(previousRelations))) {
+                return workflowDefinition;
             }
-        } else {
-            isChange = true;
-        }
-        if (!isChange) {
-            log.info(
-                    "workflow definition does not need to be updated because there is no change, projectCode:{}, workflowDefinitionCode:{}, workflowDefinitionVersion:{}.",
-                    workflowDefinition.getProjectCode(), workflowDefinition.getCode(), workflowDefinition.getVersion());
-            return workflowDefinition;
         }
         log.info(
                 "workflow definition needs to be updated, projectCode:{}, workflowDefinitionCode:{}, workflowDefinitionVersion:{}.",
@@ -888,9 +872,13 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                 "Update workflow definition complete, workflowDefinitionCode:{}, workflowDefinitionVersion:{}.",
                 workflowDefinition.getCode(), insertVersion);
         workflowDefinition.setVersion(insertVersion);
+        if (processService.saveTaskSnapshot(loginUser, workflowDefinition, taskDefinitionLogs,
+                Boolean.TRUE) == Constants.DEFINITION_FAILURE) {
+            throw new ServiceException(Status.UPDATE_TASK_DEFINITION_ERROR);
+        }
 
         int insertResult = processService.saveTaskRelation(loginUser, workflowDefinition.getProjectCode(),
-                workflowDefinition.getCode(), insertVersion, taskRelationList, taskDefinitionLogs, Boolean.TRUE);
+                workflowDefinition.getCode(), insertVersion, taskRelationList, Boolean.TRUE);
         if (insertResult != Constants.EXIT_CODE_SUCCESS) {
             log.error(
                     "Update workflow task relations error, projectCode:{}, workflowDefinitionCode:{}, workflowDefinitionVersion:{}.",
@@ -1071,6 +1059,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
 
             List<WorkflowTaskRelation> taskRelationList =
                     JSONUtils.toList(workflowTaskRelationJson, WorkflowTaskRelation.class);
+            validateTaskRelationEndpoints(taskRelationList, taskDefinitionLogsList);
             // Check whether the task node is normal
             List<TaskNode> taskNodes;
             try {
@@ -1764,7 +1753,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                 .collect(Collectors.toList());
         List<TaskDefinitionLog> taskDefinitionLogList = CollectionUtils.isEmpty(taskDefinitionList)
                 ? Collections.emptyList()
-                : taskDefinitionLogMapper.queryByTaskDefinitions(taskDefinitionList.stream()
+                : taskDefinitionLogMapper.queryByTaskDefinitions(code, taskDefinitionList.stream()
                         .flatMap(taskCodeVersionDto -> {
                             TaskDefinitionLog taskDefinitionLog = new TaskDefinitionLog();
                             taskDefinitionLog.setCode(taskCodeVersionDto.getCode());
@@ -1898,7 +1887,8 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         }
         // Finished instances also need their recorded definition version to remain editable.
         if (workflowInstanceMapper.selectCount(new QueryWrapper<WorkflowInstance>()
-                .eq("workflow_definition_code", code).eq("workflow_definition_version", version)) > 0) {
+                .eq("workflow_definition_code", code).eq("workflow_definition_version", version)) > 0
+                || taskDefinitionLogMapper.hasTaskInstances(code, version)) {
             throw new ServiceException(Status.WORKFLOW_DEFINITION_VERSION_IS_USED);
         }
 
@@ -1909,6 +1899,8 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
                 throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
             }
         }
+        taskDefinitionLogMapper.delete(new QueryWrapper<TaskDefinitionLog>()
+                .eq("workflow_definition_code", code).eq("version", version));
         int deleteLog = workflowDefinitionLogMapper.deleteByWorkflowDefinitionCodeAndVersion(code, version);
         int deleteRelationLog = workflowTaskRelationLogMapper.deleteByCode(code, version);
         if (deleteLog == 0 || deleteRelationLog == 0) {

@@ -490,7 +490,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         }
         List<TaskDefinitionLog> existingTaskLogs = CollectionUtils.isEmpty(versionKeys)
                 ? Collections.emptyList()
-                : taskDefinitionLogMapper.queryByTaskDefinitions(versionKeys);
+                : taskDefinitionLogMapper.queryByTaskDefinitions(workflowDefinition.getCode(), versionKeys);
         Map<String, String> existingTaskParamsMap = existingTaskLogs.stream()
                 .collect(Collectors.toMap(
                         log -> log.getCode() + "_" + log.getVersion(),
@@ -510,14 +510,6 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
             workflowDefinitionService.checkRemovedTasksAreNotReferenced(workflowDefinition,
                     currentTaskRelations, taskRelationList, taskDefinitionLogs);
         }
-        int saveTaskResult =
-                processService.saveTaskDefine(loginUser, projectCode, taskDefinitionLogs, syncDefine);
-        if (saveTaskResult == Constants.DEFINITION_FAILURE) {
-            log.error("Update task definition error, projectCode:{}, workflowInstanceId:{}", projectCode,
-                    workflowInstanceId);
-            throw new ServiceException(Status.UPDATE_TASK_DEFINITION_ERROR);
-        }
-
         // check workflow json is valid (throws ServiceException on validation failures)
         workflowDefinitionService.checkWorkflowNodeList(taskRelationJson, taskDefinitionLogs);
 
@@ -533,6 +525,12 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         log.info("Update workflow definition complete, projectCode:{}, workflowDefinitionName:{}.", projectCode,
                 workflowDefinition.getName());
 
+        workflowDefinition.setVersion(insertVersion);
+        if (processService.saveTaskSnapshot(loginUser, workflowDefinition, taskDefinitionLogs,
+                syncDefine) == Constants.DEFINITION_FAILURE) {
+            throw new ServiceException(Status.UPDATE_TASK_DEFINITION_ERROR);
+        }
+
         // save workflow lineage
         if (syncDefine) {
             workflowDefinitionService.saveWorkflowLineage(workflowDefinition.getCode(),
@@ -540,7 +538,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         }
 
         int insertResult = processService.saveTaskRelation(loginUser, workflowDefinition.getProjectCode(),
-                workflowDefinition.getCode(), insertVersion, taskRelationList, taskDefinitionLogs, syncDefine);
+                workflowDefinition.getCode(), insertVersion, taskRelationList, syncDefine);
         if (insertResult != Constants.EXIT_CODE_SUCCESS) {
             log.info(
                     "Update task relations error, projectCode:{}, workflowDefinitionCode:{}, workflowDefinitionVersion:{}.",
@@ -730,8 +728,8 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
                 taskInstanceDao.queryValidTaskListByWorkflowInstanceId(workflowInstance.getId());
 
         for (TaskInstance taskInstance : taskInstanceList) {
-            TaskDefinitionLog taskDefinitionLog = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(
-                    taskInstance.getTaskCode(), taskInstance.getTaskDefinitionVersion());
+            TaskDefinitionLog taskDefinitionLog =
+                    taskDefinitionLogMapper.selectById(taskInstance.getTaskDefinitionLogId());
 
             String localParams = JSONUtils.getNodeString(taskDefinitionLog.getTaskParams(), LOCAL_PARAMS);
 
