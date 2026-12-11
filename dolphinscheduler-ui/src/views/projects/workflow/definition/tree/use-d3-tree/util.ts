@@ -16,26 +16,29 @@
  */
 
 // @ts-nocheck
+import { escape } from 'lodash'
 import { renderTableTime } from '@/common/common'
 /**
  * Node prompt dom
  */
 const rtInstancesTooltip = (data, tasksStateObj) => {
   let str = '<div style="text-align: left;word-break:break-all">'
-  str += `id : ${data.id}</br>`
-  str += `host : ${data.host}</br>`
-  str += `name : ${data.name}</br>`
-  str += `state : ${data.state ? tasksStateObj[data.state].desc : '-'}（${
-    data.state
-  }）</br>`
+  str += `id : ${escape(data.id)}</br>`
+  str += `host : ${escape(data.host)}</br>`
+  str += `name : ${escape(data.name)}</br>`
+  str += `state : ${escape(
+    data.state ? tasksStateObj[data.state].desc : '-'
+  )}（${escape(data.state)}）</br>`
   if (data.type) {
-    str += `type : ${data.type}</br>`
+    str += `type : ${escape(data.type)}</br>`
   }
   str += `startTime : ${
-    data.startTime ? renderTableTime(data.startTime) : '-'
+    data.startTime ? escape(renderTableTime(data.startTime)) : '-'
   }</br>`
-  str += `endTime : ${data.endTime ? renderTableTime(data.endTime) : '-'}</br>`
-  str += `duration : ${data.duration}</br>`
+  str += `endTime : ${
+    data.endTime ? escape(renderTableTime(data.endTime)) : '-'
+  }</br>`
+  str += `duration : ${escape(data.duration)}</br>`
   str += '</div>'
 
   return str
