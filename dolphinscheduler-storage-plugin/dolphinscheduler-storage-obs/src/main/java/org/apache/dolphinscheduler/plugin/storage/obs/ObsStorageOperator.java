@@ -134,7 +134,31 @@ public class ObsStorageOperator extends AbstractStorageOperator implements Close
     @Override
     public void delete(String filePath, boolean recursive) {
         filePath = transformAbsolutePathToObsKey(filePath);
+        // Only a path already resolved to a directory (trailing "/") can have anything under it to recurse
+        // into; a plain file has no children, so recursive=true must still delete the exact key.
+        if (recursive && filePath.endsWith("/")) {
+            deleteObjectsByPrefix(filePath);
+            return;
+        }
         obsClient.deleteObject(bucketName, filePath);
+    }
+
+    private void deleteObjectsByPrefix(String prefix) {
+        // No delimiter: list every object under the prefix at any depth, not just one level
+        String marker = null;
+        ObjectListing result;
+        do {
+            ListObjectsRequest request = new ListObjectsRequest();
+            request.setBucketName(bucketName);
+            request.setPrefix(prefix);
+            request.setMarker(marker);
+
+            result = obsClient.listObjects(request);
+            for (ObsObject object : result.getObjects()) {
+                obsClient.deleteObject(bucketName, object.getObjectKey());
+            }
+            marker = result.getNextMarker();
+        } while (result.isTruncated() && marker != null);
     }
 
     @Override
