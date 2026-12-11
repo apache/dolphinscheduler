@@ -37,6 +37,10 @@ public class RenameDirectoryDtoValidator extends AbstractResourceValidator<Renam
         User loginUser = renameDirectoryDto.getLoginUser();
         String targetDirectoryAbsolutePath = renameDirectoryDto.getTargetDirectoryAbsolutePath();
 
+        // a row the caller says is a directory is refused first
+        exceptionDirectoryRenameNotSupported(Boolean.TRUE.equals(renameDirectoryDto.getIsDirectory()),
+                originDirectoryAbsolutePath);
+
         exceptionResourceAbsolutePathInvalidated(originDirectoryAbsolutePath);
         exceptionResourceIsNotDirectory(originDirectoryAbsolutePath);
         exceptionResourceNotExists(originDirectoryAbsolutePath);
@@ -46,5 +50,8 @@ public class RenameDirectoryDtoValidator extends AbstractResourceValidator<Renam
         exceptionResourceIsNotDirectory(targetDirectoryAbsolutePath);
         exceptionResourceExists(targetDirectoryAbsolutePath);
         exceptionUserNoResourcePermission(loginUser, targetDirectoryAbsolutePath);
+
+        // without a row type the directory route still means a directory
+        exceptionDirectoryRenameNotSupported(renameDirectoryDto.getIsDirectory() == null, originDirectoryAbsolutePath);
     }
 }

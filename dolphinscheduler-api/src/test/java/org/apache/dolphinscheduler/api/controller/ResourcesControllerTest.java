@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.apache.dolphinscheduler.api.dto.resources.RenameFileRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.service.ResourcesService;
 import org.apache.dolphinscheduler.api.utils.Result;
@@ -34,6 +35,7 @@ import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,6 +68,7 @@ public class ResourcesControllerTest extends AbstractControllerTest {
         paramsMap.add("searchVal", "test");
         paramsMap.add("pageSize", "1");
         paramsMap.add("fullName", "dolphinscheduler/resourcePath");
+        paramsMap.add("isDirectory", "true");
         paramsMap.add("tenantCode", "123");
 
         MvcResult mvcResult = mockMvc.perform(get("/resources")
@@ -108,6 +111,29 @@ public class ResourcesControllerTest extends AbstractControllerTest {
 
         assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
         assertEquals(fetchFileContentResponse, result.getData());
+    }
+
+    @Test
+    public void testRenameCarriesTheRowType() throws Exception {
+        // a directory row with a dot in its name: the new name still picks the route, the row type travels with it
+        Mockito.doNothing().when(resourcesService).renameFile(Mockito.any());
+
+        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
+        paramsMap.add("fullName", "dolphinscheduler/default/resources/reports.v1");
+        paramsMap.add("name", "reports.v2");
+        paramsMap.add("tenantCode", "123");
+        paramsMap.add("type", String.valueOf(ResourceType.FILE));
+        paramsMap.add("isDirectory", "true");
+
+        mockMvc.perform(put("/resources")
+                .header(SESSION_ID, sessionId)
+                .params(paramsMap))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        ArgumentCaptor<RenameFileRequest> request = ArgumentCaptor.forClass(RenameFileRequest.class);
+        Mockito.verify(resourcesService).renameFile(request.capture());
+        Assertions.assertEquals(Boolean.TRUE, request.getValue().getIsDirectory());
     }
 
     @Test
