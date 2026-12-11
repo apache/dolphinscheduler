@@ -46,6 +46,7 @@ public class ApiConfig implements Validator {
     private String uiUrl;
     private int rpcPort = 12346;
     private boolean auditEnable = false;
+    private boolean datasourceConnectionCheckEnabled = false;
     private Duration sessionTimeout = Duration.ofHours(2);
 
     private TrafficConfiguration trafficControl = new TrafficConfiguration();
@@ -81,11 +82,12 @@ public class ApiConfig implements Validator {
 
     private void printConfig() {
         log.info("API config: baseUrl -> {} ", baseUrl);
-        log.info("API config: uiUrl -> {} ", uiUrl);
-        log.info("API config: auditEnable -> {} ", auditEnable);
-        log.info("API config: sessionTimeout -> {} ", sessionTimeout);
-        log.info("API config: trafficControl -> {} ", trafficControl);
-        log.info("API config: pythonGateway -> {} ", pythonGateway);
+        log.info("API config: uiUrl -> {}", uiUrl);
+        log.info("API config: auditEnable -> {}", auditEnable);
+        log.info("API config: datasourceConnectionCheckEnabled -> {}", datasourceConnectionCheckEnabled);
+        log.info("API config: sessionTimeout -> {}", sessionTimeout);
+        log.info("API config: trafficControl -> {}", trafficControl);
+        log.info("API config: pythonGateway -> {}", pythonGateway);
     }
 
     @Data
