@@ -38,6 +38,7 @@ import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.DagData;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstanceDependentDetails;
+import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.model.WorkflowInstanceSummaryDto;
@@ -87,34 +88,38 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
         WorkflowInstanceSummaryVO dto = new WorkflowInstanceSummaryVO();
         dto.setId(1);
         dto.setName("test-workflow");
-        PageInfo<WorkflowInstanceSummaryVO> pageInfo = new PageInfo<>(1, 10);
-        pageInfo.setTotalList(java.util.Collections.singletonList(dto));
-        pageInfo.setTotal(1);
+        PageInfo<WorkflowInstanceSummaryVO> pageInfo = new PageInfo<>(2, 10);
+        pageInfo.setTotalList(Collections.singletonList(dto));
+        pageInfo.setTotal(11);
 
-        Result<PageInfo<WorkflowInstanceSummaryVO>> mockResult = new Result<>();
-        mockResult.setCode(Status.SUCCESS.getCode());
-        mockResult.setData(pageInfo);
         Mockito.when(workflowInstanceService
-                .queryWorkflowInstanceList(Mockito.any(), Mockito.anyLong(), Mockito.anyLong(), Mockito.any(),
-                        Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
-                        Mockito.any(), Mockito.any()))
-                .thenReturn(mockResult);
+                .queryWorkflowInstanceList(Mockito.any(User.class), Mockito.eq(1113L), Mockito.eq(91L),
+                        Mockito.eq("2019-12-15 00:00:00"), Mockito.eq("2019-12-16 00:00:00"), Mockito.eq("cxc////%"),
+                        Mockito.isNull(), Mockito.eq(WorkflowExecutionStatus.SUCCESS), Mockito.eq("192.168.1.13"),
+                        Mockito.isNull(), Mockito.eq(2), Mockito.eq(10)))
+                .thenReturn(pageInfo);
 
         MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
         paramsMap.add("workflowDefinitionCode", "91");
-        paramsMap.add("searchVal", "cxc");
+        paramsMap.add("searchVal", "cxc%");
         paramsMap.add("stateType", WorkflowExecutionStatus.SUCCESS.name());
         paramsMap.add("host", "192.168.1.13");
         paramsMap.add("startDate", "2019-12-15 00:00:00");
         paramsMap.add("endDate", "2019-12-16 00:00:00");
         paramsMap.add("pageNo", "2");
-        paramsMap.add("pageSize", "2");
+        paramsMap.add("pageSize", "10");
 
         MvcResult mvcResult = mockMvc.perform(get("/projects/1113/workflow-instances")
                 .header("sessionId", sessionId)
                 .params(paramsMap))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.data.total").value(11))
+                .andExpect(jsonPath("$.data.currentPage").value(2))
+                .andExpect(jsonPath("$.data.pageNo").value(10))
+                .andExpect(jsonPath("$.data.pageSize").value(10))
+                .andExpect(jsonPath("$.data.totalList[0].id").value(1))
+                .andExpect(jsonPath("$.data.totalList[0].name").value("test-workflow"))
                 .andReturn();
         String responseBody = mvcResult.getResponse().getContentAsString();
         Result result = JSONUtils.parseObject(responseBody, Result.class);
@@ -154,6 +159,34 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
                     "List endpoint response JSON should contain key '" + expected
                             + "' — it is a required DTO field");
         }
+    }
+
+    @Test
+    public void testQueryWorkflowInstanceListRejectsInvalidPageNo() throws Exception {
+        mockMvc.perform(get("/projects/1113/workflow-instances")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "0")
+                .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+
+        Mockito.verifyNoInteractions(workflowInstanceService);
+    }
+
+    @Test
+    public void testQueryWorkflowInstanceListRejectsUserWithoutViewPermission() throws Exception {
+        Mockito.when(workflowInstanceService.queryWorkflowInstanceList(
+                Mockito.any(User.class), Mockito.eq(1113L), Mockito.eq(0L), Mockito.isNull(), Mockito.isNull(),
+                Mockito.isNull(), Mockito.isNull(), Mockito.isNull(), Mockito.isNull(), Mockito.isNull(),
+                Mockito.eq(1), Mockito.eq(10)))
+                .thenThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), 1113L));
+
+        mockMvc.perform(get("/projects/1113/workflow-instances")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "1")
+                .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PROJECT_PERM.getCode()));
     }
 
     @Test

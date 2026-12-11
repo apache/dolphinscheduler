@@ -39,7 +39,6 @@ import org.apache.dolphinscheduler.api.service.UsersService;
 import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
 import org.apache.dolphinscheduler.api.service.WorkflowInstanceService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.utils.SensitivePropertyUtils;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
@@ -252,20 +251,18 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
     }
 
     @Override
-    public Result<PageInfo<WorkflowInstanceSummaryVO>> queryWorkflowInstanceList(User loginUser,
-                                                                                 long projectCode,
-                                                                                 long workflowDefinitionCode,
-                                                                                 String startDate,
-                                                                                 String endDate,
-                                                                                 String searchVal,
-                                                                                 String executorName,
-                                                                                 WorkflowExecutionStatus stateType,
-                                                                                 String host,
-                                                                                 String otherParamsJson,
-                                                                                 Integer pageNo,
-                                                                                 Integer pageSize) {
-
-        Result result = new Result();
+    public PageInfo<WorkflowInstanceSummaryVO> queryWorkflowInstanceList(User loginUser,
+                                                                         long projectCode,
+                                                                         long workflowDefinitionCode,
+                                                                         String startDate,
+                                                                         String endDate,
+                                                                         String searchVal,
+                                                                         String executorName,
+                                                                         WorkflowExecutionStatus stateType,
+                                                                         String host,
+                                                                         String otherParamsJson,
+                                                                         Integer pageNo,
+                                                                         Integer pageSize) {
         // check user access for project
         projectService.checkProjectPermission(loginUser, projectCode, ProjectPermission.VIEW);
 
@@ -316,9 +313,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
         pageInfo.setTotalList(workflowInstances.stream()
                 .map(WorkflowInstanceSummaryVO::fromSummaryDto)
                 .collect(Collectors.toList()));
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     @Override

@@ -123,10 +123,11 @@ public class WorkflowInstanceController extends BaseController {
 
         checkPageParams(pageNo, pageSize);
         searchVal = ParameterUtils.handleEscapes(searchVal);
-        return workflowInstanceService.queryWorkflowInstanceList(loginUser, projectCode, workflowDefinitionCode,
-                startTime,
-                endTime,
-                searchVal, executorName, stateType, host, otherParamsJson, pageNo, pageSize);
+        PageInfo<WorkflowInstanceSummaryVO> pageInfo =
+                workflowInstanceService.queryWorkflowInstanceList(loginUser, projectCode, workflowDefinitionCode,
+                        startTime, endTime, searchVal, executorName, stateType, host, otherParamsJson, pageNo,
+                        pageSize);
+        return Result.success(pageInfo);
     }
 
     /**
