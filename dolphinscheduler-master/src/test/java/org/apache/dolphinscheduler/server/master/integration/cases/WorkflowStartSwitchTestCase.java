@@ -130,6 +130,28 @@ public class WorkflowStartSwitchTestCase extends AbstractMasterIntegrationTestCa
     }
 
     @Test
+    @DisplayName("Switch matches a global parameter when the string literal contains an apostrophe")
+    public void testSwitchWithApostropheInStringLiteral() {
+        final WorkflowTestCaseContext context = workflowTestCaseContextFactory
+                .initializeContextFromYaml("/it/start/workflow_with_switch_apostrophe.yaml");
+        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(WorkflowOperator.WorkflowTriggerDTO
+                .builder()
+                .workflowDefinition(context.getOneWorkflow())
+                .runWorkflowCommandParam(new RunWorkflowCommandParam())
+                .build());
+
+        await().atMost(Duration.ofMinutes(1))
+                .untilAsserted(() -> assertThat(repository.queryWorkflowInstance(workflowInstanceId).getState())
+                        .isEqualTo(WorkflowExecutionStatus.SUCCESS));
+        masterContainer.assertAllResourceReleased();
+
+        Assertions.assertThat(repository.queryTaskInstance(workflowInstanceId))
+                .allSatisfy(task -> assertThat(task.getState()).isEqualTo(TaskExecutionStatus.SUCCESS))
+                .extracting(TaskInstance::getName)
+                .containsExactlyInAnyOrder("switch_task", "success_branch");
+    }
+
+    @Test
     @DisplayName("Test that a workflow switch runs only the first matching branch")
     public void testStartWorkflow_with_multipleMatchingSwitchConditions_runsFirstBranchOnly() {
         final String yaml = "/it/start/workflow_with_switch_first_matching_branch.yaml";
