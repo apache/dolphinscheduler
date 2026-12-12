@@ -21,7 +21,9 @@ import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.script.ScriptException;
@@ -81,6 +83,63 @@ public class SwitchTaskUtilsTest {
         SwitchTaskUtils.evaluate(SwitchTaskUtils.NASHORN_POLYFILL_ARRAY_PROTOTYPE_INCLUDES);
         result = SwitchTaskUtils.evaluate(content);
         Assertions.assertTrue(result);
+    }
+
+    @Test
+    public void testApostropheInDoubleQuotedLiteral() throws ScriptException {
+        String expected = "\"O'Reilly\" == \"O'Reilly\"";
+        Assertions.assertTrue(SwitchTaskUtils.evaluate(expected));
+
+        Map<String, Property> globalParams = new HashMap<>();
+        globalParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "O'Reilly"));
+        String actual = SwitchTaskUtils.generateContentWithTaskParams(
+                "${publisher} == \"O'Reilly\"", globalParams, new HashMap<>());
+        Assertions.assertEquals(expected, actual);
+        Assertions.assertTrue(SwitchTaskUtils.evaluate(actual));
+    }
+
+    @Test
+    public void testSingleQuotedLiteralStillNormalized() throws ScriptException {
+        Map<String, Property> globalParams = new HashMap<>();
+        globalParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "O'Reilly"));
+        String actual = SwitchTaskUtils.generateContentWithTaskParams(
+                "${publisher} == 'O\\'Reilly'", globalParams, new HashMap<>());
+        Assertions.assertEquals("\"O'Reilly\" == \"O'Reilly\"", actual);
+        Assertions.assertTrue(SwitchTaskUtils.evaluate(actual));
+    }
+
+    /**
+     * Integration-style coverage of the full switch branch selection flow:
+     * conditions are generated from task params and evaluated in order, the
+     * first matching branch wins, and no match falls through to default.
+     */
+    @Test
+    public void testSwitchBranchSelectionWithApostropheLiteral() throws ScriptException {
+        List<String> conditions = Arrays.asList(
+                "${publisher} == \"Penguin\"",
+                "${publisher} == \"O'Reilly\"",
+                "${publisher} == 'O\\'Reilly'");
+
+        Map<String, Property> globalParams = new HashMap<>();
+        globalParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "O'Reilly"));
+        Assertions.assertEquals(1, selectBranch(conditions, globalParams));
+
+        globalParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "Penguin"));
+        Assertions.assertEquals(0, selectBranch(conditions, globalParams));
+
+        globalParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "Other"));
+        Assertions.assertEquals(-1, selectBranch(conditions, globalParams));
+    }
+
+    private int selectBranch(List<String> conditions, Map<String, Property> globalParams) throws ScriptException {
+        for (int i = 0; i < conditions.size(); i++) {
+            String script = SwitchTaskUtils.generateContentWithTaskParams(
+                    conditions.get(i), globalParams, new HashMap<>());
+            if (SwitchTaskUtils.evaluate(script)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
 }

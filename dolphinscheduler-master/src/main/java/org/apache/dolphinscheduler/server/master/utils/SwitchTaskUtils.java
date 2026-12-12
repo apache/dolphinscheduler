@@ -81,7 +81,7 @@ public class SwitchTaskUtils {
 
     public static String generateContentWithTaskParams(String condition, Map<String, Property> globalParams,
                                                        Map<String, Property> varParams) {
-        String content = condition.replaceAll("'", "\"");
+        String content = normalizeQuotes(condition);
         if (MapUtils.isEmpty(globalParams) && MapUtils.isEmpty(varParams)) {
             return content;
         }
@@ -111,6 +111,58 @@ public class SwitchTaskUtils {
         }
 
         return content;
+    }
+
+    /**
+     * Converts single-quoted string literals to double-quoted ones so that
+     * parameter substitution can wrap values uniformly, without touching
+     * apostrophes that are part of a double-quoted literal (for example
+     * {@code "O'Reilly"}). Inside a single-quoted literal, an escaped
+     * apostrophe becomes a plain apostrophe and a double quote is escaped
+     * so it does not terminate the converted literal.
+     */
+    private static String normalizeQuotes(String condition) {
+        StringBuilder result = new StringBuilder(condition.length());
+        boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
+        for (int i = 0; i < condition.length(); i++) {
+            char c = condition.charAt(i);
+            if (inDoubleQuote) {
+                result.append(c);
+                if (c == '\\' && i + 1 < condition.length()) {
+                    result.append(condition.charAt(++i));
+                } else if (c == '"') {
+                    inDoubleQuote = false;
+                }
+            } else if (inSingleQuote) {
+                if (c == '\\' && i + 1 < condition.length()) {
+                    char next = condition.charAt(i + 1);
+                    if (next == '\'') {
+                        result.append('\'');
+                        i++;
+                    } else {
+                        result.append(c).append(next);
+                        i++;
+                    }
+                } else if (c == '"') {
+                    result.append("\\\"");
+                } else if (c == '\'') {
+                    result.append('"');
+                    inSingleQuote = false;
+                } else {
+                    result.append(c);
+                }
+            } else if (c == '\'') {
+                result.append('"');
+                inSingleQuote = true;
+            } else {
+                result.append(c);
+                if (c == '"') {
+                    inDoubleQuote = true;
+                }
+            }
+        }
+        return result.toString();
     }
 
 }
