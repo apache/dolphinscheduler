@@ -43,10 +43,11 @@ public interface StorageOperator {
     /**
      * Check whether the resource path starts with the storage base directory followed by a directory separator.
      *
-     * @throws IllegalArgumentException if either path is null or empty
+     * @throws IllegalArgumentException if the resource path or storage base directory is null or empty
      */
-    static boolean isResourcePathUnderStorageBaseDirectory(String resourceAbsolutePath, String storageBaseDirectory) {
+    default boolean isResourcePathUnderStorageBaseDirectory(String resourceAbsolutePath) {
         Preconditions.checkArgument(StringUtils.isNotEmpty(resourceAbsolutePath), "Resource path should not be empty");
+        String storageBaseDirectory = getStorageBaseDirectory();
         Preconditions.checkArgument(StringUtils.isNotEmpty(storageBaseDirectory),
                 "Storage base directory should not be empty");
         String directoryPrefix = StringUtils.appendIfMissing(storageBaseDirectory, File.separator);

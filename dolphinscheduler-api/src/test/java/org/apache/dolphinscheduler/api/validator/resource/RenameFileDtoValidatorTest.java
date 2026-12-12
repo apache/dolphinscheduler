@@ -19,6 +19,8 @@ package org.apache.dolphinscheduler.api.validator.resource;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowServiceException;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.dto.resources.RenameFileDto;
@@ -58,6 +60,7 @@ public class RenameFileDtoValidatorTest {
     @BeforeEach
     public void setup() {
         when(storageOperator.getStorageBaseDirectory()).thenReturn(BASE_DIRECTORY);
+        doCallRealMethod().when(storageOperator).isResourcePathUnderStorageBaseDirectory(anyString());
         loginUser = new User();
         loginUser.setTenantId(1);
         LocaleContextHolder.setLocale(Locale.ENGLISH);

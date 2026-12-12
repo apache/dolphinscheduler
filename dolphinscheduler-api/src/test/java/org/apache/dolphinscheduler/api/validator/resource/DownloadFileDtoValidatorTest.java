@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.api.validator.resource;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,7 +36,7 @@ class DownloadFileDtoValidatorTest {
 
     @Test
     void testValidateRejectsSiblingBeforeCheckingStorage() {
-        StorageOperator storageOperator = mock(StorageOperator.class);
+        StorageOperator storageOperator = mock(StorageOperator.class, CALLS_REAL_METHODS);
         when(storageOperator.getStorageBaseDirectory()).thenReturn("/tmp/dolphinscheduler");
         DownloadFileDtoValidator validator = new DownloadFileDtoValidator(storageOperator, mock(TenantDao.class));
         DownloadFileDto request = DownloadFileDto.builder()

@@ -57,8 +57,7 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
         if (StringUtils.isBlank(resourceAbsolutePath)) {
             throw new ServiceException("The resource path is null");
         }
-        if (!StorageOperator.isResourcePathUnderStorageBaseDirectory(resourceAbsolutePath,
-                storageOperator.getStorageBaseDirectory())) {
+        if (!storageOperator.isResourcePathUnderStorageBaseDirectory(resourceAbsolutePath)) {
             throw new ServiceException("Invalidated resource path: " + resourceAbsolutePath);
         }
         if (resourceAbsolutePath.contains("..")) {
@@ -127,8 +126,7 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
         // Parse the resource path to get the tenant code
         ResourceMetadata resourceMetaData = storageOperator.getResourceMetaData(resourceAbsolutePath);
 
-        if (!StorageOperator.isResourcePathUnderStorageBaseDirectory(resourceAbsolutePath,
-                resourceMetaData.getResourceBaseDirectory())) {
+        if (!storageOperator.isResourcePathUnderStorageBaseDirectory(resourceAbsolutePath)) {
             throw new ServiceException("Invalidated resource path: " + resourceAbsolutePath);
         }
 

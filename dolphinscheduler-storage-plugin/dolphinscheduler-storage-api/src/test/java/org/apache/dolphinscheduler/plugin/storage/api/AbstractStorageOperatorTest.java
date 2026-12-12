@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import org.apache.dolphinscheduler.common.utils.FileUtils;
@@ -51,38 +52,46 @@ class AbstractStorageOperatorTest {
 
     @Test
     void testNullResourcePath() {
+        StorageOperator storageOperator = mock(StorageOperator.class, CALLS_REAL_METHODS);
+        when(storageOperator.getStorageBaseDirectory()).thenReturn("/dolphinscheduler");
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory(null, "/dolphinscheduler"));
+                () -> storageOperator.isResourcePathUnderStorageBaseDirectory(null));
         assertEquals("Resource path should not be empty", exception.getMessage());
     }
 
     @Test
     void testEmptyResourcePath() {
+        StorageOperator storageOperator = mock(StorageOperator.class, CALLS_REAL_METHODS);
+        when(storageOperator.getStorageBaseDirectory()).thenReturn("/dolphinscheduler");
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory("", "/dolphinscheduler"));
+                () -> storageOperator.isResourcePathUnderStorageBaseDirectory(""));
         assertEquals("Resource path should not be empty", exception.getMessage());
     }
 
     @Test
     void testNullStorageBaseDirectory() {
+        StorageOperator storageOperator = mock(StorageOperator.class, CALLS_REAL_METHODS);
+        when(storageOperator.getStorageBaseDirectory()).thenReturn(null);
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory("/dolphinscheduler/default/resources",
-                        null));
+                () -> storageOperator.isResourcePathUnderStorageBaseDirectory("/dolphinscheduler/default/resources"));
         assertEquals("Storage base directory should not be empty", exception.getMessage());
     }
 
     @Test
     void testEmptyStorageBaseDirectory() {
+        StorageOperator storageOperator = mock(StorageOperator.class, CALLS_REAL_METHODS);
+        when(storageOperator.getStorageBaseDirectory()).thenReturn("");
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory("/dolphinscheduler/default/resources",
-                        ""));
+                () -> storageOperator.isResourcePathUnderStorageBaseDirectory("/dolphinscheduler/default/resources"));
         assertEquals("Storage base directory should not be empty", exception.getMessage());
     }
 
     @Test
     void testBothPathsEmpty() {
+        StorageOperator storageOperator = mock(StorageOperator.class, CALLS_REAL_METHODS);
+        when(storageOperator.getStorageBaseDirectory()).thenReturn("");
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory("", ""));
+                () -> storageOperator.isResourcePathUnderStorageBaseDirectory(""));
         assertEquals("Resource path should not be empty", exception.getMessage());
     }
 
