@@ -102,20 +102,12 @@ public class ProjectPreferenceServiceImpl extends BaseServiceImpl
     }
 
     @Override
-    public Result queryProjectPreferenceByProjectCode(User loginUser, long projectCode) {
-        Result result = new Result();
-
+    public ProjectPreference queryProjectPreferenceByProjectCode(User loginUser, long projectCode) {
         Project project = projectDao.queryByCode(projectCode);
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
-        ProjectPreference projectPreference = projectPreferenceMapper
-                .selectOne(new QueryWrapper<ProjectPreference>().lambda().eq(ProjectPreference::getProjectCode,
-                        projectCode));
-
-        result.setData(projectPreference);
-
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return projectPreferenceMapper.selectOne(new QueryWrapper<ProjectPreference>().lambda()
+                .eq(ProjectPreference::getProjectCode, projectCode));
     }
 
     @Override

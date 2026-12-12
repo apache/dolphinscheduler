@@ -18,13 +18,14 @@
 package org.apache.dolphinscheduler.api.service;
 
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.dao.entity.ProjectPreference;
 import org.apache.dolphinscheduler.dao.entity.User;
 
 public interface ProjectPreferenceService {
 
     Result updateProjectPreference(User loginUser, long projectCode, String preferences);
 
-    Result queryProjectPreferenceByProjectCode(User loginUser, long projectCode);
+    ProjectPreference queryProjectPreferenceByProjectCode(User loginUser, long projectCode);
 
     Result enableProjectPreference(User loginUser, long projectCode, int state);
 }
