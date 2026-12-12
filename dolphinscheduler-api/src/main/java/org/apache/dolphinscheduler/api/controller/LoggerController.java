@@ -79,7 +79,7 @@ public class LoggerController extends BaseController {
                                             @RequestParam(value = "taskInstanceId") int taskInstanceId,
                                             @RequestParam(value = "skipLineNum") int skipNum,
                                             @RequestParam(value = "limit") int limit) {
-        return loggerService.queryLog(loginUser, taskInstanceId, skipNum, limit);
+        return Result.success(loggerService.queryLog(loginUser, taskInstanceId, skipNum, limit));
     }
 
     /**

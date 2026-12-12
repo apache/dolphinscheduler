@@ -22,7 +22,6 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.executor.logging.LogClientDelegate;
 import org.apache.dolphinscheduler.api.service.LoggerService;
 import org.apache.dolphinscheduler.api.service.ProjectService;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.ResponseTaskLog;
@@ -64,28 +63,25 @@ public class LoggerServiceImpl extends BaseServiceImpl implements LoggerService 
      * @param taskInstId  task instance id
      * @param skipLineNum skip line number
      * @param limit       limit
-     * @return log string data
+     * @return paged task log
      */
     @Override
-    @SuppressWarnings("unchecked")
-    public Result<ResponseTaskLog> queryLog(User loginUser, int taskInstId, int skipLineNum, int limit) {
+    public ResponseTaskLog queryLog(User loginUser, int taskInstId, int skipLineNum, int limit) {
 
         TaskInstance taskInstance = taskInstanceDao.queryById(taskInstId);
 
         if (taskInstance == null) {
             log.error("Task instance does not exist, taskInstanceId:{}.", taskInstId);
-            return Result.error(Status.TASK_INSTANCE_NOT_FOUND);
+            throw new ServiceException(Status.TASK_INSTANCE_NOT_FOUND);
         }
         if (StringUtils.isBlank(taskInstance.getHost())) {
             log.error("Host of task instance is null, taskInstanceId:{}.", taskInstId);
-            return Result.error(Status.TASK_INSTANCE_HOST_IS_NULL);
+            throw new ServiceException(Status.TASK_INSTANCE_HOST_IS_NULL);
         }
         projectService.checkProjectPermission(loginUser, taskInstance.getProjectCode(), ProjectPermission.VIEW);
-        Result<ResponseTaskLog> result = new Result<>(Status.SUCCESS.getCode(), Status.SUCCESS.getMsg());
         String log = queryLog(taskInstance, skipLineNum, limit);
         int lineNum = log.split("\\r\\n").length;
-        result.setData(new ResponseTaskLog(lineNum, log));
-        return result;
+        return new ResponseTaskLog(lineNum, log);
     }
 
     /**
