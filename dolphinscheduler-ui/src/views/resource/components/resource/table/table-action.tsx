@@ -85,6 +85,7 @@ export default defineComponent({
     const handleDeleteFile = (fullNameObj: {
       fullName: string
       tenantCode: string
+      isDirectory: boolean
     }) => {
       deleteResource(fullNameObj).then(() => emit('updateList'))
     }
@@ -236,7 +237,8 @@ export default defineComponent({
                 onPositiveClick={() => {
                   this.handleDeleteFile({
                     fullName: this.row.fullName,
-                    tenantCode: this.row.user_name
+                    tenantCode: this.row.user_name,
+                    isDirectory: !!this.row.directory
                   })
                 }}
               >

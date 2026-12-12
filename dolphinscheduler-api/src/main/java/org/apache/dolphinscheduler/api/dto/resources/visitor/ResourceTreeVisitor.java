@@ -54,7 +54,9 @@ public class ResourceTreeVisitor implements Visitor {
                 // if it is a root node.
                 ResourceComponent tempResourceComponent = getResourceComponent(resource);
                 rootDirectory.add(tempResourceComponent);
-                tempResourceComponent.setChildren(setChildren(tempResourceComponent.getFullName(), resourceList));
+                if (resource.isDirectory()) {
+                    tempResourceComponent.setChildren(setChildren(tempResourceComponent.getFullName(), resourceList));
+                }
             }
         }
         return rootDirectory;
@@ -73,13 +75,12 @@ public class ResourceTreeVisitor implements Visitor {
             if (Objects.equals(fullName, resource.getPfullName())) {
                 ResourceComponent tempResourceComponent = getResourceComponent(resource);
                 childList.add(tempResourceComponent);
+                // An object and a directory can share the same path. Only the directory owns the
+                // entries under it, otherwise the same child would also be attached to the file.
+                if (resource.isDirectory()) {
+                    tempResourceComponent.setChildren(setChildren(resource.getFullName(), list));
+                }
             }
-        }
-        for (ResourceComponent resourceComponent : childList) {
-            resourceComponent.setChildren(setChildren(resourceComponent.getFullName(), list));
-        }
-        if (childList.size() == 0) {
-            return new ArrayList<>();
         }
         return childList;
     }
@@ -94,7 +95,10 @@ public class ResourceTreeVisitor implements Visitor {
         boolean isRootNode = true;
         if (!Objects.equals(resource.getPfullName(), rootPath)) {
             for (StorageEntity parent : resourceList) {
-                if (Objects.equals(resource.getPfullName(), parent.getFullName())) {
+                // Children are only attached to directories, so a same-name file must not claim the
+                // entries below it: otherwise a storage that lists files only (such as S3) would drop
+                // them from the tree because their "parent" is a file that never receives children.
+                if (parent.isDirectory() && Objects.equals(resource.getPfullName(), parent.getFullName())) {
                     isRootNode = false;
                     break;
                 }
@@ -119,9 +123,22 @@ public class ResourceTreeVisitor implements Visitor {
 
         tempResourceComponent.setName(resource.getFileName());
         tempResourceComponent.setFullName(resource.getFullName());
+        tempResourceComponent.setKey(buildResourceKey(resource));
         tempResourceComponent.setType(resource.getType());
         tempResourceComponent.setCurrentDir(resource.getRelativePath());
         return tempResourceComponent;
+    }
+
+    /**
+     * Build the identity of a component, a directory is identified by its path with a trailing slash so that
+     * a directory and an object sharing the same path do not collide, while a file keeps the exact object key.
+     */
+    private static String buildResourceKey(StorageEntity resource) {
+        String fullName = resource.getFullName();
+        if (!resource.isDirectory() || fullName.endsWith("/")) {
+            return fullName;
+        }
+        return fullName + "/";
     }
 
 }

@@ -96,6 +96,42 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
         }
     }
 
+    public void exceptionResourceNotExistsForRecursiveDelete(String resourceAbsolutePath, Boolean resourceIsDirectory) {
+        boolean resourceExists;
+        if (resourceIsDirectory == null) {
+            // the caller did not tell us which entry was selected, so accept any existing entry
+            resourceExists = storageOperator.existsForRecursiveDelete(resourceAbsolutePath);
+        } else if (resourceIsDirectory) {
+            resourceExists = storageOperator.existsForRecursiveDelete(resourceAbsolutePath, true);
+        } else {
+            // The exact object key must be checked directly: a generic exists() may still append "/"
+            // for dotless names, which would reject deleting README while it exists and accept a
+            // README/ marker when the file itself is missing.
+            resourceExists = storageOperator.existsForRecursiveDelete(resourceAbsolutePath, false);
+        }
+        if (!resourceExists) {
+            throw new ServiceException("Thr resource is not exists: " + resourceAbsolutePath);
+        }
+    }
+
+    /**
+     * Check that the resource exists as a file, not as a directory.
+     * <p> The typed existence check keeps the exact object key semantics, so a dotless object such as
+     * {@code README} is accepted while a same-name directory prefix does not satisfy it. Filesystem
+     * storages can hold real directories, and downloading one would copy the whole subtree before the
+     * response streaming fails, so the selected entry must be a file.
+     *
+     * @param resourceAbsolutePath the resource absolute path
+     */
+    public void exceptionResourceNotExistsAsFile(String resourceAbsolutePath) {
+        if (!storageOperator.existsForRecursiveDelete(resourceAbsolutePath, false)) {
+            throw new ServiceException("Thr resource is not exists: " + resourceAbsolutePath);
+        }
+        if (storageOperator.getStorageEntity(resourceAbsolutePath).isDirectory()) {
+            throw new ServiceException("The path is not a file: " + resourceAbsolutePath);
+        }
+    }
+
     public void exceptionResourceExists(String resourceAbsolutePath) {
         if (storageOperator.exists(resourceAbsolutePath)) {
             throw new ServiceException("The resource is already exist: " + resourceAbsolutePath);
