@@ -108,6 +108,19 @@ class FetchFileContentDtoValidatorTest {
     }
 
     @Test
+    void testValidate_rejectsSiblingDirectory() {
+        FetchFileContentDto request = FetchFileContentDto.builder()
+                .loginUser(loginUser)
+                .resourceFileAbsolutePath(BASE_DIRECTORY + "-test/app/config.yaml")
+                .skipLineNum(0)
+                .limit(-1)
+                .build();
+        assertThrowServiceException(
+                "Internal Server Error: Invalidated resource path: " + request.getResourceFileAbsolutePath(),
+                () -> fetchFileContentDtoValidator.validate(request));
+    }
+
+    @Test
     public void testValidate_filePathContainsIllegalSymbolic() {
         FetchFileContentDto fetchFileContentDto = FetchFileContentDto.builder()
                 .loginUser(loginUser)

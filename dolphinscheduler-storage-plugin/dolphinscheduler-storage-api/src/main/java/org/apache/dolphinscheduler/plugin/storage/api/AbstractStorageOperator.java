@@ -39,7 +39,10 @@ public abstract class AbstractStorageOperator implements StorageOperator {
     @Override
     public ResourceMetadata getResourceMetaData(String resourceAbsolutePath) {
         String storageBaseDirectory = getStorageBaseDirectory();
-        String resourceSegment = StringUtils.substringAfter(resourceAbsolutePath, storageBaseDirectory);
+        if (!StorageOperator.isResourcePathUnderStorageBaseDirectory(resourceAbsolutePath, storageBaseDirectory)) {
+            throw new IllegalArgumentException("Invalid resource path: " + resourceAbsolutePath);
+        }
+        String resourceSegment = resourceAbsolutePath.substring(storageBaseDirectory.length());
         String[] segments = StringUtils.split(resourceSegment, File.separator, 3);
         if (segments.length == 0) {
             throw new IllegalArgumentException("Invalid resource path: " + resourceAbsolutePath);
@@ -104,7 +107,7 @@ public abstract class AbstractStorageOperator implements StorageOperator {
 
     protected void exceptionIfPathNotUnderStorageBaseDir(String resourceAbsolutePath) {
         String storageBaseDirectory = getStorageBaseDirectory();
-        if (!resourceAbsolutePath.startsWith(storageBaseDirectory)) {
+        if (!StorageOperator.isResourcePathUnderStorageBaseDirectory(resourceAbsolutePath, storageBaseDirectory)) {
             throw new IllegalArgumentException(
                     "Resource path: " + resourceAbsolutePath + " is not under storage base directory: "
                             + storageBaseDirectory);
