@@ -169,13 +169,10 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @return project detail information
      */
     @Override
-    public Result queryByCode(User loginUser, long projectCode) {
-        Result result = new Result();
+    public Project queryByCode(User loginUser, long projectCode) {
         Project project = projectDao.queryByCode(projectCode);
         checkProjectReadPermissionThrowException(loginUser, project);
-        result.setData(project);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return project;
     }
 
     @Override
@@ -212,11 +209,11 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @param searchVal search value
      * @param pageSize  page size
      * @param pageNo    page number
-     * @return project list which the login user have permission to see
+     * @return page of projects visible to the login user
      */
     @Override
-    public Result queryProjectListPaging(User loginUser, Integer pageSize, Integer pageNo, String searchVal) {
-        Result result = new Result();
+    public PageInfo<Project> queryProjectListPaging(User loginUser, Integer pageSize, Integer pageNo,
+                                                    String searchVal) {
         PageInfo<Project> pageInfo = new PageInfo<>(pageNo, pageSize);
         Page<Project> page = new Page<>(pageNo, pageSize);
         IPage<Project> projectIPage = projectDao.queryVisibleProjectListPaging(
@@ -225,9 +222,7 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
         pageInfo.setTotal((int) projectIPage.getTotal());
         List<Project> projectList = projectIPage.getRecords();
         if (CollectionUtils.isEmpty(projectList)) {
-            result.setData(pageInfo);
-            putMsg(result, Status.SUCCESS);
-            return result;
+            return pageInfo;
         }
         List<User> userList = userDao.queryByIds(projectList.stream()
                 .map(Project::getUserId).distinct().collect(Collectors.toList()));
@@ -251,9 +246,7 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
             project.setDefCount(projectWorkflowDefinitionCountMap.getOrDefault(project.getCode(), 0));
         }
         pageInfo.setTotalList(projectList);
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     /**
@@ -264,12 +257,11 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @param searchVal search value
      * @param pageSize  page size
      * @param pageNo    page number
-     * @return project list which with the login user's authorized level
+     * @return page of projects with the target user's authorization level
      */
     @Override
-    public Result queryProjectWithAuthorizedLevelListPaging(Integer userId, User loginUser, Integer pageSize,
-                                                            Integer pageNo, String searchVal) {
-        Result result = new Result();
+    public PageInfo<Project> queryProjectWithAuthorizedLevelListPaging(Integer userId, User loginUser, Integer pageSize,
+                                                                       Integer pageNo, String searchVal) {
         PageInfo<Project> pageInfo = new PageInfo<>(pageNo, pageSize);
         Page<Project> page = new Page<>(pageNo, pageSize);
         IPage<Project> projectIPage = projectDao.queryProjectAuthorizationLevelsPaging(page, loginUser.getId(),
@@ -278,9 +270,7 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
 
         pageInfo.setTotal((int) projectIPage.getTotal());
         pageInfo.setTotalList(projectList);
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     /**

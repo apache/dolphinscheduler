@@ -32,8 +32,10 @@ import org.apache.dolphinscheduler.api.audit.enums.AuditType;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.service.AuditService;
 import org.apache.dolphinscheduler.api.service.ProjectService;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
@@ -133,9 +135,9 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/{code}")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_PROJECT_DETAILS_BY_CODE_ERROR)
-    public Result queryProjectByCode(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                     @PathVariable("code") long code) {
-        return projectService.queryByCode(loginUser, code);
+    public Result<Project> queryProjectByCode(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                              @PathVariable("code") long code) {
+        return Result.success(projectService.queryByCode(loginUser, code));
     }
 
     /**
@@ -145,7 +147,7 @@ public class ProjectController extends BaseController {
      * @param searchVal search value
      * @param pageSize  page size
      * @param pageNo    page number
-     * @return project list which the login user have permission to see
+     * @return page of projects visible to the login user
      */
     @Operation(summary = "queryProjectListPaging", description = "QUERY_PROJECT_LIST_PAGING_NOTES")
     @Parameters({
@@ -156,14 +158,14 @@ public class ProjectController extends BaseController {
     @GetMapping()
     @ResponseStatus(HttpStatus.OK)
     @ApiException(LOGIN_USER_QUERY_PROJECT_LIST_PAGING_ERROR)
-    public Result queryProjectListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                         @RequestParam(value = "searchVal", required = false) String searchVal,
-                                         @RequestParam("pageSize") Integer pageSize,
-                                         @RequestParam("pageNo") Integer pageNo) {
+    public Result<PageInfo<Project>> queryProjectListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                            @RequestParam(value = "searchVal", required = false) String searchVal,
+                                                            @RequestParam("pageSize") Integer pageSize,
+                                                            @RequestParam("pageNo") Integer pageNo) {
 
         checkPageParams(pageNo, pageSize);
         searchVal = ParameterUtils.handleEscapes(searchVal);
-        return projectService.queryProjectListPaging(loginUser, pageSize, pageNo, searchVal);
+        return Result.success(projectService.queryProjectListPaging(loginUser, pageSize, pageNo, searchVal));
     }
 
     /**
@@ -174,7 +176,7 @@ public class ProjectController extends BaseController {
      * @param searchVal search value
      * @param pageSize page size
      * @param pageNo page number
-     * @return project list which with the login user's authorized level
+     * @return page of projects with the target user's authorization level
      */
     @Operation(summary = "queryProjectWithAuthorizedLevelListPaging", description = "QUERY_PROJECT_WITH_AUTH_LEVEL_LIST_PAGING_NOTES")
     @Parameters({
@@ -186,16 +188,16 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/project-with-authorized-level-list-paging")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(LOGIN_USER_QUERY_PROJECT_LIST_PAGING_ERROR)
-    public Result queryProjectWithAuthorizedLevelListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                            @RequestParam("userId") Integer userId,
-                                                            @RequestParam(value = "searchVal", required = false) String searchVal,
-                                                            @RequestParam("pageSize") Integer pageSize,
-                                                            @RequestParam("pageNo") Integer pageNo) {
+    public Result<PageInfo<Project>> queryProjectWithAuthorizedLevelListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                               @RequestParam("userId") Integer userId,
+                                                                               @RequestParam(value = "searchVal", required = false) String searchVal,
+                                                                               @RequestParam("pageSize") Integer pageSize,
+                                                                               @RequestParam("pageNo") Integer pageNo) {
 
         checkPageParams(pageNo, pageSize);
         searchVal = ParameterUtils.handleEscapes(searchVal);
-        return projectService.queryProjectWithAuthorizedLevelListPaging(userId, loginUser, pageSize, pageNo,
-                searchVal);
+        return Result.success(projectService.queryProjectWithAuthorizedLevelListPaging(userId, loginUser, pageSize,
+                pageNo, searchVal));
     }
 
     /**
