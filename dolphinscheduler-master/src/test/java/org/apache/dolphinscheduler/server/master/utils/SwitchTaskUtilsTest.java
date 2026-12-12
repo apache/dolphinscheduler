@@ -83,4 +83,27 @@ public class SwitchTaskUtilsTest {
         Assertions.assertTrue(result);
     }
 
+    @Test
+    public void testApostropheInDoubleQuotedLiteral() throws ScriptException {
+        String expected = "\"O'Reilly\" == \"O'Reilly\"";
+        Assertions.assertTrue(SwitchTaskUtils.evaluate(expected));
+
+        Map<String, Property> globalParams = new HashMap<>();
+        globalParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "O'Reilly"));
+        String actual = SwitchTaskUtils.generateContentWithTaskParams(
+                "${publisher} == \"O'Reilly\"", globalParams, new HashMap<>());
+        Assertions.assertEquals(expected, actual);
+        Assertions.assertTrue(SwitchTaskUtils.evaluate(actual));
+    }
+
+    @Test
+    public void testSingleQuotedLiteralStillNormalized() throws ScriptException {
+        Map<String, Property> globalParams = new HashMap<>();
+        globalParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "O'Reilly"));
+        String actual = SwitchTaskUtils.generateContentWithTaskParams(
+                "${publisher} == 'O\\'Reilly'", globalParams, new HashMap<>());
+        Assertions.assertEquals("\"O'Reilly\" == \"O'Reilly\"", actual);
+        Assertions.assertTrue(SwitchTaskUtils.evaluate(actual));
+    }
+
 }
