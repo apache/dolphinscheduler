@@ -18,6 +18,8 @@
 package org.apache.dolphinscheduler.api.validator.resource;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowServiceException;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.AssertionsHelper;
@@ -61,6 +63,7 @@ class FetchFileContentDtoValidatorTest {
     @BeforeEach
     public void setup() {
         when(storageOperator.getStorageBaseDirectory()).thenReturn(BASE_DIRECTORY);
+        doCallRealMethod().when(storageOperator).isResourcePathUnderStorageBaseDirectory(anyString());
         loginUser = new User();
         loginUser.setTenantId(1);
         LocaleContextHolder.setLocale(Locale.ENGLISH);
@@ -105,6 +108,19 @@ class FetchFileContentDtoValidatorTest {
                 "Internal Server Error: Invalidated resource path: /tmp",
                 () -> fetchFileContentDtoValidator.validate(fetchFileContentDto));
 
+    }
+
+    @Test
+    void testValidate_rejectsSiblingDirectory() {
+        FetchFileContentDto request = FetchFileContentDto.builder()
+                .loginUser(loginUser)
+                .resourceFileAbsolutePath(BASE_DIRECTORY + "-test/app/config.yaml")
+                .skipLineNum(0)
+                .limit(-1)
+                .build();
+        assertThrowServiceException(
+                "Internal Server Error: Invalidated resource path: " + request.getResourceFileAbsolutePath(),
+                () -> fetchFileContentDtoValidator.validate(request));
     }
 
     @Test

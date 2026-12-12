@@ -19,6 +19,8 @@ package org.apache.dolphinscheduler.api.validator.resource;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertDoesNotThrow;
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowServiceException;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -67,6 +69,7 @@ class LeftoverGcsDirectoryResourceCenterTest {
     @BeforeEach
     void setup() {
         when(storageOperator.getStorageBaseDirectory()).thenReturn(BASE_DIRECTORY);
+        doCallRealMethod().when(storageOperator).isResourcePathUnderStorageBaseDirectory(anyString());
         loginUser = new User();
         loginUser.setTenantId(1);
         loginUser.setUserType(UserType.ADMIN_USER);

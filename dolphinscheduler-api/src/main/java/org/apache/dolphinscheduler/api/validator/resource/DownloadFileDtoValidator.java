@@ -36,8 +36,8 @@ public class DownloadFileDtoValidator extends AbstractResourceValidator<Download
         String fileAbsolutePath = downloadFileDto.getFileAbsolutePath();
         User loginUser = downloadFileDto.getLoginUser();
 
-        exceptionResourceNotExists(fileAbsolutePath);
         exceptionResourceAbsolutePathInvalidated(fileAbsolutePath);
+        exceptionResourceNotExists(fileAbsolutePath);
         exceptionResourceIsNotFile(fileAbsolutePath);
         exceptionUserNoResourcePermission(loginUser, fileAbsolutePath);
     }
