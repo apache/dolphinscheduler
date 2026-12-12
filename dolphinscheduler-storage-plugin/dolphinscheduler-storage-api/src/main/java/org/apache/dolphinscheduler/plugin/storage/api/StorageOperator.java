@@ -25,6 +25,8 @@ import java.io.File;
 import java.nio.file.FileAlreadyExistsException;
 import java.util.List;
 
+import com.google.common.base.Preconditions;
+
 public interface StorageOperator {
 
     String FILE_FOLDER_NAME = "resources";
@@ -40,11 +42,13 @@ public interface StorageOperator {
 
     /**
      * Check whether the resource path starts with the storage base directory followed by a directory separator.
+     *
+     * @throws IllegalArgumentException if either path is null or empty
      */
     static boolean isResourcePathUnderStorageBaseDirectory(String resourceAbsolutePath, String storageBaseDirectory) {
-        if (StringUtils.isEmpty(resourceAbsolutePath) || StringUtils.isEmpty(storageBaseDirectory)) {
-            return false;
-        }
+        Preconditions.checkArgument(StringUtils.isNotEmpty(resourceAbsolutePath), "Resource path should not be empty");
+        Preconditions.checkArgument(StringUtils.isNotEmpty(storageBaseDirectory),
+                "Storage base directory should not be empty");
         String directoryPrefix = StringUtils.appendIfMissing(storageBaseDirectory, File.separator);
         return resourceAbsolutePath.startsWith(directoryPrefix)
                 && resourceAbsolutePath.length() > directoryPrefix.length();

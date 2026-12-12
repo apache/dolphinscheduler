@@ -49,6 +49,43 @@ class AbstractStorageOperatorTest {
         assertResourceDirectoryBoundary("dolphinscheduler", "dolphinscheduler");
     }
 
+    @Test
+    void testNullResourcePath() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory(null, "/dolphinscheduler"));
+        assertEquals("Resource path should not be empty", exception.getMessage());
+    }
+
+    @Test
+    void testEmptyResourcePath() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory("", "/dolphinscheduler"));
+        assertEquals("Resource path should not be empty", exception.getMessage());
+    }
+
+    @Test
+    void testNullStorageBaseDirectory() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory("/dolphinscheduler/default/resources",
+                        null));
+        assertEquals("Storage base directory should not be empty", exception.getMessage());
+    }
+
+    @Test
+    void testEmptyStorageBaseDirectory() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory("/dolphinscheduler/default/resources",
+                        ""));
+        assertEquals("Storage base directory should not be empty", exception.getMessage());
+    }
+
+    @Test
+    void testBothPathsEmpty() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> StorageOperator.isResourcePathUnderStorageBaseDirectory("", ""));
+        assertEquals("Resource path should not be empty", exception.getMessage());
+    }
+
     private void assertResourceDirectoryBoundary(String baseDirectory, String baseWithoutSeparator) {
         StorageOperator storageOperator = mock(AbstractStorageOperator.class,
                 withSettings().useConstructor(baseDirectory).defaultAnswer(CALLS_REAL_METHODS));
