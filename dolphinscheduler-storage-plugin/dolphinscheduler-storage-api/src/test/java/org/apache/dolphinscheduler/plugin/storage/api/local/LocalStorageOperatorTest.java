@@ -29,6 +29,7 @@ import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 
@@ -311,6 +312,35 @@ class LocalStorageOperatorTest {
         assertThat(storageEntity2.getPfullName()).isEqualTo(Paths.get(TENANT_BASE_DIR, "sqlDirectory").toString());
         assertThat(storageEntity2.isDirectory()).isFalse();
         assertThat(storageEntity2.getType()).isEqualTo(ResourceType.FILE);
+    }
+
+    @SneakyThrows
+    @Test
+    void testListResourcesWithRelativeStorageBaseDirectory() {
+        Path relativeBaseDirectory = Paths.get("").toAbsolutePath()
+                .relativize(Paths.get(STORAGE_BASE_DIR, "data", "resources"));
+        LocalStorageOperator operator = new LocalStorageOperator(relativeBaseDirectory.toString());
+        Path resourceFile = relativeBaseDirectory.resolve("default/resources/config.yaml");
+        Files.createDirectories(resourceFile.getParent());
+        Files.write(resourceFile, "sample: true".getBytes());
+
+        List<StorageEntity> resources = operator.listStorageEntity(resourceFile.getParent().toString());
+        assertThat(resources).hasSize(1);
+        assertThat(resources.get(0).getFullName()).isEqualTo(resourceFile.toAbsolutePath().toString());
+        assertThat(resources.get(0).getRelativePath()).isEqualTo("config.yaml");
+        assertThat(operator.listFileStorageEntityRecursively(resourceFile.getParent().toString())).hasSize(1);
+        assertThat(operator.getStorageBaseDirectory()).isEqualTo(relativeBaseDirectory.toAbsolutePath().toString());
+        assertThat(operator.getStorageFileAbsolutePath("default", "config.yaml"))
+                .isEqualTo(resourceFile.toAbsolutePath().toString());
+
+        Path siblingResourceFile = relativeBaseDirectory.resolveSibling("resources-test")
+                .resolve("default/resources/config.yaml");
+        Files.createDirectories(siblingResourceFile.getParent());
+        Files.write(siblingResourceFile, "sample: true".getBytes());
+        assertThrows(IllegalArgumentException.class,
+                () -> operator.getResourceMetaData(siblingResourceFile.toAbsolutePath().toString()));
+        assertThrows(IllegalArgumentException.class,
+                () -> operator.listStorageEntity(siblingResourceFile.getParent().toString()));
     }
 
     @SneakyThrows
