@@ -75,7 +75,6 @@ public class UsersController extends BaseController {
             @Parameter(name = "userName", description = "USER_NAME", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "userPassword", description = "USER_PASSWORD", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "tenantId", description = "TENANT_ID", required = true, schema = @Schema(implementation = int.class, example = "100")),
-            @Parameter(name = "queue", description = "QUEUE", schema = @Schema(implementation = String.class)),
             @Parameter(name = "email", description = "EMAIL", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "phone", description = "PHONE", schema = @Schema(implementation = String.class)),
             @Parameter(name = "state", description = "STATE", schema = @Schema(implementation = int.class, example = "1"))
@@ -88,7 +87,6 @@ public class UsersController extends BaseController {
                                    @RequestParam(value = "userName") String userName,
                                    @RequestParam(value = "userPassword") String userPassword,
                                    @RequestParam(value = "tenantId") int tenantId,
-                                   @RequestParam(value = "queue", required = false, defaultValue = "") String queue,
                                    @RequestParam(value = "email") String email,
                                    @RequestParam(value = "phone", required = false) String phone,
                                    @RequestParam(value = "state", required = false) int state) throws Exception {
@@ -96,7 +94,7 @@ public class UsersController extends BaseController {
         if (verifyRet.getCode() != Status.SUCCESS.getCode()) {
             return verifyRet;
         }
-        User user = usersService.createUser(loginUser, userName, userPassword, email, tenantId, phone, queue, state);
+        User user = usersService.createUser(loginUser, userName, userPassword, email, tenantId, phone, state);
         return Result.success(user);
     }
 
@@ -124,7 +122,6 @@ public class UsersController extends BaseController {
             @Parameter(name = "userName", description = "USER_NAME", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "userPassword", description = "USER_PASSWORD", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "tenantId", description = "TENANT_ID", required = true, schema = @Schema(implementation = int.class, example = "100")),
-            @Parameter(name = "queue", description = "QUEUE", schema = @Schema(implementation = String.class)),
             @Parameter(name = "email", description = "EMAIL", required = true, schema = @Schema(implementation = String.class)),
             @Parameter(name = "phone", description = "PHONE", schema = @Schema(implementation = String.class)),
             @Parameter(name = "state", description = "STATE", schema = @Schema(implementation = int.class, example = "1"))
@@ -137,7 +134,6 @@ public class UsersController extends BaseController {
                                    @RequestParam(value = "id") int id,
                                    @RequestParam(value = "userName") String userName,
                                    @RequestParam(value = "userPassword") String userPassword,
-                                   @RequestParam(value = "queue", required = false, defaultValue = "") String queue,
                                    @RequestParam(value = "email") String email,
                                    @RequestParam(value = "tenantId") int tenantId,
                                    @RequestParam(value = "phone", required = false) String phone,
@@ -150,7 +146,6 @@ public class UsersController extends BaseController {
                 email,
                 tenantId,
                 phone,
-                queue,
                 state,
                 timeZone);
         return Result.success(user);

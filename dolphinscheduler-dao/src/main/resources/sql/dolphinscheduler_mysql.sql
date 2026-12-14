@@ -720,25 +720,6 @@ CREATE TABLE `t_ds_project_preference` (
 -- ----------------------------
 
 -- ----------------------------
--- Table structure for t_ds_queue
--- ----------------------------
-DROP TABLE IF EXISTS `t_ds_queue`;
-CREATE TABLE `t_ds_queue` (
-  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'key',
-  `queue_name` varchar(64) DEFAULT NULL COMMENT 'queue name',
-  `queue` varchar(64) DEFAULT NULL COMMENT 'yarn queue name',
-  `create_time` datetime DEFAULT NULL COMMENT 'create time',
-  `update_time` datetime DEFAULT NULL COMMENT 'update time',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_queue_name`(`queue_name`)
-) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 COLLATE = utf8_bin;
-
--- ----------------------------
--- Records of t_ds_queue
--- ----------------------------
-INSERT IGNORE INTO `t_ds_queue` VALUES ('1', 'default', 'default', null, null);
-
--- ----------------------------
 -- Table structure for t_ds_relation_datasource_user
 -- ----------------------------
 DROP TABLE IF EXISTS `t_ds_relation_datasource_user`;
@@ -970,7 +951,6 @@ CREATE TABLE `t_ds_tenant` (
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'key',
   `tenant_code` varchar(64) DEFAULT NULL COMMENT 'tenant code',
   `description` varchar(255) DEFAULT NULL,
-  `queue_id` int(11) DEFAULT NULL COMMENT 'queue id',
   `create_time` datetime DEFAULT NULL COMMENT 'create time',
   `update_time` datetime DEFAULT NULL COMMENT 'update time',
   PRIMARY KEY (`id`),
@@ -982,7 +962,7 @@ CREATE TABLE `t_ds_tenant` (
 -- ----------------------------
 
 INSERT IGNORE INTO `t_ds_tenant`
-VALUES ('-1', 'default', 'default tenant', '1', current_timestamp, current_timestamp);
+VALUES ('-1', 'default', 'default tenant', current_timestamp, current_timestamp);
 
 -- ----------------------------
 -- Table structure for t_ds_udfs
@@ -1023,7 +1003,6 @@ CREATE TABLE `t_ds_user` (
   `tenant_id` int(11) DEFAULT -1 COMMENT 'tenant id',
   `create_time` datetime DEFAULT NULL COMMENT 'create time',
   `update_time` datetime DEFAULT NULL COMMENT 'update time',
-  `queue` varchar(64) DEFAULT NULL COMMENT 'queue',
   `state` tinyint(4) DEFAULT '1' COMMENT 'state 0:disable 1:enable',
   `time_zone` varchar(32) DEFAULT NULL COMMENT 'time zone',
   PRIMARY KEY (`id`),
@@ -1080,7 +1059,7 @@ VALUES (NULL, 1, 'default admin warning group', 'default admin warning group', c
 -- Records of t_ds_user
 -- ----------------------------
 INSERT IGNORE INTO `t_ds_user`
-VALUES ('1', 'admin', '7ad2410b2f4c074479a8937a28a22b8f', '0', 'xxx@qq.com', '', '-1', current_timestamp, current_timestamp, null, 1, null);
+VALUES ('1', 'admin', '7ad2410b2f4c074479a8937a28a22b8f', '0', 'xxx@qq.com', '', '-1', current_timestamp, current_timestamp, 1, null);
 
 -- ----------------------------
 -- Table structure for t_ds_plugin_define
