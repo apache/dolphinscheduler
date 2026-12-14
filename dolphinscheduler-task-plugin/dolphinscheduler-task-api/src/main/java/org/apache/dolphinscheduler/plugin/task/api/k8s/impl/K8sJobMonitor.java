@@ -26,6 +26,7 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskTimeoutStrategy;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskResponse;
+import org.apache.dolphinscheduler.plugin.task.api.utils.K8sJobInformerRegistry;
 import org.apache.dolphinscheduler.plugin.task.api.utils.K8sUtils;
 import org.apache.dolphinscheduler.plugin.task.api.utils.LogUtils;
 
@@ -39,12 +40,12 @@ import lombok.extern.slf4j.Slf4j;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
 import io.fabric8.kubernetes.api.model.batch.v1.JobStatus;
 import io.fabric8.kubernetes.client.informers.ResourceEventHandler;
-import io.fabric8.kubernetes.client.informers.SharedIndexInformer;
 
 /**
  * Monitors a submitted Kubernetes Batch Job until it reaches a terminal state.
- * A SharedIndexInformer receives ADD, UPDATE and DELETE events. A periodic GET is the safety net when those
- * events are missed. Every success or failure is published once, so a later callback cannot overwrite it.
+ * Each task registers a per-job listener on a shared namespace Job informer. Registration replays the Job currently
+ * in the informer store. A periodic GET is the safety net when an event is missed. Every success or failure is
+ * published once, so a later callback cannot overwrite it.
  */
 @Slf4j
 public class K8sJobMonitor {
@@ -76,12 +77,12 @@ public class K8sJobMonitor {
         final String namespace = job.getMetadata().getNamespace();
         final CountDownLatch countDownLatch = new CountDownLatch(1);
         final AtomicBoolean completed = new AtomicBoolean(false);
-        SharedIndexInformer<Job> informer = null;
+        K8sJobInformerRegistry.JobInformerRegistration registration = null;
         ScheduledExecutorService jobStatusPoller = null;
         try {
-            informer = k8sUtils.createBatchJobInformer(jobName, namespace,
+            registration = k8sUtils.registerBatchJobListener(namespace, jobName,
                     createBatchJobEventHandler(taskResponse, countDownLatch, completed));
-            informer.start().whenComplete((ignored, error) -> {
+            registration.started().whenComplete((ignored, error) -> {
                 if (error != null) {
                     withTaskLogContext(() -> {
                         log.error("[K8sJobMonitor-{}] fail in k8s: {}", jobName, error.getMessage(), error);
@@ -104,8 +105,8 @@ public class K8sJobMonitor {
             if (jobStatusPoller != null) {
                 jobStatusPoller.shutdownNow();
             }
-            if (informer != null) {
-                informer.stop();
+            if (registration != null) {
+                registration.close();
             }
         }
     }

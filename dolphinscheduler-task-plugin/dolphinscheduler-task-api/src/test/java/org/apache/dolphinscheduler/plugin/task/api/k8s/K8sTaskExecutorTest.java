@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.plugin.task.api.k8s;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.K8sTaskExecutionContext;
+import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.k8s.impl.K8sTaskExecutor;
@@ -82,6 +83,12 @@ public class K8sTaskExecutorTest {
     }
 
     @Test
+    public void testJobCarriesSharedInformerLabel() {
+        Assertions.assertEquals(TaskConstants.DS_JOB_LABEL_VALUE,
+                job.getMetadata().getLabels().get(TaskConstants.DS_JOB_LABEL));
+    }
+
+    @Test
     public void testWaitTimeoutNormal() {
         TaskException e = Assertions.assertThrows(TaskException.class, () -> k8sTaskExecutor.waitTimeout(true));
         Assertions.assertEquals("K8sTask is timeout", e.getMessage());
@@ -124,6 +131,7 @@ public class K8sTaskExecutorTest {
         Assertions.assertTrue(failure.get() instanceof RuntimeException);
         Assertions.assertFalse(interrupted.get(),
                 "a failed k8s task must not leave the worker thread interrupted");
+        Mockito.verify(k8sUtils).release();
     }
 
     @Test
@@ -168,6 +176,10 @@ public class K8sTaskExecutorTest {
                 "the interrupt flag must be restored even when cancellation fails");
         Assertions.assertEquals(1, failure.get().getSuppressed().length,
                 "the cancellation failure must be attached as a suppressed exception");
+        Mockito.verify(k8sUtils).release();
+        Mockito.verify(k8sUtils).retainClient(Mockito.anyString());
+        Mockito.verify(k8sUtils).deleteJob(Mockito.anyString(), Mockito.anyString());
+        Mockito.verify(k8sUtils).releaseRetainedClient();
     }
 
     @Test
@@ -198,6 +210,10 @@ public class K8sTaskExecutorTest {
                 "the original failure must stay the primary exception");
         Assertions.assertEquals(1, failure.getSuppressed().length,
                 "the cancellation failure must be attached as a suppressed exception");
+        Mockito.verify(k8sUtils).release();
+        Mockito.verify(k8sUtils).retainClient(Mockito.anyString());
+        Mockito.verify(k8sUtils).deleteJob(Mockito.anyString(), Mockito.anyString());
+        Mockito.verify(k8sUtils).releaseRetainedClient();
     }
 
 }

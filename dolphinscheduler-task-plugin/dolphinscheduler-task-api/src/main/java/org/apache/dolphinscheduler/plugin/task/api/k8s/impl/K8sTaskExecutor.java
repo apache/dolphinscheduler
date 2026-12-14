@@ -20,6 +20,8 @@ package org.apache.dolphinscheduler.plugin.task.api.k8s.impl;
 import static java.util.Collections.singletonList;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.API_VERSION;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.CPU;
+import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.DS_JOB_LABEL;
+import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.DS_JOB_LABEL_VALUE;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.EXIT_CODE_FAILURE;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.JOB_TTL_SECONDS;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.LAYER_LABEL;
@@ -109,6 +111,8 @@ public class K8sTaskExecutor extends AbstractK8sTaskExecutor {
         jobLabelMap.put(LAYER_LABEL, LAYER_LABEL_VALUE);
         jobLabelMap.put(NAME_LABEL, k8sJobName);
         jobLabelMap.putAll(labelMap);
+        // Applied last so a user label cannot drop the DolphinScheduler job marker.
+        jobLabelMap.put(DS_JOB_LABEL, DS_JOB_LABEL_VALUE);
 
         Map<String, String> podLabelMap = new HashMap<>();
         podLabelMap.put(UNIQUE_LABEL_NAME, taskRequest.getTaskAppId());
@@ -272,6 +276,7 @@ public class K8sTaskExecutor extends AbstractK8sTaskExecutor {
             result.setExitStatusCode(EXIT_CODE_FAILURE);
             throw e;
         } finally {
+            k8sUtils.release();
             ProcessUtils.removeK8sClientCache(taskRequest.getTaskAppId());
         }
         return result;
@@ -309,6 +314,10 @@ public class K8sTaskExecutor extends AbstractK8sTaskExecutor {
                 JSONUtils.parseObject(k8sParameterStr, K8sTaskMainParameters.class);
         String namespaceName = k8STaskMainParameters.getNamespaceName();
         String jobName = job.getMetadata().getName();
+        K8sTaskExecutionContext executionContext = taskRequest.getK8sTaskExecutionContext();
+        String configYaml = executionContext == null ? null : executionContext.getConfigYaml();
+        // Keep the client until delete finishes. A concurrent run() release must not close it first.
+        k8sUtils.retainClient(configYaml);
         try {
             if (Boolean.TRUE.equals(k8sUtils.jobExist(jobName, namespaceName))) {
                 k8sUtils.deleteJob(jobName, namespaceName);
@@ -316,6 +325,8 @@ public class K8sTaskExecutor extends AbstractK8sTaskExecutor {
         } catch (Exception e) {
             log.error("[K8sJobExecutor-{}] fail to stop job", jobName);
             throw new TaskException("K8sJobExecutor fail to stop job", e);
+        } finally {
+            k8sUtils.releaseRetainedClient();
         }
     }
 

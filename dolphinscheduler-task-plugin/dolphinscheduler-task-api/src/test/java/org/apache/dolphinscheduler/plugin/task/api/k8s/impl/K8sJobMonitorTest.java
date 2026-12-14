@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskTimeoutStrategy;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskResponse;
+import org.apache.dolphinscheduler.plugin.task.api.utils.K8sJobInformerRegistry.JobInformerRegistration;
 import org.apache.dolphinscheduler.plugin.task.api.utils.K8sUtils;
 
 import java.util.concurrent.CompletableFuture;
@@ -49,7 +50,6 @@ import io.fabric8.kubernetes.api.model.batch.v1.Job;
 import io.fabric8.kubernetes.api.model.batch.v1.JobBuilder;
 import io.fabric8.kubernetes.api.model.batch.v1.JobStatus;
 import io.fabric8.kubernetes.client.informers.ResourceEventHandler;
-import io.fabric8.kubernetes.client.informers.SharedIndexInformer;
 
 public class K8sJobMonitorTest {
 
@@ -155,7 +155,7 @@ public class K8sJobMonitorTest {
     @Test
     public void testMonitorInformerStartFailed() throws Exception {
         doThrow(new RuntimeException("informer start failed")).when(k8sUtils)
-                .createBatchJobInformer(eq(job.getMetadata().getName()), eq(namespace), any());
+                .registerBatchJobListener(eq(namespace), eq(job.getMetadata().getName()), any());
         TaskResponse taskResponse = new TaskResponse();
         Thread thread = new Thread(() -> createMonitor(taskRequest).monitorUntilTerminal(job, taskResponse));
         thread.start();
@@ -349,20 +349,19 @@ public class K8sJobMonitorTest {
         return startMonitor(monitor, taskResponse, CompletableFuture.completedFuture(null));
     }
 
-    @SuppressWarnings("unchecked")
     private WatcherHarness startMonitor(K8sJobMonitor monitor,
                                         TaskResponse taskResponse,
                                         CompletableFuture<Void> startFuture) throws InterruptedException {
         WatcherHarness harness = new WatcherHarness();
-        harness.informer = mock(SharedIndexInformer.class);
-        when(harness.informer.start()).thenReturn(startFuture);
+        harness.registration = mock(JobInformerRegistration.class);
+        when(harness.registration.started()).thenReturn(startFuture);
         CountDownLatch handlerReady = new CountDownLatch(1);
         AtomicReference<ResourceEventHandler<Job>> handlerRef = new AtomicReference<>();
-        when(k8sUtils.createBatchJobInformer(eq(job.getMetadata().getName()), eq(namespace), any()))
+        when(k8sUtils.registerBatchJobListener(eq(namespace), eq(job.getMetadata().getName()), any()))
                 .thenAnswer(invocation -> {
                     handlerRef.set(invocation.getArgument(2));
                     handlerReady.countDown();
-                    return harness.informer;
+                    return harness.registration;
                 });
         harness.thread = new Thread(() -> monitor.monitorUntilTerminal(job, taskResponse));
         harness.thread.start();
@@ -374,7 +373,7 @@ public class K8sJobMonitorTest {
     private void finishWatcher(WatcherHarness harness) throws InterruptedException {
         harness.thread.join(AWAIT_SECONDS * 1000);
         assertFalse(harness.thread.isAlive(), "monitor did not reach a terminal state");
-        verify(harness.informer).stop();
+        verify(harness.registration).close();
     }
 
     private Job jobWithoutStatus() {
@@ -395,7 +394,7 @@ public class K8sJobMonitorTest {
 
     private static final class WatcherHarness {
 
-        private SharedIndexInformer<Job> informer;
+        private JobInformerRegistration registration;
         private ResourceEventHandler<Job> handler;
         private Thread thread;
     }

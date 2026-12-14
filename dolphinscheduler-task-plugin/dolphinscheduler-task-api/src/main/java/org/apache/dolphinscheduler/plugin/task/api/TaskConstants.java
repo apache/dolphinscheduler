@@ -240,6 +240,11 @@ public class TaskConstants {
     public static final String LAYER_LABEL = "k8s.cn/layer";
     public static final String LAYER_LABEL_VALUE = "batch";
     public static final String NAME_LABEL = "k8s.cn/name";
+    /**
+     * Marker on Batch Jobs submitted by DolphinScheduler. The shared informer does not filter on it.
+     */
+    public static final String DS_JOB_LABEL = "dolphinscheduler.org/job";
+    public static final String DS_JOB_LABEL_VALUE = "true";
     public static final String TASK_INSTANCE_ID = "taskInstanceId";
     public static final String MI = "Mi";
     public static final int JOB_TTL_SECONDS = 300;
