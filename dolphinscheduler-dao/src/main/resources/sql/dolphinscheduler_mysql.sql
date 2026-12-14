@@ -720,6 +720,21 @@ CREATE TABLE `t_ds_project_preference` (
 -- ----------------------------
 
 -- ----------------------------
+-- Table structure for t_ds_queue
+-- ----------------------------
+-- Upgrades preserve historical queue data. Create the same table on fresh installs
+-- for schema consistency, but leave it empty because queue management was removed.
+CREATE TABLE IF NOT EXISTS `t_ds_queue` (
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'key',
+  `queue_name` varchar(64) DEFAULT NULL COMMENT 'queue name',
+  `queue` varchar(64) DEFAULT NULL COMMENT 'yarn queue name',
+  `create_time` datetime DEFAULT NULL COMMENT 'create time',
+  `update_time` datetime DEFAULT NULL COMMENT 'update time',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unique_queue_name`(`queue_name`)
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 COLLATE = utf8_bin;
+
+-- ----------------------------
 -- Table structure for t_ds_relation_datasource_user
 -- ----------------------------
 DROP TABLE IF EXISTS `t_ds_relation_datasource_user`;

@@ -71,7 +71,7 @@
 * 权限模型改为“用户拥有项目操作权限，项目获得资源使用授权”。升级程序新增 `t_ds_project_user_permission` 和 `t_ds_project_resource_authorization` 两张表，保留旧授权表及数据，但不自动迁移历史权限。管理员需要重新分配项目成员权限及项目资源授权，用户才能继续查询、配置、发布或人工执行项目任务。
 * 项目内的资源查询需要传入 `projectCode`，按项目 `VIEW` 权限及资源授权过滤；不带项目参数的全局资源目录仅管理员可查询。移除数据源和命名空间的个人授权接口，改为向项目授权。
 * [#18784](https://github.com/apache/dolphinscheduler/issues/18784) 移除了安全中心的队列管理和 `/queues` API。租户和用户接口不再使用或返回队列字段。Python Gateway 客户端需移除 `createTenant`、`updateTenant`、`createUser` 和 `updateUser` 的队列参数，停止读取队列属性。使用这些方法前请同步适配 Python SDK。
-  * 升级前请备份元数据库并停止旧版服务。升级会删除 `t_ds_tenant.queue_id` 和 `t_ds_user.queue` 两个关联列，保留用户、租户、用户与租户的绑定关系以及 `t_ds_queue` 表和全部历史记录。新装环境不再创建该表。
+  * 升级前请备份元数据库并停止旧版服务。升级会删除 `t_ds_tenant.queue_id` 和 `t_ds_user.queue` 两个关联列，保留用户、租户、用户与租户的绑定关系以及 `t_ds_queue` 表和全部历史记录。为使新装库与升级库的表结构一致，新装环境会创建空的 `t_ds_queue` 表。DolphinScheduler 不再读写该表。
   * 任务参数 `yarnQueue` 和 `others` 中的队列选项保持不变。
 * 保存、发布和人工启动、重跑时检查项目资源授权。撤销资源授权不重新鉴权既有运行或排队实例、后台定时触发和自动重试，也不会自动下线已有定时。
 * 工作流启动参数（`commandParam` 和合并后的 `globalParams`）改为在创建实例时持久化，启动命令不再携带这些参数。升级到 3.5.0 前，请停止新增触发，并等待旧版 Master 消费完普通队列（`t_ds_command`）和串行队列（`t_ds_serial_command`，包括 `SERIAL_WAIT` 实例）中的待启动命令。所有 Master 需统一升级，本次变更不支持新旧版 Master 混合执行。尚未执行的实例因暂停而已经丢失的参数无法自动恢复。([#18801](https://github.com/apache/dolphinscheduler/issues/18801))

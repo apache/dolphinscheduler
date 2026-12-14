@@ -657,6 +657,22 @@ CREATE UNIQUE INDEX unique_project_preference_code on t_ds_project_preference (c
 
 
 --
+-- Table structure for table t_ds_queue
+--
+-- Upgrades preserve historical queue data. Create the same table on fresh installs
+-- for schema consistency, but leave it empty because queue management was removed.
+CREATE TABLE IF NOT EXISTS t_ds_queue (
+  id int NOT NULL  ,
+  queue_name varchar(64) DEFAULT NULL ,
+  queue varchar(64) DEFAULT NULL ,
+  create_time timestamp DEFAULT NULL ,
+  update_time timestamp DEFAULT NULL ,
+  PRIMARY KEY (id)
+);
+-- add unique key to t_ds_queue
+CREATE UNIQUE INDEX IF NOT EXISTS unique_queue_name on t_ds_queue (queue_name);
+
+--
 -- Table structure for table t_ds_relation_datasource_user
 --
 
@@ -1007,6 +1023,9 @@ ALTER TABLE t_ds_workflow_instance ALTER COLUMN id SET DEFAULT NEXTVAL('t_ds_wor
 DROP SEQUENCE IF EXISTS t_ds_project_id_sequence;
 CREATE SEQUENCE  t_ds_project_id_sequence;
 ALTER TABLE t_ds_project ALTER COLUMN id SET DEFAULT NEXTVAL('t_ds_project_id_sequence');
+
+CREATE SEQUENCE IF NOT EXISTS t_ds_queue_id_sequence;
+ALTER TABLE t_ds_queue ALTER COLUMN id SET DEFAULT NEXTVAL('t_ds_queue_id_sequence');
 
 DROP SEQUENCE IF EXISTS t_ds_relation_datasource_user_id_sequence;
 CREATE SEQUENCE  t_ds_relation_datasource_user_id_sequence;

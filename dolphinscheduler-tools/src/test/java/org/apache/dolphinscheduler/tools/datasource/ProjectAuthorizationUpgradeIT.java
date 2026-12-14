@@ -75,8 +75,7 @@ class ProjectAuthorizationUpgradeIT {
             Assertions.assertEquals(0,
                     jdbc.queryForObject("select count(*) from t_ds_project_resource_authorization", Integer.class));
 
-            Assertions.assertEquals(0, jdbc.queryForObject(
-                    "select count(*) from information_schema.tables where table_name = 't_ds_queue'", Integer.class));
+            Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from t_ds_queue", Integer.class));
             verifyNoQueueColumns(jdbc);
             verifyAuditDetails(jdbc);
             jdbc.execute(dbType == DbType.MYSQL
@@ -86,8 +85,7 @@ class ProjectAuthorizationUpgradeIT {
             jdbc.execute("drop table t_ds_project_user_permission");
             jdbc.execute("drop table t_ds_project_resource_authorization");
             jdbc.update("update t_ds_version set version = '3.4.3'");
-            jdbc.execute("create table t_ds_queue (id int primary key, queue_name varchar(64), queue varchar(64))");
-            jdbc.update("insert into t_ds_queue values (42, 'Legacy Queue', 'legacy')");
+            jdbc.update("insert into t_ds_queue (id, queue_name, queue) values (42, 'Legacy Queue', 'legacy')");
             jdbc.execute("alter table t_ds_tenant add column queue_id int");
             jdbc.execute("alter table t_ds_user add column queue varchar(64)");
             // Older PostgreSQL installations can have an unmatched default tenant queue ID.

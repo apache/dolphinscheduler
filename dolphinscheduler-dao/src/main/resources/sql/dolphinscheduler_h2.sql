@@ -712,6 +712,22 @@ CREATE TABLE t_ds_project_preference
 -- ----------------------------
 
 -- ----------------------------
+-- Table structure for t_ds_queue
+-- ----------------------------
+-- Upgrades preserve historical queue data. Create the same table on fresh installs
+-- for schema consistency, but leave it empty because queue management was removed.
+CREATE TABLE IF NOT EXISTS t_ds_queue
+(
+    id          int(11) NOT NULL AUTO_INCREMENT,
+    queue_name  varchar(64) DEFAULT NULL,
+    queue       varchar(64) DEFAULT NULL,
+    create_time datetime    DEFAULT NULL,
+    update_time datetime    DEFAULT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY unique_queue_name (queue_name)
+);
+
+-- ----------------------------
 -- Table structure for t_ds_relation_datasource_user
 -- ----------------------------
 DROP TABLE IF EXISTS t_ds_relation_datasource_user CASCADE;
