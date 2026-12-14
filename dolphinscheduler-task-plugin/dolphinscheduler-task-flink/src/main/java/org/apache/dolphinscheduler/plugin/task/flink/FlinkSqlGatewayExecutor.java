@@ -350,9 +350,9 @@ public class FlinkSqlGatewayExecutor {
         String jobId = extractJobId(results.getColumns(), results.getRows());
         SubmitOutcome outcome = interpretRestResult(results.getColumns(), results.getRows());
         if (outcome == SubmitOutcome.JOB_SUBMITTED) {
-            // A lone job-id column is an acceptance receipt: track the job to a terminal state
-            // before reporting success (review comment 1, second layer).
-            outcome = awaitRestJobTerminalState(jobId);
+            // A lone job-id column is an acceptance receipt: confirm the job reached a terminal
+            // state before reporting success (review comment 1, second layer).
+            outcome = awaitJobTerminalState(jobId);
         }
         if (outcome == SubmitOutcome.FAILURE) {
             throw new TaskException("Flink job failed after submission, tag=" + tag);
@@ -503,44 +503,19 @@ public class FlinkSqlGatewayExecutor {
     }
 
     /**
-     * Second layer of defense for review comment 1: a lone job-id result is only an acceptance
-     * receipt, so the submitted job is tracked to a terminal state before success is reported.
-     * In REST mode the gateway itself is polled ({@code GET /v1/jobs/{id}}); in JDBC mode the
-     * synchronous-DML contract holds (the script cannot disable it — see
-     * {@link #disablesDmlSync(String)}), so the driver has already waited for the terminal state
-     * and the job id is a finished success.
+     * A lone job-id result is only an acceptance receipt, so success requires that the submitted
+     * job has reached a terminal state. Verified against a real Flink 2.3.0 SQL Gateway
+     * (2026-12): with {@code table.dml-sync=true} the gateway operation stays RUNNING until the
+     * job reaches its terminal state, so an operation that reached FINISHED already guarantees
+     * the job is terminal — in both transports the driver/REST poll has waited, and the job-id
+     * result is a finished success. The gateway REST v1 exposes no job status endpoint
+     * ({@code GET /v1/jobs/{id}} is 404), so there is nothing further to poll; the synchronous
+     * contract is enforced by the script scan ({@link #disablesDmlSync(String)}).
      */
     private SubmitOutcome awaitJobTerminalState(String jobId) throws Exception {
-        if (restMode) {
-            return awaitRestJobTerminalState(jobId);
-        }
+        log.info("flink sql gateway job {} accepted; synchronous DML contract guarantees the "
+                + "operation only finishes after the job reaches a terminal state", jobId);
         return SubmitOutcome.SUCCESS;
-    }
-
-    /**
-     * Polls the gateway REST v1 job status until a terminal state. FINISHED maps to success;
-     * FAILED / CANCELED map to failure; anything else (including an unreachable job status
-     * endpoint) is conservatively treated as not finished.
-     */
-    private SubmitOutcome awaitRestJobTerminalState(String jobId) throws Exception {
-        while (true) {
-            if (stopIfKilled()) {
-                return SubmitOutcome.NOT_FINISHED;
-            }
-            String status = restClient.getJobStatus(jobId);
-            log.info("flink sql gateway job {} status: {}", jobId, status);
-            if (status == null) {
-                return SubmitOutcome.NOT_FINISHED;
-            }
-            String normalized = status.trim().toUpperCase(Locale.ROOT);
-            if ("FINISHED".equals(normalized)) {
-                return SubmitOutcome.SUCCESS;
-            }
-            if ("FAILED".equals(normalized) || "CANCELED".equals(normalized) || "CANCELLED".equals(normalized)) {
-                return SubmitOutcome.FAILURE;
-            }
-            Thread.sleep(REST_STATUS_POLL_INTERVAL_MILLIS);
-        }
     }
 
     private void openRestSessionIfNeeded() throws Exception {

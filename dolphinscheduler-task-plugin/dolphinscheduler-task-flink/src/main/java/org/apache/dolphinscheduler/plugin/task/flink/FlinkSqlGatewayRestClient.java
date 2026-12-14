@@ -224,21 +224,6 @@ class FlinkSqlGatewayRestClient {
         return message == null ? "" : message;
     }
 
-    /**
-     * Flink job status via the gateway REST v1 jobs endpoint ({@code GET /v1/jobs/{id}}). Returns
-     * null when the gateway does not report a status (endpoint unavailable / job unknown).
-     */
-    String getJobStatus(String jobId) {
-        try {
-            JsonNode response = request("GET", "/v1/jobs/" + jobId, null, SHORT_CALL_READ_TIMEOUT_MILLIS);
-            String status = response.path("status").asText(null);
-            return status == null || status.isEmpty() ? null : status;
-        } catch (IOException e) {
-            log.warn("Fetch gateway job {} status failed (treated as unknown): {}", jobId, e.getMessage());
-            return null;
-        }
-    }
-
     ResultPages fetchAllResults(String sessionHandle, String operationHandle) throws IOException {
         String uri = "/v1/sessions/" + sessionHandle + "/operations/" + operationHandle + "/result/0?fetchType=EOS";
         List<String> columns = null;
