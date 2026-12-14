@@ -81,7 +81,7 @@ public class SwitchTaskUtils {
 
     public static String generateContentWithTaskParams(String condition, Map<String, Property> globalParams,
                                                        Map<String, Property> varParams) {
-        String content = condition.replaceAll("'", "\"");
+        String content = condition;
         if (MapUtils.isEmpty(globalParams) && MapUtils.isEmpty(varParams)) {
             return content;
         }
