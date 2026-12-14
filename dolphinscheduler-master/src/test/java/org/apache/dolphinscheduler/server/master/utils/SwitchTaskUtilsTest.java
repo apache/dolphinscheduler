@@ -45,6 +45,16 @@ public class SwitchTaskUtilsTest {
     }
 
     @Test
+    public void testApostropheAfterRegexWithDoubleQuote() throws ScriptException {
+        Map<String, Property> globalParams = new HashMap<>();
+        globalParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "O'Reilly"));
+        String condition = "/\"/.test(${publisher}) || ${publisher} == \"O'Reilly\"";
+
+        String expression = SwitchTaskUtils.generateContentWithTaskParams(condition, globalParams, new HashMap<>());
+        Assertions.assertTrue(SwitchTaskUtils.evaluate(expression));
+    }
+
+    @Test
     public void testIllegalCondition() {
         String content = "java.lang.Runtime.getRuntime().exec(\"bash /tmp/shell\")";
         Map<String, Property> globalParams = new HashMap<>();
