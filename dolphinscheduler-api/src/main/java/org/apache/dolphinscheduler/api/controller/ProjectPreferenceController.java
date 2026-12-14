@@ -80,7 +80,7 @@ public class ProjectPreferenceController extends BaseController {
 
     @Operation(summary = "enableProjectPreference", description = "UPDATE_PROJECT_PREFERENCE_STATE_NOTES")
     @Parameters({
-            @Parameter(name = "state", description = "PROJECT_PREFERENCES_STATE", schema = @Schema(implementation = String.class)),
+            @Parameter(name = "state", description = "PROJECT_PREFERENCES_STATE"),
     })
     @PostMapping
     @ResponseStatus(HttpStatus.OK)

@@ -16,6 +16,34 @@
  */
 
 export default {
+  authorization: {
+    members: '成员权限',
+    select_member: '选择用户',
+    save_permissions: '保存权限',
+    revoke_member: '撤销全部权限',
+    explicit_permissions: '仅授予所勾选的操作权限。',
+    permissions: {
+      VIEW: '查看',
+      DEVELOP: '开发与发布',
+      EXECUTE: '执行与调度',
+      MANAGE_MEMBERS: '管理成员'
+    },
+    resources: '资源授权',
+    resource: '资源',
+    select_resource: '选择资源',
+    grant: '授权',
+    revoke: '撤权',
+    revoke_confirm: '确认撤销项目对该资源的使用权限？',
+    types: {
+      DATASOURCE: '数据源',
+      WORKER_GROUP: 'Worker Group',
+      TENANT: '租户',
+      ENVIRONMENT: '环境',
+      ALERT_GROUP: '告警组',
+      K8S_NAMESPACE: 'Kubernetes Namespace',
+      TASK_GROUP: '任务组'
+    }
+  },
   list: {
     create_project: '创建项目',
     edit_project: '编辑项目',
@@ -93,6 +121,8 @@ export default {
     tree_limit: '限制大小',
     batch_copy: '批量复制',
     batch_delete: '批量删除',
+    view_version: '查看',
+    version_preview: 'V{version}（只读）',
     version_info: '版本信息',
     version: '版本',
     file_upload: '文件上传',
@@ -245,6 +275,8 @@ export default {
       '下游存在依赖，你不能删除该任务.',
     warning_delete_scheduler_dependent_tasks_desc:
       '下游存在依赖, 删除定时可能会对下游任务产生影响. 你确定要删除该定时嘛?',
+    load_details_failed: '无法加载工作流详情',
+    back_to_workflow_list: '返回工作流列表',
     request_failed: '请求失败，请重试',
     warning_too_large_parallelism_number: '并行度设置太大了, 最好不要超过10.'
   },

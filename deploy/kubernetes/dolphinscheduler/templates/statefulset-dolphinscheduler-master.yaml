@@ -36,7 +36,7 @@ spec:
       {{- if or .Values.master.annotations .Values.conf.auto  }}
       annotations:
         {{- if .Values.conf.auto }}
-        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/config: {{ include "dolphinscheduler.configuration" . | sha256sum }}
         {{- end }}
         {{- if .Values.master.annotations }}
         {{- toYaml .Values.master.annotations | nindent 8 }}
@@ -95,7 +95,7 @@ spec:
                 - -c
                 - |
                   {{- $enableSecurity := .Values.common.configmap.MANAGEMENT_SECURITY_ENABLED | default false }}
-                  {{- $excludeStr := .Values.common.configmap.MANAGEMENT_SECURITY_EXCLUDE | default "health,metrics" }}
+                  {{- $excludeStr := .Values.common.configmap.MANAGEMENT_SECURITY_EXCLUDE | default "" }}
                   {{- $rawList := split "," $excludeStr }}
                   {{- $cleanList := list }}
                   {{- range $item := $rawList }}
@@ -105,7 +105,7 @@ spec:
                     {{- end }}
                   {{- end }}
                   {{- $shouldPermitAll := has "health" $cleanList }}
-                  {{- $cmd := "curl -s http://localhost:5679/actuator/health/liveness" }}
+                  {{- $cmd := "curl -fsS http://localhost:5679/actuator/health/liveness" }}
                   {{- if (and $enableSecurity (not $shouldPermitAll)) }}
                       {{- $username := .Values.common.configmap.MANAGEMENT_SECURITY_USERNAME }}
                       {{- $password := .Values.common.configmap.MANAGEMENT_SECURITY_PASSWORD }}
@@ -129,7 +129,7 @@ spec:
                 - -c
                 - |
                   {{- $enableSecurity := .Values.common.configmap.MANAGEMENT_SECURITY_ENABLED | default false }}
-                  {{- $excludeStr := .Values.common.configmap.MANAGEMENT_SECURITY_EXCLUDE | default "health,metrics" }}
+                  {{- $excludeStr := .Values.common.configmap.MANAGEMENT_SECURITY_EXCLUDE | default "" }}
                   {{- $rawList := split "," $excludeStr }}
                   {{- $cleanList := list }}
                   {{- range $item := $rawList }}
@@ -139,7 +139,7 @@ spec:
                     {{- end }}
                   {{- end }}
                   {{- $shouldPermitAll := has "health" $cleanList }}
-                  {{- $cmd := "curl -s http://localhost:5679/actuator/health/readiness" }}
+                  {{- $cmd := "curl -fsS http://localhost:5679/actuator/health/readiness" }}
                   {{- if (and $enableSecurity (not $shouldPermitAll)) }}
                       {{- $username := .Values.common.configmap.MANAGEMENT_SECURITY_USERNAME }}
                       {{- $password := .Values.common.configmap.MANAGEMENT_SECURITY_PASSWORD }}
@@ -160,12 +160,12 @@ spec:
               name: {{ include "dolphinscheduler.fullname" . }}-master
             {{- if .Values.master.enableCustomizedConfig }}
             - name: master-config-volume
-              mountPath: /opt/dolphinscheduler/conf/application.yaml
+              mountPath: /opt/dolphinscheduler/master-server/conf/application.yaml
               subPath: application.yaml
             {{- end }}
             {{- include "dolphinscheduler.sharedStorage.volumeMount" . | nindent 12 }}
             - name: config-volume
-              mountPath: /opt/dolphinscheduler/conf/common.properties
+              mountPath: /opt/dolphinscheduler/master-server/conf/common.properties
               subPath: common.properties
             {{- include "dolphinscheduler.etcd.ssl.volumeMount" . | nindent 12 }}
       volumes:
@@ -198,7 +198,11 @@ spec:
         {{- range .Values.master.persistentVolumeClaim.accessModes }}
           - {{ . | quote }}
         {{- end }}
+        {{- if eq .Values.master.persistentVolumeClaim.storageClassName "-" }}
+        storageClassName: ""
+        {{- else if .Values.master.persistentVolumeClaim.storageClassName }}
         storageClassName: {{ .Values.master.persistentVolumeClaim.storageClassName | quote }}
+        {{- end }}
         resources:
           requests:
             storage: {{ .Values.master.persistentVolumeClaim.storage | quote }}

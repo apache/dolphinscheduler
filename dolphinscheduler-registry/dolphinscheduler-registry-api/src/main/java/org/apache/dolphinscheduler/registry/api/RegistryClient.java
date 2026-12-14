@@ -19,10 +19,8 @@ package org.apache.dolphinscheduler.registry.api;
 
 import org.apache.dolphinscheduler.common.IStoppable;
 import org.apache.dolphinscheduler.common.constants.Constants;
-import org.apache.dolphinscheduler.common.model.AlertServerHeartBeat;
-import org.apache.dolphinscheduler.common.model.MasterHeartBeat;
 import org.apache.dolphinscheduler.common.model.Server;
-import org.apache.dolphinscheduler.common.model.WorkerHeartBeat;
+import org.apache.dolphinscheduler.common.model.ServerIdentity;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
@@ -56,6 +54,9 @@ public class RegistryClient {
 
     public RegistryClient(Registry registry) {
         this.registry = registry;
+        if (!registry.exists(RegistryNodeType.API.getRegistryPath())) {
+            registry.put(RegistryNodeType.API.getRegistryPath(), EMPTY, false);
+        }
         if (!registry.exists(RegistryNodeType.MASTER.getRegistryPath())) {
             registry.put(RegistryNodeType.MASTER.getRegistryPath(), EMPTY, false);
         }
@@ -76,8 +77,17 @@ public class RegistryClient {
     }
 
     public List<Server> getServerList(RegistryNodeType registryNodeType) {
-        Map<String, String> serverMaps = getServerMaps(registryNodeType);
+        return toServerList(registryNodeType, getServerMaps(registryNodeType));
+    }
 
+    /**
+     * Discover servers without returning an incomplete snapshot after a registry read failure.
+     */
+    public List<Server> getServerListOrThrow(RegistryNodeType registryNodeType) {
+        return toServerList(registryNodeType, getServerMaps(registryNodeType, true));
+    }
+
+    private List<Server> toServerList(RegistryNodeType registryNodeType, Map<String, String> serverMaps) {
         List<Server> serverList = new ArrayList<>();
         for (Map.Entry<String, String> entry : serverMaps.entrySet()) {
             String serverPath = entry.getKey();
@@ -88,30 +98,15 @@ public class RegistryClient {
             }
             Server server = new Server();
             switch (registryNodeType) {
+                case API:
                 case MASTER:
-                    MasterHeartBeat masterHeartBeat = JSONUtils.parseObject(heartBeatJson, MasterHeartBeat.class);
-                    server.setCreateTime(new Date(masterHeartBeat.getStartupTime()));
-                    server.setLastHeartbeatTime(new Date(masterHeartBeat.getReportTime()));
-                    server.setId(masterHeartBeat.getProcessId());
-                    server.setHost(masterHeartBeat.getHost());
-                    server.setPort(masterHeartBeat.getPort());
-                    break;
                 case WORKER:
-                    WorkerHeartBeat workerHeartBeat = JSONUtils.parseObject(heartBeatJson, WorkerHeartBeat.class);
-                    server.setCreateTime(new Date(workerHeartBeat.getStartupTime()));
-                    server.setLastHeartbeatTime(new Date(workerHeartBeat.getReportTime()));
-                    server.setId(workerHeartBeat.getProcessId());
-                    server.setHost(workerHeartBeat.getHost());
-                    server.setPort(workerHeartBeat.getPort());
-                    break;
                 case ALERT_SERVER:
-                    AlertServerHeartBeat alertServerHeartBeat =
-                            JSONUtils.parseObject(heartBeatJson, AlertServerHeartBeat.class);
-                    server.setCreateTime(new Date(alertServerHeartBeat.getStartupTime()));
-                    server.setLastHeartbeatTime(new Date(alertServerHeartBeat.getReportTime()));
-                    server.setId(alertServerHeartBeat.getProcessId());
-                    server.setHost(alertServerHeartBeat.getHost());
-                    server.setPort(alertServerHeartBeat.getPort());
+                    ServerIdentity identity = JSONUtils.parseObject(heartBeatJson, ServerIdentity.class);
+                    server.setCreateTime(new Date(identity.getStartupTime()));
+                    server.setId(identity.getProcessId());
+                    server.setHost(identity.getHost());
+                    server.setPort(identity.getPort());
                     break;
                 default:
                     log.warn("unknown registry node type: {}", registryNodeType);
@@ -138,13 +133,28 @@ public class RegistryClient {
      * Return server host:port -> value
      */
     public Map<String, String> getServerMaps(RegistryNodeType nodeType) {
+        return getServerMaps(nodeType, false);
+    }
+
+    private Map<String, String> getServerMaps(RegistryNodeType nodeType, boolean failOnReadError) {
         Map<String, String> serverMap = new HashMap<>();
         try {
             Collection<String> serverList = getServerNodes(nodeType);
             for (String server : serverList) {
-                serverMap.putIfAbsent(server, get(nodeType.getRegistryPath() + Constants.SINGLE_SLASH + server));
+                String path = nodeType.getRegistryPath() + Constants.SINGLE_SLASH + server;
+                try {
+                    serverMap.putIfAbsent(server, get(path));
+                } catch (RegistryException e) {
+                    // A registration may disappear between listing and reading it.
+                    if (!failOnReadError || exists(path)) {
+                        throw e;
+                    }
+                }
             }
         } catch (Exception e) {
+            if (failOnReadError) {
+                throw e;
+            }
             log.error("get server list failed", e);
         }
 

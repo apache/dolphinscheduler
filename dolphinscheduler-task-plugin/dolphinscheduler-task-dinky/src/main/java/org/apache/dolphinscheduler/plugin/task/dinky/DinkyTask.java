@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskCallBack;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
+import org.apache.dolphinscheduler.plugin.task.api.log.TaskLogMarkers;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
@@ -80,7 +81,8 @@ public class DinkyTask extends AbstractRemoteTask {
     public void init() {
         final String taskParams = taskExecutionContext.getTaskParams();
         this.dinkyParameters = JSONUtils.parseObject(taskParams, DinkyParameters.class);
-        log.info("Initialize dinky task params: {}", JSONUtils.toPrettyJsonString(dinkyParameters));
+        log.info(TaskLogMarkers.excludeInTaskLog(), "Initialize dinky task params: {}",
+                JSONUtils.toPrettyJsonString(dinkyParameters));
         if (this.dinkyParameters == null || !this.dinkyParameters.checkParameters()) {
             throw new DinkyTaskException("dinky task params is not valid");
         }
@@ -135,7 +137,9 @@ public class DinkyTask extends AbstractRemoteTask {
                 }
             }
         } catch (Exception ex) {
-            Thread.currentThread().interrupt();
+            // The exception is an HTTP / JSON failure, not an InterruptedException, so the interrupt
+            // flag must not be restored here. A stray flag makes the worker thread's next
+            // Condition.await() throw immediately and permanently terminates that worker.
             log.error(DinkyTaskConstants.SUBMIT_FAILED_MSG, ex);
             setExitStatusCode(EXIT_CODE_FAILURE);
             throw new TaskException(DinkyTaskConstants.SUBMIT_FAILED_MSG, ex);
@@ -166,7 +170,9 @@ public class DinkyTask extends AbstractRemoteTask {
                         DinkyTaskConstants.SUBMIT_FAILED_MSG + result.get(DinkyTaskConstants.API_RESULT_MSG));
             }
         } catch (Exception ex) {
-            Thread.currentThread().interrupt();
+            // The exception is an HTTP / JSON failure, not an InterruptedException, so the interrupt
+            // flag must not be restored here. A stray flag makes the worker thread's next
+            // Condition.await() throw immediately and permanently terminates that worker.
             log.error(DinkyTaskConstants.SUBMIT_FAILED_MSG, ex);
             setExitStatusCode(EXIT_CODE_FAILURE);
             throw new TaskException(DinkyTaskConstants.SUBMIT_FAILED_MSG, ex);
@@ -352,7 +358,7 @@ public class DinkyTask extends AbstractRemoteTask {
                 }
             }
         }
-        log.info("sending variables to dinky: {}", variables);
+        log.info(TaskLogMarkers.excludeInTaskLog(), "sending variables to dinky: {}", variables);
         return variables;
     }
 

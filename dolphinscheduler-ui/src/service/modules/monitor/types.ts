@@ -25,16 +25,17 @@ interface DatabaseRes {
   date: string
 }
 
-type ServerNodeType = 'MASTER' | 'WORKER' | 'ALERT_SERVER'
+type ServerNodeType = 'API' | 'MASTER' | 'WORKER' | 'ALERT_SERVER'
 
 interface ServerNode {
   id: number
   host: string
   port: number
   serverDirectory: string
-  heartBeatInfo: string
+  heartBeatInfo: string | null
+  metadataStale?: boolean
   createTime: string
-  lastHeartbeatTime: string
+  lastHeartbeatTime: string | null
 }
 
 interface MasterNode extends ServerNode {
@@ -47,7 +48,7 @@ interface WorkerNode extends ServerNode {
   threadPoolUsage?: number
 }
 
-interface AlertNode extends MasterNode {}
+type AlertNode = MasterNode
 
 interface WorkflowExecutor {
   id: number

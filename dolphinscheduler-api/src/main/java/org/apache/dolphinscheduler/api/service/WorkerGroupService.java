@@ -60,6 +60,14 @@ public interface WorkerGroupService {
     List<String> queryAllGroup(User loginUser);
 
     /**
+     * Query persisted worker-group memberships visible to the user without fetching Worker metadata.
+     *
+     * @param loginUser login user
+     * @return persisted worker groups and their configured addresses
+     */
+    List<WorkerGroupPageDetail> queryWorkerGroupMemberships(User loginUser);
+
+    /**
      * Delete worker group by id
      * @param loginUser login user
      * @param id worker group id

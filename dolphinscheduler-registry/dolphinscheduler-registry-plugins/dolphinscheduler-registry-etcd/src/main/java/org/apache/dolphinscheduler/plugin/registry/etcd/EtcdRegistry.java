@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +64,8 @@ import io.etcd.jetcd.options.PutOption;
 import io.etcd.jetcd.options.WatchOption;
 import io.etcd.jetcd.support.Observers;
 import io.etcd.jetcd.watch.WatchEvent;
+import io.grpc.Deadline;
+import io.grpc.Status;
 import io.grpc.netty.GrpcSslContexts;
 import io.netty.handler.ssl.SslContext;
 
@@ -75,6 +78,7 @@ public class EtcdRegistry implements Registry {
 
     private final EtcdRegistryProperties etcdRegistryProperties;
     private final Client client;
+    private final EtcdTimedLeaseGrantClient timedLeaseGrantClient;
     private EtcdConnectionStateListener etcdConnectionStateListener;
 
     private EtcdKeepAliveLeaseManager etcdKeepAliveLeaseManager;
@@ -85,6 +89,7 @@ public class EtcdRegistry implements Registry {
     private static final ThreadLocal<Map<String, LockEntry>> threadLocalLockMap = new ThreadLocal<>();
 
     private final Map<String, Watch.Watcher> watcherMap = new ConcurrentHashMap<>();
+    private final EtcdLockRequestCancellation lockRequestCancellation = new EtcdLockRequestCancellation();
 
     public EtcdRegistry(EtcdRegistryProperties registryProperties) throws SSLException {
         this.etcdRegistryProperties = registryProperties;
@@ -95,7 +100,8 @@ public class EtcdRegistry implements Registry {
                 .retryChronoUnit(ChronoUnit.MILLIS)
                 .retryDelay(registryProperties.getRetryDelay().toMillis())
                 .retryMaxDelay(registryProperties.getRetryMaxDelay().toMillis())
-                .retryMaxDuration(registryProperties.getRetryMaxDuration());
+                .retryMaxDuration(registryProperties.getRetryMaxDuration())
+                .interceptor(lockRequestCancellation);
         if (StringUtils.hasLength(registryProperties.getUser())
                 && StringUtils.hasLength(registryProperties.getPassword())) {
             clientBuilder.user(byteSequence(registryProperties.getUser()));
@@ -121,6 +127,7 @@ public class EtcdRegistry implements Registry {
             clientBuilder.sslContext(context);
         }
         client = clientBuilder.build();
+        timedLeaseGrantClient = new EtcdTimedLeaseGrantClient(clientBuilder);
         log.info("Started Etcd Registry...");
         etcdConnectionStateListener = new EtcdConnectionStateListener(client);
         etcdKeepAliveLeaseManager = new EtcdKeepAliveLeaseManager(client);
@@ -349,28 +356,73 @@ public class EtcdRegistry implements Registry {
         if (acquireBasedOnThreadHeldLocks(key, threadHeldLocks)) {
             return true;
         }
+        if (timeout <= 0) {
+            return false;
+        }
 
         Lock lockClient = client.getLockClient();
         Lease leaseClient = client.getLeaseClient();
-        // get the lock with a lease
+        Deadline deadline = Deadline.after(timeout, TimeUnit.MILLISECONDS);
+        // Allow a late grant without extending the caller's wait.
+        Deadline grantDeadline = deadline.offset(1, TimeUnit.SECONDS);
+        CompletableFuture<Long> grantRequest = null;
+        long leaseId = 0;
+        CompletableFuture<Void> cancellation = new CompletableFuture<>();
+        boolean acquired = false;
         try {
-            long leaseId = leaseClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS)).get().getID();
+            grantRequest = timedLeaseGrantClient.grant(etcdRegistryProperties.getTtl().get(ChronoUnit.SECONDS),
+                    grantDeadline);
+            leaseId = grantRequest.get(deadline.timeRemaining(TimeUnit.NANOSECONDS), TimeUnit.NANOSECONDS);
+            if (deadline.isExpired()) {
+                throw new TimeoutException();
+            }
+            lockRequestCancellation.lock(lockClient, byteSequence(key), leaseId, cancellation)
+                    .get(deadline.timeRemaining(TimeUnit.NANOSECONDS), TimeUnit.NANOSECONDS);
+            // An already-completed future can return even after the wait budget expired.
+            if (deadline.isExpired()) {
+                throw new TimeoutException();
+            }
             // keep the lease
-            lockClient.lock(byteSequence(key), leaseId).get(timeout, TimeUnit.MILLISECONDS);
             client.getLeaseClient().keepAlive(leaseId, Observers.observer(response -> {
             }));
 
             // save the leaseId for release Lock
             threadHeldLocks.put(key, new LockEntry(leaseId));
+            acquired = true;
             return true;
-        } catch (TimeoutException timeoutException) {
-            log.debug("Acquire lock: {} in {}/ms timeout", key, timeout);
-            return false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RegistryException("etcd get lock error", e);
         } catch (Exception e) {
+            if (e instanceof TimeoutException
+                    || (leaseId == 0 && Status.fromThrowable(e).getCode() == Status.Code.DEADLINE_EXCEEDED)) {
+                log.debug("Acquire lock: {} in {}/ms timeout", key, timeout);
+                return false;
+            }
             throw new RegistryException("etcd get lock error, lockKey: " + key, e);
+        } finally {
+            if (!acquired) {
+                cancellation.complete(null);
+                if (leaseId != 0) {
+                    revokeLeaseAfterFailedAcquisition(leaseClient, leaseId, key);
+                } else if (grantRequest != null) {
+                    // An interrupted or timed-out caller can still receive a successful grant.
+                    grantRequest.thenAccept(timedLeaseGrantClient::revoke);
+                }
+            }
+        }
+    }
+
+    private void revokeLeaseAfterFailedAcquisition(Lease leaseClient, long leaseId, String key) {
+        // Revocation also removes a lock acquired concurrently with timeout. Do not wait during cleanup.
+        try {
+            leaseClient.revoke(leaseId).whenComplete((response, failure) -> {
+                if (failure != null) {
+                    log.warn("Failed to revoke lease after unsuccessful lock acquisition: {}", key, failure);
+                }
+            });
+        } catch (Exception cleanupException) {
+            log.warn("Failed to revoke lease after unsuccessful lock acquisition: {}", key, cleanupException);
         }
     }
 
@@ -409,7 +461,11 @@ public class EtcdRegistry implements Registry {
     @Override
     public void close() throws IOException {
         // When the client closes, the watch also closes.
-        client.close();
+        try {
+            timedLeaseGrantClient.close();
+        } finally {
+            client.close();
+        }
     }
 
     private static ByteSequence byteSequence(String val) {

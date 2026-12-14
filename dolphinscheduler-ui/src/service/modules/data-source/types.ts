@@ -89,6 +89,7 @@ interface IDataSource {
   database?: string
   connectType?: string
   other?: object
+  rawJdbcUrl?: string
   restEndpoint?: string
   kubeConfig?: string
   namespace?: string
@@ -109,11 +110,8 @@ interface ListReq {
   searchVal?: string
 }
 
-interface UserIdReq {
-  userId: number
-}
-
 interface TypeReq {
+  projectCode: number
   type: IDataBase
 }
 
@@ -123,4 +121,4 @@ interface NameReq {
 
 type IdReq = number
 
-export { ListReq, IDataBase, IDataSource, UserIdReq, TypeReq, NameReq, IdReq }
+export { ListReq, IDataBase, IDataSource, TypeReq, NameReq, IdReq }

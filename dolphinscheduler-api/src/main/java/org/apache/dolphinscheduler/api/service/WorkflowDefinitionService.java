@@ -21,6 +21,7 @@ import org.apache.dolphinscheduler.api.dto.treeview.TreeViewDto;
 import org.apache.dolphinscheduler.api.dto.workflow.WorkflowDefinitionVariablesDTO;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.vo.WorkflowDefinitionCopyVO;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.dao.entity.DagData;
 import org.apache.dolphinscheduler.dao.entity.DependentSimplifyDefinition;
@@ -29,6 +30,7 @@ import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 
 import java.util.List;
 import java.util.Map;
@@ -85,6 +87,11 @@ public interface WorkflowDefinitionService {
                                           long projectCode,
                                           long code);
 
+    /**
+     * query a workflow definition version without switching the current definition
+     */
+    DagData queryWorkflowDefinitionByVersion(User loginUser, long projectCode, long code, int version);
+
     Optional<WorkflowDefinition> queryWorkflowDefinition(long workflowDefinitionCode, int workflowDefinitionVersion);
 
     WorkflowDefinition queryWorkflowDefinitionThrowExceptionIfNotFound(long workflowDefinitionCode,
@@ -100,18 +107,10 @@ public interface WorkflowDefinitionService {
     /**
      * batch copy workflow definition
      */
-    void batchCopyWorkflowDefinition(User loginUser,
-                                     long projectCode,
-                                     String codes,
-                                     long targetProjectCode);
-
-    /**
-     * batch move workflow definition
-     */
-    void batchMoveWorkflowDefinition(User loginUser,
-                                     long projectCode,
-                                     String codes,
-                                     long targetProjectCode);
+    List<WorkflowDefinitionCopyVO> batchCopyWorkflowDefinition(User loginUser,
+                                                               long projectCode,
+                                                               String codes,
+                                                               long targetProjectCode);
 
     /**
      * update workflow definition, with whole workflow definition object including task definition, task relation and location.
@@ -227,8 +226,13 @@ public interface WorkflowDefinitionService {
      */
     WorkflowDefinitionVariablesDTO viewVariables(User loginUser, long projectCode, long code);
 
-    void saveWorkflowLineage(long projectCode,
-                             long workflowDefinitionCode,
+    void checkRemovedTasksAreNotReferenced(WorkflowDefinition workflowDefinition,
+                                           List<WorkflowTaskRelation> currentTaskRelations,
+                                           List<? extends WorkflowTaskRelation> newTaskRelations,
+                                           List<TaskDefinitionLog> newTasks);
+
+    void saveWorkflowLineage(long workflowDefinitionCode,
                              int workflowDefinitionVersion,
+                             List<? extends WorkflowTaskRelation> taskRelations,
                              List<TaskDefinitionLog> taskDefinitionLogList);
 }

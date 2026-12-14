@@ -102,7 +102,7 @@ service.interceptors.response.use((res: AxiosResponse) => {
       return res.data.data
     default:
       handleError(res)
-      throw new Error()
+      throw new Error(res.data.msg)
   }
 }, err)
 

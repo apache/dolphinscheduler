@@ -62,7 +62,7 @@ public class ProjectParameterController extends BaseController {
     @Parameters({
             @Parameter(name = "projectParameterName", description = "PROJECT_PARAMETER_NAME", schema = @Schema(implementation = String.class)),
             @Parameter(name = "projectParameterValue", description = "PROJECT_PARAMETER_VALUE", schema = @Schema(implementation = String.class)),
-            @Parameter(name = "projectParameterDataType", description = "PROJECT_PARAMETER_DATA_TYPE", schema = @Schema(implementation = String.class))
+            @Parameter(name = "projectParameterDataType", description = "PROJECT_PARAMETER_DATA_TYPE")
     })
     @PostMapping()
     @ResponseStatus(HttpStatus.CREATED)
@@ -98,7 +98,7 @@ public class ProjectParameterController extends BaseController {
 
     @Operation(summary = "deleteProjectParametersByCode", description = "DELETE_PROJECT_PARAMETER_NOTES")
     @Parameters({
-            @Parameter(name = "code", description = "PROJECT_PARAMETER_CODE", required = true, schema = @Schema(implementation = String.class))
+            @Parameter(name = "code", description = "PROJECT_PARAMETER_CODE")
     })
     @PostMapping(value = "/delete")
     @ResponseStatus(HttpStatus.OK)

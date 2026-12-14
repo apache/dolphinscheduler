@@ -50,3 +50,8 @@ interface WorkerGroupRes {
 }
 
 export { ListReq, WorkerGroupReq, IdReq, WorkerGroupItem, WorkerGroupRes }
+
+export interface WorkerGroupMembership {
+  name: string
+  addrList: string
+}
