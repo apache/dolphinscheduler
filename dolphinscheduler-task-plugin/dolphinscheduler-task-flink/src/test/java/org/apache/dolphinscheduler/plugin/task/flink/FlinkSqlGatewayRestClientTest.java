@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.plugin.task.flink;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -39,6 +38,95 @@ public class FlinkSqlGatewayRestClientTest {
     }
 
     @Test
+    public void parseJdbcUrlShouldSplitCatalogDatabaseAndQuery() {
+        FlinkSqlGatewayRestClient.GatewayEndpoint plain =
+                FlinkSqlGatewayRestClient.parseJdbcUrl("jdbc:flink://host:8083");
+        Assertions.assertEquals("http://host:8083", plain.getBaseUrl());
+        Assertions.assertNull(plain.getCatalog());
+        Assertions.assertNull(plain.getDatabase());
+        Assertions.assertNull(plain.getQueryProperties());
+
+        FlinkSqlGatewayRestClient.GatewayEndpoint withPath =
+                FlinkSqlGatewayRestClient.parseJdbcUrl("jdbc:flink://host:8083/catalog/db");
+        Assertions.assertEquals("http://host:8083", withPath.getBaseUrl());
+        Assertions.assertEquals("catalog", withPath.getCatalog());
+        Assertions.assertEquals("db", withPath.getDatabase());
+
+        FlinkSqlGatewayRestClient.GatewayEndpoint withQuery =
+                FlinkSqlGatewayRestClient.parseJdbcUrl("jdbc:flink://host:8083?parallelism=4&planner=blink");
+        Assertions.assertEquals("http://host:8083", withQuery.getBaseUrl());
+        Assertions.assertEquals("4", withQuery.getQueryProperties().getProperty("parallelism"));
+        Assertions.assertEquals("blink", withQuery.getQueryProperties().getProperty("planner"));
+    }
+
+    @Test
+    public void openSessionShouldCarryCatalogDatabaseAndProperties() throws Exception {
+        // A stub gateway: the open-session request body must carry the catalog/database from the
+        // JDBC URL path and the jdbcProperties from the task params (review comment 4).
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress(0), 0);
+        java.util.concurrent.atomic.AtomicReference<String> bodyRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        server.createContext("/v1/sessions", exchange -> {
+            if ("POST".equals(exchange.getRequestMethod())) {
+                bodyRef.set(
+                        new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                byte[] resp = "{\"sessionHandle\":\"s-1\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, resp.length);
+                exchange.getResponseBody().write(resp);
+                exchange.close();
+            } else {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+            }
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            java.util.Properties props = new java.util.Properties();
+            props.setProperty("user", "flink");
+            FlinkSqlGatewayRestClient client = new FlinkSqlGatewayRestClient(
+                    "jdbc:flink://localhost:" + port + "/mycatalog/mydb", props);
+            client.openSession();
+            String body = bodyRef.get();
+            Assertions.assertTrue(body.contains("\"catalog\":\"mycatalog\""), body);
+            Assertions.assertTrue(body.contains("\"database\":\"mydb\""), body);
+            Assertions.assertTrue(body.contains("\"user\":\"flink\""), body);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void cancelOperationShouldUseCancelEndpoint() throws Exception {
+        // The documented cancellation endpoint is POST /v1/sessions/{s}/operations/{o}/cancel;
+        // DELETE on the operation resource is an undefined endpoint (review comment 3).
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress(0), 0);
+        java.util.concurrent.atomic.AtomicReference<String> methodRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<String> pathRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        server.createContext("/v1/sessions/s-1/operations/op-1/cancel", exchange -> {
+            methodRef.set(exchange.getRequestMethod());
+            pathRef.set(exchange.getRequestURI().getPath());
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            FlinkSqlGatewayRestClient client = new FlinkSqlGatewayRestClient(
+                    "http://localhost:" + port);
+            client.cancelOperation("s-1", "op-1");
+            Assertions.assertEquals("POST", methodRef.get());
+            Assertions.assertEquals("/v1/sessions/s-1/operations/op-1/cancel", pathRef.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     public void isRestVersionNegotiationFailureShouldMatchDriverEnumAbort() {
         IllegalArgumentException enumAbort = new IllegalArgumentException(
                 "No enum constant org.apache.flink.table.gateway.rest.util.SqlGatewayRestAPIVersion.V4");
@@ -54,25 +142,26 @@ public class FlinkSqlGatewayRestClientTest {
 
     @Test
     public void interpretRestResultShouldMirrorJdbcSemantics() {
-        // status column decides via the shared sequence interpretation
+        // A status column decides via the shared sequence interpretation — but only when it
+        // accompanies a job-id column (the gateway job-listing shape). A status column without a
+        // job-id column is an ordinary query result, not a job status sequence.
         Assertions.assertEquals(FlinkSqlGatewayExecutor.SubmitOutcome.SUCCESS,
                 FlinkSqlGatewayExecutor.interpretRestResult(
-                        Arrays.asList("status"),
-                        Arrays.asList(Arrays.asList("RUNNING"), Arrays.asList("FINISHED"))));
+                        Arrays.asList("job id", "status"),
+                        Arrays.asList(Arrays.asList("a", "RUNNING"), Arrays.asList("a", "FINISHED"))));
         Assertions.assertEquals(FlinkSqlGatewayExecutor.SubmitOutcome.FAILURE,
                 FlinkSqlGatewayExecutor.interpretRestResult(
-                        Arrays.asList("status"), Arrays.asList(Arrays.asList("FAILED"))));
+                        Arrays.asList("job id", "status"),
+                        Arrays.asList(Arrays.asList("abc123", "FAILED"))));
         Assertions.assertEquals(FlinkSqlGatewayExecutor.SubmitOutcome.FAILURE,
                 FlinkSqlGatewayExecutor.interpretRestResult(
-                        Arrays.asList("status"), Arrays.asList(Arrays.asList("CANCELED"))));
-        // lone job-id column is a finished success in dml-sync mode (syncEnabled=true)
-        Assertions.assertEquals(FlinkSqlGatewayExecutor.SubmitOutcome.SUCCESS,
+                        Arrays.asList("job id", "status"),
+                        Arrays.asList(Arrays.asList("abc123", "CANCELED"))));
+        // lone job-id column is an acceptance receipt: the caller tracks the job to a terminal
+        // state (JOB_SUBMITTED), it is not a success by itself
+        Assertions.assertEquals(FlinkSqlGatewayExecutor.SubmitOutcome.JOB_SUBMITTED,
                 FlinkSqlGatewayExecutor.interpretRestResult(
                         Arrays.asList("job id"), Arrays.asList(Arrays.asList("abc123"))));
-        Assertions.assertEquals(FlinkSqlGatewayExecutor.SubmitOutcome.NOT_FINISHED,
-                FlinkSqlGatewayExecutor.interpretRestResult(
-                        Collections.singletonList("job id"),
-                        Collections.singletonList(Collections.singletonList("abc123"))));
         // no result columns: statement reached its terminal state
         Assertions.assertEquals(FlinkSqlGatewayExecutor.SubmitOutcome.SUCCESS,
                 FlinkSqlGatewayExecutor.interpretRestResult(new ArrayList<>(), new ArrayList<>()));

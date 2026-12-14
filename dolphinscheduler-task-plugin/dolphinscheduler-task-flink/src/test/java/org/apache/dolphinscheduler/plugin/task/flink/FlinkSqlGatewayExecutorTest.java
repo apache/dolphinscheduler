@@ -17,6 +17,9 @@
 
 package org.apache.dolphinscheduler.plugin.task.flink;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Assertions;
@@ -125,12 +128,70 @@ public class FlinkSqlGatewayExecutorTest {
     }
 
     @Test
-    public void interpretSubmitResultShouldNotTreatJobIdAloneAsSuccess() {
+    public void interpretSubmitResultShouldMarkJobIdAloneAsSubmitted() {
+        // A lone job-id column is only an acceptance receipt; the executor tracks the job to a
+        // terminal state before reporting success (review comment 1).
         Assertions.assertEquals(
-                FlinkSqlGatewayExecutor.SubmitOutcome.NOT_FINISHED,
-                FlinkSqlGatewayExecutor.interpretSubmitResult(true, true, false, null, false));
+                FlinkSqlGatewayExecutor.SubmitOutcome.JOB_SUBMITTED,
+                FlinkSqlGatewayExecutor.interpretSubmitResult(true, true, false, null));
+    }
+
+    @Test
+    public void disablesDmlSyncShouldCatchSetFalseAndResets() {
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.disablesDmlSync(
+                "SET 'table.dml-sync'='false'"));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.disablesDmlSync(
+                "  set   'table.dml-sync' = 'false' ; "));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.disablesDmlSync(
+                "RESET 'table.dml-sync'"));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.disablesDmlSync("reset;"));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.disablesDmlSync("RESET ALL;"));
+        Assertions.assertFalse(FlinkSqlGatewayExecutor.disablesDmlSync(
+                "SET 'table.dml-sync'='true'"));
+        Assertions.assertFalse(FlinkSqlGatewayExecutor.disablesDmlSync(
+                "INSERT INTO db.t SELECT * FROM db.s"));
+        Assertions.assertFalse(FlinkSqlGatewayExecutor.disablesDmlSync(null));
+    }
+
+    @Test
+    public void isRestTerminalStatusShouldCoverAllGatewayTerminalStates() {
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.isRestTerminalStatus("FINISHED"));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.isRestTerminalStatus("FAILED"));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.isRestTerminalStatus("CANCELED"));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.isRestTerminalStatus("ERROR"));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.isRestTerminalStatus("TIMEOUT"));
+        Assertions.assertTrue(FlinkSqlGatewayExecutor.isRestTerminalStatus("CLOSED"));
+        Assertions.assertFalse(FlinkSqlGatewayExecutor.isRestTerminalStatus("RUNNING"));
+        Assertions.assertFalse(FlinkSqlGatewayExecutor.isRestTerminalStatus("PENDING"));
+        Assertions.assertFalse(FlinkSqlGatewayExecutor.isRestTerminalStatus(null));
+    }
+
+    @Test
+    public void interpretRestResultShouldIgnoreOrdinaryStatusColumn() {
+        // SELECT 'ACTIVE' AS status — a valid query whose status column is not a job status;
+        // it must not be misread as a job status sequence (review comment 5).
+        List<List<String>> rows = new ArrayList<>();
+        rows.add(new ArrayList<>(Collections.singletonList("ACTIVE")));
         Assertions.assertEquals(
                 FlinkSqlGatewayExecutor.SubmitOutcome.SUCCESS,
-                FlinkSqlGatewayExecutor.interpretSubmitResult(true, true, false, null, true));
+                FlinkSqlGatewayExecutor.interpretRestResult(
+                        new ArrayList<>(Collections.singletonList("status")), rows));
+        // SELECT 'FAILED' AS status — likewise an ordinary value, not a failed job.
+        rows = new ArrayList<>();
+        rows.add(new ArrayList<>(Collections.singletonList("FAILED")));
+        Assertions.assertEquals(
+                FlinkSqlGatewayExecutor.SubmitOutcome.SUCCESS,
+                FlinkSqlGatewayExecutor.interpretRestResult(
+                        new ArrayList<>(Collections.singletonList("status")), rows));
+        // A real job-status column (values from the Flink status domain) still decides.
+        rows = new ArrayList<>();
+        rows.add(new ArrayList<>(Collections.singletonList("FAILED")));
+        Assertions.assertEquals(
+                FlinkSqlGatewayExecutor.SubmitOutcome.FAILURE,
+                FlinkSqlGatewayExecutor.interpretRestResult(
+                        new ArrayList<>(Arrays.asList("job id", "status")),
+                        new ArrayList<>(Arrays.asList(
+                                new ArrayList<>(Arrays.asList("abc", "FAILED")),
+                                new ArrayList<>(Arrays.asList("def", "FINISHED"))))));
     }
 }

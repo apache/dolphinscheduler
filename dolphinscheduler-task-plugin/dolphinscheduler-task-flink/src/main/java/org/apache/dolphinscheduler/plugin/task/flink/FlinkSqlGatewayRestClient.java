@@ -28,6 +28,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -54,16 +55,55 @@ class FlinkSqlGatewayRestClient {
     private static final int SHORT_CALL_READ_TIMEOUT_MILLIS = 30_000;
 
     private final String gatewayUrl;
+    private final String catalog;
+    private final String database;
+    private final Properties sessionProperties;
 
     FlinkSqlGatewayRestClient(String jdbcUrl) {
-        this.gatewayUrl = toRestBaseUrl(jdbcUrl);
+        this(jdbcUrl, null);
+    }
+
+    FlinkSqlGatewayRestClient(String jdbcUrl, Properties extraProperties) {
+        GatewayEndpoint endpoint = parseJdbcUrl(jdbcUrl);
+        this.gatewayUrl = endpoint.baseUrl;
+        this.catalog = endpoint.catalog;
+        this.database = endpoint.database;
+        this.sessionProperties = new Properties();
+        if (extraProperties != null) {
+            this.sessionProperties.putAll(extraProperties);
+        }
+        if (endpoint.queryProperties != null) {
+            this.sessionProperties.putAll(endpoint.queryProperties);
+        }
     }
 
     /**
-     * Translates a JDBC gateway URL ({@code jdbc:flink://host:port}) into the REST base URL
-     * ({@code http://host:port}). An explicit http(s) URL is passed through unchanged.
+     * A JDBC gateway URL split the same way the Flink JDBC driver's {@code DriverUri} splits it:
+     * {@code jdbc:flink://host:port/catalog/database?k=v} yields a REST base URL plus an optional
+     * session catalog, database and query properties, so the fallback transport keeps the
+     * connection semantics of the JDBC path (review comment 4).
      */
-    static String toRestBaseUrl(String jdbcUrl) {
+    @Getter
+    static class GatewayEndpoint {
+
+        private final String baseUrl;
+        private final String catalog;
+        private final String database;
+        private final Properties queryProperties;
+
+        GatewayEndpoint(String baseUrl, String catalog, String database, Properties queryProperties) {
+            this.baseUrl = baseUrl;
+            this.catalog = catalog;
+            this.database = database;
+            this.queryProperties = queryProperties;
+        }
+    }
+
+    /**
+     * Translates a JDBC gateway URL ({@code jdbc:flink://host:port[/catalog/database][?props]})
+     * into the REST endpoint parts. An explicit http(s) URL is passed through unchanged.
+     */
+    static GatewayEndpoint parseJdbcUrl(String jdbcUrl) {
         if (StringUtils.isBlank(jdbcUrl)) {
             throw new TaskException("Flink sql gateway url is blank");
         }
@@ -73,17 +113,71 @@ class FlinkSqlGatewayRestClient {
         } else if (rest.startsWith("jdbc:flink:")) {
             rest = rest.substring("jdbc:flink:".length());
         }
+        Properties queryProperties = null;
+        int queryIndex = rest.indexOf('?');
+        if (queryIndex >= 0) {
+            String query = rest.substring(queryIndex + 1);
+            rest = rest.substring(0, queryIndex);
+            queryProperties = new Properties();
+            for (String pair : query.split("&")) {
+                if (pair.isEmpty()) {
+                    continue;
+                }
+                int eq = pair.indexOf('=');
+                String key = eq < 0 ? pair : pair.substring(0, eq);
+                String value = eq < 0 ? "" : pair.substring(eq + 1);
+                if (!key.isEmpty()) {
+                    queryProperties.setProperty(key, value);
+                }
+            }
+        }
+        String catalog = null;
+        String database = null;
+        // Path segments after host:port select the session catalog/database, mirroring the JDBC
+        // driver; strip them from the REST base URL.
+        int pathIndex = rest.indexOf('/');
+        if (pathIndex >= 0 && !rest.startsWith("http://") && !rest.startsWith("https://")) {
+            String path = rest.substring(pathIndex + 1);
+            rest = rest.substring(0, pathIndex);
+            String[] segments = path.split("/");
+            if (segments.length > 0 && !segments[0].isEmpty()) {
+                catalog = segments[0];
+            }
+            if (segments.length > 1 && !segments[1].isEmpty()) {
+                database = segments[1];
+            }
+        }
         if (!rest.startsWith("http://") && !rest.startsWith("https://")) {
             rest = "http://" + rest;
         }
         while (rest.endsWith("/")) {
             rest = rest.substring(0, rest.length() - 1);
         }
-        return rest;
+        return new GatewayEndpoint(rest, catalog, database, queryProperties);
+    }
+
+    /**
+     * Back-compat view of {@link #parseJdbcUrl}: the REST base URL only.
+     */
+    static String toRestBaseUrl(String jdbcUrl) {
+        return parseJdbcUrl(jdbcUrl).getBaseUrl();
     }
 
     String openSession() throws IOException {
-        JsonNode response = post("/v1/sessions", MAPPER.createObjectNode());
+        ObjectNode body = MAPPER.createObjectNode();
+        if (catalog != null) {
+            body.put("catalog", catalog);
+        }
+        if (database != null) {
+            body.put("database", database);
+        }
+        if (sessionProperties != null && !sessionProperties.isEmpty()) {
+            ObjectNode properties = body.putObject("properties");
+            for (String name : sessionProperties.stringPropertyNames()) {
+                properties.put(name, sessionProperties.getProperty(name));
+            }
+        }
+        JsonNode response = post("/v1/sessions", body);
         String sessionHandle = response.path("sessionHandle").asText();
         if (StringUtils.isBlank(sessionHandle)) {
             throw new IOException("Gateway open session response has no sessionHandle: " + response);
@@ -107,6 +201,42 @@ class FlinkSqlGatewayRestClient {
                 "/v1/sessions/" + sessionHandle + "/operations/" + operationHandle + "/status", null,
                 SHORT_CALL_READ_TIMEOUT_MILLIS);
         return response.path("status").asText();
+    }
+
+    /**
+     * Best-effort error detail of a terminal operation (FLIP-293 operation status payload carries
+     * an {@code exception} object with {@code rootCause} / {@code message} on failure). Returns an
+     * empty string when the gateway provides none.
+     */
+    String getOperationError(String sessionHandle, String operationHandle) throws IOException {
+        JsonNode response = request("GET",
+                "/v1/sessions/" + sessionHandle + "/operations/" + operationHandle, null,
+                SHORT_CALL_READ_TIMEOUT_MILLIS);
+        JsonNode exception = response.path("exception");
+        if (exception.isMissingNode() || exception.isNull()) {
+            return "";
+        }
+        String rootCause = exception.path("rootCause").asText(null);
+        String message = exception.path("message").asText(null);
+        if (rootCause != null && !rootCause.isEmpty()) {
+            return rootCause + (message == null || message.isEmpty() ? "" : " - " + message);
+        }
+        return message == null ? "" : message;
+    }
+
+    /**
+     * Flink job status via the gateway REST v1 jobs endpoint ({@code GET /v1/jobs/{id}}). Returns
+     * null when the gateway does not report a status (endpoint unavailable / job unknown).
+     */
+    String getJobStatus(String jobId) {
+        try {
+            JsonNode response = request("GET", "/v1/jobs/" + jobId, null, SHORT_CALL_READ_TIMEOUT_MILLIS);
+            String status = response.path("status").asText(null);
+            return status == null || status.isEmpty() ? null : status;
+        } catch (IOException e) {
+            log.warn("Fetch gateway job {} status failed (treated as unknown): {}", jobId, e.getMessage());
+            return null;
+        }
     }
 
     ResultPages fetchAllResults(String sessionHandle, String operationHandle) throws IOException {
@@ -140,7 +270,7 @@ class FlinkSqlGatewayRestClient {
     }
 
     void cancelOperation(String sessionHandle, String operationHandle) throws IOException {
-        request("DELETE", "/v1/sessions/" + sessionHandle + "/operations/" + operationHandle, null,
+        request("POST", "/v1/sessions/" + sessionHandle + "/operations/" + operationHandle + "/cancel", new byte[0],
                 SHORT_CALL_READ_TIMEOUT_MILLIS);
     }
 

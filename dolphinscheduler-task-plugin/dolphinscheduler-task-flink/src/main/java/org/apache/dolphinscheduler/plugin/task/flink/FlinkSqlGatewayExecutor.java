@@ -213,11 +213,11 @@ public class FlinkSqlGatewayExecutor {
 
     /**
      * A job-id column alone means the statement was accepted, not that the batch finished.
-     * After {@code table.dml-sync=true} the driver returns only once the job is terminal and
-     * throws on failure, so a job-id result in that mode is a finished success.
+     * The caller must confirm the job reached a terminal FINISHED state via
+     * {@link #awaitJobTerminalState(String)}; this method only classifies the result shape.
      */
     static SubmitOutcome interpretSubmitResult(boolean hasResultSet, boolean jobIdOnly, boolean statusPresent,
-                                               List<String> statuses, boolean syncEnabled) {
+                                               List<String> statuses) {
         if (!hasResultSet) {
             return SubmitOutcome.SUCCESS;
         }
@@ -225,7 +225,7 @@ public class FlinkSqlGatewayExecutor {
             return interpretStatusSequence(statuses);
         }
         if (jobIdOnly) {
-            return syncEnabled ? SubmitOutcome.SUCCESS : SubmitOutcome.NOT_FINISHED;
+            return SubmitOutcome.JOB_SUBMITTED;
         }
         return SubmitOutcome.SUCCESS;
     }
@@ -277,9 +277,41 @@ public class FlinkSqlGatewayExecutor {
             if (trimmed.isEmpty()) {
                 continue;
             }
+            if (disablesDmlSync(trimmed)) {
+                // The executor enforces synchronous DML by injecting dml-sync=true before the
+                // scripts; a script statement that turns it back off would make a later INSERT
+                // return a job id before the job finishes and be misread as success. Fail fast
+                // here; job-state tracking below is the second layer of defense.
+                throw new TaskException("Script statement #" + (i + 1) + " (" + tag
+                        + ") would disable synchronous DML execution (table.dml-sync), which the "
+                        + "executor relies on to wait for job completion. Remove the statement: "
+                        + trimmed);
+            }
             log.info("[{}] execute #{} sql: {}", tag, i + 1, trimmed);
             executeAndInterpret(trimmed, tag);
         }
+    }
+
+    /**
+     * Whether one statement would turn {@code table.dml-sync} off (or reset it to the default
+     * {@code false}): an explicit SET to false, a RESET of that key, or an unscoped RESET/RESET
+     * ALL that wipes every dynamic config including this one. Case/whitespace-insensitive.
+     */
+    static boolean disablesDmlSync(String sql) {
+        if (sql == null) {
+            return false;
+        }
+        String normalized = sql.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+        if (normalized.endsWith(";")) {
+            normalized = normalized.substring(0, normalized.length() - 1).trim();
+        }
+        if (normalized.matches("SET \\S*TABLE\\.DML-SYNC\\S* ?= ?'(FALSE|OFF)'")) {
+            return true;
+        }
+        if (normalized.equals("RESET 'TABLE.DML-SYNC'") || normalized.equals("RESET TABLE.DML-SYNC")) {
+            return true;
+        }
+        return normalized.equals("RESET") || normalized.equals("RESET ALL");
     }
 
     private void executeAndInterpret(String sql, String tag) throws Exception {
@@ -310,11 +342,18 @@ public class FlinkSqlGatewayExecutor {
         if (status == null) {
             return;
         }
-        if ("FAILED".equals(status) || "CANCELED".equals(status)) {
-            throw new TaskException("Flink sql gateway operation finished with status " + status + ", tag=" + tag);
+        if (!"FINISHED".equals(status)) {
+            throw new TaskException("Flink sql gateway operation finished with status " + status
+                    + ", tag=" + tag + getRestOperationErrorDetail(operationHandle));
         }
         FlinkSqlGatewayRestClient.ResultPages results = restClient.fetchAllResults(restSessionHandle, operationHandle);
+        String jobId = extractJobId(results.getColumns(), results.getRows());
         SubmitOutcome outcome = interpretRestResult(results.getColumns(), results.getRows());
+        if (outcome == SubmitOutcome.JOB_SUBMITTED) {
+            // A lone job-id column is an acceptance receipt: track the job to a terminal state
+            // before reporting success (review comment 1, second layer).
+            outcome = awaitRestJobTerminalState(jobId);
+        }
         if (outcome == SubmitOutcome.FAILURE) {
             throw new TaskException("Flink job failed after submission, tag=" + tag);
         }
@@ -324,8 +363,26 @@ public class FlinkSqlGatewayExecutor {
     }
 
     /**
+     * The job id of a result set, if any column carries one (first non-blank value).
+     */
+    static String extractJobId(List<String> columns, List<List<String>> rows) {
+        int jobIdIndex = columnIndex(columns, "job id", "job_id", "jobid");
+        if (jobIdIndex <= 0 || rows == null) {
+            return null;
+        }
+        for (List<String> row : rows) {
+            if (jobIdIndex <= row.size() && StringUtils.isNotBlank(row.get(jobIdIndex - 1))) {
+                return row.get(jobIdIndex - 1);
+            }
+        }
+        return null;
+    }
+
+    /**
      * Polls the gateway operation status until a terminal state. Returns the terminal status, or
-     * {@code null} when the task was killed while waiting.
+     * {@code null} when the task was killed while waiting. Terminal statuses follow the Flink
+     * {@code OperationStatus} enum: CANCELED, CLOSED, ERROR, FINISHED, TIMEOUT (RUNNING, PENDING,
+     * SUBMITTED, RESTARTING keep polling).
      */
     private String awaitRestTerminalStatus(String operationHandle) throws Exception {
         while (true) {
@@ -333,10 +390,33 @@ public class FlinkSqlGatewayExecutor {
                 return null;
             }
             String status = restClient.getOperationStatus(restSessionHandle, operationHandle);
-            if ("FINISHED".equals(status) || "FAILED".equals(status) || "CANCELED".equals(status)) {
+            if (isRestTerminalStatus(status)) {
                 return status;
             }
             Thread.sleep(REST_STATUS_POLL_INTERVAL_MILLIS);
+        }
+    }
+
+    /**
+     * SQL Gateway terminal operation statuses (Flink {@code OperationStatus}). A SQL syntax error
+     * surfaces as {@code ERROR}, not {@code FAILED}; {@code TIMEOUT} and {@code CLOSED} also end
+     * the operation. Anything unrecognized keeps polling (forward compatibility).
+     */
+    static boolean isRestTerminalStatus(String status) {
+        if (status == null) {
+            return false;
+        }
+        switch (status.trim().toUpperCase(Locale.ROOT)) {
+            case "FINISHED":
+            case "FAILED":
+            case "CANCELED":
+            case "CANCELLED":
+            case "ERROR":
+            case "TIMEOUT":
+            case "CLOSED":
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -362,8 +442,8 @@ public class FlinkSqlGatewayExecutor {
     /**
      * Interprets the terminal REST result pages with the same semantics as the JDBC result
      * reading: a status column decides via {@link #interpretStatusSequence}, a lone job-id column
-     * is a finished success only in dml-sync mode, and a statement without result columns reached
-     * its terminal state.
+     * is only an acceptance receipt (the caller tracks the job to a terminal state), and a
+     * statement without result columns reached its terminal state.
      */
     static SubmitOutcome interpretRestResult(List<String> columns, List<List<String>> rows) {
         if (columns == null || columns.isEmpty()) {
@@ -372,19 +452,95 @@ public class FlinkSqlGatewayExecutor {
         int statusIndex = columnIndex(columns, "status");
         int jobIdIndex = columnIndex(columns, "job id", "job_id", "jobid");
         List<String> statuses = new ArrayList<>();
-        boolean sawJobId = false;
+        String jobId = null;
         if (rows != null) {
             for (List<String> row : rows) {
                 if (jobIdIndex > 0 && jobIdIndex <= row.size() && StringUtils.isNotBlank(row.get(jobIdIndex - 1))) {
-                    sawJobId = true;
+                    jobId = row.get(jobIdIndex - 1);
                 }
                 if (statusIndex > 0 && statusIndex <= row.size()) {
                     statuses.add(row.get(statusIndex - 1));
                 }
             }
         }
-        boolean jobIdOnly = sawJobId && statusIndex <= 0 && columns.size() == 1;
-        return interpretSubmitResult(true, jobIdOnly, statusIndex > 0, statuses, true);
+        // A column merely named "status" is only a job-status column when it accompanies a job-id
+        // column (the gateway's job listing shape) and its values look like Flink job statuses.
+        // An ordinary query such as SELECT 'ACTIVE' AS status — or SELECT 'FAILED' AS status,
+        // whose single value happens to fall in the status domain — must not be misread as a job
+        // status sequence (review comment 5).
+        boolean statusColumnIsJobStatus = statusIndex > 0 && jobIdIndex > 0 && statuses.stream().allMatch(
+                FlinkSqlGatewayExecutor::isKnownJobStatusValue);
+        boolean jobIdOnly = jobId != null && !statusColumnIsJobStatus && columns.size() == 1;
+        return interpretSubmitResult(true, jobIdOnly, statusColumnIsJobStatus, statuses);
+    }
+
+    /**
+     * Whether a value looks like a Flink job status (case-insensitive), covering the values the
+     * gateway surfaces for batch jobs. Null/blank values are not job statuses.
+     */
+    static boolean isKnownJobStatusValue(String value) {
+        if (value == null) {
+            return false;
+        }
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        switch (normalized) {
+            case "FINISHED":
+            case "RUNNING":
+            case "FAILED":
+            case "CANCELED":
+            case "CANCELLED":
+            case "ERROR":
+            case "TIMEOUT":
+            case "CLOSED":
+            case "SUBMITTED":
+            case "PENDING":
+            case "RESTARTING":
+            case "NOT_FINISHED":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Second layer of defense for review comment 1: a lone job-id result is only an acceptance
+     * receipt, so the submitted job is tracked to a terminal state before success is reported.
+     * In REST mode the gateway itself is polled ({@code GET /v1/jobs/{id}}); in JDBC mode the
+     * synchronous-DML contract holds (the script cannot disable it — see
+     * {@link #disablesDmlSync(String)}), so the driver has already waited for the terminal state
+     * and the job id is a finished success.
+     */
+    private SubmitOutcome awaitJobTerminalState(String jobId) throws Exception {
+        if (restMode) {
+            return awaitRestJobTerminalState(jobId);
+        }
+        return SubmitOutcome.SUCCESS;
+    }
+
+    /**
+     * Polls the gateway REST v1 job status until a terminal state. FINISHED maps to success;
+     * FAILED / CANCELED map to failure; anything else (including an unreachable job status
+     * endpoint) is conservatively treated as not finished.
+     */
+    private SubmitOutcome awaitRestJobTerminalState(String jobId) throws Exception {
+        while (true) {
+            if (stopIfKilled()) {
+                return SubmitOutcome.NOT_FINISHED;
+            }
+            String status = restClient.getJobStatus(jobId);
+            log.info("flink sql gateway job {} status: {}", jobId, status);
+            if (status == null) {
+                return SubmitOutcome.NOT_FINISHED;
+            }
+            String normalized = status.trim().toUpperCase(Locale.ROOT);
+            if ("FINISHED".equals(normalized)) {
+                return SubmitOutcome.SUCCESS;
+            }
+            if ("FAILED".equals(normalized) || "CANCELED".equals(normalized) || "CANCELLED".equals(normalized)) {
+                return SubmitOutcome.FAILURE;
+            }
+            Thread.sleep(REST_STATUS_POLL_INTERVAL_MILLIS);
+        }
     }
 
     private void openRestSessionIfNeeded() throws Exception {
@@ -392,7 +548,7 @@ public class FlinkSqlGatewayExecutor {
             return;
         }
         FlinkSqlGatewayRestClient client = new FlinkSqlGatewayRestClient(
-                resolvePlaceholderParams(parameters.getFlinkJdbcUrl()));
+                resolvePlaceholderParams(parameters.getFlinkJdbcUrl()), parameters.toJdbcProperties());
         String sessionHandle = client.openSession();
         log.info("Opened gateway REST v1 session: {}", sessionHandle);
         synchronized (lock) {
@@ -403,6 +559,23 @@ public class FlinkSqlGatewayExecutor {
             restClient = client;
             restSessionHandle = sessionHandle;
         }
+    }
+
+    /**
+     * Best-effort gateway error detail for a non-FINISHED terminal operation (SQL syntax errors
+     * surface as ERROR with a root cause on the operation endpoint). Returns an empty string when
+     * the detail is unavailable; never throws.
+     */
+    private String getRestOperationErrorDetail(String operationHandle) {
+        try {
+            if (restClient != null && restSessionHandle != null) {
+                String detail = restClient.getOperationError(restSessionHandle, operationHandle);
+                return detail == null || detail.isEmpty() ? "" : " detail: " + detail;
+            }
+        } catch (Exception e) {
+            log.warn("Fetch gateway REST operation error detail failed (ignored): {}", e.getMessage());
+        }
+        return "";
     }
 
     private void cancelRestOperationQuietly() {
@@ -435,7 +608,7 @@ public class FlinkSqlGatewayExecutor {
         }
     }
 
-    private SubmitOutcome readOutcome(boolean hasResultSet) throws SQLException {
+    private SubmitOutcome readOutcome(boolean hasResultSet) throws SQLException, Exception {
         if (!hasResultSet) {
             int updateCount = statement.getUpdateCount();
             log.info("updateCount={}", updateCount);
@@ -449,14 +622,14 @@ public class FlinkSqlGatewayExecutor {
             int statusIndex = columnIndex(meta, "status");
             int jobIdIndex = columnIndex(meta, "job id", "job_id", "jobid");
             List<String> statuses = new ArrayList<>();
-            boolean sawJobId = false;
+            String jobId = null;
             int row = 0;
             int maxPrint = Math.max(parameters.getMaxPrintRows(), 0);
             while (rs.next()) {
                 row++;
                 if (jobIdIndex > 0 && StringUtils.isNotBlank(rs.getString(jobIdIndex))) {
-                    sawJobId = true;
-                    log.info("flink sql gateway job id: {}", rs.getString(jobIdIndex));
+                    jobId = rs.getString(jobIdIndex);
+                    log.info("flink sql gateway job id: {}", jobId);
                 }
                 if (statusIndex > 0) {
                     statuses.add(rs.getString(statusIndex));
@@ -465,8 +638,16 @@ public class FlinkSqlGatewayExecutor {
                     log.info("query result row {}", row);
                 }
             }
-            boolean jobIdOnly = sawJobId && statusIndex <= 0 && meta.getColumnCount() == 1;
-            return interpretSubmitResult(true, jobIdOnly, statusIndex > 0, statuses, true);
+            // Same rule as the REST path: a status column is a job-status column only when it
+            // accompanies a job-id column and its values look like Flink job statuses.
+            boolean statusColumnIsJobStatus = statusIndex > 0 && jobIdIndex > 0 && statuses.stream().allMatch(
+                    FlinkSqlGatewayExecutor::isKnownJobStatusValue);
+            boolean jobIdOnly = jobId != null && !statusColumnIsJobStatus && meta.getColumnCount() == 1;
+            SubmitOutcome outcome = interpretSubmitResult(true, jobIdOnly, statusColumnIsJobStatus, statuses);
+            if (outcome == SubmitOutcome.JOB_SUBMITTED) {
+                return awaitJobTerminalState(jobId);
+            }
+            return outcome;
         }
     }
 
@@ -599,6 +780,8 @@ public class FlinkSqlGatewayExecutor {
     enum SubmitOutcome {
         SUCCESS,
         FAILURE,
-        NOT_FINISHED
+        NOT_FINISHED,
+        /** A lone job-id column: accepted, not yet confirmed terminal. */
+        JOB_SUBMITTED
     }
 }
