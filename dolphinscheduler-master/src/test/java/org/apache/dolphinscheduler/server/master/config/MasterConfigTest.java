@@ -30,13 +30,49 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.util.unit.DataSize;
+import org.springframework.validation.BeanPropertyBindingResult;
 
 @AutoConfigureMockMvc
-@SpringBootTest(classes = MasterConfig.class)
+@SpringBootTest(classes = MasterConfig.class, properties = {
+        "master.logic-task-config.switch-sandbox.max-cpu-time=750ms",
+        "master.logic-task-config.switch-sandbox.max-memory=16MB",
+        "master.logic-task-config.switch-sandbox.lock-timeout=5s"
+})
 public class MasterConfigTest {
 
     @Autowired
     private MasterConfig masterConfig;
+
+    @Test
+    public void switchSandboxDefaults() {
+        LogicTaskConfig.SwitchSandboxConfig sandbox = new LogicTaskConfig().getSwitchSandbox();
+        assertEquals(Duration.ofMillis(500), sandbox.getMaxCpuTime());
+        assertEquals(DataSize.ofMegabytes(32), sandbox.getMaxMemory());
+        assertEquals(Duration.ofSeconds(30), sandbox.getLockTimeout());
+    }
+
+    @Test
+    public void switchSandboxOverrides() {
+        LogicTaskConfig.SwitchSandboxConfig sandbox = masterConfig.getLogicTaskConfig().getSwitchSandbox();
+        assertEquals(Duration.ofMillis(750), sandbox.getMaxCpuTime());
+        assertEquals(DataSize.ofMegabytes(16), sandbox.getMaxMemory());
+        assertEquals(Duration.ofSeconds(5), sandbox.getLockTimeout());
+    }
+
+    @Test
+    public void rejectInvalidSwitchSandboxLimits() {
+        MasterConfig config = new MasterConfig();
+        LogicTaskConfig.SwitchSandboxConfig sandbox = config.getLogicTaskConfig().getSwitchSandbox();
+        sandbox.setMaxCpuTime(Duration.ofNanos(1));
+        sandbox.setMaxMemory(DataSize.ofBytes(0));
+        sandbox.setLockTimeout(Duration.ofSeconds(-1));
+        BeanPropertyBindingResult errors = new BeanPropertyBindingResult(config, "master");
+        config.validate(config, errors);
+        assertTrue(errors.hasFieldErrors("logicTaskConfig.switchSandbox.maxCpuTime"));
+        assertTrue(errors.hasFieldErrors("logicTaskConfig.switchSandbox.maxMemory"));
+        assertTrue(errors.hasFieldErrors("logicTaskConfig.switchSandbox.lockTimeout"));
+    }
 
     @Test
     public void getServerLoadProtection() {

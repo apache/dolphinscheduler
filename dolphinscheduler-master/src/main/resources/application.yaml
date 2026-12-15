@@ -95,9 +95,15 @@ master:
   listen-port: 5678
   # The number of workflow event bus fire worker used to fire the workflow event, default is 2*CPU core + 1.
   #  workflow-event-bus-fire-thread-count: 10
-  # logic-task-config:
+  logic-task-config:
     # The number of threads used to execute logic task.
     # task-executor-thread-count: 10
+    switch-sandbox:
+      # CPU time and approximate memory allocation per Switch expression.
+      max-cpu-time: 500ms
+      max-memory: 32MB
+      # Maximum time to wait for the shared sandbox.
+      lock-timeout: 30s
   # Interval between failover-mark checks; heartbeat data is built on RPC requests.
   max-heartbeat-interval: 10s
   # Interval for fetching heartbeat data from other services over RPC.

@@ -26,19 +26,13 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import javax.script.ScriptException;
-
 import lombok.extern.slf4j.Slf4j;
 
 import com.google.common.collect.Maps;
 
-import delight.nashornsandbox.NashornSandbox;
-import delight.nashornsandbox.NashornSandboxes;
-
 @Slf4j
 public class SwitchTaskUtils {
 
-    private static final NashornSandbox sandbox;
     private static final String rgex = "['\"]*\\$\\{(.*?)\\}['\"]*";
     public static final String NASHORN_POLYFILL_ARRAY_PROTOTYPE_INCLUDES =
             "if (!Array.prototype.includes) {" +
@@ -64,20 +58,6 @@ public class SwitchTaskUtils {
                     "       }" +
                     "   });" +
                     "}";
-
-    static {
-        sandbox = NashornSandboxes.create();
-        try {
-            sandbox.eval(NASHORN_POLYFILL_ARRAY_PROTOTYPE_INCLUDES);
-        } catch (ScriptException e) {
-            log.error("failed to load Nashorn polyfill", e);
-        }
-    }
-
-    public static boolean evaluate(String expression) throws ScriptException {
-        Object result = sandbox.eval(expression);
-        return Boolean.TRUE.equals(result);
-    }
 
     public static String generateContentWithTaskParams(String condition, Map<String, Property> globalParams,
                                                        Map<String, Property> varParams) {
