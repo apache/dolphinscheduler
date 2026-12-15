@@ -240,11 +240,6 @@ public class TaskConstants {
     public static final String LAYER_LABEL = "k8s.cn/layer";
     public static final String LAYER_LABEL_VALUE = "batch";
     public static final String NAME_LABEL = "k8s.cn/name";
-    /**
-     * Worker that submitted the Batch Job. The value is the registry host without the listen port.
-     * IPv6 colons are written as {@code -}. The shared informer does not filter on it.
-     */
-    public static final String DS_WORKER_LABEL = "dolphinscheduler.org/worker";
     public static final String TASK_INSTANCE_ID = "taskInstanceId";
     public static final String MI = "Mi";
     public static final int JOB_TTL_SECONDS = 300;

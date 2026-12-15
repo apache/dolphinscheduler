@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.plugin.task.api.k8s;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.K8sTaskExecutionContext;
-import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.k8s.impl.K8sTaskExecutor;
@@ -61,7 +60,6 @@ public class K8sTaskExecutorTest {
         TaskExecutionContext taskRequest = new TaskExecutionContext();
         taskRequest.setTaskInstanceId(taskInstanceId);
         taskRequest.setTaskName(taskName);
-        taskRequest.setHost("10.0.0.8:1234");
         Map<String, String> labelMap = new HashMap<>();
         labelMap.put("test", "1234");
 
@@ -84,32 +82,6 @@ public class K8sTaskExecutorTest {
     }
 
     @Test
-    public void testJobCarriesWorkerHostWithoutPort() {
-        Assertions.assertEquals("10.0.0.8",
-                job.getMetadata().getLabels().get(TaskConstants.DS_WORKER_LABEL));
-    }
-
-    @Test
-    public void testUserLabelCannotOverrideWorkerHost() {
-        k8sTaskMainParameters.getLabelMap().put(TaskConstants.DS_WORKER_LABEL, "other-worker");
-        k8sTaskExecutor.buildK8sJob(k8sTaskMainParameters);
-        Assertions.assertEquals("10.0.0.8",
-                k8sTaskExecutor.getJob().getMetadata().getLabels().get(TaskConstants.DS_WORKER_LABEL));
-    }
-
-    @Test
-    public void testWorkerHostLabelStripsIpv6Port() {
-        TaskExecutionContext taskRequest = new TaskExecutionContext();
-        taskRequest.setTaskInstanceId(taskInstanceId);
-        taskRequest.setTaskName(taskName);
-        taskRequest.setHost("[2001:db8::1]:1234");
-        K8sTaskExecutor executor = new K8sTaskExecutor(taskRequest);
-        executor.buildK8sJob(k8sTaskMainParameters);
-        Assertions.assertEquals("2001-db8--1",
-                executor.getJob().getMetadata().getLabels().get(TaskConstants.DS_WORKER_LABEL));
-    }
-
-    @Test
     public void testWaitTimeoutNormal() {
         TaskException e = Assertions.assertThrows(TaskException.class, () -> k8sTaskExecutor.waitTimeout(true));
         Assertions.assertEquals("K8sTask is timeout", e.getMessage());
@@ -128,7 +100,6 @@ public class K8sTaskExecutorTest {
         TaskExecutionContext taskRequest = new TaskExecutionContext();
         taskRequest.setTaskInstanceId(taskInstanceId);
         taskRequest.setTaskAppId("task-app-id");
-        taskRequest.setHost("10.0.0.8:1234");
         taskRequest.setK8sTaskExecutionContext(new K8sTaskExecutionContext("config", namespace));
 
         K8sTaskExecutor executor = new K8sTaskExecutor(taskRequest);
@@ -162,7 +133,6 @@ public class K8sTaskExecutorTest {
         taskRequest.setTaskInstanceId(taskInstanceId);
         taskRequest.setTaskName(taskName);
         taskRequest.setTaskAppId("task-app-id");
-        taskRequest.setHost("10.0.0.8:1234");
         taskRequest.setK8sTaskExecutionContext(new K8sTaskExecutionContext("config", namespace));
 
         K8sTaskExecutor executor = new K8sTaskExecutor(taskRequest);
@@ -211,7 +181,6 @@ public class K8sTaskExecutorTest {
         taskRequest.setTaskInstanceId(taskInstanceId);
         taskRequest.setTaskName(taskName);
         taskRequest.setTaskAppId("task-app-id");
-        taskRequest.setHost("10.0.0.8:1234");
         taskRequest.setK8sTaskExecutionContext(new K8sTaskExecutionContext("config", namespace));
 
         K8sTaskExecutor executor = new K8sTaskExecutor(taskRequest);
