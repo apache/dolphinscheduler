@@ -75,7 +75,7 @@ public class UsersControllerTest extends AbstractControllerTest {
         doReturn(created).when(usersService)
                 .createUser(user, "user_test", "123456qwe?", "12343534@qq.com", 109, "15800000000", "1", 1);
 
-        mockMvc.perform(createUserRequest().param("state", "1"))
+        mockMvc.perform(createUserRequest("user_test").param("state", "1"))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
@@ -87,7 +87,7 @@ public class UsersControllerTest extends AbstractControllerTest {
     public void testCreateUserWithExistingUserName() throws Exception {
         doThrow(new ServiceException(Status.USER_NAME_EXIST)).when(usersService).verifyUserName("user_test");
 
-        mockMvc.perform(createUserRequest().param("state", "1"))
+        mockMvc.perform(createUserRequest("user_test").param("state", "1"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(Status.USER_NAME_EXIST.getCode()))
                 .andExpect(jsonPath("$.data", nullValue()));
@@ -97,15 +97,24 @@ public class UsersControllerTest extends AbstractControllerTest {
 
     @Test
     public void testCreateUserWithoutState() throws Exception {
-        mockMvc.perform(createUserRequest())
+        mockMvc.perform(createUserRequest("user_test"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(Status.CREATE_USER_ERROR.getCode()));
     }
 
-    private MockHttpServletRequestBuilder createUserRequest() {
+    @Test
+    public void testCreateUserWithEmptyUserName() throws Exception {
+        mockMvc.perform(createUserRequest("").param("state", "1"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.USER_NAME_NULL.getCode()));
+        verify(usersService, never())
+                .createUser(user, "", "123456qwe?", "12343534@qq.com", 109, "15800000000", "1", 1);
+    }
+
+    private MockHttpServletRequestBuilder createUserRequest(String userName) {
         return post("/users/create")
                 .header(SESSION_ID, sessionId)
-                .param("userName", "user_test")
+                .param("userName", userName)
                 .param("userPassword", "123456qwe?")
                 .param("tenantId", "109")
                 .param("queue", "1")
@@ -336,6 +345,16 @@ public class UsersControllerTest extends AbstractControllerTest {
     }
 
     @Test
+    public void testVerifyEmptyUserName() throws Exception {
+        mockMvc.perform(get("/users/verify-user-name")
+                .header(SESSION_ID, sessionId)
+                .param("userName", ""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NAME_NULL.getCode()))
+                .andExpect(jsonPath("$.data", nullValue()));
+    }
+
+    @Test
     public void testVerifyExistingUserName() throws Exception {
         doThrow(new ServiceException(Status.USER_NAME_EXIST)).when(usersService).verifyUserName("user_test");
 
@@ -385,7 +404,7 @@ public class UsersControllerTest extends AbstractControllerTest {
         doReturn(registered).when(usersService)
                 .registerUser("user_test", "123456qwe?", "123456qwe?", "12343534@qq.com");
 
-        mockMvc.perform(registerUserRequest())
+        mockMvc.perform(registerUserRequest("user_test"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
@@ -397,17 +416,25 @@ public class UsersControllerTest extends AbstractControllerTest {
     public void testRegisterUserWithExistingUserName() throws Exception {
         doThrow(new ServiceException(Status.USER_NAME_EXIST)).when(usersService).verifyUserName("user_test");
 
-        mockMvc.perform(registerUserRequest())
+        mockMvc.perform(registerUserRequest("user_test"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(Status.USER_NAME_EXIST.getCode()))
                 .andExpect(jsonPath("$.data", nullValue()));
         verify(usersService, never()).registerUser("user_test", "123456qwe?", "123456qwe?", "12343534@qq.com");
     }
 
-    private MockHttpServletRequestBuilder registerUserRequest() {
+    @Test
+    public void testRegisterUserWithEmptyUserName() throws Exception {
+        mockMvc.perform(registerUserRequest(""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NAME_NULL.getCode()));
+        verify(usersService, never()).registerUser("", "123456qwe?", "123456qwe?", "12343534@qq.com");
+    }
+
+    private MockHttpServletRequestBuilder registerUserRequest(String userName) {
         return post("/users/register")
                 .header(SESSION_ID, sessionId)
-                .param("userName", "user_test")
+                .param("userName", userName)
                 .param("userPassword", "123456qwe?")
                 .param("repeatPassword", "123456qwe?")
                 .param("email", "12343534@qq.com");

@@ -61,6 +61,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -568,6 +569,13 @@ public class UsersServiceTest {
     public void testVerifyUserName() {
         when(userDao.queryByUserNameAccurately("available")).thenReturn(null);
         assertDoesNotThrow(() -> usersService.verifyUserName("available"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    public void testVerifyEmptyUserName(String userName) {
+        assertThrowsServiceException(Status.USER_NAME_NULL, () -> usersService.verifyUserName(userName));
+        verifyNoInteractions(userDao);
     }
 
     @Test

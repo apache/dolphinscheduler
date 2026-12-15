@@ -676,10 +676,13 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      * Verify that the user name is available.
      *
      * @param userName user name
-     * @throws ServiceException if the user name already exists
+     * @throws ServiceException if the user name is empty or already exists
      */
     @Override
     public void verifyUserName(String userName) {
+        if (StringUtils.isEmpty(userName)) {
+            throw new ServiceException(Status.USER_NAME_NULL);
+        }
         if (userDao.queryByUserNameAccurately(userName) != null) {
             throw new ServiceException(Status.USER_NAME_EXIST);
         }
