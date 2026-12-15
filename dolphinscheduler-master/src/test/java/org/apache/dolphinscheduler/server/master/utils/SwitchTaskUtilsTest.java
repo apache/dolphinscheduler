@@ -47,6 +47,16 @@ public class SwitchTaskUtilsTest {
     }
 
     @Test
+    public void testDoubleQuotesInVariableValue() throws ScriptException {
+        Map<String, Property> varParams = new HashMap<>();
+        varParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "ACME \"Books\""));
+        String condition = "${publisher} == 'ACME \"Books\"'";
+
+        String expression = SwitchTaskUtils.generateContentWithTaskParams(condition, new HashMap<>(), varParams);
+        Assertions.assertTrue(SwitchTaskUtils.evaluate(expression));
+    }
+
+    @Test
     public void testGenerateContentWithTaskParams() {
         String content = "${test}==1";
         Map<String, Property> globalParams = new HashMap<>();
