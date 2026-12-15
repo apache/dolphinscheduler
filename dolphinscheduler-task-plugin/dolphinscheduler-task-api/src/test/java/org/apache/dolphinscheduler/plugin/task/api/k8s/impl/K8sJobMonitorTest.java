@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -40,7 +39,6 @@ import org.apache.dolphinscheduler.plugin.task.api.utils.K8sUtils;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -131,7 +129,6 @@ public class K8sJobMonitorTest {
 
     @Test
     public void testMonitorOnAddWithoutStatusStaysRunning() throws Exception {
-        when(k8sUtils.getJob(eq(job.getMetadata().getName()), eq(namespace))).thenReturn(jobWithoutStatus());
         TaskResponse taskResponse = new TaskResponse();
         WatcherHarness harness = startMonitor(createMonitor(taskRequest), taskResponse);
         harness.handler.onAdd(jobWithoutStatus());
@@ -223,126 +220,18 @@ public class K8sJobMonitorTest {
     }
 
     @Test
-    public void testMonitorJobStatusPollingSuccess() throws Exception {
-        when(k8sUtils.getJob(eq(job.getMetadata().getName()), eq(namespace)))
-                .thenReturn(jobWithStatus(1, null));
-
+    public void testInformerStoppedFailsTheTask() throws Exception {
         TaskResponse taskResponse = new TaskResponse();
-        WatcherHarness harness = startMonitor(createMonitor(taskRequest, 1L,
-                K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES), taskResponse);
-        finishWatcher(harness);
-        assertEquals(EXIT_CODE_SUCCESS, taskResponse.getExitStatusCode());
-        verify(k8sUtils).getJob(eq(job.getMetadata().getName()), eq(namespace));
-    }
-
-    @Test
-    public void testNullStatusPollsStayRunningUntilTerminalStatus() throws Exception {
-        CountDownLatch nullStatusPolls = new CountDownLatch(K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES);
-        when(k8sUtils.getJob(eq(job.getMetadata().getName()), eq(namespace))).thenAnswer(invocation -> {
-            nullStatusPolls.countDown();
-            return jobWithoutStatus();
-        });
-
-        TaskResponse taskResponse = new TaskResponse();
-        WatcherHarness harness = startMonitor(createMonitor(taskRequest, 1L,
-                K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES), taskResponse);
-        assertTrue(nullStatusPolls.await(AWAIT_SECONDS, TimeUnit.SECONDS),
-                "expected several successful GETs of a Job with a null status");
-        assertTrue(harness.thread.isAlive(), "null status must not be counted as a poll failure");
-        when(k8sUtils.getJob(eq(job.getMetadata().getName()), eq(namespace)))
-                .thenReturn(jobWithStatus(1, null));
-        finishWatcher(harness);
-        assertEquals(EXIT_CODE_SUCCESS, taskResponse.getExitStatusCode());
-    }
-
-    @Test
-    public void testNullStatusGetsDoNotAccumulatePollFailures() throws Exception {
-        AtomicInteger calls = new AtomicInteger();
-        CountDownLatch reachedTerminalPoll = new CountDownLatch(1);
-        when(k8sUtils.getJob(eq(job.getMetadata().getName()), eq(namespace))).thenAnswer(invocation -> {
-            int call = calls.incrementAndGet();
-            if (call == 1 || call == 2 || call == 6 || call == 7) {
-                throw new RuntimeException("apiserver unreachable");
-            }
-            if (call >= 8) {
-                reachedTerminalPoll.countDown();
-                return jobWithStatus(1, null);
-            }
-            return jobWithoutStatus();
-        });
-
-        TaskResponse taskResponse = new TaskResponse();
-        WatcherHarness harness = startMonitor(createMonitor(taskRequest, 1L,
-                K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES), taskResponse);
-        assertTrue(reachedTerminalPoll.await(AWAIT_SECONDS, TimeUnit.SECONDS),
-                "polling stopped early, exit=" + taskResponse.getExitStatusCode() + ", calls=" + calls.get());
-        finishWatcher(harness);
-        assertEquals(EXIT_CODE_SUCCESS, taskResponse.getExitStatusCode());
-        assertTrue(calls.get() >= 8);
-    }
-
-    @Test
-    public void testMonitorJobStatusPollingDeleted() throws Exception {
-        when(k8sUtils.getJob(eq(job.getMetadata().getName()), eq(namespace))).thenReturn(null);
-
-        TaskResponse taskResponse = new TaskResponse();
-        WatcherHarness harness = startMonitor(createMonitor(taskRequest, 1L,
-                K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES), taskResponse);
+        WatcherHarness harness = startMonitor(createMonitor(taskRequest), taskResponse);
+        harness.stopped.completeExceptionally(new RuntimeException("shared job informer stopped"));
         finishWatcher(harness);
         assertEquals(EXIT_CODE_FAILURE, taskResponse.getExitStatusCode());
-        verify(k8sUtils).getJob(eq(job.getMetadata().getName()), eq(namespace));
-    }
-
-    @Test
-    public void testFewerThanThreeGetFailuresDoNotFailTheTask() throws Exception {
-        CountDownLatch twoFailures = new CountDownLatch(2);
-        CountDownLatch releaseThirdGet = new CountDownLatch(1);
-        AtomicInteger calls = new AtomicInteger();
-        when(k8sUtils.getJob(eq(job.getMetadata().getName()), eq(namespace))).thenAnswer(invocation -> {
-            int call = calls.incrementAndGet();
-            if (call <= 2) {
-                twoFailures.countDown();
-                throw new RuntimeException("apiserver unreachable");
-            }
-            assertTrue(releaseThirdGet.await(AWAIT_SECONDS, TimeUnit.SECONDS));
-            return jobWithStatus(1, null);
-        });
-
-        taskRequest.setTaskTimeoutStrategy(TaskTimeoutStrategy.WARN);
-        TaskResponse taskResponse = new TaskResponse();
-        WatcherHarness harness = startMonitor(createMonitor(taskRequest, 1L,
-                K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES), taskResponse);
-        assertTrue(twoFailures.await(AWAIT_SECONDS, TimeUnit.SECONDS));
-        assertTrue(harness.thread.isAlive(), "two GET failures must not fail the task");
-        releaseThirdGet.countDown();
-        finishWatcher(harness);
-        assertEquals(EXIT_CODE_SUCCESS, taskResponse.getExitStatusCode());
-    }
-
-    @Test
-    public void testThreeConsecutiveGetFailuresFailTheTask() throws Exception {
-        taskRequest.setTaskTimeoutStrategy(TaskTimeoutStrategy.WARN);
-        when(k8sUtils.getJob(eq(job.getMetadata().getName()), eq(namespace)))
-                .thenThrow(new RuntimeException("apiserver unreachable"));
-
-        TaskResponse taskResponse = new TaskResponse();
-        WatcherHarness harness = startMonitor(createMonitor(taskRequest, 1L,
-                K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES), taskResponse);
-        finishWatcher(harness);
+        harness.handler.onUpdate(job, jobWithStatus(1, null));
         assertEquals(EXIT_CODE_FAILURE, taskResponse.getExitStatusCode());
-        verify(k8sUtils, atLeast(K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES))
-                .getJob(eq(job.getMetadata().getName()), eq(namespace));
     }
 
     private K8sJobMonitor createMonitor(TaskExecutionContext taskExecutionContext) {
-        return createMonitor(taskExecutionContext, K8sJobMonitor.DEFAULT_POLL_INTERVAL_SECONDS,
-                K8sJobMonitor.DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES);
-    }
-
-    private K8sJobMonitor createMonitor(TaskExecutionContext taskExecutionContext,
-                                        long pollIntervalSeconds,
-                                        int maxConsecutivePollFailures) {
-        return new K8sJobMonitor(k8sUtils, taskExecutionContext, pollIntervalSeconds, maxConsecutivePollFailures);
+        return new K8sJobMonitor(k8sUtils, taskExecutionContext);
     }
 
     private WatcherHarness startMonitor(K8sJobMonitor monitor, TaskResponse taskResponse) throws InterruptedException {
@@ -354,7 +243,9 @@ public class K8sJobMonitorTest {
                                         CompletableFuture<Void> startFuture) throws InterruptedException {
         WatcherHarness harness = new WatcherHarness();
         harness.registration = mock(JobInformerRegistration.class);
+        harness.stopped = new CompletableFuture<>();
         when(harness.registration.started()).thenReturn(startFuture);
+        when(harness.registration.stopped()).thenReturn(harness.stopped);
         CountDownLatch handlerReady = new CountDownLatch(1);
         AtomicReference<ResourceEventHandler<Job>> handlerRef = new AtomicReference<>();
         when(k8sUtils.registerBatchJobListener(eq(namespace), eq(job.getMetadata().getName()), any()))
@@ -395,6 +286,7 @@ public class K8sJobMonitorTest {
     private static final class WatcherHarness {
 
         private JobInformerRegistration registration;
+        private CompletableFuture<Void> stopped;
         private ResourceEventHandler<Job> handler;
         private Thread thread;
     }

@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.plugin.task.api.utils;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -83,6 +84,7 @@ public class K8sJobInformerRegistry {
         while (true) {
             SharedInformerEntry entry = getOrCreate(key, client, namespace);
             Job snapshot;
+            CompletableFuture<Void> stopped;
             synchronized (entry) {
                 if (entry.closed) {
                     continue;
@@ -91,10 +93,12 @@ public class K8sJobInformerRegistry {
                 if (previous != null) {
                     throw new TaskException("job listener already registered: " + namespace + "/" + jobName);
                 }
+                stopped = new CompletableFuture<>();
+                entry.stoppedFutures.put(jobName, stopped);
                 snapshot = entry.find(namespace, jobName);
             }
             replay(handler, snapshot);
-            return registration(key, entry, jobName, handler);
+            return registration(key, entry, jobName, handler, stopped);
         }
     }
 
@@ -174,7 +178,8 @@ public class K8sJobInformerRegistry {
     private JobInformerRegistration registration(InformerKey key,
                                                  SharedInformerEntry entry,
                                                  String jobName,
-                                                 ResourceEventHandler<Job> handler) {
+                                                 ResourceEventHandler<Job> handler,
+                                                 CompletableFuture<Void> stopped) {
         return new JobInformerRegistration() {
 
             private final AtomicBoolean closed = new AtomicBoolean();
@@ -182,6 +187,11 @@ public class K8sJobInformerRegistry {
             @Override
             public CompletableFuture<Void> started() {
                 return entry.startFuture;
+            }
+
+            @Override
+            public CompletableFuture<Void> stopped() {
+                return stopped;
             }
 
             @Override
@@ -199,6 +209,7 @@ public class K8sJobInformerRegistry {
                             ResourceEventHandler<Job> handler) {
         synchronized (entry) {
             entry.handlers.remove(jobName, handler);
+            entry.stoppedFutures.remove(jobName);
             if (entry.handlers.isEmpty() && !entry.closed) {
                 entry.closeInformer();
                 entries.remove(key, entry);
@@ -233,6 +244,11 @@ public class K8sJobInformerRegistry {
     public interface JobInformerRegistration extends AutoCloseable {
 
         CompletableFuture<Void> started();
+
+        /**
+         * Completes exceptionally when the shared informer stops while this listener is still registered.
+         */
+        CompletableFuture<Void> stopped();
 
         @Override
         void close();
@@ -270,6 +286,7 @@ public class K8sJobInformerRegistry {
 
         private final SharedIndexInformer<Job> informer;
         private final ConcurrentMap<String, ResourceEventHandler<Job>> handlers = new ConcurrentHashMap<>();
+        private final ConcurrentMap<String, CompletableFuture<Void>> stoppedFutures = new ConcurrentHashMap<>();
         private final ResourceEventHandler<Job> dispatcher = new ResourceEventHandler<Job>() {
 
             @Override
@@ -356,10 +373,16 @@ public class K8sJobInformerRegistry {
                 return;
             }
             closed = true;
+            List<CompletableFuture<Void>> pending = new ArrayList<>(stoppedFutures.values());
+            stoppedFutures.clear();
             try {
                 informer.stop();
             } catch (Exception e) {
                 log.warn("failed to stop shared job informer: {}", e.getMessage());
+            }
+            TaskException stopped = new TaskException("shared job informer stopped");
+            for (CompletableFuture<Void> future : pending) {
+                future.completeExceptionally(stopped);
             }
         }
     }

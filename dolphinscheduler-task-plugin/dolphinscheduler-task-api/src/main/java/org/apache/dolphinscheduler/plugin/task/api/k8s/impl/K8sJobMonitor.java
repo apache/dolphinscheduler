@@ -20,7 +20,6 @@ package org.apache.dolphinscheduler.plugin.task.api.k8s.impl;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.EXIT_CODE_FAILURE;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.EXIT_CODE_SUCCESS;
 
-import org.apache.dolphinscheduler.common.thread.ThreadUtils;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
@@ -31,10 +30,8 @@ import org.apache.dolphinscheduler.plugin.task.api.utils.K8sUtils;
 import org.apache.dolphinscheduler.plugin.task.api.utils.LogUtils;
 
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import lombok.extern.slf4j.Slf4j;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
@@ -44,32 +41,18 @@ import io.fabric8.kubernetes.client.informers.ResourceEventHandler;
 /**
  * Monitors a submitted Kubernetes Batch Job until it reaches a terminal state.
  * Each task registers a per-job listener on a shared namespace Job informer. Registration replays the Job currently
- * in the informer store. A periodic GET is the safety net when an event is missed. Every success or failure is
- * published once, so a later callback cannot overwrite it.
+ * in the informer store. If that informer stops, the task fails instead of waiting for a later delete event.
+ * Every success or failure is published once, so a later callback cannot overwrite it.
  */
 @Slf4j
 public class K8sJobMonitor {
 
-    static final long DEFAULT_POLL_INTERVAL_SECONDS = 30L;
-    static final int DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES = 3;
-
     private final K8sUtils k8sUtils;
     private final TaskExecutionContext taskRequest;
-    private final long pollIntervalSeconds;
-    private final int maxConsecutivePollFailures;
 
     public K8sJobMonitor(K8sUtils k8sUtils, TaskExecutionContext taskRequest) {
-        this(k8sUtils, taskRequest, DEFAULT_POLL_INTERVAL_SECONDS, DEFAULT_MAX_CONSECUTIVE_POLL_FAILURES);
-    }
-
-    K8sJobMonitor(K8sUtils k8sUtils,
-                  TaskExecutionContext taskRequest,
-                  long pollIntervalSeconds,
-                  int maxConsecutivePollFailures) {
         this.k8sUtils = k8sUtils;
         this.taskRequest = taskRequest;
-        this.pollIntervalSeconds = pollIntervalSeconds;
-        this.maxConsecutivePollFailures = maxConsecutivePollFailures;
     }
 
     public void monitorUntilTerminal(Job job, TaskResponse taskResponse) {
@@ -78,21 +61,14 @@ public class K8sJobMonitor {
         final CountDownLatch countDownLatch = new CountDownLatch(1);
         final AtomicBoolean completed = new AtomicBoolean(false);
         K8sJobInformerRegistry.JobInformerRegistration registration = null;
-        ScheduledExecutorService jobStatusPoller = null;
         try {
             registration = k8sUtils.registerBatchJobListener(namespace, jobName,
                     createBatchJobEventHandler(taskResponse, countDownLatch, completed));
-            registration.started().whenComplete((ignored, error) -> {
-                if (error != null) {
-                    withTaskLogContext(() -> {
-                        log.error("[K8sJobMonitor-{}] fail in k8s: {}", jobName, error.getMessage(), error);
-                        completeOnce(completed, countDownLatch, taskResponse, EXIT_CODE_FAILURE, jobName);
-                    });
-                }
-            });
-            AtomicInteger consecutivePollFailures = new AtomicInteger(0);
-            jobStatusPoller = startJobStatusPoller(jobName, namespace, taskResponse, countDownLatch, completed,
-                    consecutivePollFailures);
+            final K8sJobInformerRegistry.JobInformerRegistration registered = registration;
+            registered.started().whenComplete((ignored, error) -> failOnInformerLoss(error, jobName, taskResponse,
+                    countDownLatch, completed));
+            registered.stopped().whenComplete((ignored, error) -> failOnInformerLoss(error, jobName, taskResponse,
+                    countDownLatch, completed));
             awaitJobCompletion(countDownLatch);
         } catch (InterruptedException e) {
             log.error("job failed in k8s: {}", e.getMessage(), e);
@@ -102,62 +78,23 @@ public class K8sJobMonitor {
             log.error("job failed in k8s: {}", e.getMessage(), e);
             completeOnce(completed, countDownLatch, taskResponse, EXIT_CODE_FAILURE, jobName);
         } finally {
-            if (jobStatusPoller != null) {
-                jobStatusPoller.shutdownNow();
-            }
             if (registration != null) {
                 registration.close();
             }
         }
     }
 
-    private ScheduledExecutorService startJobStatusPoller(String jobName,
-                                                          String namespace,
-                                                          TaskResponse taskResponse,
-                                                          CountDownLatch countDownLatch,
-                                                          AtomicBoolean completed,
-                                                          AtomicInteger consecutivePollFailures) {
-        ScheduledExecutorService jobStatusPoller = ThreadUtils.newSingleDaemonScheduledExecutorService(
-                "K8sJobStatusPoller-" + jobName);
-        jobStatusPoller.scheduleAtFixedRate(
-                () -> pollBatchJobStatus(jobName, namespace, taskResponse, countDownLatch, completed,
-                        consecutivePollFailures),
-                pollIntervalSeconds,
-                pollIntervalSeconds,
-                TimeUnit.SECONDS);
-        return jobStatusPoller;
-    }
-
-    private void pollBatchJobStatus(String jobName,
-                                    String namespace,
+    private void failOnInformerLoss(Throwable error,
+                                    String jobName,
                                     TaskResponse taskResponse,
                                     CountDownLatch countDownLatch,
-                                    AtomicBoolean completed,
-                                    AtomicInteger consecutivePollFailures) {
-        if (completed.get()) {
+                                    AtomicBoolean completed) {
+        if (error == null) {
             return;
         }
         withTaskLogContext(() -> {
-            try {
-                log.info("[K8sJobMonitor-{}] polling job status via GET", jobName);
-                Job polledJob = k8sUtils.getJob(jobName, namespace);
-                if (polledJob == null) {
-                    log.error("[K8sJobMonitor-{}] job not found during status polling", jobName);
-                    completeOnce(completed, countDownLatch, taskResponse, EXIT_CODE_FAILURE, jobName);
-                    return;
-                }
-                // Only a GET that returned a Job object is a successful request. A null status is still running.
-                consecutivePollFailures.set(0);
-                handleBatchJobTerminalStatus(polledJob, taskResponse, countDownLatch, completed);
-            } catch (Exception e) {
-                int failures = consecutivePollFailures.incrementAndGet();
-                log.warn("[K8sJobMonitor-{}] failed to poll job status ({}/{}): {}",
-                        jobName, failures, maxConsecutivePollFailures, e.getMessage());
-                if (failures >= maxConsecutivePollFailures) {
-                    log.error("[K8sJobMonitor-{}] fail in k8s: exceeded consecutive poll failure limit", jobName);
-                    completeOnce(completed, countDownLatch, taskResponse, EXIT_CODE_FAILURE, jobName);
-                }
-            }
+            log.error("[K8sJobMonitor-{}] fail in k8s: {}", jobName, error.getMessage(), error);
+            completeOnce(completed, countDownLatch, taskResponse, EXIT_CODE_FAILURE, jobName);
         });
     }
 

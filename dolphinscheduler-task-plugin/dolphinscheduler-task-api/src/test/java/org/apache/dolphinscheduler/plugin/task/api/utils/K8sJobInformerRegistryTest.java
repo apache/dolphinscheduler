@@ -291,6 +291,7 @@ public class K8sJobInformerRegistryTest {
         startFuture.completeExceptionally(new RuntimeException("watch dropped"));
         assertEquals(0, registry.size());
         assertTrue(registration.started().isCompletedExceptionally());
+        assertTrue(registration.stopped().isCompletedExceptionally());
 
         JobInformerRegistration replacement =
                 registry.register(client, "ns", "job-b", countingHandler(new AtomicInteger()));
