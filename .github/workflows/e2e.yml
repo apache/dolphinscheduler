@@ -68,8 +68,9 @@ jobs:
         uses: ./.github/actions/sanity-check
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Cache local Maven repository
-        uses: actions/cache@v5
+      - name: Restore local Maven repository
+        id: maven-cache
+        uses: actions/cache/restore@v5
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}-e2e
@@ -82,6 +83,12 @@ jobs:
           -Pdocker,staging \
           -Ddocker.tag=ci \
           -Danalyze.skip=true
+      - name: Save local Maven repository
+        if: github.event_name != 'pull_request' && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}-e2e
       - name: Export Docker Images
         run: |
           docker save apache/dolphinscheduler-standalone-server:ci -o /tmp/standalone-image.tar \
@@ -167,8 +174,8 @@ jobs:
           distribution: 'temurin'
       - name: Collect Workflow Metrics
         uses: ./.github/actions/actions-workflow-metrics
-      - name: Cache local Maven repository
-        uses: actions/cache@v5
+      - name: Restore local Maven repository
+        uses: actions/cache/restore@v5
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}-e2e

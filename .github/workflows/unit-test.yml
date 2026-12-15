@@ -128,7 +128,8 @@ jobs:
         with:
           path: ~/.m2/wrapper
           key: ${{ runner.os }}-mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
-      - uses: actions/cache@v5
+      - name: Restore local Maven repository
+        uses: actions/cache/restore@v5
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}-backend
