@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.dolphinscheduler.server.master.cluster.loadbalancer.WorkerLoadBalancerConfigurationProperties;
 import org.apache.dolphinscheduler.server.master.cluster.loadbalancer.WorkerLoadBalancerType;
+import org.apache.dolphinscheduler.server.master.engine.executor.plugin.switchtask.SwitchSandboxConfig;
 
 import java.time.Duration;
 
@@ -46,7 +47,7 @@ public class MasterConfigTest {
 
     @Test
     public void switchSandboxDefaults() {
-        LogicTaskConfig.SwitchSandboxConfig sandbox = new LogicTaskConfig().getSwitchSandbox();
+        SwitchSandboxConfig sandbox = new LogicTaskConfig().getSwitchSandbox();
         assertEquals(Duration.ofMillis(500), sandbox.getMaxCpuTime());
         assertEquals(DataSize.ofMegabytes(32), sandbox.getMaxMemory());
         assertEquals(Duration.ofSeconds(30), sandbox.getLockTimeout());
@@ -54,7 +55,7 @@ public class MasterConfigTest {
 
     @Test
     public void switchSandboxOverrides() {
-        LogicTaskConfig.SwitchSandboxConfig sandbox = masterConfig.getLogicTaskConfig().getSwitchSandbox();
+        SwitchSandboxConfig sandbox = masterConfig.getLogicTaskConfig().getSwitchSandbox();
         assertEquals(Duration.ofMillis(750), sandbox.getMaxCpuTime());
         assertEquals(DataSize.ofMegabytes(16), sandbox.getMaxMemory());
         assertEquals(Duration.ofSeconds(5), sandbox.getLockTimeout());
@@ -63,7 +64,7 @@ public class MasterConfigTest {
     @Test
     public void rejectInvalidSwitchSandboxLimits() {
         MasterConfig config = new MasterConfig();
-        LogicTaskConfig.SwitchSandboxConfig sandbox = config.getLogicTaskConfig().getSwitchSandbox();
+        SwitchSandboxConfig sandbox = config.getLogicTaskConfig().getSwitchSandbox();
         sandbox.setMaxCpuTime(Duration.ofNanos(1));
         sandbox.setMaxMemory(DataSize.ofBytes(0));
         sandbox.setLockTimeout(Duration.ofSeconds(-1));

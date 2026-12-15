@@ -17,15 +17,12 @@
 
 package org.apache.dolphinscheduler.server.master.config;
 
-import java.time.Duration;
+import org.apache.dolphinscheduler.server.master.engine.executor.plugin.switchtask.SwitchSandboxConfig;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
-import org.springframework.util.unit.DataSize;
-import org.springframework.validation.Errors;
 
 @Data
 @Builder
@@ -38,24 +35,4 @@ public class LogicTaskConfig {
 
     @Builder.Default
     private SwitchSandboxConfig switchSandbox = new SwitchSandboxConfig();
-
-    @Data
-    public static class SwitchSandboxConfig {
-
-        private Duration maxCpuTime = Duration.ofMillis(500);
-        private DataSize maxMemory = DataSize.ofMegabytes(32);
-        private Duration lockTimeout = Duration.ofSeconds(30);
-
-        public void validate(Errors errors) {
-            if (maxCpuTime.toMillis() <= 0) {
-                errors.rejectValue("logicTaskConfig.switchSandbox.maxCpuTime", null, "must be at least 1ms");
-            }
-            if (maxMemory.toBytes() <= 0) {
-                errors.rejectValue("logicTaskConfig.switchSandbox.maxMemory", null, "must be positive");
-            }
-            if (lockTimeout.toMillis() <= 0) {
-                errors.rejectValue("logicTaskConfig.switchSandbox.lockTimeout", null, "must be at least 1ms");
-            }
-        }
-    }
 }

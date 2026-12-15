@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.server.master.engine.executor.plugin.switchtask;
 
 import org.apache.dolphinscheduler.common.thread.ThreadUtils;
-import org.apache.dolphinscheduler.server.master.config.LogicTaskConfig.SwitchSandboxConfig;
 import org.apache.dolphinscheduler.server.master.config.MasterConfig;
 import org.apache.dolphinscheduler.server.master.utils.SwitchTaskUtils;
 
