@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service;
 
+import org.apache.dolphinscheduler.api.AssertionsHelper;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.impl.ProjectPreferenceServiceImpl;
@@ -29,6 +30,7 @@ import org.apache.dolphinscheduler.dao.entity.ProjectPreference;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.mapper.ProjectPreferenceMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
+import org.apache.dolphinscheduler.dao.repository.ProjectPreferenceDao;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -55,6 +57,9 @@ public class ProjectPreferenceServiceTest {
 
     @Mock
     private ProjectServiceImpl projectService;
+
+    @Mock
+    private ProjectPreferenceDao projectPreferenceDao;
 
     protected final static long projectCode = 1L;
 
@@ -104,27 +109,39 @@ public class ProjectPreferenceServiceTest {
     @Test
     public void testQueryProjectPreferenceByProjectCode() {
         User loginUser = getGeneralUser();
+        Project project = getProject(projectCode);
+        ProjectPreference projectPreference = getProjectPreference();
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        Mockito.when(projectPreferenceDao.queryByProjectCode(projectCode)).thenReturn(projectPreference);
 
-        // no permission
+        Assertions.assertSame(projectPreference,
+                projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, projectCode));
+        Mockito.verify(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
+        Mockito.verify(projectPreferenceDao).queryByProjectCode(projectCode);
+    }
+
+    @Test
+    public void testQueryProjectPreferenceByProjectCodeWhenUnconfigured() {
+        User loginUser = getGeneralUser();
+        long unconfiguredProjectCode = 2L;
+        Mockito.when(projectDao.queryByCode(unconfiguredProjectCode)).thenReturn(getProject(unconfiguredProjectCode));
+
+        Assertions.assertNull(
+                projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, unconfiguredProjectCode));
+        Mockito.verify(projectPreferenceDao).queryByProjectCode(unconfiguredProjectCode);
+    }
+
+    @Test
+    public void testQueryProjectPreferenceByProjectCodeWithoutViewPermission() {
+        User loginUser = getGeneralUser();
+        Project project = getProject(projectCode);
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(project);
         Mockito.doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM))
-                .when(projectService)
-                .checkProjectPermission(Mockito.any(), Mockito.<Project>any(), Mockito.eq(ProjectPermission.VIEW));
-        Assertions.assertThrows(ServiceException.class,
+                .when(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
+
+        AssertionsHelper.assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
                 () -> projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, projectCode));
-
-        // PROJECT_PARAMETER_NOT_EXISTS
-        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(getProject(projectCode));
-        Mockito.doNothing().when(projectService).checkProjectPermission(Mockito.any(), Mockito.<Project>any(),
-                Mockito.eq(ProjectPermission.VIEW));
-
-        Mockito.when(projectPreferenceMapper.selectOne(Mockito.any())).thenReturn(null);
-        Result result = projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, projectCode);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
-
-        // SUCCESS
-        Mockito.when(projectPreferenceMapper.selectOne(Mockito.any())).thenReturn(getProjectPreference());
-        result = projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, projectCode);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
+        Mockito.verifyNoInteractions(projectPreferenceDao, projectPreferenceMapper);
     }
 
     @Test
