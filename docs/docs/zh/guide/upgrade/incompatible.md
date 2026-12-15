@@ -102,6 +102,8 @@
 
 * API 新增节点身份注册，并通过 `api.rpc-port`（默认 `12346`）提供元数据 RPC。需允许 API 实例之间访问该内部端口；如果端口已被占用，请修改配置。API HTTP 端口不变。原 Master、Worker、DB 监控地址跳转至集群总览，独立 DB 菜单入口移除。
 
+* Switch 现在会自动转义字符串参数值中的双引号。升级后，如果你曾专门为 Switch 在双引号前添加反斜杠，请在参数值输入框中改用原文，例如将 `ACME \"Books\"` 改为 `ACME "Books"`。请保留数据本身的反斜杠和 JSON 格式要求的转义。([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
+
 ### 项目权限模型
 
 完整的操作权限、项目资源授权、跨项目校验及撤权生效边界见[安全中心（权限系统）](../security/security.md#授予权限)。
