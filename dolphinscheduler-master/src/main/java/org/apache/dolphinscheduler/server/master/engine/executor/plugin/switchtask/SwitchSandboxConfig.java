@@ -27,9 +27,8 @@ import org.springframework.validation.Errors;
 @Data
 public class SwitchSandboxConfig {
 
-    private Duration maxCpuTime = Duration.ofMillis(500);
+    private Duration maxCpuTime = Duration.ofSeconds(1);
     private DataSize maxMemory = DataSize.ofMegabytes(32);
-    private Duration lockTimeout = Duration.ofSeconds(30);
 
     public void validate(Errors errors) {
         if (maxCpuTime.toMillis() <= 0) {
@@ -37,9 +36,6 @@ public class SwitchSandboxConfig {
         }
         if (maxMemory.toBytes() <= 0) {
             errors.rejectValue("logicTaskConfig.switchSandbox.maxMemory", null, "must be positive");
-        }
-        if (lockTimeout.toMillis() <= 0) {
-            errors.rejectValue("logicTaskConfig.switchSandbox.lockTimeout", null, "must be at least 1ms");
         }
     }
 }

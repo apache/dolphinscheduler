@@ -100,10 +100,8 @@ master:
     # task-executor-thread-count: 10
     switch-sandbox:
       # CPU time and approximate memory allocation per Switch expression.
-      max-cpu-time: 500ms
+      max-cpu-time: 1s
       max-memory: 32MB
-      # Maximum time to wait for the shared sandbox.
-      lock-timeout: 30s
   # Interval between failover-mark checks; heartbeat data is built on RPC requests.
   max-heartbeat-interval: 10s
   # Interval for fetching heartbeat data from other services over RPC.

@@ -37,8 +37,7 @@ import org.springframework.validation.BeanPropertyBindingResult;
 @AutoConfigureMockMvc
 @SpringBootTest(classes = MasterConfig.class, properties = {
         "master.logic-task-config.switch-sandbox.max-cpu-time=750ms",
-        "master.logic-task-config.switch-sandbox.max-memory=16MB",
-        "master.logic-task-config.switch-sandbox.lock-timeout=5s"
+        "master.logic-task-config.switch-sandbox.max-memory=16MB"
 })
 public class MasterConfigTest {
 
@@ -48,9 +47,8 @@ public class MasterConfigTest {
     @Test
     public void switchSandboxDefaults() {
         SwitchSandboxConfig sandbox = new LogicTaskConfig().getSwitchSandbox();
-        assertEquals(Duration.ofMillis(500), sandbox.getMaxCpuTime());
+        assertEquals(Duration.ofSeconds(1), sandbox.getMaxCpuTime());
         assertEquals(DataSize.ofMegabytes(32), sandbox.getMaxMemory());
-        assertEquals(Duration.ofSeconds(30), sandbox.getLockTimeout());
     }
 
     @Test
@@ -58,7 +56,6 @@ public class MasterConfigTest {
         SwitchSandboxConfig sandbox = masterConfig.getLogicTaskConfig().getSwitchSandbox();
         assertEquals(Duration.ofMillis(750), sandbox.getMaxCpuTime());
         assertEquals(DataSize.ofMegabytes(16), sandbox.getMaxMemory());
-        assertEquals(Duration.ofSeconds(5), sandbox.getLockTimeout());
     }
 
     @Test
@@ -67,12 +64,10 @@ public class MasterConfigTest {
         SwitchSandboxConfig sandbox = config.getLogicTaskConfig().getSwitchSandbox();
         sandbox.setMaxCpuTime(Duration.ofNanos(1));
         sandbox.setMaxMemory(DataSize.ofBytes(0));
-        sandbox.setLockTimeout(Duration.ofSeconds(-1));
         BeanPropertyBindingResult errors = new BeanPropertyBindingResult(config, "master");
         config.validate(config, errors);
         assertTrue(errors.hasFieldErrors("logicTaskConfig.switchSandbox.maxCpuTime"));
         assertTrue(errors.hasFieldErrors("logicTaskConfig.switchSandbox.maxMemory"));
-        assertTrue(errors.hasFieldErrors("logicTaskConfig.switchSandbox.lockTimeout"));
     }
 
     @Test

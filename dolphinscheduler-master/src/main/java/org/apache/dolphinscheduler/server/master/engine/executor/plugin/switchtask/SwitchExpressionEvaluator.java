@@ -43,11 +43,9 @@ public class SwitchExpressionEvaluator {
 
     private final NashornSandbox sandbox = NashornSandboxes.create();
     private final ReentrantLock sandboxLock = new ReentrantLock(true);
-    private final long lockTimeoutMillis;
 
     public SwitchExpressionEvaluator(MasterConfig masterConfig) {
         SwitchSandboxConfig config = masterConfig.getLogicTaskConfig().getSwitchSandbox();
-        lockTimeoutMillis = config.getLockTimeout().toMillis();
         // Load the built-in polyfill before applying per-expression limits.
         try {
             sandbox.eval(SwitchTaskUtils.NASHORN_POLYFILL_ARRAY_PROTOTYPE_INCLUDES);
@@ -63,9 +61,7 @@ public class SwitchExpressionEvaluator {
     public boolean evaluate(String expression) throws ScriptException {
         // Nashorn prepares scripts on the caller thread before submitting them to the executor.
         try {
-            if (!sandboxLock.tryLock(lockTimeoutMillis, TimeUnit.MILLISECONDS)) {
-                throw new RejectedExecutionException("Timed out waiting for the Switch sandbox");
-            }
+            sandboxLock.lockInterruptibly();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RejectedExecutionException("Interrupted while waiting for the Switch sandbox", e);
