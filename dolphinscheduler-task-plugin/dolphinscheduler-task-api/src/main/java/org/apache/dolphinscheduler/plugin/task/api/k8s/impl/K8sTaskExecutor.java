@@ -20,8 +20,7 @@ package org.apache.dolphinscheduler.plugin.task.api.k8s.impl;
 import static java.util.Collections.singletonList;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.API_VERSION;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.CPU;
-import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.DS_JOB_LABEL;
-import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.DS_JOB_LABEL_VALUE;
+import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.DS_WORKER_LABEL;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.EXIT_CODE_FAILURE;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.JOB_TTL_SECONDS;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.LAYER_LABEL;
@@ -111,8 +110,8 @@ public class K8sTaskExecutor extends AbstractK8sTaskExecutor {
         jobLabelMap.put(LAYER_LABEL, LAYER_LABEL_VALUE);
         jobLabelMap.put(NAME_LABEL, k8sJobName);
         jobLabelMap.putAll(labelMap);
-        // Applied last so a user label cannot drop the DolphinScheduler job marker.
-        jobLabelMap.put(DS_JOB_LABEL, DS_JOB_LABEL_VALUE);
+        // Applied last so a user label cannot replace the submitting worker.
+        jobLabelMap.put(DS_WORKER_LABEL, workerHostLabel(taskRequest.getHost()));
 
         Map<String, String> podLabelMap = new HashMap<>();
         podLabelMap.put(UNIQUE_LABEL_NAME, taskRequest.getTaskAppId());
@@ -328,6 +327,26 @@ public class K8sTaskExecutor extends AbstractK8sTaskExecutor {
         } finally {
             k8sUtils.releaseRetainedClient();
         }
+    }
+
+    /**
+     * Registry address is {@code host:port}. The label keeps the host only, matching the host field stored in the
+     * worker registry payload. IPv6 colons are replaced with {@code -} because a label value cannot contain {@code :}.
+     */
+    private static String workerHostLabel(String workerAddress) {
+        if (StringUtils.isEmpty(workerAddress)) {
+            throw new TaskException("worker host is empty, cannot label the job");
+        }
+        int portSeparator = workerAddress.lastIndexOf(':');
+        String host = portSeparator < 0 ? workerAddress : workerAddress.substring(0, portSeparator);
+        if (host.startsWith("[") && host.endsWith("]") && host.length() > 2) {
+            host = host.substring(1, host.length() - 1);
+        }
+        host = host.replace(':', '-');
+        if (StringUtils.isEmpty(host)) {
+            throw new TaskException("worker host is empty, cannot label the job");
+        }
+        return host;
     }
 
     public Job getJob() {
