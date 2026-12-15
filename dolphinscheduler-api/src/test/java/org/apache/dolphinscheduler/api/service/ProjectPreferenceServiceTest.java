@@ -30,27 +30,17 @@ import org.apache.dolphinscheduler.dao.entity.ProjectPreference;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.mapper.ProjectPreferenceMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
-
-import org.apache.ibatis.builder.MapperBuilderAssistant;
-
-import java.util.Map;
+import org.apache.dolphinscheduler.dao.repository.ProjectPreferenceDao;
 
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -68,16 +58,10 @@ public class ProjectPreferenceServiceTest {
     @Mock
     private ProjectServiceImpl projectService;
 
-    @Captor
-    private ArgumentCaptor<LambdaQueryWrapper<ProjectPreference>> preferenceQueryCaptor;
+    @Mock
+    private ProjectPreferenceDao projectPreferenceDao;
 
     protected final static long projectCode = 1L;
-
-    @BeforeAll
-    static void initializeProjectPreferenceTableInfo() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
-                ProjectPreference.class);
-    }
 
     @Test
     public void testUpdateProjectPreference() {
@@ -128,12 +112,12 @@ public class ProjectPreferenceServiceTest {
         Project project = getProject(projectCode);
         ProjectPreference projectPreference = getProjectPreference();
         Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(project);
-        Mockito.when(projectPreferenceMapper.selectOne(Mockito.any())).thenReturn(projectPreference);
+        Mockito.when(projectPreferenceDao.queryByProjectCode(projectCode)).thenReturn(projectPreference);
 
         Assertions.assertSame(projectPreference,
                 projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, projectCode));
         Mockito.verify(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
-        verifyPreferenceQuery(projectCode);
+        Mockito.verify(projectPreferenceDao).queryByProjectCode(projectCode);
     }
 
     @Test
@@ -144,7 +128,7 @@ public class ProjectPreferenceServiceTest {
 
         Assertions.assertNull(
                 projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, unconfiguredProjectCode));
-        verifyPreferenceQuery(unconfiguredProjectCode);
+        Mockito.verify(projectPreferenceDao).queryByProjectCode(unconfiguredProjectCode);
     }
 
     @Test
@@ -157,7 +141,7 @@ public class ProjectPreferenceServiceTest {
 
         AssertionsHelper.assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
                 () -> projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, projectCode));
-        Mockito.verifyNoInteractions(projectPreferenceMapper);
+        Mockito.verifyNoInteractions(projectPreferenceDao, projectPreferenceMapper);
     }
 
     @Test
@@ -186,18 +170,6 @@ public class ProjectPreferenceServiceTest {
         Mockito.when(projectPreferenceMapper.updateById(Mockito.any())).thenReturn(-1);
         result = projectPreferenceService.enableProjectPreference(loginUser, projectCode, 2);
         Assertions.assertEquals(Status.UPDATE_PROJECT_PREFERENCE_STATE_ERROR.getCode(), result.getCode());
-    }
-
-    private void verifyPreferenceQuery(long expectedProjectCode) {
-        Mockito.verify(projectPreferenceMapper).selectOne(preferenceQueryCaptor.capture());
-        LambdaQueryWrapper<ProjectPreference> query = preferenceQueryCaptor.getValue();
-        String sql = query.getSqlSegment();
-        Map<String, Object> bindings = query.getParamNameValuePairs();
-
-        Assertions.assertEquals(1, bindings.size());
-        Map.Entry<String, Object> binding = bindings.entrySet().iterator().next();
-        Assertions.assertEquals("(project_code = #{ew.paramNameValuePairs." + binding.getKey() + "})", sql);
-        Assertions.assertEquals(expectedProjectCode, binding.getValue());
     }
 
     private User getGeneralUser() {
