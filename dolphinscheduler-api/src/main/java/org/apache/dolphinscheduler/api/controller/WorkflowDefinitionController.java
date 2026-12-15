@@ -264,15 +264,14 @@ public class WorkflowDefinitionController extends BaseController {
                                                                                    @PathVariable(value = "code") long code) {
 
         checkPageParams(pageNo, pageSize);
-        Result<PageInfo<WorkflowDefinitionLog>> result = workflowDefinitionService.queryWorkflowDefinitionVersions(
+        PageInfo<WorkflowDefinitionLog> pageInfo = workflowDefinitionService.queryWorkflowDefinitionVersions(
                 loginUser, projectCode, pageNo, pageSize, code);
-        PageInfo<WorkflowDefinitionLog> pageInfo = result.getData();
         if (pageInfo != null && pageInfo.getTotalList() != null) {
             pageInfo.setTotalList(pageInfo.getTotalList().stream()
                     .map(log -> (WorkflowDefinitionLog) SensitivePropertyUtils.mask(log))
                     .collect(Collectors.toList()));
         }
-        return result;
+        return Result.success(pageInfo);
     }
 
     /**

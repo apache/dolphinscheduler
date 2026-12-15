@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service;
 
+import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -134,6 +135,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.Lists;
 
@@ -249,6 +251,72 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
         loginUser.setUserType(UserType.GENERAL_USER);
         loginUser.setUserName("admin");
         user = loginUser;
+    }
+
+    @Test
+    public void testQueryWorkflowDefinitionVersions() {
+        Project project = getProject(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        WorkflowDefinitionLog version = new WorkflowDefinitionLog();
+        version.setVersion(3);
+        Page<WorkflowDefinitionLog> page = new Page<>(2, 10);
+        page.setTotal(11);
+        page.setRecords(Collections.singletonList(version));
+        when(workflowDefinitionLogMapper.queryWorkflowDefinitionVersionsPaging(
+                Mockito.argThat(p -> p.getCurrent() == 2 && p.getSize() == 10), eq(processDefinitionCode),
+                eq(projectCode)))
+                        .thenReturn(page);
+
+        PageInfo<WorkflowDefinitionLog> result = workflowDefinitionService.queryWorkflowDefinitionVersions(
+                user, projectCode, 2, 10, processDefinitionCode);
+
+        verify(projectService).checkProjectPermission(user, project, ProjectPermission.VIEW);
+        Assertions.assertEquals(2, result.getCurrentPage());
+        Assertions.assertEquals(10, result.getPageSize());
+        Assertions.assertEquals(10, result.getPageNo());
+        Assertions.assertEquals(11, result.getTotal());
+        Assertions.assertEquals(2, result.getTotalPage());
+        Assertions.assertEquals(page.getRecords(), result.getTotalList());
+    }
+
+    @Test
+    public void testQueryWorkflowDefinitionVersionsEmpty() {
+        when(projectDao.queryByCode(projectCode)).thenReturn(getProject(projectCode));
+        when(workflowDefinitionLogMapper.queryWorkflowDefinitionVersionsPaging(any(), eq(processDefinitionCode),
+                eq(projectCode)))
+                        .thenReturn(new Page<>(1, 10));
+
+        PageInfo<WorkflowDefinitionLog> result = workflowDefinitionService.queryWorkflowDefinitionVersions(
+                user, projectCode, 1, 10, processDefinitionCode);
+
+        Assertions.assertEquals(0, result.getTotal());
+        Assertions.assertEquals(1, result.getTotalPage());
+        Assertions.assertTrue(result.getTotalList().isEmpty());
+    }
+
+    @Test
+    public void testQueryWorkflowDefinitionVersionsDenied() {
+        Project project = getProject(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), projectCode))
+                .when(projectService).checkProjectPermission(user, project, ProjectPermission.VIEW);
+
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
+                () -> workflowDefinitionService.queryWorkflowDefinitionVersions(user, projectCode, 2, 10,
+                        processDefinitionCode));
+        Mockito.verifyNoInteractions(workflowDefinitionLogMapper);
+    }
+
+    @Test
+    public void testQueryWorkflowDefinitionVersionsMissingProject() {
+        when(projectDao.queryByCode(projectCode)).thenReturn(null);
+        doThrow(new ServiceException(Status.PROJECT_NOT_EXIST))
+                .when(projectService).checkProjectPermission(user, null, ProjectPermission.VIEW);
+
+        assertThrowsServiceException(Status.PROJECT_NOT_EXIST,
+                () -> workflowDefinitionService.queryWorkflowDefinitionVersions(user, projectCode, 2, 10,
+                        processDefinitionCode));
+        Mockito.verifyNoInteractions(workflowDefinitionLogMapper);
     }
 
     @Test()
