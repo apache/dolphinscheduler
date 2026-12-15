@@ -67,7 +67,6 @@ public interface WorkflowInstanceService {
      * @param host              host
      * @param startDate         start time
      * @param endDate           end time
-     * @param otherParamsJson   otherParamsJson handle other params
      * @return workflow instance list
      */
     PageInfo<WorkflowInstanceSummaryVO> queryWorkflowInstanceList(User loginUser,
@@ -79,7 +78,6 @@ public interface WorkflowInstanceService {
                                                                   String executorName,
                                                                   WorkflowExecutionStatus stateType,
                                                                   String host,
-                                                                  String otherParamsJson,
                                                                   Integer pageNo,
                                                                   Integer pageSize);
 

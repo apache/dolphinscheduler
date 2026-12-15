@@ -260,7 +260,6 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
                                                                          String executorName,
                                                                          WorkflowExecutionStatus stateType,
                                                                          String host,
-                                                                         String otherParamsJson,
                                                                          Integer pageNo,
                                                                          Integer pageSize) {
         // check user access for project

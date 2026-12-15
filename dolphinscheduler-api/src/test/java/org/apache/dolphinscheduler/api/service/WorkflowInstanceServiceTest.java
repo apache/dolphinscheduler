@@ -427,7 +427,7 @@ public class WorkflowInstanceServiceTest {
 
         PageInfo<WorkflowInstanceSummaryVO> pageInfo = workflowInstanceService.queryWorkflowInstanceList(
                 loginUser, projectCode, 46L, startDate, endDate, "test", executor.getUserName(),
-                WorkflowExecutionStatus.SUCCESS, "192.168.xx.xx", "", 2, 10);
+                WorkflowExecutionStatus.SUCCESS, "192.168.xx.xx", 2, 10);
 
         verify(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.VIEW);
         Assertions.assertEquals(11, pageInfo.getTotal());
@@ -455,7 +455,7 @@ public class WorkflowInstanceServiceTest {
         when(usersService.queryUser(Collections.singletonList(42))).thenReturn(Collections.emptyList());
 
         PageInfo<WorkflowInstanceSummaryVO> pageInfo = workflowInstanceService.queryWorkflowInstanceList(
-                loginUser, 1L, 0L, "", "", "", "", null, null, "", 1, 10);
+                loginUser, 1L, 0L, "", "", "", "", null, null, 1, 10);
 
         Assertions.assertEquals(1, pageInfo.getTotal());
         Assertions.assertEquals(1, pageInfo.getTotalList().size());
@@ -467,7 +467,7 @@ public class WorkflowInstanceServiceTest {
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> workflowInstanceService.queryWorkflowInstanceList(
                         getAdminUser(), 1L, 46L, "20200101 00:00:00", "2020-01-02 00:00:00",
-                        "", "", null, null, "", 1, 10));
+                        "", "", null, null, 1, 10));
         Mockito.verifyNoInteractions(workflowInstanceDao);
     }
 
@@ -479,7 +479,7 @@ public class WorkflowInstanceServiceTest {
 
         assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
                 () -> workflowInstanceService.queryWorkflowInstanceList(
-                        loginUser, 1L, 46L, "", "", "", "", null, null, "", 1, 10));
+                        loginUser, 1L, 46L, "", "", "", "", null, null, 1, 10));
         Mockito.verifyNoInteractions(workflowInstanceDao);
     }
 

@@ -90,7 +90,6 @@ public class WorkflowInstanceController extends BaseController {
      * @param host host
      * @param startTime start time
      * @param endTime end time
-     * @param otherParamsJson otherParamsJson handle other params
      * @return workflow instance list
      */
     @Operation(summary = "queryWorkflowInstanceListPaging", description = "QUERY_WORKFLOW_INSTANCE_LIST_NOTES")
@@ -117,7 +116,6 @@ public class WorkflowInstanceController extends BaseController {
                                                                                  @RequestParam(value = "host", required = false) String host,
                                                                                  @RequestParam(value = "startDate", required = false) String startTime,
                                                                                  @RequestParam(value = "endDate", required = false) String endTime,
-                                                                                 @RequestParam(value = "otherParamsJson", required = false) String otherParamsJson,
                                                                                  @RequestParam("pageNo") Integer pageNo,
                                                                                  @RequestParam("pageSize") Integer pageSize) {
 
@@ -125,7 +123,7 @@ public class WorkflowInstanceController extends BaseController {
         searchVal = ParameterUtils.handleEscapes(searchVal);
         PageInfo<WorkflowInstanceSummaryVO> pageInfo =
                 workflowInstanceService.queryWorkflowInstanceList(loginUser, projectCode, workflowDefinitionCode,
-                        startTime, endTime, searchVal, executorName, stateType, host, otherParamsJson, pageNo,
+                        startTime, endTime, searchVal, executorName, stateType, host, pageNo,
                         pageSize);
         return Result.success(pageInfo);
     }

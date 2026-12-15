@@ -96,7 +96,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
                 .queryWorkflowInstanceList(Mockito.any(User.class), Mockito.eq(1113L), Mockito.eq(91L),
                         Mockito.eq("2019-12-15 00:00:00"), Mockito.eq("2019-12-16 00:00:00"), Mockito.eq("cxc////%"),
                         Mockito.isNull(), Mockito.eq(WorkflowExecutionStatus.SUCCESS), Mockito.eq("192.168.1.13"),
-                        Mockito.isNull(), Mockito.eq(2), Mockito.eq(10)))
+                        Mockito.eq(2), Mockito.eq(10)))
                 .thenReturn(pageInfo);
 
         MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
@@ -177,7 +177,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
     public void testQueryWorkflowInstanceListRejectsUserWithoutViewPermission() throws Exception {
         Mockito.when(workflowInstanceService.queryWorkflowInstanceList(
                 Mockito.any(User.class), Mockito.eq(1113L), Mockito.eq(0L), Mockito.isNull(), Mockito.isNull(),
-                Mockito.isNull(), Mockito.isNull(), Mockito.isNull(), Mockito.isNull(), Mockito.isNull(),
+                Mockito.isNull(), Mockito.isNull(), Mockito.isNull(), Mockito.isNull(),
                 Mockito.eq(1), Mockito.eq(10)))
                 .thenThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), 1113L));
 
