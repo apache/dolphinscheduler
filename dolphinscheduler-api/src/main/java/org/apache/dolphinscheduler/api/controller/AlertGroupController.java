@@ -225,19 +225,14 @@ public class AlertGroupController extends BaseController {
     })
     @GetMapping(value = "/verify-name")
     @ResponseStatus(HttpStatus.OK)
-    public Result verifyGroupName(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                  @RequestParam(value = "groupName") String groupName) {
+    public Result<Void> verifyGroupName(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                        @RequestParam(value = "groupName") String groupName) {
 
         boolean exist = alertGroupService.existGroupName(loginUser, groupName);
-        Result result = new Result();
         if (exist) {
             log.error("group {} has exist, can't create again.", groupName);
-            result.setCode(Status.ALERT_GROUP_EXIST.getCode());
-            result.setMsg(Status.ALERT_GROUP_EXIST.getMsg());
-        } else {
-            result.setCode(Status.SUCCESS.getCode());
-            result.setMsg(Status.SUCCESS.getMsg());
+            return Result.error(Status.ALERT_GROUP_EXIST);
         }
-        return result;
+        return Result.success();
     }
 }

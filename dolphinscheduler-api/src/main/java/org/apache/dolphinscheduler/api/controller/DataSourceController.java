@@ -32,7 +32,6 @@ import static org.apache.dolphinscheduler.api.enums.Status.VERIFY_DATASOURCE_NAM
 
 import org.apache.dolphinscheduler.api.audit.OperatorLog;
 import org.apache.dolphinscheduler.api.audit.enums.AuditType;
-import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.DataSourceService;
@@ -157,8 +156,8 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/{id:[0-9]+}")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_DATASOURCE_ERROR)
-    public Result<Object> queryDataSource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                          @PathVariable("id") int id) {
+    public Result<BaseDataSourceParamDTO> queryDataSource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                          @PathVariable("id") int id) {
         BaseDataSourceParamDTO dataSource = dataSourceService.queryDataSource(id, loginUser);
         return Result.success(dataSource);
     }
@@ -177,9 +176,9 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/list")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_DATASOURCE_ERROR)
-    public Result<Object> queryDataSourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                              @RequestParam("type") DbType type,
-                                              @RequestParam(value = "projectCode", required = false) Long projectCode) {
+    public Result<List<DataSource>> queryDataSourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                        @RequestParam("type") DbType type,
+                                                        @RequestParam(value = "projectCode", required = false) Long projectCode) {
         List<DataSource> datasourceList = dataSourceService.queryDataSourceList(loginUser, type.getCode(), projectCode);
         return Result.success(datasourceList);
     }
@@ -202,10 +201,10 @@ public class DataSourceController extends BaseController {
     @GetMapping()
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_DATASOURCE_ERROR)
-    public Result<Object> queryDataSourceListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                    @RequestParam(value = "searchVal", required = false) String searchVal,
-                                                    @RequestParam("pageNo") Integer pageNo,
-                                                    @RequestParam("pageSize") Integer pageSize) {
+    public Result<PageInfo<DataSource>> queryDataSourceListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                  @RequestParam(value = "searchVal", required = false) String searchVal,
+                                                                  @RequestParam("pageNo") Integer pageNo,
+                                                                  @RequestParam("pageSize") Integer pageSize) {
         checkPageParams(pageNo, pageSize);
         searchVal = ParameterUtils.handleEscapes(searchVal);
         PageInfo<DataSource> pageInfo =
@@ -305,9 +304,9 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/kerberos-startup-state")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(KERBEROS_STARTUP_STATE)
-    public Result<Object> getKerberosStartupState() {
+    public Result<Boolean> getKerberosStartupState() {
         // if upload resource is HDFS and kerberos startup is true , else false
-        return success(Status.SUCCESS.getMsg(), CommonUtils.getKerberosStartupState());
+        return Result.success(CommonUtils.getKerberosStartupState());
     }
 
     /**
@@ -326,10 +325,10 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/tables")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(GET_DATASOURCE_TABLES_ERROR)
-    public Result<Object> getTables(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                    @RequestParam("datasourceId") Integer datasourceId,
-                                    @RequestParam("database") String database,
-                                    @RequestParam(value = "projectCode", required = false) Long projectCode) {
+    public Result<List<ParamsOptions>> getTables(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                 @RequestParam("datasourceId") Integer datasourceId,
+                                                 @RequestParam("database") String database,
+                                                 @RequestParam(value = "projectCode", required = false) Long projectCode) {
         List<ParamsOptions> options = dataSourceService.getTables(loginUser, datasourceId, database, projectCode);
         return Result.success(options);
     }
@@ -352,11 +351,11 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/tableColumns")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(GET_DATASOURCE_TABLE_COLUMNS_ERROR)
-    public Result<Object> getTableColumns(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                          @RequestParam("datasourceId") Integer datasourceId,
-                                          @RequestParam("database") String database,
-                                          @RequestParam("tableName") String tableName,
-                                          @RequestParam(value = "projectCode", required = false) Long projectCode) {
+    public Result<List<ParamsOptions>> getTableColumns(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                       @RequestParam("datasourceId") Integer datasourceId,
+                                                       @RequestParam("database") String database,
+                                                       @RequestParam("tableName") String tableName,
+                                                       @RequestParam(value = "projectCode", required = false) Long projectCode) {
         List<ParamsOptions> options =
                 dataSourceService.getTableColumns(loginUser, datasourceId, database, tableName, projectCode);
         return Result.success(options);
@@ -376,9 +375,9 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/databases")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(GET_DATASOURCE_DATABASES_ERROR)
-    public Result<Object> getDatabases(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                       @RequestParam("datasourceId") Integer datasourceId,
-                                       @RequestParam(value = "projectCode", required = false) Long projectCode) {
+    public Result<List<ParamsOptions>> getDatabases(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                    @RequestParam("datasourceId") Integer datasourceId,
+                                                    @RequestParam(value = "projectCode", required = false) Long projectCode) {
         List<ParamsOptions> options = dataSourceService.getDatabases(loginUser, datasourceId, projectCode);
         return Result.success(options);
     }
