@@ -192,7 +192,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
     }
 
     @Test
-    public void executionChecksPublishedChildVersionsAndTerminatesCycles() {
+    public void executionRejectsCyclicSubworkflows() {
         WorkflowDefinition first = getWorkflowDefinition(SUB_WORKFLOW_CODE);
         first.setVersion(7);
         WorkflowDefinition second = getWorkflowDefinition(ANOTHER_SUB_WORKFLOW_CODE);
@@ -213,10 +213,14 @@ public class TaskSubWorkflowPermissionCheckerTest {
         Mockito.when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(ANOTHER_SUB_WORKFLOW_CODE, 8))
                 .thenReturn(Collections.singletonList(cycleReference));
 
-        taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser, Arrays.asList(
-                getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE), getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
-                getWorkflowDefinition(ROOT_WORKFLOW_CODE), "parent-workers", 10L, "parent-tenant", 20);
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser, Arrays.asList(
+                        getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE),
+                        getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
+                        getWorkflowDefinition(ROOT_WORKFLOW_CODE), "parent-workers", 10L, "parent-tenant", 20));
 
+        Assertions.assertEquals(Status.SUB_WORKFLOW_CYCLE_DETECTED.getCode(), exception.getCode());
+        Assertions.assertTrue(exception.getMessage().contains("42 -> 43 -> 42"));
         Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(SUB_WORKFLOW_CODE, 7);
         Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(ANOTHER_SUB_WORKFLOW_CODE, 8);
         Mockito.verifyNoMoreInteractions(taskDefinitionLogDao);
@@ -618,7 +622,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
     }
 
     @Test
-    void savingCyclicSubworkflowsChecksNestedDependenciesAndTerminates() {
+    void savingCyclicSubworkflowsChecksNestedDependenciesAndRejectsCycle() {
         WorkflowDefinition child = getWorkflowDefinition(SUB_WORKFLOW_CODE);
         child.setReleaseState(ReleaseState.OFFLINE);
         WorkflowDefinition grandchild = getWorkflowDefinition(ANOTHER_SUB_WORKFLOW_CODE);
@@ -645,8 +649,11 @@ public class TaskSubWorkflowPermissionCheckerTest {
         Mockito.when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(ANOTHER_SUB_WORKFLOW_CODE, 0))
                 .thenReturn(Collections.singletonList(cycle));
 
-        checkReferences("save", getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE));
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> checkReferences("save", getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)));
 
+        Assertions.assertEquals(Status.SUB_WORKFLOW_CYCLE_DETECTED.getCode(), exception.getCode());
+        Assertions.assertTrue(exception.getMessage().contains("42 -> 43 -> 42"));
         Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(SUB_WORKFLOW_CODE, 0);
         Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(ANOTHER_SUB_WORKFLOW_CODE, 0);
         Mockito.verifyNoMoreInteractions(taskDefinitionLogDao);
@@ -655,6 +662,55 @@ public class TaskSubWorkflowPermissionCheckerTest {
                 ProjectPermission.EXECUTE);
         Mockito.verifyNoMoreInteractions(projectService);
         Mockito.verifyNoInteractions(taskResourcePermissionChecker);
+    }
+
+    @Test
+    void pendingDefinitionRejectsDirectAndTransitiveSubworkflowCycles() {
+        WorkflowDefinition pending = getWorkflowDefinition(SUB_WORKFLOW_CODE);
+        TaskDefinition selfReference = getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE);
+        ServiceException directCycle = Assertions.assertThrows(ServiceException.class,
+                () -> taskSubWorkflowPermissionChecker.checkPermission(loginUser,
+                        Collections.singletonList(selfReference), pending));
+        Assertions.assertEquals(Status.SUB_WORKFLOW_CYCLE_DETECTED.getCode(), directCycle.getCode());
+        Mockito.verifyNoInteractions(workflowDefinitionDao, projectService, taskDefinitionLogDao);
+
+        WorkflowDefinition child = getWorkflowDefinition(ANOTHER_SUB_WORKFLOW_CODE);
+        Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(ANOTHER_SUB_WORKFLOW_CODE)))
+                .thenReturn(Collections.singletonList(child));
+        TaskDefinitionLog cycleReference = new TaskDefinitionLog();
+        cycleReference.setTaskType("SUB_WORKFLOW");
+        cycleReference.setTaskParams("{\"workflowDefinitionCode\":42}");
+        Mockito.when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(ANOTHER_SUB_WORKFLOW_CODE, 0))
+                .thenReturn(Collections.singletonList(cycleReference));
+
+        ServiceException transitiveCycle = Assertions.assertThrows(ServiceException.class,
+                () -> taskSubWorkflowPermissionChecker.checkPermission(loginUser,
+                        Collections.singletonList(getSubWorkflowTaskDefinition(ANOTHER_SUB_WORKFLOW_CODE)), pending));
+        Assertions.assertEquals(Status.SUB_WORKFLOW_CYCLE_DETECTED.getCode(), transitiveCycle.getCode());
+        Assertions.assertTrue(transitiveCycle.getMessage().contains("42 -> 43 -> 42"));
+    }
+
+    @Test
+    void sharedSubworkflowDiamondIsNotRejectedAsCycle() {
+        WorkflowDefinition firstChild = getWorkflowDefinition(ANOTHER_SUB_WORKFLOW_CODE);
+        WorkflowDefinition shared = getWorkflowDefinition(44L);
+        Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(ANOTHER_SUB_WORKFLOW_CODE)))
+                .thenReturn(Collections.singletonList(firstChild));
+        Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(44L)))
+                .thenReturn(Collections.singletonList(shared));
+        TaskDefinitionLog sharedReference = new TaskDefinitionLog();
+        sharedReference.setTaskType("SUB_WORKFLOW");
+        sharedReference.setTaskParams("{\"workflowDefinitionCode\":44}");
+        Mockito.when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(ANOTHER_SUB_WORKFLOW_CODE, 0))
+                .thenReturn(Collections.singletonList(sharedReference));
+        Mockito.when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(44L, 0))
+                .thenReturn(Collections.emptyList());
+
+        Assertions.assertDoesNotThrow(() -> taskSubWorkflowPermissionChecker.checkPermission(loginUser,
+                Arrays.asList(getSubWorkflowTaskDefinition(ANOTHER_SUB_WORKFLOW_CODE),
+                        getSubWorkflowTaskDefinition(44L))));
+
+        Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(44L, 0);
     }
 
     private void checkReferences(String operation, TaskDefinition task) {
