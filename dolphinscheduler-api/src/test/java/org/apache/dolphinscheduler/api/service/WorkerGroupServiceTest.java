@@ -29,10 +29,11 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
 import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.WorkerGroupServiceImpl;
-import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
+import org.apache.dolphinscheduler.common.enums.WorkerGroupSource;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.common.model.Server;
 import org.apache.dolphinscheduler.common.model.WorkerHeartBeat;
@@ -56,6 +57,7 @@ import org.apache.dolphinscheduler.registry.api.RegistryClient;
 import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -349,8 +351,53 @@ public class WorkerGroupServiceTest {
         loginUser.setUserType(UserType.ADMIN_USER);
         when(workerGroupDao.queryAllWorkerGroup()).thenReturn(java.util.Collections.singletonList(getWorkerGroup(1)));
 
-        Result result = workerGroupService.queryAllGroupPaging(loginUser, 1, 1, null);
-        Assertions.assertEquals(result.getCode(), Status.SUCCESS.getCode());
+        PageInfo<WorkerGroupPageDetail> page = workerGroupService.queryAllGroupPaging(loginUser, 1, 1, null);
+        Assertions.assertEquals(1, page.getTotal());
+        Assertions.assertEquals(1, page.getTotalList().size());
+        WorkerGroupPageDetail group = page.getTotalList().get(0);
+        Assertions.assertEquals(GROUP_NAME, group.getName());
+        Assertions.assertEquals(WorkerGroupSource.UI, group.getSource());
+        Assertions.assertFalse(group.isSystemDefault());
+    }
+
+    @Test
+    void configuredGroupsPrecedeFilteredUiPagesAndDoNotCountTowardsTotal() {
+        User admin = getLoginUser();
+        admin.setUserType(UserType.ADMIN_USER);
+        WorkerGroup other = getWorkerGroup(2);
+        other.setName("other");
+        when(workerGroupDao.queryAllWorkerGroup())
+                .thenReturn(Arrays.asList(getWorkerGroup(1), other, getWorkerGroup(3)));
+        Server server = new Server();
+        server.setHeartBeatInfo(JSONUtils.toJsonString(WorkerHeartBeat.builder().host("localhost").port(1234)
+                .startupTime(1).reportTime(100).workerGroup("analytics").build()));
+        when(monitorService.listServer(RegistryNodeType.WORKER)).thenReturn(Collections.singletonList(server));
+
+        PageInfo<WorkerGroupPageDetail> page = workerGroupService.queryAllGroupPaging(admin, 2, 1, "Worker");
+
+        Assertions.assertEquals(2, page.getTotal());
+        Assertions.assertEquals(2, page.getTotalPage());
+        Assertions.assertEquals(2, page.getCurrentPage());
+        Assertions.assertEquals(1, page.getPageSize());
+        Assertions.assertEquals(2, page.getTotalList().size());
+        WorkerGroupPageDetail configured = page.getTotalList().get(0);
+        Assertions.assertEquals("analytics", configured.getName());
+        Assertions.assertEquals(WorkerGroupSource.CONFIG, configured.getSource());
+        Assertions.assertTrue(configured.isSystemDefault());
+        Assertions.assertEquals(3, page.getTotalList().get(1).getId());
+
+        PageInfo<WorkerGroupPageDetail> pastEnd = workerGroupService.queryAllGroupPaging(admin, 3, 1, "Worker");
+        Assertions.assertEquals(2, pastEnd.getTotal());
+        Assertions.assertEquals(Collections.singletonList(configured), pastEnd.getTotalList());
+    }
+
+    @Test
+    void emptyWorkerGroupPageHasNoEntries() {
+        User admin = getLoginUser();
+        admin.setUserType(UserType.ADMIN_USER);
+        PageInfo<WorkerGroupPageDetail> page = workerGroupService.queryAllGroupPaging(admin, 1, 10, null);
+        Assertions.assertEquals(0, page.getTotal());
+        Assertions.assertTrue(page.getTotalList().isEmpty());
     }
 
     @Test
@@ -429,7 +476,7 @@ public class WorkerGroupServiceTest {
     public void workerGroupCatalogPagingRequiresAdministratorBeforeQueryingRegistry() {
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
                 () -> workerGroupService.queryAllGroupPaging(getLoginUser(), 1, 10, null));
-        Mockito.verifyNoInteractions(workerGroupDao, registryClient, resourcePermissionCheckService);
+        Mockito.verifyNoInteractions(workerGroupDao, monitorService, registryClient, resourcePermissionCheckService);
     }
 
     /**
