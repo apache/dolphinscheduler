@@ -313,22 +313,6 @@ public class ParameterUtils {
     }
 
     /**
-     * handle escapes
-     *
-     * @param inputString input string
-     * @return string filter escapes
-     * @deprecated Kept for plugin compatibility. Escape values only where the target format requires it.
-     */
-    @Deprecated
-    public static String handleEscapes(String inputString) {
-
-        if (!StringUtils.isEmpty(inputString)) {
-            return inputString.replace("%", "////%").replaceAll("[\n|\r\t]", "_");
-        }
-        return inputString;
-    }
-
-    /**
      * get parameters map
      *
      * @param definedParams definedParams
