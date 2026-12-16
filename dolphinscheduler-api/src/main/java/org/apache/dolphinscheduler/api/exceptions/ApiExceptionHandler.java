@@ -20,6 +20,8 @@ package org.apache.dolphinscheduler.api.exceptions;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.utils.Result;
 
+import org.apache.commons.lang3.StringUtils;
+
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.http.HttpStatus;
@@ -40,7 +42,8 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ServiceException.class)
     public ResponseEntity<Result<Object>> exceptionHandler(ServiceException e, HandlerMethod hm) {
-        log.error("{} Meet a ServiceException: {}", hm.getShortLogMessage(), e.getMessage());
+        log.error("{} Meet a ServiceException: {}", hm.getShortLogMessage(),
+                StringUtils.replaceChars(e.getMessage(), "\r\n", "__"));
         return ResponseEntity.status(resolveResponseStatus(hm))
                 .body(new Result<>(e.getCode(), e.getMessage()));
     }

@@ -290,10 +290,11 @@ public class UsersControllerTest extends AbstractControllerTest {
 
     @Test
     public void testRegisterUser() throws Exception {
+        String password = "pass%word|123";
         MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
         paramsMap.add("userName", "user_test");
-        paramsMap.add("userPassword", "123456qwe?");
-        paramsMap.add("repeatPassword", "123456qwe?");
+        paramsMap.add("userPassword", password);
+        paramsMap.add("repeatPassword", password);
         paramsMap.add("email", "12343534@qq.com");
 
         MvcResult mvcResult = mockMvc.perform(post("/users/register")
@@ -305,6 +306,7 @@ public class UsersControllerTest extends AbstractControllerTest {
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertNotNull(usersService.queryUser("user_test", password));
     }
 
     @Test
