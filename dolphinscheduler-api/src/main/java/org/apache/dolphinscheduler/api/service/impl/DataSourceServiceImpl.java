@@ -310,7 +310,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             ObjectNode storedParams = JSONUtils.parseObject(dataSource.getConnectionParams());
             connectionParam.setPassword(storedParams.path(Constants.PASSWORD).asText());
         }
-        checkConnection(dataSourceParam.getType(), connectionParam);
+        checkConnection(loginUser, dataSourceParam.getType(), connectionParam);
     }
 
     @Override

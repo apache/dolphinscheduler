@@ -101,6 +101,19 @@ public class PostgresDataSourceE2ETest {
     }
 
     @Test
+    @Order(25)
+    void testConnectionTestFailsWithWrongPassword() {
+        final DataSourcePage page = new DataSourcePage(browser);
+
+        // The edit form echoes the masked password: replacing it with a wrong one must make the
+        // connection test fail, which the axios response interceptor surfaces as an error message.
+        page.editDataSource(dataSourceName)
+                .inputPassword("wrong_password")
+                .testConnectionExpectingFailure()
+                .cancel();
+    }
+
+    @Test
     @Order(30)
     void testConnectionTestStillSucceedsAfterSavedEdit() {
         final DataSourcePage page = new DataSourcePage(browser);

@@ -234,7 +234,6 @@ public class DataSourceController extends BaseController {
         BaseDataSourceParamDTO dataSourceParam = DataSourceUtils.buildDatasourceParam(jsonStr);
         DataSourceUtils.checkDatasourceParam(dataSourceParam);
         ConnectionParam connectionParams = DataSourceUtils.buildConnectionParams(dataSourceParam);
-        dataSourceService.checkConnection(loginUser, dataSourceParam.getType(), connectionParams);
         dataSourceService.checkConnection(loginUser, dataSourceParam, connectionParams);
         return Result.success(true);
     }

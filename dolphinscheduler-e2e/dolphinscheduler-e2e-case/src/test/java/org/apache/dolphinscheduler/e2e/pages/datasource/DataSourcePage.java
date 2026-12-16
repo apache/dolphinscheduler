@@ -119,15 +119,49 @@ public class DataSourcePage extends NavBarPage implements NavBarPage.NavBarItem 
     public DataSourcePage testConnection() {
         // The edit form echoes the password masked by the query APIs, and the click is dropped by
         // form validation until the async queryById has filled the form.
-        WebDriverWaitFactory.createWebDriverWait(driver)
-                .until(ExpectedConditions.textToBePresentInElementValue(
-                        By.cssSelector(".dialog-create-data-source .input-password input"), "******"));
-        UiInteraction.click(driver, ".dialog-create-data-source .btn-test-connection");
-        // The success message is the only feedback of the connection test, a failed one shows nothing.
+        waitForMaskedPassword();
+        clickTestConnection();
         WebDriverWaitFactory.createWebDriverWait(driver, Duration.ofSeconds(30)).until(
                 ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".n-message--success-type")));
 
         return this;
+    }
+
+    public DataSourcePage testConnectionExpectingFailure() {
+        // Call it once the form is ready (after testConnection()'s implicit wait or inputPassword()).
+        clickTestConnection();
+        WebDriverWaitFactory.createWebDriverWait(driver, Duration.ofSeconds(30)).until(
+                ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".n-message--error-type")));
+
+        return this;
+    }
+
+    public DataSourcePage inputPassword(String password) {
+        waitForMaskedPassword();
+        final WebElement input =
+                driver.findElement(By.cssSelector(".dialog-create-data-source .input-password input"));
+        input.sendKeys(Keys.CONTROL + "a");
+        input.sendKeys(Keys.BACK_SPACE);
+        input.sendKeys(password);
+
+        return this;
+    }
+
+    private void waitForMaskedPassword() {
+        WebDriverWaitFactory.createWebDriverWait(driver)
+                .until(ExpectedConditions.textToBePresentInElementValue(
+                        By.cssSelector(".dialog-create-data-source .input-password input"), "******"));
+    }
+
+    private void clickTestConnection() {
+        // A message stays visible for a while after it is shown, so a success notification left over
+        // from an earlier connection test would satisfy the wait that follows this click even if the
+        // current request failed. Wait for previous notifications to disappear before clicking.
+        WebDriverWaitFactory.createWebDriverWait(driver).until(webDriver -> webDriver
+                .findElements(By.cssSelector(".n-message"))
+                .stream()
+                .noneMatch(WebElement::isDisplayed));
+        UiInteraction.click(driver, ".dialog-create-data-source .btn-test-connection");
     }
 
     public DataSourcePage submit() {
