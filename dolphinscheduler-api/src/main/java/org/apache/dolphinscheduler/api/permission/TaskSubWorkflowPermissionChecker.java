@@ -93,23 +93,10 @@ public class TaskSubWorkflowPermissionChecker {
         if (pendingDefinition != null && pendingDefinition.getCode() > 0) {
             visitingWorkflows.add(pendingDefinition.getCode());
         }
-        checkPermissionTasks(loginUser, taskDefinitions, pendingDefinition, taskRelations, visitedWorkflows,
-                visitingWorkflows, viewedProjects, executeCheckedProjects, true);
-    }
-
-    private void checkPermissionTasks(User loginUser,
-                                      Collection<? extends TaskDefinition> taskDefinitions,
-                                      WorkflowDefinition pendingDefinition,
-                                      Collection<? extends WorkflowTaskRelation> taskRelations,
-                                      Set<Long> visitedWorkflows,
-                                      Set<Long> visitingWorkflows,
-                                      Set<Long> viewedProjects,
-                                      Set<Long> executeCheckedProjects,
-                                      boolean checkSubWorkflowExecute) {
         checkDependentReferences(loginUser, taskDefinitions, viewedProjects, pendingDefinition, taskRelations);
         for (Long subWorkflowCode : querySubWorkflowCodes(taskDefinitions)) {
             checkSubWorkflowPermission(loginUser, subWorkflowCode, visitedWorkflows, visitingWorkflows,
-                    viewedProjects, executeCheckedProjects, checkSubWorkflowExecute);
+                    viewedProjects, executeCheckedProjects, true);
         }
     }
 
@@ -123,6 +110,9 @@ public class TaskSubWorkflowPermissionChecker {
         if (visitingWorkflows.contains(subWorkflowCode)) {
             throw subWorkflowCycleException(visitingWorkflows, subWorkflowCode);
         }
+        if (!visitedWorkflows.add(subWorkflowCode)) {
+            return;
+        }
         WorkflowDefinition subWorkflow = querySubWorkflowDefinition(loginUser, subWorkflowCode);
         if (checkSubWorkflowExecute && executeCheckedProjects.add(subWorkflow.getProjectCode())) {
             try {
@@ -133,15 +123,15 @@ public class TaskSubWorkflowPermissionChecker {
                 throw new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION);
             }
         }
-        if (!visitedWorkflows.add(subWorkflowCode)) {
-            return;
-        }
         visitingWorkflows.add(subWorkflowCode);
         try {
             List<TaskDefinitionLog> tasks = taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(
                     subWorkflow.getCode(), subWorkflow.getVersion());
-            checkPermissionTasks(loginUser, tasks, null, null, visitedWorkflows, visitingWorkflows, viewedProjects,
-                    executeCheckedProjects, false);
+            checkDependentReferences(loginUser, tasks, viewedProjects, null, null);
+            for (Long childCode : querySubWorkflowCodes(tasks)) {
+                checkSubWorkflowPermission(loginUser, childCode, visitedWorkflows, visitingWorkflows,
+                        viewedProjects, executeCheckedProjects, false);
+            }
         } finally {
             visitingWorkflows.remove(subWorkflowCode);
         }
@@ -175,24 +165,7 @@ public class TaskSubWorkflowPermissionChecker {
         if (workflowDefinition != null && workflowDefinition.getCode() > 0) {
             visitingWorkflows.add(workflowDefinition.getCode());
         }
-        checkResourceTasks(loginUser, taskDefinitions, workflowDefinition, workerGroup, environmentCode, tenantCode,
-                warningGroupId, requireOnline, visitedWorkflows, visitingWorkflows, viewedProjects,
-                executeCheckedProjects);
-    }
-
-    private void checkResourceTasks(User loginUser,
-                                    Collection<? extends TaskDefinition> taskDefinitions,
-                                    WorkflowDefinition pendingDefinition,
-                                    String workerGroup,
-                                    Long environmentCode,
-                                    String tenantCode,
-                                    Integer warningGroupId,
-                                    boolean requireOnline,
-                                    Set<Long> visitedWorkflows,
-                                    Set<Long> visitingWorkflows,
-                                    Set<Long> viewedProjects,
-                                    Set<Long> executeCheckedProjects) {
-        checkDependentReferences(loginUser, taskDefinitions, viewedProjects, pendingDefinition, null);
+        checkDependentReferences(loginUser, taskDefinitions, viewedProjects, workflowDefinition, null);
         for (Long subWorkflowCode : querySubWorkflowCodes(taskDefinitions)) {
             checkSubWorkflowResource(loginUser, subWorkflowCode, workerGroup, environmentCode, tenantCode,
                     warningGroupId, requireOnline, visitedWorkflows, visitingWorkflows, viewedProjects,
@@ -214,6 +187,9 @@ public class TaskSubWorkflowPermissionChecker {
         if (visitingWorkflows.contains(subWorkflowCode)) {
             throw subWorkflowCycleException(visitingWorkflows, subWorkflowCode);
         }
+        if (!visitedWorkflows.add(subWorkflowCode)) {
+            return;
+        }
         WorkflowDefinition subWorkflow = querySubWorkflowDefinition(loginUser, subWorkflowCode);
         if (executeCheckedProjects.add(subWorkflow.getProjectCode())) {
             try {
@@ -223,9 +199,6 @@ public class TaskSubWorkflowPermissionChecker {
                 log.warn("Referenced sub workflow is unavailable, userId:{}.", loginUser.getId());
                 throw new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION);
             }
-        }
-        if (!visitedWorkflows.add(subWorkflowCode)) {
-            return;
         }
         visitingWorkflows.add(subWorkflowCode);
         try {
@@ -237,8 +210,12 @@ public class TaskSubWorkflowPermissionChecker {
             List<? extends TaskDefinition> tasks = taskDefinitionLogDao
                     .queryByWorkflowDefinitionCodeAndVersion(subWorkflow.getCode(), subWorkflow.getVersion());
             taskResourcePermissionChecker.checkPermission(subWorkflow.getProjectCode(), tasks);
-            checkResourceTasks(loginUser, tasks, null, workerGroup, environmentCode, tenantCode, warningGroupId,
-                    requireOnline, visitedWorkflows, visitingWorkflows, viewedProjects, executeCheckedProjects);
+            checkDependentReferences(loginUser, tasks, viewedProjects, null, null);
+            for (Long childCode : querySubWorkflowCodes(tasks)) {
+                checkSubWorkflowResource(loginUser, childCode, workerGroup, environmentCode, tenantCode,
+                        warningGroupId, requireOnline, visitedWorkflows, visitingWorkflows, viewedProjects,
+                        executeCheckedProjects);
+            }
         } finally {
             visitingWorkflows.remove(subWorkflowCode);
         }
@@ -330,9 +307,6 @@ public class TaskSubWorkflowPermissionChecker {
 
     private Set<Long> querySubWorkflowCodes(Collection<? extends TaskDefinition> taskDefinitions) {
         Set<Long> subWorkflowDefinitionCodes = new LinkedHashSet<>();
-        if (taskDefinitions == null) {
-            return subWorkflowDefinitionCodes;
-        }
         for (TaskDefinition taskDefinition : taskDefinitions) {
             if (!TaskTypeUtils.isSubWorkflowTask(taskDefinition.getTaskType())) {
                 continue;
@@ -363,7 +337,9 @@ public class TaskSubWorkflowPermissionChecker {
     }
 
     private ServiceException subWorkflowCycleException(Collection<Long> visitingWorkflows, Long repeatedWorkflowCode) {
-        List<Long> cyclePath = new ArrayList<>(visitingWorkflows);
+        List<Long> visitingPath = new ArrayList<>(visitingWorkflows);
+        List<Long> cyclePath = new ArrayList<>(
+                visitingPath.subList(visitingPath.indexOf(repeatedWorkflowCode), visitingPath.size()));
         cyclePath.add(repeatedWorkflowCode);
         String path = cyclePath.stream().map(String::valueOf).collect(Collectors.joining(" -> "));
         log.warn("Cyclic sub workflow dependency detected: {}.", path);

@@ -231,7 +231,7 @@ public class ProcessServiceImpl implements ProcessService {
         for (TaskDefinition taskNode : taskNodeList) {
             String parameter = taskNode.getTaskParams();
             ObjectNode parameterJson = JSONUtils.parseObject(parameter);
-            if (parameterJson != null && parameterJson.get(CMD_PARAM_SUB_WORKFLOW_DEFINITION_CODE) != null) {
+            if (parameterJson.get(CMD_PARAM_SUB_WORKFLOW_DEFINITION_CODE) != null) {
                 SubWorkflowParameters subProcessParam = JSONUtils.parseObject(parameter, SubWorkflowParameters.class);
                 long subWorkflowDefinitionCode = subProcessParam.getWorkflowDefinitionCode();
                 if (visitedWorkflowCodes.add(subWorkflowDefinitionCode)) {

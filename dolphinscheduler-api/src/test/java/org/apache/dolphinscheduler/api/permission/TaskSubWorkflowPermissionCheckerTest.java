@@ -691,7 +691,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
     }
 
     @Test
-    void sharedSubworkflowDiamondIsNotRejectedAsCycle() {
+    void sharedSubworkflowIsNotCycle() {
         WorkflowDefinition firstChild = getWorkflowDefinition(ANOTHER_SUB_WORKFLOW_CODE);
         WorkflowDefinition shared = getWorkflowDefinition(44L);
         Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(ANOTHER_SUB_WORKFLOW_CODE)))

@@ -25,10 +25,8 @@ import org.apache.dolphinscheduler.server.master.exception.MasterTaskExecuteExce
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
@@ -49,21 +47,14 @@ public class SubWorkflowCycleValidator {
     public void validate(final WorkflowInstance workflowInstance,
                          final long targetWorkflowDefinitionCode) throws MasterTaskExecuteException {
         final List<Long> workflowChain = new ArrayList<>();
-        final Set<Integer> visitedInstanceIds = new HashSet<>();
         WorkflowInstance current = workflowInstance;
         while (current != null) {
-            if (!visitedInstanceIds.add(current.getId())) {
-                throw new MasterTaskExecuteException(
-                        "Cyclic workflow instance relation detected while starting sub workflow: "
-                                + current.getId());
-            }
             workflowChain.add(current.getWorkflowDefinitionCode());
             if (Objects.equals(current.getWorkflowDefinitionCode(), targetWorkflowDefinitionCode)) {
-                final List<Long> cyclePath = new ArrayList<>(workflowChain);
-                Collections.reverse(cyclePath);
-                cyclePath.add(targetWorkflowDefinitionCode);
+                Collections.reverse(workflowChain);
+                workflowChain.add(targetWorkflowDefinitionCode);
                 throw new MasterTaskExecuteException("Cyclic sub workflow dependency detected: "
-                        + cyclePath.stream().map(String::valueOf).collect(Collectors.joining(" -> ")));
+                        + workflowChain.stream().map(String::valueOf).collect(Collectors.joining(" -> ")));
             }
             final WorkflowInstanceRelation relation =
                     workflowInstanceMapDao.queryWorkflowMapBySubWorkflowId(current.getId());

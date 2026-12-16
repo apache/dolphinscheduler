@@ -84,24 +84,7 @@ class SubWorkflowCycleValidatorTest {
         assertDoesNotThrow(() -> validator.validate(current, 44L));
 
         verify(workflowInstanceMapDao).queryWorkflowMapBySubWorkflowId(2);
-        verify(workflowInstanceMapDao).queryWorkflowMapBySubWorkflowId(1);
-    }
-
-    @Test
-    void terminatesOnCyclicWorkflowInstanceRelation() {
-        WorkflowInstance first = instance(1, 42L);
-        WorkflowInstance second = instance(2, 43L);
-        when(workflowInstanceMapDao.queryWorkflowMapBySubWorkflowId(1))
-                .thenReturn(relation(2, 1));
-        when(workflowInstanceMapDao.queryWorkflowMapBySubWorkflowId(2))
-                .thenReturn(relation(1, 2));
-        when(workflowInstanceDao.queryById(2)).thenReturn(second);
-        when(workflowInstanceDao.queryById(1)).thenReturn(first);
-
-        MasterTaskExecuteException exception = assertThrows(MasterTaskExecuteException.class,
-                () -> validator.validate(first, 44L));
-
-        assertTrue(exception.getMessage().contains("Cyclic workflow instance relation"));
+        verify(workflowInstanceDao).queryById(1);
     }
 
     private WorkflowInstance instance(int id, long workflowDefinitionCode) {
