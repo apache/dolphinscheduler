@@ -30,12 +30,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import javax.script.ScriptException;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class SwitchTaskUtilsTest {
 
@@ -46,14 +50,22 @@ public class SwitchTaskUtilsTest {
         evaluator.close();
     }
 
-    @Test
-    public void testDoubleQuotesInVariableValue() throws ScriptException {
+    static Stream<Arguments> stringVariableValues() {
+        return Stream.of(
+                Arguments.of("ACME \"Books\"", "${value} === 'ACME \"Books\"'"),
+                Arguments.of("C:\\data\\books", "${value} === 'C:\\\\data\\\\books'"),
+                Arguments.of("first\nsecond", "${value} === 'first\\nsecond'"),
+                Arguments.of("\"Books\" in C:\\data", "${value} === '\"Books\" in C:\\\\data'"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("stringVariableValues")
+    public void testPreservesStringVariableValue(String value, String condition) throws ScriptException {
         Map<String, Property> varParams = new HashMap<>();
-        varParams.put("publisher", new Property("publisher", Direct.IN, DataType.VARCHAR, "ACME \"Books\""));
-        String condition = "${publisher} == 'ACME \"Books\"'";
+        varParams.put("value", new Property("value", Direct.IN, DataType.VARCHAR, value));
 
         String expression = SwitchTaskUtils.generateContentWithTaskParams(condition, new HashMap<>(), varParams);
-        Assertions.assertTrue(SwitchTaskUtils.evaluate(expression));
+        Assertions.assertTrue(evaluator.evaluate(expression));
     }
 
     @Test
