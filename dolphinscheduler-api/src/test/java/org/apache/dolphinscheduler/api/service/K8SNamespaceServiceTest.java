@@ -20,10 +20,11 @@ package org.apache.dolphinscheduler.api.service;
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.k8s.K8sClientService;
 import org.apache.dolphinscheduler.api.service.impl.K8SNamespaceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Cluster;
@@ -33,9 +34,8 @@ import org.apache.dolphinscheduler.dao.repository.ClusterDao;
 import org.apache.dolphinscheduler.dao.repository.K8sNamespaceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 
-import org.apache.commons.collections4.CollectionUtils;
-
 import java.io.Serializable;
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,8 +48,6 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -57,8 +55,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 public class K8SNamespaceServiceTest {
-
-    private static final Logger logger = LoggerFactory.getLogger(K8SNamespaceServiceTest.class);
 
     @InjectMocks
     private K8SNamespaceServiceImpl k8sNamespaceService;
@@ -83,15 +79,39 @@ public class K8SNamespaceServiceTest {
 
     @Test
     public void queryListPaging() {
-        IPage<K8sNamespace> page = new Page<>(1, 10);
-        page.setTotal(1L);
+        IPage<K8sNamespace> page = new Page<>(2, 10, 11);
         page.setRecords(getNamespaceList());
-        Mockito.when(k8sNamespaceDao.queryK8sNamespacePaging(Mockito.any(Page.class), Mockito.eq(namespace)))
+        Mockito.when(k8sNamespaceDao.queryK8sNamespacePaging(
+                Mockito.argThat(p -> p.getCurrent() == 2 && p.getSize() == 10), Mockito.eq(namespace)))
                 .thenReturn(page);
-        Result result = k8sNamespaceService.queryListPaging(getLoginUser(), namespace, 1, 10);
-        logger.info(result.toString());
-        PageInfo<K8sNamespace> pageInfo = (PageInfo<K8sNamespace>) result.getData();
-        Assertions.assertTrue(CollectionUtils.isNotEmpty(pageInfo.getTotalList()));
+
+        PageInfo<K8sNamespace> result = k8sNamespaceService.queryListPaging(getLoginUser(), namespace, 2, 10);
+
+        Assertions.assertEquals(11, result.getTotal());
+        Assertions.assertEquals(2, result.getCurrentPage());
+        Assertions.assertEquals(10, result.getPageSize());
+        Assertions.assertEquals(2, result.getTotalPage());
+        Assertions.assertEquals(page.getRecords(), result.getTotalList());
+    }
+
+    @Test
+    void emptyNamespacePageHasNoEntries() {
+        Mockito.when(k8sNamespaceDao.queryK8sNamespacePaging(Mockito.any(), Mockito.isNull()))
+                .thenReturn(new Page<>(1, 10));
+        PageInfo<K8sNamespace> result = k8sNamespaceService.queryListPaging(getLoginUser(), null, 1, 10);
+        Assertions.assertEquals(0, result.getTotal());
+        Assertions.assertTrue(result.getTotalList().isEmpty());
+    }
+
+    @Test
+    void ordinaryUserIsDeniedBeforeValidationOrLookup() {
+        User user = getLoginUser();
+        user.setUserType(UserType.GENERAL_USER);
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> k8sNamespaceService.queryListPaging(user, namespace, 1, 10));
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> k8sNamespaceService.verifyNamespaceK8s(user, null, null));
+        Mockito.verifyNoInteractions(k8sNamespaceDao);
     }
 
     @Test
@@ -111,29 +131,30 @@ public class K8SNamespaceServiceTest {
     }
 
     @Test
-    public void verifyNamespaceK8s() {
+    void verifyNamespaceRejectsInvalidParametersBeforeLookup() {
+        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                () -> k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), null, clusterCode));
+        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                () -> k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), "", clusterCode));
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), namespace, null));
+        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), error.getCode());
+        Assertions.assertEquals(MessageFormat.format(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getMsg(), Constants.CLUSTER),
+                error.getMessage());
+        Mockito.verifyNoInteractions(k8sNamespaceDao);
+    }
 
+    @Test
+    void verifyNamespaceChecksUniquenessWithinCluster() {
         Mockito.when(k8sNamespaceDao.existNamespace(namespace, clusterCode)).thenReturn(true);
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), namespace, clusterCode));
+        Assertions.assertEquals(Status.K8S_NAMESPACE_EXIST.getCode(), error.getCode());
+        Assertions.assertEquals(MessageFormat.format(Status.K8S_NAMESPACE_EXIST.getMsg(), namespace, clusterCode),
+                error.getMessage());
 
-        // namespace null
-        Result result = k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), null, clusterCode);
-        logger.info(result.toString());
-        Assertions.assertEquals(result.getCode().intValue(), Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode());
-
-        // k8s null
-        result = k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), namespace, null);
-        logger.info(result.toString());
-        Assertions.assertEquals(result.getCode().intValue(), Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode());
-
-        // exist
-        result = k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), namespace, clusterCode);
-        logger.info(result.toString());
-        Assertions.assertEquals(result.getCode().intValue(), Status.K8S_NAMESPACE_EXIST.getCode());
-
-        // not exist
-        result = k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), namespace, 9999L);
-        logger.info(result.toString());
-        Assertions.assertEquals(result.getCode().intValue(), Status.SUCCESS.getCode());
+        Assertions.assertDoesNotThrow(() -> k8sNamespaceService.verifyNamespaceK8s(getLoginUser(), namespace, 9999L));
+        Mockito.verify(k8sNamespaceDao).existNamespace(namespace, 9999L);
     }
 
     @Test
