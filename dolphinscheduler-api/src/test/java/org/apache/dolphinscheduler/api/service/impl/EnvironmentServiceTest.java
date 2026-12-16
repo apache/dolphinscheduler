@@ -33,7 +33,6 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.utils.ServiceTestUtil;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -48,9 +47,7 @@ import org.apache.dolphinscheduler.dao.mapper.EnvironmentWorkerGroupRelationMapp
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 
-import org.apache.commons.collections4.CollectionUtils;
-
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -226,35 +223,76 @@ public class EnvironmentServiceTest {
     }
 
     @Test
-    public void testQueryEnvironmentListPaging() {
-        IPage<Environment> page = new Page<>(1, 10);
-        page.setRecords(getList());
-        page.setTotal(1L);
+    void adminPagingMapsWorkerGroupsByEnvironmentCode() {
+        Environment unassigned = getEnvironment();
+        unassigned.setCode(2L);
+        IPage<Environment> page = new Page<>(2, 2);
+        page.setRecords(Arrays.asList(getEnvironment(), unassigned));
+        page.setTotal(5L);
         when(environmentMapper.queryEnvironmentListPaging(any(Page.class), Mockito.eq(environmentName)))
                 .thenReturn(page);
+        EnvironmentWorkerGroupRelation second = getEnvironmentWorkerGroup();
+        second.setWorkerGroup("analytics");
+        when(relationMapper.selectList(null)).thenReturn(Arrays.asList(getEnvironmentWorkerGroup(), second));
 
-        Result result = environmentService.queryEnvironmentListPaging(getAdminUser(), 1, 10, environmentName);
-        PageInfo<Environment> pageInfo = (PageInfo<Environment>) result.getData();
-        Assertions.assertTrue(CollectionUtils.isNotEmpty(pageInfo.getTotalList()));
+        PageInfo<EnvironmentDto> result =
+                environmentService.queryEnvironmentListPaging(getAdminUser(), 2, 2, environmentName);
 
-        assertDoesNotThrow(
-                () -> environmentService.queryEnvironmentListPaging(getGeneralUser(), 1, 10, environmentName));
+        assertEquals(5, result.getTotal());
+        assertEquals(2, result.getCurrentPage());
+        assertEquals(2, result.getPageSize());
+        assertEquals(3, result.getTotalPage());
+        assertEquals(2, result.getTotalList().size());
+        EnvironmentDto first = result.getTotalList().get(0);
+        assertEquals(1L, first.getCode());
+        assertEquals(environmentName, first.getName());
+        assertEquals(Arrays.asList("new_worker_group", "analytics"), first.getWorkerGroups());
+        assertEquals(Collections.emptyList(), result.getTotalList().get(1).getWorkerGroups());
+    }
 
+    @Test
+    void pagingWithoutAuthorizedIdsReturnsEmptyPageBeforeQuerying() {
         when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(
-                AuthorizationType.ENVIRONMENT,
-                1,
-                environmentServiceLogger)).thenReturn(Collections.singleton(10));
-        when(environmentMapper.queryEnvironmentListPagingByIds(any(Page.class), any(List.class), any(String.class)))
-                .thenReturn(page);
-        result = environmentService.queryEnvironmentListPaging(getGeneralUser(), 1, 10, environmentName);
-        assertEquals(0, result.getCode());
-        assertEquals(1, ((PageInfo<?>) result.getData()).getTotalList().size());
+                AuthorizationType.ENVIRONMENT, 1, environmentServiceLogger)).thenReturn(Collections.emptySet());
 
-        page.setRecords(Collections.emptyList());
-        page.setTotal(0);
-        result = environmentService.queryEnvironmentListPaging(getGeneralUser(), 1, 10, environmentName);
-        assertEquals(0, result.getCode());
-        assertEquals(0, ((PageInfo<?>) result.getData()).getTotalList().size());
+        PageInfo<EnvironmentDto> result =
+                environmentService.queryEnvironmentListPaging(getGeneralUser(), 3, 10, environmentName);
+
+        assertEquals(0, result.getTotal());
+        assertEquals(3, result.getCurrentPage());
+        assertEquals(10, result.getPageSize());
+        assertEquals(Collections.emptyList(), result.getTotalList());
+        Mockito.verifyNoInteractions(environmentMapper, relationMapper);
+    }
+
+    @Test
+    void pagingQueriesOnlyAuthorizedEnvironmentIds() {
+        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(
+                AuthorizationType.ENVIRONMENT, 1, environmentServiceLogger)).thenReturn(Collections.singleton(1));
+        Page<Environment> page = new Page<>(1, 10, 1);
+        page.setRecords(Collections.singletonList(getEnvironment()));
+        when(environmentMapper.queryEnvironmentListPagingByIds(any(Page.class),
+                Mockito.eq(Collections.singletonList(1)), Mockito.eq(environmentName))).thenReturn(page);
+
+        PageInfo<EnvironmentDto> result =
+                environmentService.queryEnvironmentListPaging(getGeneralUser(), 1, 10, environmentName);
+
+        assertEquals(1, result.getTotal());
+        assertEquals(1, result.getTotalList().get(0).getId());
+        Mockito.verify(environmentMapper, Mockito.never()).queryEnvironmentListPaging(any(), any());
+    }
+
+    @Test
+    void emptyEnvironmentPageSkipsWorkerGroupLookup() {
+        when(environmentMapper.queryEnvironmentListPaging(any(Page.class), Mockito.eq(environmentName)))
+                .thenReturn(new Page<Environment>(2, 10, 3));
+
+        PageInfo<EnvironmentDto> result =
+                environmentService.queryEnvironmentListPaging(getAdminUser(), 2, 10, environmentName);
+
+        assertEquals(3, result.getTotal());
+        assertEquals(Collections.emptyList(), result.getTotalList());
+        Mockito.verifyNoInteractions(relationMapper);
     }
 
     @Test
@@ -441,11 +479,5 @@ public class EnvironmentServiceTest {
         loginUser.setUserName(testUserName);
         loginUser.setId(1);
         return loginUser;
-    }
-
-    private List<Environment> getList() {
-        List<Environment> list = new ArrayList<>();
-        list.add(getEnvironment());
-        return list;
     }
 }
