@@ -33,13 +33,11 @@ import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.EncryptionUtils;
 import org.apache.dolphinscheduler.dao.entity.AlertGroup;
 import org.apache.dolphinscheduler.dao.entity.Project;
-import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.AccessTokenDao;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
-import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -78,9 +76,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
     private UserDao userDao;
 
     @Autowired
-    private TenantDao tenantDao;
-
-    @Autowired
     private ProjectAuthorizationService projectAuthorizationService;
 
     @Autowired
@@ -102,7 +97,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      * @param userName     user name
      * @param userPassword user password
      * @param email        email
-     * @param tenantId     tenant id
+     * @param tenantId     ignored, retained for compatibility
      * @param phone        phone
      * @param queue        queue
      * @return create result code
@@ -128,11 +123,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, msg);
         }
 
-        if (!checkTenantExists(tenantId)) {
-            log.warn("Tenant does not exist, tenantId:{}.", tenantId);
-            throw new ServiceException(Status.TENANT_NOT_EXIST);
-        }
-
         User user = createUser(userName, userPassword, email, tenantId, phone, queue, state);
         log.info("User is created and id is {}.", user.getId());
         return user;
@@ -153,7 +143,8 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         user.setUserName(userName);
         user.setUserPassword(EncryptionUtils.getMd5(userPassword));
         user.setEmail(email);
-        user.setTenantId(tenantId);
+        // Keep the legacy column at its schema default. Project grants determine resource access.
+        user.setTenantId(-1);
         user.setPhone(phone);
         user.setState(state);
         // create general users, administrator users are currently built-in
@@ -334,11 +325,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.USER_NOT_EXIST, userId);
         }
 
-        // non-admin should not modify tenantId and queue
         if (!isAdmin(loginUser)) {
-            if (tenantId != null && user.getTenantId() != tenantId) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
             if (StringUtils.isNotEmpty(queue) && !StringUtils.equals(queue, user.getQueue())) {
                 throw new ServiceException(Status.USER_NO_OPERATION_PERM);
             }
@@ -392,7 +379,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         user.setQueue(queue);
         user.setState(state);
         user.setUpdateTime(new Date());
-        user.setTenantId(tenantId);
         // updateWorkflowInstance user
         if (!userDao.updateById(user)) {
             throw new ServiceException(Status.UPDATE_USER_ERROR);
@@ -432,8 +418,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.TRANSFORM_PROJECT_OWNERSHIP, projectNames);
         }
         // delete user
-        userDao.queryTenantCodeByUserId(id);
-
         accessTokenDao.deleteByUserId(id);
         sessionService.expireSession(id);
 
@@ -624,11 +608,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             }
         }
 
-        Tenant tenant = tenantDao.queryById(user.getTenantId());
-        if (tenant != null) {
-            user.setTenantCode(tenant.getTenantCode());
-        }
-
         // add system default timezone if not user timezone
         if (StringUtils.isEmpty(user.getTimeZone())) {
             user.setTimeZone(SystemConstants.DEFAULT_TIME_ZONE.toZoneId().getId());
@@ -689,14 +668,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
     }
 
     /**
-     * @param tenantId tenant id
-     * @return true if tenant exists, otherwise return false
-     */
-    private boolean checkTenantExists(int tenantId) {
-        return tenantDao.queryDetailById(tenantId) != null;
-    }
-
-    /**
      * @return if check failed return the field, otherwise return null
      */
     private String checkUserParams(String userName, String password, String email, String phone) {
@@ -720,7 +691,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
     }
 
     /**
-     * registry user, default state is 0, default tenant_id is 1, no phone, no queue
+     * registry user, default state is 0, no phone, no queue
      *
      * @param userName       user name
      * @param userPassword   user password
@@ -845,12 +816,11 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                                       int state) {
         User user = userDao.queryByUserNameAccurately(userName);
         if (Objects.isNull(user)) {
-            Tenant tenant = tenantDao.queryByCode(tenantCode).orElse(null);
-            user = createUser(userName, userPassword, email, tenant.getId(), phone, queue, state);
+            user = createUser(userName, userPassword, email, -1, phone, queue, state);
             return user;
         }
 
-        updateUser(user, user.getId(), userName, userPassword, email, user.getTenantId(), phone, queue, state, null);
+        updateUser(user, user.getId(), userName, userPassword, email, null, phone, queue, state, null);
         user = userDao.queryDetailsById(user.getId());
         return user;
     }

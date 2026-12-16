@@ -33,7 +33,6 @@ export function useUpdate(state: any) {
           userPassword: state.passwordForm.password,
           id: userInfo.id,
           userName: userInfo.userName,
-          tenantId: userInfo.tenantId,
           email: userInfo.email,
           phone: userInfo.phone,
           state: userInfo.state

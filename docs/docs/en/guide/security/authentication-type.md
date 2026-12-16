@@ -273,8 +273,6 @@ security:
         # If true, a new DolphinScheduler user will be created if one doesn't exist upon successful login.
         # If false, only existing users can log in. Default is false.
         auto-create: true
-        # The default tenant to assign to newly created users.
-        default-tenant-code: "default"
         # The default queue to assign to newly created users.
         default-queue: "default"
         # A list of group names from the OIDC provider that will grant a user ADMIN privileges in DolphinScheduler.

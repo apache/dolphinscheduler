@@ -42,7 +42,6 @@ import org.apache.dolphinscheduler.dao.model.WorkflowInstanceSummaryDto;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 import org.apache.dolphinscheduler.dao.repository.ScheduleDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
-import org.apache.dolphinscheduler.dao.repository.UserDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -80,9 +79,6 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
 
     @Autowired
     private ScheduleDao scheduleDao;
-
-    @Autowired
-    private UserDao userDao;
 
     @Autowired
     private QueueService queueService;
@@ -242,11 +238,6 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
         List<Schedule> schedules = scheduleDao.queryScheduleListByTenant(tenant.getTenantCode());
         if (CollectionUtils.isNotEmpty(schedules)) {
             throw new ServiceException(Status.DELETE_TENANT_BY_ID_FAIL_DEFINES, schedules.size());
-        }
-
-        List<User> userList = userDao.queryUserListByTenant(tenant.getId());
-        if (CollectionUtils.isNotEmpty(userList)) {
-            throw new ServiceException(Status.DELETE_TENANT_BY_ID_FAIL_USERS, userList.size());
         }
 
         if (!tenantDao.deleteById(id)) {

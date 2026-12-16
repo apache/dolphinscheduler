@@ -39,7 +39,6 @@ import org.springframework.test.context.TestPropertySource;
         "security.authentication.oidc.providers.keycloak.user-name-attribute=preferred_username",
         "security.authentication.oidc.providers.keycloak.groups-claim=groups",
         "security.authentication.oidc.user.auto-create=true",
-        "security.authentication.oidc.user.default-tenant-code=default",
         "security.authentication.oidc.user.admin-group-mapping[0]=dolphinscheduler-admins"
 })
 public class OidcConfigPropertiesTest extends AbstractControllerTest {
@@ -64,7 +63,6 @@ public class OidcConfigPropertiesTest extends AbstractControllerTest {
         OidcUserConfig userConfig = oidcConfigProperties.getUser();
         Assertions.assertNotNull(userConfig);
         Assertions.assertTrue(userConfig.isAutoCreate());
-        Assertions.assertEquals("default", userConfig.getDefaultTenantCode());
         Assertions.assertEquals(Collections.singletonList("dolphinscheduler-admins"),
                 userConfig.getAdminGroupMapping());
     }

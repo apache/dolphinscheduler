@@ -237,11 +237,32 @@ public class PythonGateway {
                                        String taskDefinitionJson,
                                        String otherParamsJson,
                                        String executionType) {
-        User user = usersService.queryUser(userName);
-        if (user.getTenantCode() == null) {
-            throw new RuntimeException("Can not create or update workflow for user who not related to any tenant.");
-        }
+        return createOrUpdateWorkflow(userName, projectName, name, description, globalParams, schedule, onlineSchedule,
+                warningType, warningGroupId, timeout, workerGroup, releaseState, taskRelationJson, taskDefinitionJson,
+                otherParamsJson, executionType, null);
+    }
 
+    public Long createOrUpdateWorkflow(String userName,
+                                       String projectName,
+                                       String name,
+                                       String description,
+                                       String globalParams,
+                                       String schedule,
+                                       boolean onlineSchedule,
+                                       String warningType,
+                                       int warningGroupId,
+                                       int timeout,
+                                       String workerGroup,
+                                       int releaseState,
+                                       String taskRelationJson,
+                                       String taskDefinitionJson,
+                                       String otherParamsJson,
+                                       String executionType,
+                                       String tenantCode) {
+        if (schedule != null) {
+            requireExecutionTenant(tenantCode);
+        }
+        User user = usersService.queryUser(userName);
         Project project = projectDao.queryByName(projectName);
         long projectCode = project.getCode();
 
@@ -268,8 +289,7 @@ public class PythonGateway {
         // Fresh workflow schedule
         if (schedule != null) {
             createOrUpdateSchedule(user, projectCode, workflowDefinitionCode, schedule, onlineSchedule, workerGroup,
-                    warningType,
-                    warningGroupId);
+                    warningType, warningGroupId, tenantCode);
         }
         if (ReleaseState.ONLINE.equals(ReleaseState.getEnum(releaseState))) {
             workflowDefinitionService.onlineWorkflowDefinition(user, projectCode, workflowDefinitionCode);
@@ -312,6 +332,7 @@ public class PythonGateway {
      * @param workerGroup    work group
      * @param warningType    warning type
      * @param warningGroupId warning group id
+     * @param tenantCode execution tenant
      */
     private void createOrUpdateSchedule(User user,
                                         long projectCode,
@@ -320,7 +341,8 @@ public class PythonGateway {
                                         boolean onlineSchedule,
                                         String workerGroup,
                                         String warningType,
-                                        int warningGroupId) {
+                                        int warningGroupId,
+                                        String tenantCode) {
         Schedule scheduleObj = scheduleDao.queryByWorkflowDefinitionCode(workflowCode);
         // create or update schedule
         int scheduleId;
@@ -328,14 +350,14 @@ public class PythonGateway {
             workflowDefinitionService.onlineWorkflowDefinition(user, projectCode, workflowCode);
             Schedule createdSchedule = schedulerService.insertSchedule(user, projectCode, workflowCode,
                     schedule, WarningType.valueOf(warningType),
-                    warningGroupId, DEFAULT_FAILURE_STRATEGY, DEFAULT_PRIORITY, workerGroup, user.getTenantCode(),
+                    warningGroupId, DEFAULT_FAILURE_STRATEGY, DEFAULT_PRIORITY, workerGroup, tenantCode,
                     DEFAULT_ENVIRONMENT_CODE);
             scheduleId = createdSchedule.getId();
         } else {
             scheduleId = scheduleObj.getId();
             workflowDefinitionService.offlineWorkflowDefinition(user, projectCode, workflowCode);
             schedulerService.updateSchedule(user, projectCode, scheduleId, schedule, WarningType.valueOf(warningType),
-                    warningGroupId, DEFAULT_FAILURE_STRATEGY, DEFAULT_PRIORITY, workerGroup, user.getTenantCode(),
+                    warningGroupId, DEFAULT_FAILURE_STRATEGY, DEFAULT_PRIORITY, workerGroup, tenantCode,
                     DEFAULT_ENVIRONMENT_CODE);
         }
         if (onlineSchedule) {
@@ -345,12 +367,20 @@ public class PythonGateway {
         }
     }
 
+    private void requireExecutionTenant(String tenantCode) {
+        if (StringUtils.isBlank(tenantCode)) {
+            throw new IllegalArgumentException("tenantCode is required for workflow execution");
+        }
+    }
+
     public void execWorkflowInstance(String userName,
                                      String projectName,
                                      String workflowName,
                                      String workerGroup,
                                      String warningType,
-                                     Integer warningGroupId) {
+                                     Integer warningGroupId,
+                                     String tenantCode) {
+        requireExecutionTenant(tenantCode);
         User user = usersService.queryUser(userName);
         Project project = projectDao.queryByName(projectName);
         WorkflowDefinition workflowDefinition =
@@ -364,6 +394,7 @@ public class PythonGateway {
                 .projectCode(project.getCode())
                 .workflowDefinitionCode(workflowDefinition.getCode())
                 .workerGroup(workerGroup)
+                .tenantCode(tenantCode)
                 .warningType(WarningType.of(warningType))
                 .warningGroupId(warningGroupId)
                 .execType(CommandType.START_PROCESS)
