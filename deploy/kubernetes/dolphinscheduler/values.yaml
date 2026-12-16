@@ -28,6 +28,11 @@ global:
 # -- World time and date for cities in all time zones
 timezone: "Asia/Shanghai"
 
+# -- Additional host aliases injected into all pods that connect to the database (master, worker, api, alert and the schema initialization job).
+# Useful to resolve an internal FQDN of the external database to a specific IP, for example to match the hostname in the database server TLS certificate.
+# More info: [add-host-aliases](https://kubernetes.io/docs/tasks/network/customize-hosts-file-for-pods/)
+hostAliases: []
+
 # -- Used to detect whether dolphinscheduler dependent services such as database are ready
 initImage:
   # -- Image pull policy. Options: Always, Never, IfNotPresent
@@ -152,6 +157,33 @@ externalDatabase:
   params: "characterEncoding=utf8"
   # -- The driverClassName of external database
   driverClassName: "org.postgresql.Driver"
+  # -- TLS configuration for the external database connection
+  ssl:
+    # -- Enable TLS for the external database connection. Defaults to false to keep existing installations unchanged.
+    enabled: false
+    # -- Name of an existing Kubernetes Secret in the release namespace containing the TLS material.
+    # If empty, the chart creates a Secret named `<fullname>-externaldb-ssl` from the values below.
+    existingSecret: ""
+    # -- PostgreSQL TLS configuration, used when `externalDatabase.type` is `postgresql`
+    postgresql:
+      # -- Key in the Secret containing the PEM-encoded CA certificate
+      caCertKey: "ca.crt"
+      # -- JDBC `sslmode` parameter. `verify-full` validates the CA certificate and the server hostname
+      sslmode: "verify-full"
+      # -- PEM-encoded CA certificate content used to create the chart-managed Secret when `existingSecret` is empty
+      caCertContent: ""
+    # -- MySQL TLS configuration, used when `externalDatabase.type` is `mysql`
+    mysql:
+      # -- Key in the Secret containing the JKS or PKCS12 truststore with the CA certificate
+      truststoreKey: "truststore.jks"
+      # -- JDBC truststore type, `JKS` or `PKCS12`
+      truststoreType: "JKS"
+      # -- Password for the truststore
+      truststorePassword: ""
+      # -- JDBC `sslMode` parameter. `VERIFY_IDENTITY` validates the CA certificate and the server hostname
+      sslMode: "VERIFY_IDENTITY"
+      # -- Base64-encoded truststore content used to create the chart-managed Secret when `existingSecret` is empty
+      truststoreBase64Content: ""
 
 zookeeper:
   # -- If not exists external registry, the zookeeper registry will be used by default.

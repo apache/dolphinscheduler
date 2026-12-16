@@ -62,6 +62,10 @@ spec:
       imagePullSecrets:
       - name: {{ .Values.image.pullSecret }}
       {{- end }}
+      {{- if .Values.hostAliases }}
+      hostAliases:
+        {{- toYaml .Values.hostAliases | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ include "dolphinscheduler.fullname" . }}-alert
           image: {{ include "dolphinscheduler.image.fullname.alert" . }}
@@ -168,6 +172,9 @@ spec:
               mountPath: /opt/dolphinscheduler/alert-server/conf/application.yaml
               subPath: application.yaml
             {{- end }}
+            {{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) .Values.externalDatabase.ssl.enabled }}
+            {{- include "dolphinscheduler.database.ssl.volumeMount" . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: {{ include "dolphinscheduler.fullname" . }}-alert
           {{- if .Values.alert.persistentVolumeClaim.enabled }}
@@ -183,5 +190,8 @@ spec:
         - name: alert-config-volume
           configMap:
             name: {{ include "dolphinscheduler.fullname" . }}-alert
+        {{- end }}
+        {{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) .Values.externalDatabase.ssl.enabled }}
+        {{- include "dolphinscheduler.database.ssl.volume" . | nindent 8 }}
         {{- end }}
 {{- end }}

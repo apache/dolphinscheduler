@@ -91,7 +91,7 @@ spec:
         dbName: {{ .Values.externalDatabase.database }}
         userName: {{ .Values.externalDatabase.username }}
         passwordFromEnv: SPRING_DATASOURCE_PASSWORD
-        sslmode: "disable"
+        sslmode: {{ if .Values.externalDatabase.ssl.enabled }}{{ .Values.externalDatabase.ssl.postgresql.sslmode | quote }}{{ else }}"disable"{{ end }}
         targetQueryValue: "1"
         query: >-
           SELECT ceil(COUNT(*)::decimal / {{ .Values.worker.env.WORKER_PHYSICALTASKCONFIG_TASKEXECUTORTHREADSIZE }})
