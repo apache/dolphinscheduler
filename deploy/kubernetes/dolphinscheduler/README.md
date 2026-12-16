@@ -55,6 +55,35 @@ Configure `fs.defaultFS` with the logical nameservice URI (for example, `hdfs://
 
 The paths above match the API and Worker server classpaths. Check the configuration classpath of a custom image and adjust the mount paths if needed. Individual file mounts preserve the other packaged configuration files. Restart API and Worker pods after changing the ConfigMap: Kubernetes does not update ConfigMap files mounted using `subPath`.
 
+## External database TLS configuration
+
+To connect to an external database over TLS, disable the bundled databases (`postgresql.enabled=false` and `mysql.enabled=false`), configure `externalDatabase`, and set `externalDatabase.ssl.enabled=true`. TLS is disabled by default, so existing installations are unaffected.
+
+The certificate material is mounted read-only at `/opt/dolphinscheduler/db-ssl` in the API, Master, Worker, Alert and schema initialization pods. You can reference an existing Kubernetes Secret in the release namespace with `externalDatabase.ssl.existingSecret`, or let the chart create `<release-name>-externaldb-ssl` from the inline values when `existingSecret` is empty.
+
+For PostgreSQL, the Secret must contain a PEM-encoded CA certificate (default key `ca.crt`). The JDBC URL adds `sslmode` (default `verify-full`) and `sslrootcert`:
+
+```yaml
+externalDatabase:
+  enabled: true
+  type: postgresql
+  host: db.internal.example.com
+  port: "5432"
+  ssl:
+    enabled: true
+    existingSecret: external-db-tls
+hostAliases:
+  - ip: "10.0.0.10"
+    hostnames:
+      - db.internal.example.com
+```
+
+`verify-full` validates the CA certificate and verifies that the server hostname matches the certificate. When the database is reachable through an internal FQDN that matches the certificate, use the top-level `hostAliases` setting to resolve that FQDN to the database IP in all DolphinScheduler pods that connect to the database.
+
+MySQL Connector/J loads CA certificates from a JKS or PKCS12 truststore rather than a PEM file. Create a truststore (for example with `keytool -importcert -alias db-ca -file ca.crt -keystore truststore.jks`) and reference it with `externalDatabase.ssl.mysql.truststoreKey`, `truststoreType` and `truststorePassword`, or provide its base64 content through `truststoreBase64Content` when using the chart-managed Secret. The JDBC URL adds `sslMode` (default `VERIFY_IDENTITY`), `trustCertificateKeyStoreUrl`, `trustCertificateKeyStoreType` and, when configured, `trustCertificateKeyStorePassword`.
+
+When Worker KEDA autoscaling is used with an external PostgreSQL database, the KEDA PostgreSQL scaler uses the same `sslmode` value. The KEDA operator is not managed by this chart and must trust the CA certificate itself (or use `require`).
+
 ## Values
 
 | Key | Type | Default | Description |
@@ -226,12 +255,26 @@ The paths above match the API and Worker server classpaths. Check the configurat
 | externalDatabase.params | string | `"characterEncoding=utf8"` | The params of external database |
 | externalDatabase.password | string | `"root"` | The password of external database |
 | externalDatabase.port | string | `"5432"` | The port of external database |
+| externalDatabase.ssl | object | `{"enabled":false,"existingSecret":"","mysql":{"sslMode":"VERIFY_IDENTITY","truststoreBase64Content":"","truststoreKey":"truststore.jks","truststorePassword":"","truststoreType":"JKS"},"postgresql":{"caCertContent":"","caCertKey":"ca.crt","sslmode":"verify-full"}}` | TLS configuration for the external database connection |
+| externalDatabase.ssl.enabled | bool | `false` | Enable TLS for the external database connection. Defaults to false to keep existing installations unchanged. |
+| externalDatabase.ssl.existingSecret | string | `""` | Name of an existing Kubernetes Secret in the release namespace containing the TLS material. If empty, the chart creates a Secret named `<fullname>-externaldb-ssl` from the values below. |
+| externalDatabase.ssl.mysql | object | `{"sslMode":"VERIFY_IDENTITY","truststoreBase64Content":"","truststoreKey":"truststore.jks","truststorePassword":"","truststoreType":"JKS"}` | MySQL TLS configuration, used when `externalDatabase.type` is `mysql` |
+| externalDatabase.ssl.mysql.sslMode | string | `"VERIFY_IDENTITY"` | JDBC `sslMode` parameter. `VERIFY_IDENTITY` validates the CA certificate and the server hostname |
+| externalDatabase.ssl.mysql.truststoreBase64Content | string | `""` | Base64-encoded truststore content used to create the chart-managed Secret when `existingSecret` is empty |
+| externalDatabase.ssl.mysql.truststoreKey | string | `"truststore.jks"` | Key in the Secret containing the JKS or PKCS12 truststore with the CA certificate |
+| externalDatabase.ssl.mysql.truststorePassword | string | `""` | Password for the truststore |
+| externalDatabase.ssl.mysql.truststoreType | string | `"JKS"` | JDBC truststore type, `JKS` or `PKCS12` |
+| externalDatabase.ssl.postgresql | object | `{"caCertContent":"","caCertKey":"ca.crt","sslmode":"verify-full"}` | PostgreSQL TLS configuration, used when `externalDatabase.type` is `postgresql` |
+| externalDatabase.ssl.postgresql.caCertContent | string | `""` | PEM-encoded CA certificate content used to create the chart-managed Secret when `existingSecret` is empty |
+| externalDatabase.ssl.postgresql.caCertKey | string | `"ca.crt"` | Key in the Secret containing the PEM-encoded CA certificate |
+| externalDatabase.ssl.postgresql.sslmode | string | `"verify-full"` | JDBC `sslmode` parameter. `verify-full` validates the CA certificate and the server hostname |
 | externalDatabase.type | string | `"postgresql"` | The type of external database, supported types: postgresql, mysql |
 | externalDatabase.username | string | `"root"` | The username of external database |
 | externalRegistry.registryPluginName | string | `"zookeeper"` | If exists external registry and set `zookeeper.enable` && `registryEtcd.enabled` && `registryJdbc.enabled` to false, specify the external registry plugin name |
 | externalRegistry.registryServers | string | `"127.0.0.1:2181"` | If exists external registry and set `zookeeper.enable` && `registryEtcd.enabled` && `registryJdbc.enabled` to false, specify the external registry servers |
 | global | object | `{"security":{"allowInsecureImages":true}}` | Global settings for Bitnami subcharts |
 | global.security.allowInsecureImages | bool | `true` | Allow using non-standard container images (required for bitnamilegacy images) |
+| hostAliases | list | `[]` | Additional host aliases injected into all pods that connect to the database (master, worker, api, alert and the schema initialization job). Useful to resolve an internal FQDN of the external database to a specific IP, for example to match the hostname in the database server TLS certificate. More info: [add-host-aliases](https://kubernetes.io/docs/tasks/network/customize-hosts-file-for-pods/) |
 | image.alert | string | `"dolphinscheduler-alert-server"` | alert-server image |
 | image.api | string | `"dolphinscheduler-api"` | api-server image |
 | image.master | string | `"dolphinscheduler-master"` | master image |

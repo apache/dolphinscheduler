@@ -55,4 +55,33 @@ Configure `fs.defaultFS` with the logical nameservice URI (for example, `hdfs://
 
 The paths above match the API and Worker server classpaths. Check the configuration classpath of a custom image and adjust the mount paths if needed. Individual file mounts preserve the other packaged configuration files. Restart API and Worker pods after changing the ConfigMap: Kubernetes does not update ConfigMap files mounted using `subPath`.
 
+## External database TLS configuration
+
+To connect to an external database over TLS, disable the bundled databases (`postgresql.enabled=false` and `mysql.enabled=false`), configure `externalDatabase`, and set `externalDatabase.ssl.enabled=true`. TLS is disabled by default, so existing installations are unaffected.
+
+The certificate material is mounted read-only at `/opt/dolphinscheduler/db-ssl` in the API, Master, Worker, Alert and schema initialization pods. You can reference an existing Kubernetes Secret in the release namespace with `externalDatabase.ssl.existingSecret`, or let the chart create `<release-name>-externaldb-ssl` from the inline values when `existingSecret` is empty.
+
+For PostgreSQL, the Secret must contain a PEM-encoded CA certificate (default key `ca.crt`). The JDBC URL adds `sslmode` (default `verify-full`) and `sslrootcert`:
+
+```yaml
+externalDatabase:
+  enabled: true
+  type: postgresql
+  host: db.internal.example.com
+  port: "5432"
+  ssl:
+    enabled: true
+    existingSecret: external-db-tls
+hostAliases:
+  - ip: "10.0.0.10"
+    hostnames:
+      - db.internal.example.com
+```
+
+`verify-full` validates the CA certificate and verifies that the server hostname matches the certificate. When the database is reachable through an internal FQDN that matches the certificate, use the top-level `hostAliases` setting to resolve that FQDN to the database IP in all DolphinScheduler pods that connect to the database.
+
+MySQL Connector/J loads CA certificates from a JKS or PKCS12 truststore rather than a PEM file. Create a truststore (for example with `keytool -importcert -alias db-ca -file ca.crt -keystore truststore.jks`) and reference it with `externalDatabase.ssl.mysql.truststoreKey`, `truststoreType` and `truststorePassword`, or provide its base64 content through `truststoreBase64Content` when using the chart-managed Secret. The JDBC URL adds `sslMode` (default `VERIFY_IDENTITY`), `trustCertificateKeyStoreUrl`, `trustCertificateKeyStoreType` and, when configured, `trustCertificateKeyStorePassword`.
+
+When Worker KEDA autoscaling is used with an external PostgreSQL database, the KEDA PostgreSQL scaler uses the same `sslmode` value. The KEDA operator is not managed by this chart and must trust the CA certificate itself (or use `require`).
+
 {{ template "chart.valuesSection" . }}
