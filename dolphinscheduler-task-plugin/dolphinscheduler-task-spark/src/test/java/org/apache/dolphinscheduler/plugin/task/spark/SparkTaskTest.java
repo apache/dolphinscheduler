@@ -384,7 +384,56 @@ public class SparkTaskTest {
                         "--conf spark.executor.cores=2 " +
                         "--conf spark.executor.memory=1G " +
                         "--name spark " +
-                        "--principal user@REALM " +
+                        "--principal 'user@REALM' " +
+                        "--keytab '/kerberos keytabs/u&r.keytab' " +
+                        "/lib/dolphinscheduler-task-spark.jar",
+                sparkTask.getScript());
+    }
+
+    @Test
+    public void testBuildCommandWithSpecialCharacterPrincipal() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setLocalParams(Collections.emptyList());
+        sparkParameters.setProgramType(ProgramType.SCALA);
+        sparkParameters.setMainClass("org.apache.dolphinscheduler.plugin.task.spark.SparkTaskTest");
+        sparkParameters.setDeployMode("client");
+        sparkParameters.setAppName("spark");
+        sparkParameters.setOthers("");
+        sparkParameters.setDriverCores(1);
+        sparkParameters.setDriverMemory("512M");
+        sparkParameters.setNumExecutors(2);
+        sparkParameters.setExecutorMemory("1G");
+        sparkParameters.setExecutorCores(2);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("/lib/dolphinscheduler-task-spark.jar");
+        sparkParameters.setMainJar(mainJar);
+        // the shell would expand an unquoted '$@', so the principal must reach Spark quoted
+        sparkParameters.setPrincipal("svc_spark$@EXAMPLE.COM");
+        ResourceInfo keytab = new ResourceInfo();
+        keytab.setResourceName("/kerberos keytabs/u&r.keytab");
+        sparkParameters.setKeytab(keytab);
+        String parameters = JSONUtils.toJsonString(sparkParameters);
+
+        TaskExecutionContext taskExecutionContext = Mockito.mock(TaskExecutionContext.class);
+        ResourceContext resourceContext = new ResourceContext();
+        addResourceItem(resourceContext, "/lib/dolphinscheduler-task-spark.jar");
+        addResourceItem(resourceContext, "/kerberos keytabs/u&r.keytab");
+        Mockito.when(taskExecutionContext.getTaskParams()).thenReturn(parameters);
+        Mockito.when(taskExecutionContext.getResourceContext()).thenReturn(resourceContext);
+        SparkTask sparkTask = Mockito.spy(new SparkTask(taskExecutionContext));
+        sparkTask.init();
+        Assertions.assertEquals(
+                "${SPARK_HOME}/bin/spark-submit " +
+                        "--master yarn " +
+                        "--deploy-mode client " +
+                        "--class org.apache.dolphinscheduler.plugin.task.spark.SparkTaskTest " +
+                        "--conf spark.driver.cores=1 " +
+                        "--conf spark.driver.memory=512M " +
+                        "--conf spark.executor.instances=2 " +
+                        "--conf spark.executor.cores=2 " +
+                        "--conf spark.executor.memory=1G " +
+                        "--name spark " +
+                        "--principal 'svc_spark$@EXAMPLE.COM' " +
                         "--keytab '/kerberos keytabs/u&r.keytab' " +
                         "/lib/dolphinscheduler-task-spark.jar",
                 sparkTask.getScript());

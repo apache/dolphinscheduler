@@ -37,6 +37,9 @@ import {
 import type { ResourceOption } from './use-resources'
 import type { IJsonItem, IJsonItemParams } from '../types'
 
+const basenameOf = (path: string): string =>
+  path.slice(path.lastIndexOf('/') + 1)
+
 const findDuplicateBasename = (
   value: string[],
   otherList: string[] = []
@@ -44,7 +47,7 @@ const findDuplicateBasename = (
   const allPaths = [...value, ...otherList.filter(Boolean)]
   const seenBasename = new Map<string, string>()
   for (const path of allPaths) {
-    const basename = path.slice(path.lastIndexOf('/') + 1)
+    const basename = basenameOf(path)
     if (basename && seenBasename.has(basename)) {
       return [seenBasename.get(basename) as string, path]
     }
@@ -62,7 +65,7 @@ const DEDICATED_FLAGS = ['--py-files', '--archives', '--principal', '--keytab']
 
 const findOtherFlags = (others: string): string[] => {
   if (!others || !others.trim()) return []
-  const tokens = others.trim().split(/\s+/)
+  const tokens = shellSplit(others)
   return DEDICATED_FLAGS.filter((flag) =>
     tokens.some((token) => token === flag || token.startsWith(`${flag}=`))
   )
@@ -82,6 +85,84 @@ const fieldSetByFlag = (
       return !!(model.principal && model.principal.trim())
     case '--keytab':
       return !!model.keytab
+  }
+  return false
+}
+
+// splits the value the way the shell would: quotes group a word and are dropped, a backslash outside single quotes escapes the next character
+const shellSplit = (command?: string): string[] => {
+  if (!command) return []
+  const tokens: string[] = []
+  let token = ''
+  let inSingleQuotes = false
+  let inDoubleQuotes = false
+  let tokenStarted = false
+  for (let index = 0; index < command.length; index++) {
+    const character = command[index]
+    if (!inSingleQuotes && !inDoubleQuotes && /\s/.test(character)) {
+      if (tokenStarted) {
+        tokens.push(token)
+        token = ''
+        tokenStarted = false
+      }
+    } else if (!inSingleQuotes && character === '\\') {
+      if (index + 1 < command.length) {
+        token += command[++index]
+        tokenStarted = true
+      }
+    } else if (!inSingleQuotes && character === '"') {
+      inDoubleQuotes = !inDoubleQuotes
+      tokenStarted = true
+    } else if (!inDoubleQuotes && /'/.test(character)) {
+      inSingleQuotes = !inSingleQuotes
+      tokenStarted = true
+    } else {
+      token += character
+      tokenStarted = true
+    }
+  }
+  if (tokenStarted) {
+    tokens.push(token)
+  }
+  return tokens
+}
+
+// --files entries of Option Parameters: they are staged like the resource fields
+const findFilesEntries = (others?: string): string[] => {
+  const tokens = shellSplit(others)
+  const entries: string[] = []
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index]
+    let value: string | undefined
+    if (token === '--files') {
+      value = tokens[index + 1]
+    } else if (token.startsWith('--files=')) {
+      value = token.slice('--files='.length)
+    }
+    if (!value) continue
+    entries.push(...value.split(',').filter(Boolean))
+  }
+  return entries
+}
+
+// a '#link' entry stages under its link name, otherwise under its file name
+const filesStagingNameOf = (entry: string): string =>
+  entry.includes('#') ? entry.slice(entry.indexOf('#') + 1) : basenameOf(entry)
+
+// a --files entry collides with a resource field when its staging name equals a basename
+const findFilesCollision = (
+  filesEntries: string[],
+  resourcePaths: string[]
+): string[] | false => {
+  const basenames = new Map<string, string>()
+  for (const path of resourcePaths.filter(Boolean)) {
+    basenames.set(basenameOf(path), path)
+  }
+  for (const entry of filesEntries) {
+    const stagingName = filesStagingNameOf(entry)
+    if (basenames.has(stagingName)) {
+      return [basenames.get(stagingName) as string, entry]
+    }
   }
   return false
 }
@@ -119,6 +200,13 @@ export function useSpark(model: { [field: string]: any }): IJsonItem[] {
   const resourcesOptions = resourcesField.options as Ref<ResourceOption[]>
   const resourcesLoading = resourcesField.props.loading as Ref<boolean>
   const resourcesLoadError = resourcesField.props.loadError as Ref<boolean>
+
+  // resource paths whose basenames take part in the YARN staging collision check
+  const resourcePathsForCollision = (): string[] => [
+    ...(model.pyFiles || []),
+    ...(model.archives || []),
+    ...(model.programType === 'PYTHON' && model.mainJar ? [model.mainJar] : [])
+  ]
 
   const sqlExecutionTypeSpan = computed(() =>
     model.programType === 'SQL' ? 12 : 0
@@ -268,6 +356,19 @@ export function useSpark(model: { [field: string]: any }): IJsonItem[] {
                 ';'
             )
           }
+          // --files entries collide with the resource fields under their staging name
+          const filesCollision = findFilesCollision(
+            findFilesEntries(value),
+            resourcePathsForCollision()
+          )
+          if (filesCollision) {
+            return new Error(
+              t('project.node.duplicate_resource_basename_tips') +
+                ': ' +
+                filesCollision.join(';') +
+                ';'
+            )
+          }
         }
       }
     },
@@ -325,6 +426,19 @@ export function useSpark(model: { [field: string]: any }): IJsonItem[] {
                 t('project.node.duplicate_resource_basename_tips') +
                   ': ' +
                   duplicateBasename.join(';') +
+                  ';'
+              )
+            }
+            // --files entries in Option Parameters join the YARN staging collision check
+            const filesCollision = findFilesCollision(
+              findFilesEntries(model.others),
+              resourcePathsForCollision()
+            )
+            if (filesCollision) {
+              return new Error(
+                t('project.node.duplicate_resource_basename_tips') +
+                  ': ' +
+                  filesCollision.join(';') +
                   ';'
               )
             }
@@ -412,6 +526,19 @@ export function useSpark(model: { [field: string]: any }): IJsonItem[] {
                 t('project.node.duplicate_resource_basename_tips') +
                   ': ' +
                   duplicateBasename.join(';') +
+                  ';'
+              )
+            }
+            // --files entries in Option Parameters join the YARN staging collision check
+            const filesCollision = findFilesCollision(
+              findFilesEntries(model.others),
+              resourcePathsForCollision()
+            )
+            if (filesCollision) {
+              return new Error(
+                t('project.node.duplicate_resource_basename_tips') +
+                  ': ' +
+                  filesCollision.join(';') +
                   ';'
               )
             }

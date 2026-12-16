@@ -177,13 +177,21 @@ public class SparkParameters extends AbstractParameters {
          * of the entries. The check runs unconditionally: a save-time YARN detection would be
          * fragile, and the collision cannot be preserved in any deploy mode anyway. A PYTHON
          * main script joins the check as well: it keeps its file name during staging, while a
-         * Java/Scala application jar is renamed to __app__.jar and never collides.
+         * Java/Scala application jar is renamed to __app__.jar and never collides. The --files
+         * entries of Option Parameters are staged by the same machinery, under their link name
+         * after a '#' when given, and join the check too.
          */
         boolean basenamesUnique = true;
         Set<String> basenames = new HashSet<>();
         if (programType == ProgramType.PYTHON && mainJar != null
                 && StringUtils.isNotBlank(mainJar.getResourceName())) {
             basenamesUnique = isBasenameUnique(mainJar.getResourceName(), basenames);
+        }
+        for (String stagingName : parseFilesStagingNames(others)) {
+            if (!isBasenameUnique(stagingName, basenames)) {
+                basenamesUnique = false;
+                break;
+            }
         }
         if (basenamesUnique && (pyFiles != null || archives != null)) {
             List<ResourceInfo> pyFilesAndArchives = new ArrayList<>();
@@ -232,25 +240,108 @@ public class SparkParameters extends AbstractParameters {
         return !StringUtils.containsAny(name, ",", "*", "?", "[", "]", "{", "}", "\\");
     }
 
+    /**
+     * A name without a '/' is already a file name and must stay itself: the staging
+     * names of the --files entries come in extracted, and collapsing them to an
+     * empty string would make every slash-less name collide with each other.
+     */
     private boolean isBasenameUnique(String resourceName, Set<String> basenames) {
-        return basenames.add(StringUtils.substringAfterLast(resourceName, "/"));
+        return basenames.add(StringUtils.contains(resourceName, "/")
+                ? StringUtils.substringAfterLast(resourceName, "/")
+                : resourceName);
     }
 
     /**
-     * Scans the whitespace-separated tokens of Option Parameters for the given flag. A token
-     * matches when it is the flag itself or uses the --flag=value form, so quoted values
-     * survive; a flag whose dedicated field is unset stays allowed for legacy tasks.
+     * Scans the shell-split tokens of Option Parameters for the given flag. A token matches
+     * when it is the flag itself or uses the --flag=value form; a flag whose dedicated field
+     * is unset stays allowed for legacy tasks.
      */
     private boolean containsOverridingFlag(String others, String flag, boolean fieldSet) {
         if (!fieldSet || StringUtils.isBlank(others)) {
             return false;
         }
-        for (String token : others.trim().split("\\s+")) {
+        for (String token : shellSplit(others)) {
             if (token.equals(flag) || token.startsWith(flag + "=")) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Collects the staging names of the --files entries of Option Parameters: an entry with a
+     * '#link' stages under its link name, otherwise under its file name. Shell-aware
+     * tokenization keeps a quoted value from being mistaken for a flag.
+     */
+    private List<String> parseFilesStagingNames(String others) {
+        List<String> stagingNames = new ArrayList<>();
+        List<String> tokens = shellSplit(others);
+        for (int index = 0; index < tokens.size(); index++) {
+            String token = tokens.get(index);
+            String value = null;
+            if (token.equals(SparkConstants.FILES) && index + 1 < tokens.size()) {
+                value = tokens.get(index + 1);
+            } else if (token.startsWith(SparkConstants.FILES + "=")) {
+                value = token.substring(SparkConstants.FILES.length() + 1);
+            }
+            if (value == null) {
+                continue;
+            }
+            for (String entry : value.split(",")) {
+                if (StringUtils.isBlank(entry)) {
+                    continue;
+                }
+                stagingNames.add(StringUtils.contains(entry, "#")
+                        ? StringUtils.substringAfter(entry, "#")
+                        : StringUtils.substringAfterLast(entry, "/"));
+            }
+        }
+        return stagingNames;
+    }
+
+    /**
+     * Splits Option Parameters the way the shell would: single quotes keep their content
+     * literal, double quotes only group their content, and a backslash outside single quotes
+     * escapes the next character. The quote characters are dropped, so a quoted flag becomes
+     * a plain flag token while a quoted value stays a single token.
+     */
+    private List<String> shellSplit(String others) {
+        List<String> tokens = new ArrayList<>();
+        if (StringUtils.isBlank(others)) {
+            return tokens;
+        }
+        StringBuilder token = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
+        boolean tokenStarted = false;
+        for (int index = 0; index < others.length(); index++) {
+            char character = others.charAt(index);
+            if (!inSingleQuotes && !inDoubleQuotes && Character.isWhitespace(character)) {
+                if (tokenStarted) {
+                    tokens.add(token.toString());
+                    token.setLength(0);
+                    tokenStarted = false;
+                }
+            } else if (!inSingleQuotes && character == '\\') {
+                if (index + 1 < others.length()) {
+                    token.append(others.charAt(++index));
+                    tokenStarted = true;
+                }
+            } else if (!inSingleQuotes && character == '"') {
+                inDoubleQuotes = !inDoubleQuotes;
+                tokenStarted = true;
+            } else if (!inDoubleQuotes && character == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                tokenStarted = true;
+            } else {
+                token.append(character);
+                tokenStarted = true;
+            }
+        }
+        if (tokenStarted) {
+            tokens.add(token.toString());
+        }
+        return tokens;
     }
 
     @Override

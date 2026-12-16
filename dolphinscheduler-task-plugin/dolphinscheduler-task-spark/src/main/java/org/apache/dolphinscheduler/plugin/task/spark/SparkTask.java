@@ -201,11 +201,12 @@ public class SparkTask extends AbstractYarnTask {
             args.add(archivesPath);
         }
 
-        // --principal / --keytab for Kerberos authentication
+        // --principal / --keytab for Kerberos authentication; the principal is quoted so
+        // characters like '$' survive the shell literally
         String principal = sparkParameters.getPrincipal();
         if (StringUtils.isNotBlank(principal)) {
             args.add(SparkConstants.PRINCIPAL);
-            args.add(principal);
+            args.add(ArgsUtils.wrapperSingleQuotes(principal));
         }
         ResourceInfo keytab = sparkParameters.getKeytab();
         if (keytab != null && StringUtils.isNotEmpty(keytab.getResourceName())) {

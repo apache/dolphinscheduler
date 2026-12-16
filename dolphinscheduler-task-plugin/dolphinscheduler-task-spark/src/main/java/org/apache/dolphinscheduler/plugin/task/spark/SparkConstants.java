@@ -49,6 +49,11 @@ public class SparkConstants {
     public static final String ARCHIVES = "--archives";
 
     /**
+     * --files FILES
+     */
+    public static final String FILES = "--files";
+
+    /**
      * --principal PRINCIPAL
      */
     public static final String PRINCIPAL = "--principal";

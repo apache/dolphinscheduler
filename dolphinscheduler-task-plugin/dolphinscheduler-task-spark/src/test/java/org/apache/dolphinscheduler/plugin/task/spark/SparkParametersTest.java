@@ -445,4 +445,132 @@ public class SparkParametersTest {
                 "--py-files /legacy/deps.zip --archives /legacy/old.zip#env --principal legacy@REALM --keytab /legacy/user.keytab");
         Assertions.assertTrue(sparkParameters.checkParameters());
     }
+
+    @Test
+    public void testCheckParametersQuotedArchivesFlagInOthersWithFieldSet() {
+        // the shell strips the quotes, so the quoted flag still overrides the dedicated field
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/a/env.zip");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        sparkParameters.setOthers("\"--archives\" old.zip#env");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersQuotedPyFilesFlagInOthersWithFieldSet() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("main.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile = new ResourceInfo();
+        pyFile.setResourceName("/a/dep.py");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile));
+        sparkParameters.setOthers("'--py-files' /legacy/deps.zip");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersFlagLikeTextInQuotedValueIsValid() {
+        // flag-like text inside a quoted configuration value is not a flag
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/a/env.zip");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        sparkParameters.setOthers("--conf \"key --archives value\"");
+        Assertions.assertTrue(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersFilesInOthersCollidingWithArchives() {
+        // Spark stages the --files entries first, under their file name
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/prod/config.zip");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        sparkParameters.setOthers("--files hdfs:///shared/config.zip");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersFilesInOthersCollidingWithPyFiles() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.PYTHON);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("main.py");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo pyFile = new ResourceInfo();
+        pyFile.setResourceName("/shared/normalize.py");
+        sparkParameters.setPyFiles(Arrays.asList(pyFile));
+        sparkParameters.setOthers("--files hdfs:///jobs/normalize.py");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersFilesLinkNameInOthersCollidingWithArchives() {
+        // a '#link' entry stages under its link name
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/prod/dependencies.zip");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        sparkParameters.setOthers("--files hdfs:///shared/libs.zip#dependencies.zip");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersFilesInOthersEqualsFormCollidingWithArchives() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/prod/config.zip");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        sparkParameters.setOthers("--verbose --files=hdfs:///shared/config.zip");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersFilesInOthersWithoutCollisionIsValid() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        ResourceInfo archive = new ResourceInfo();
+        archive.setResourceName("/prod/config.zip");
+        sparkParameters.setArchives(Arrays.asList(archive));
+        sparkParameters.setOthers("--files hdfs:///shared/data.zip");
+        Assertions.assertTrue(sparkParameters.checkParameters());
+    }
+
+    @Test
+    public void testCheckParametersDuplicateFilesEntriesInOthers() {
+        // duplicate staging names within Option Parameters abort the YARN staging as well
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setProgramType(ProgramType.JAVA);
+        ResourceInfo mainJar = new ResourceInfo();
+        mainJar.setResourceName("test.jar");
+        sparkParameters.setMainJar(mainJar);
+        sparkParameters.setOthers("--files hdfs:///a/config.zip --files hdfs:///b/config.zip");
+        Assertions.assertFalse(sparkParameters.checkParameters());
+    }
 }
