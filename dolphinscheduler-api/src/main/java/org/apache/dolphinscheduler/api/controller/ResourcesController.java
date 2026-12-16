@@ -48,6 +48,7 @@ import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.ResourceItemVO;
 import org.apache.dolphinscheduler.api.vo.resources.FetchFileContentResponse;
+import org.apache.dolphinscheduler.api.vo.resources.ResourceRoot;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
@@ -105,8 +106,9 @@ public class ResourcesController extends BaseController {
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_RESOURCES_LIST_ERROR)
     public Result<List<ResourceComponent>> queryResourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                             @RequestParam(value = "type") ResourceType type) {
-        return Result.success(resourceService.queryResourceFiles(loginUser, type));
+                                                             @RequestParam(value = "type") ResourceType type,
+                                                             @RequestParam("projectCode") long projectCode) {
+        return Result.success(resourceService.queryResourceFiles(loginUser, type, projectCode));
     }
 
     @Operation(summary = "createDirectory", description = "CREATE_RESOURCE_NOTES")
@@ -307,8 +309,9 @@ public class ResourcesController extends BaseController {
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_RESOURCES_LIST_ERROR)
     public Result<List<ResourceComponent>> queryResourceFileList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                                 @RequestParam(value = "type") ResourceType type) {
-        return Result.success(resourceService.queryResourceFiles(loginUser, type));
+                                                                 @RequestParam(value = "type") ResourceType type,
+                                                                 @RequestParam("projectCode") long projectCode) {
+        return Result.success(resourceService.queryResourceFiles(loginUser, type, projectCode));
     }
 
     @Operation(summary = "viewResource", description = "VIEW_RESOURCE_BY_ID_NOTES")
@@ -348,6 +351,13 @@ public class ResourcesController extends BaseController {
                 .build();
 
         resourceService.downloadResource(response, downloadFileRequest);
+    }
+
+    @Operation(summary = "queryResourceRoots")
+    @GetMapping("/roots")
+    @ApiException(QUERY_RESOURCES_LIST_ERROR)
+    public Result<List<ResourceRoot>> queryResourceRoots(@RequestAttribute(Constants.SESSION_USER) User loginUser) {
+        return Result.success(resourceService.queryResourceRoots(loginUser));
     }
 
     @Operation(summary = "queryResourceBaseDir", description = "QUERY_RESOURCE_BASE_DIR")

@@ -38,6 +38,7 @@ import { downloadResource, deleteResource } from '@/service/modules/resources'
 import type { Router } from 'vue-router'
 
 const props = {
+  writable: Boolean,
   show: {
     type: Boolean as PropType<boolean>,
     default: false
@@ -129,7 +130,9 @@ export default defineComponent({
                 <NButton
                   size='tiny'
                   type='info'
-                  disabled={this.rtDisb(this.row.name, this.row.size)}
+                  disabled={
+                    !this.writable || this.rtDisb(this.row.name, this.row.size)
+                  }
                   tag='div'
                   onClick={() => {
                     this.handleEditFile({
@@ -165,7 +168,7 @@ export default defineComponent({
                     this.row.user_name
                   )
                 }
-                disabled={!!this.row?.directory}
+                disabled={!this.writable || !!this.row?.directory}
                 style={{ marginRight: '-5px' }}
                 circle
                 class='btn-reupload'
@@ -194,6 +197,7 @@ export default defineComponent({
                 }}
                 style={{ marginRight: '-5px' }}
                 circle
+                disabled={!this.writable}
                 class='btn-rename'
               >
                 <NIcon>
@@ -243,7 +247,13 @@ export default defineComponent({
                 {{
                   default: () => t('resource.file.delete_confirm'),
                   trigger: () => (
-                    <NButton size='tiny' type='error' circle class='btn-delete'>
+                    <NButton
+                      size='tiny'
+                      type='error'
+                      circle
+                      disabled={!this.writable}
+                      class='btn-delete'
+                    >
                       <NIcon>
                         <DeleteOutlined />
                       </NIcon>

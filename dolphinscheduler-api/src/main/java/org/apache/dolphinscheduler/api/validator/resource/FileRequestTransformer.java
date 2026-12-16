@@ -61,8 +61,7 @@ public class FileRequestTransformer extends AbstractResourceTransformer<CreateFi
     private String getFileAbsolutePath(CreateFileRequest createFileRequest) {
         String parentDirectoryAbsolutePath = getParentDirectoryAbsolutePath(
                 createFileRequest.getLoginUser(),
-                createFileRequest.getParentAbsoluteDirectory(),
-                createFileRequest.getType());
+                createFileRequest.getParentAbsoluteDirectory());
         return FileUtils.concatFilePath(parentDirectoryAbsolutePath, createFileRequest.getFileName());
     }
 }

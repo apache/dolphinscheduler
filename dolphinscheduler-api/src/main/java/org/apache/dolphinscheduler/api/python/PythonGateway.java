@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.api.python;
 
 import org.apache.dolphinscheduler.api.configuration.ApiConfig;
-import org.apache.dolphinscheduler.api.dto.resources.ResourceComponent;
 import org.apache.dolphinscheduler.api.dto.workflow.WorkflowTriggerRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
@@ -39,7 +38,6 @@ import org.apache.dolphinscheduler.common.enums.Priority;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TaskDependType;
-import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WarningType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.common.utils.CodeGenerateUtils;
@@ -56,12 +54,10 @@ import org.apache.dolphinscheduler.dao.repository.ScheduleDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
-import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import py4j.GatewayServer;
 import py4j.GatewayServer.GatewayServerBuilder;
 
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
@@ -86,9 +82,6 @@ public class PythonGateway {
     private static final FailureStrategy DEFAULT_FAILURE_STRATEGY = FailureStrategy.CONTINUE;
     private static final Priority DEFAULT_PRIORITY = Priority.MEDIUM;
     private static final Long DEFAULT_ENVIRONMENT_CODE = -1L;
-
-    // We use admin user's user_id to skip some permission issue from python gateway service
-    private static final int ADMIN_USER_ID = 1;
 
     @Autowired
     private WorkflowDefinitionDao workflowDefinitionDao;
@@ -134,16 +127,6 @@ public class PythonGateway {
 
     @Autowired
     private ApiConfig apiConfig;
-
-    // TODO replace this user to build in admin user if we make sure build in one could not be change
-    private final User dummyAdminUser = new User() {
-
-        {
-            setId(ADMIN_USER_ID);
-            setUserName("dummyUser");
-            setUserType(UserType.ADMIN_USER);
-        }
-    };
 
     public String ping() {
         return "PONG";
@@ -557,23 +540,17 @@ public class PythonGateway {
      * Get resource by given program type and full name. It returns map contain resource id, name.
      * Useful in Python API create flink or spark task which need workflow information.
      *
+     * @param userName    user requesting the file
      * @param fullName    full name of the resource
      */
-    public Map<String, Object> getResourcesFileInfo(String fullName) {
+    public Map<String, Object> getResourcesFileInfo(String userName, String fullName) {
         Map<String, Object> result = new HashMap<>();
 
-        List<ResourceComponent> resourceComponents =
-                resourceService.queryResourceFiles(dummyAdminUser, ResourceType.FILE);
-        List<ResourceComponent> namedResources = resourceComponents.stream()
-                .filter(s -> fullName.equals(s.getFullName()))
-                .collect(Collectors.toList());
-        if (CollectionUtils.isEmpty(namedResources)) {
-            String msg = String.format("Can not find valid resource by name %s", fullName);
-            log.error(msg);
-            throw new IllegalArgumentException(msg);
+        StorageEntity file = resourceService.queryFileStatus(userName, fullName);
+        if (file == null || file.isDirectory()) {
+            throw new IllegalArgumentException("Can not find valid resource by name " + fullName);
         }
-
-        result.put("name", namedResources.get(0).getName());
+        result.put("name", file.getFileName());
         return result;
     }
 

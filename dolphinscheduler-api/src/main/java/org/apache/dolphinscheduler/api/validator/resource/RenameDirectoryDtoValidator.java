@@ -39,12 +39,12 @@ public class RenameDirectoryDtoValidator extends AbstractResourceValidator<Renam
 
         exceptionResourceAbsolutePathInvalidated(originDirectoryAbsolutePath);
         exceptionResourceIsNotDirectory(originDirectoryAbsolutePath);
+        requireWritePermission(loginUser, originDirectoryAbsolutePath);
         exceptionResourceNotExists(originDirectoryAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, originDirectoryAbsolutePath);
 
         exceptionResourceAbsolutePathInvalidated(targetDirectoryAbsolutePath);
         exceptionResourceIsNotDirectory(targetDirectoryAbsolutePath);
+        requireWritePermission(loginUser, targetDirectoryAbsolutePath);
         exceptionResourceExists(targetDirectoryAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, targetDirectoryAbsolutePath);
     }
 }

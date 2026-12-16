@@ -17,29 +17,24 @@
 import { computed, ref, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queryResourceByProgramType } from '@/service/modules/resources'
-import { useTaskNodeStore } from '@/store/project/task-node'
+import { useResourceProject } from './use-resource-project'
 import utils from '@/utils'
 import type { IJsonItem, ProgramType, IMainJar } from '../types'
 
 export function useJavaTaskMainJar(model: { [field: string]: any }): IJsonItem {
   const { t } = useI18n()
   const mainJarOptions = ref([] as IMainJar[])
-  const taskStore = useTaskNodeStore()
+  const projectCode = useResourceProject()
 
   const mainJarSpan = computed(() => (model.runType === 'FAT_JAR' ? 24 : 0))
   const getMainJars = async (programType: ProgramType) => {
-    const storeMainJar = taskStore.getMainJar(programType)
-    if (storeMainJar) {
-      mainJarOptions.value = storeMainJar
-      return
-    }
     const res = await queryResourceByProgramType({
+      projectCode,
       type: 'FILE',
       programType
     })
     utils.removeUselessChildren(res)
     mainJarOptions.value = res || []
-    taskStore.updateMainJar(programType, res)
   }
 
   onMounted(() => {

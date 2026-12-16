@@ -158,4 +158,13 @@ public class PythonGatewayTest {
         return taskDefinition;
     }
 
+    @Test
+    public void fileInfoUsesRequestingUser() {
+        StorageEntity file = Mockito.mock(StorageEntity.class);
+        Mockito.when(file.getFileName()).thenReturn("job.sh");
+        Mockito.when(resourcesService.queryFileStatus("alice", "/tenant/resources/job.sh")).thenReturn(file);
+        Assertions.assertEquals("job.sh",
+                pythonGateway.getResourcesFileInfo("alice", "/tenant/resources/job.sh").get("name"));
+    }
+
 }

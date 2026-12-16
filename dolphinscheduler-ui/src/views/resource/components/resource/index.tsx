@@ -28,6 +28,7 @@ import {
 } from 'vue'
 import {
   NIcon,
+  NSelect,
   NSpace,
   NDataTable,
   NButtonGroup,
@@ -39,7 +40,7 @@ import {
 import { useI18n } from 'vue-i18n'
 import { SearchOutlined } from '@vicons/antd'
 import { useTable, useDetailPageStore } from './table/use-table'
-import { useIsDetailPageStore, isEmpty } from './edit/use-edit'
+import { useIsDetailPageStore } from './edit/use-edit'
 import { useFileStore } from '@/store/file/file'
 import Card from '@/components/card'
 import ResourceFolderModal from './folder'
@@ -49,7 +50,10 @@ import styles from './index.module.scss'
 import type { Router } from 'vue-router'
 import Search from '@/components/input-search'
 import { ResourceType } from '@/views/resource/components/resource/types'
-import { useUserStore } from '@/store/user/user'
+import {
+  queryResourceRoots,
+  type ResourceRoot
+} from '@/service/modules/resources'
 
 const props = {
   resourceType: {
@@ -75,7 +79,7 @@ export default defineComponent({
       handleCreateFile
     } = useTable()
 
-    const userStore = useUserStore()
+    const roots = ref<ResourceRoot[]>([])
 
     variables.resourceType = props.resourceType
 
@@ -117,9 +121,6 @@ export default defineComponent({
         variables.searchRef = detailPageStore.getSearchValue
         variables.pagination.page = detailPageStore.getPage
         variables.pagination.pageSize = detailPageStore.getPageSize
-        if (!isEmpty(variables.searchRef)) {
-          handleConditions()
-        }
         detailPageStore.$reset()
         isDetailPageStore.$reset()
       } else {
@@ -131,41 +132,57 @@ export default defineComponent({
     onUnmounted(() => {
       isDetailPageStore.$reset()
     })
-    onMounted(() => {
+    const openDirectory = (root: ResourceRoot, path: string) => {
+      variables.fullName = path
+      variables.tenantCode = root.tenantCode
+      variables.writable = root.writable
+      fileStore.setCurrentDir(path)
+      breadListRef.value = [
+        root.tenantCode,
+        ...path.slice(root.fullName.length).split('/').filter(Boolean)
+      ]
+      requestData()
+    }
+
+    onMounted(async () => {
       handleDetailBackList()
       createColumns(variables)
-      fileStore.setCurrentDir(variables.fullName)
-      breadListRef.value = fileStore.getCurrentDir
-        .replace(/\/+$/g, '')
-        .split('/')
-        .slice(2) as Array<string>
-      requestData()
+      roots.value = await queryResourceRoots()
+      const path = variables.fullName
+      const root = roots.value.find(
+        (item) =>
+          path === item.fullName ||
+          path.startsWith(item.fullName.replace(/\/$/, '') + '/')
+      )
+      if (root) openDirectory(root, path)
+      else if (roots.value.length)
+        openDirectory(roots.value[0], roots.value[0].fullName)
     })
 
     const trim = getCurrentInstance()?.appContext.config.globalProperties.trim
 
-    const handleBread = (index: number) => {
-      const breadName =
-        variables.fullName
-          .split('/')
-          .slice(0, index + 3)
-          .join('/') + '/'
-      goBread(breadName)
+    const goDirectory = (prefix: string, tenantCode: string) => {
+      router.push({
+        name: 'resource-file-subdirectory',
+        query: { prefix, tenantCode }
+      })
     }
 
-    const goBread = (fullName: string) => {
-      const { tenantCode } = variables
-      const baseDir = userStore.getBaseResDir
-      if (fullName === '' || !fullName.startsWith(baseDir)) {
-        router.push({
-          name: 'file-manage'
-        })
-      } else {
-        router.push({
-          name: 'resource-file-subdirectory',
-          query: { prefix: fullName, tenantCode: tenantCode }
-        })
-      }
+    const changeTenant = (tenantCode: string) => {
+      const root = roots.value.find((item) => item.tenantCode === tenantCode)
+      if (root) goDirectory(root.fullName, tenantCode)
+    }
+
+    const handleBread = (index: number) => {
+      const root = roots.value.find(
+        (item) => item.tenantCode === variables.tenantCode
+      )
+      if (!root || !breadListRef.value) return
+      const prefix = [
+        root.fullName.replace(/\/$/, ''),
+        ...breadListRef.value.slice(1, index + 1)
+      ].join('/')
+      goDirectory(prefix, root.tenantCode)
     }
 
     watch(useI18n().locale, () => {
@@ -174,6 +191,8 @@ export default defineComponent({
 
     return {
       breadListRef,
+      roots,
+      changeTenant,
       tableWidth,
       updateList,
       handleConditions,
@@ -204,23 +223,46 @@ export default defineComponent({
       <NSpace vertical>
         <Card>
           <NSpace justify='space-between'>
-            <NButtonGroup size='small'>
-              <NButton
-                type='primary'
-                onClick={handleCreateFolder}
-                class='btn-create-directory'
-              >
-                {t('resource.file.create_folder')}
-              </NButton>
-              {
-                <NButton onClick={handleCreateFile} class='btn-create-file'>
-                  {t('resource.file.create_file')}
+            <NSpace>
+              <NSelect
+                size='small'
+                filterable
+                style={{ width: '200px' }}
+                placeholder={t('resource.file.tenant_name')}
+                value={this.tenantCode || null}
+                options={this.roots.map((root) => ({
+                  label: root.tenantCode,
+                  value: root.tenantCode
+                }))}
+                onUpdateValue={this.changeTenant}
+              />
+              <NButtonGroup size='small'>
+                <NButton
+                  type='primary'
+                  onClick={handleCreateFolder}
+                  disabled={!this.writable}
+                  class='btn-create-directory'
+                >
+                  {t('resource.file.create_folder')}
                 </NButton>
-              }
-              <NButton onClick={handleUploadFile} class='btn-upload-resource'>
-                {t('resource.file.upload_files')}
-              </NButton>
-            </NButtonGroup>
+                {
+                  <NButton
+                    onClick={handleCreateFile}
+                    disabled={!this.writable}
+                    class='btn-create-file'
+                  >
+                    {t('resource.file.create_file')}
+                  </NButton>
+                }
+                <NButton
+                  onClick={handleUploadFile}
+                  disabled={!this.writable}
+                  class='btn-upload-resource'
+                >
+                  {t('resource.file.upload_files')}
+                </NButton>
+              </NButtonGroup>
+            </NSpace>
             <NSpace>
               <Search
                 placeholder={t('resource.file.enter_keyword_tips')}
@@ -248,7 +290,7 @@ export default defineComponent({
                       }
                       onClick={() => this.handleBread(index)}
                     >
-                      {index === 0 ? manageTitle : item}
+                      {item}
                     </NButton>
                   </NBreadcrumbItem>
                 ))}

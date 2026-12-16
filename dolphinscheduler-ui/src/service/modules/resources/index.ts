@@ -42,6 +42,16 @@ export function queryResourceListPaging(
   })
 }
 
+export interface ResourceRoot {
+  tenantCode: string
+  fullName: string
+  writable: boolean
+}
+
+export function queryResourceRoots(): Promise<ResourceRoot[]> {
+  return axios({ url: '/resources/roots', method: 'get' })
+}
+
 export function queryBaseDir(params: ResourceTypeReq): any {
   return axios({
     url: '/resources/base-dir',
@@ -71,7 +81,9 @@ export function createDirectory(
   })
 }
 
-export function queryResourceList(params: ResourceTypeReq & FullNameReq): any {
+export function queryResourceList(
+  params: ResourceTypeReq & FullNameReq & { projectCode: number }
+): any {
   return axios({
     url: '/resources/list',
     method: 'get',
@@ -91,7 +103,7 @@ export function onlineCreateResource(
 }
 
 export function queryResourceByProgramType(
-  params: ResourceTypeReq & ProgramTypeReq
+  params: ResourceTypeReq & ProgramTypeReq & { projectCode: number }
 ): any {
   return axios({
     url: '/resources/query-by-type',

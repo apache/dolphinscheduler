@@ -40,8 +40,8 @@ public class CreateDirectoryDtoValidator extends AbstractResourceValidator<Creat
         String directoryAbsolutePath = createDirectoryDto.getDirectoryAbsolutePath();
 
         exceptionResourceAbsolutePathInvalidated(directoryAbsolutePath);
+        requireWritePermission(createDirectoryDto.getLoginUser(), directoryAbsolutePath);
         exceptionResourceExists(directoryAbsolutePath);
-        exceptionUserNoResourcePermission(createDirectoryDto.getLoginUser(), directoryAbsolutePath);
         exceptionResourceIsNotDirectory(directoryAbsolutePath);
         if (StringUtils.isNotEmpty(Files.getFileExtension(directoryAbsolutePath))) {
             throw new ServiceException("The path is not a directory: " + directoryAbsolutePath);

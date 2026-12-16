@@ -22,7 +22,12 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
+import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
+import org.apache.dolphinscheduler.dao.repository.TenantDao;
+import org.apache.dolphinscheduler.plugin.storage.api.ResourceMetadata;
+import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
+import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -36,16 +41,21 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-public class TaskDatasourcePermissionCheckerTest {
+public class TaskParameterPermissionCheckerTest {
 
     @Mock
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
-    private TaskDatasourcePermissionChecker checker;
+    @Mock
+    private TenantDao tenantDao;
+    @Mock
+    private StorageOperator storageOperator;
+
+    private TaskParameterPermissionChecker checker;
 
     @BeforeEach
     public void setUp() {
-        checker = new TaskDatasourcePermissionChecker(resourceAuthorizationDao);
+        checker = new TaskParameterPermissionChecker(resourceAuthorizationDao, tenantDao, storageOperator);
     }
 
     @Test
@@ -120,6 +130,55 @@ public class TaskDatasourcePermissionCheckerTest {
         Assertions.assertDoesNotThrow(
                 () -> checker.checkPermission(100L, Arrays.asList(remoteShellTask(42), remoteShellTask(43))));
         Mockito.verify(resourceAuthorizationDao).queryByProjectAndType(100L, ProjectResourceType.DATASOURCE);
+    }
+
+    @Test
+    void filesUseTargetProjectGrantsAndCollisionsAreLocalToOneTask() {
+        Tenant a = grantedTenant("a", "job.sh");
+        Tenant b = grantedTenant("b", "shared.sh");
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Arrays.asList(a, b));
+        TaskDefinition task = shellWithFiles("/a/resources/job.sh", "/b/resources/shared.sh");
+        task.setProjectCode(100L);
+        checker.checkPermission(100L, Collections.singletonList(task));
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(200L, Collections.singletonList(task)));
+        Mockito.when(storageOperator.getResourceMetaData("/b/resources/job.sh"))
+                .thenReturn(ResourceMetadata.builder().resourceRelativePath("job.sh").build());
+        TaskDefinition conflict = shellWithFiles("/a/resources/job.sh", "/b/resources/job.sh");
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(conflict)));
+        checker.checkPermission(100L,
+                Arrays.asList(task, shellWithFiles("/b/resources/job.sh", "/b/resources/job.sh")));
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.singletonList(a));
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+    }
+
+    @Test
+    void sqlFileRequiresProjectGrant() {
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType("SQL");
+        task.setTaskParams("{\"sqlSource\":\"FILE\",\"sqlResource\":\"/b/resources/job.sql\"}");
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+    }
+
+    private Tenant grantedTenant(String code, String file) {
+        Tenant tenant = new Tenant();
+        tenant.setTenantCode(code);
+        String root = "/" + code + "/resources";
+        Mockito.when(storageOperator.getStorageBaseDirectory(code, ResourceType.FILE)).thenReturn(root);
+        Mockito.when(storageOperator.getResourceMetaData(root + "/" + file))
+                .thenReturn(ResourceMetadata.builder().resourceRelativePath(file).build());
+        return tenant;
+    }
+
+    private TaskDefinition shellWithFiles(String first, String second) {
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType("SHELL");
+        task.setTaskParams("{\"rawScript\":\"echo test\",\"resourceList\":[{\"resourceName\":\"" + first
+                + "\"},{\"resourceName\":\"" + second + "\"}]}");
+        return task;
     }
 
     private ProjectResourceAuthorization datasourceGrant(int datasourceId) {

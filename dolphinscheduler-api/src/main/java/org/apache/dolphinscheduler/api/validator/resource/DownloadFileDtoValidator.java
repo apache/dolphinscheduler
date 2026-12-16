@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.api.validator.resource;
 
 import org.apache.dolphinscheduler.api.dto.resources.DownloadFileDto;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
@@ -36,9 +37,9 @@ public class DownloadFileDtoValidator extends AbstractResourceValidator<Download
         String fileAbsolutePath = downloadFileDto.getFileAbsolutePath();
         User loginUser = downloadFileDto.getLoginUser();
 
-        exceptionResourceNotExists(fileAbsolutePath);
         exceptionResourceAbsolutePathInvalidated(fileAbsolutePath);
         exceptionResourceIsNotFile(fileAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, fileAbsolutePath);
+        requirePermission(loginUser, fileAbsolutePath, ProjectPermission.VIEW);
+        exceptionResourceNotExists(fileAbsolutePath);
     }
 }

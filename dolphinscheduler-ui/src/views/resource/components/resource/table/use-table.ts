@@ -52,6 +52,7 @@ export function useTable() {
 
   const variables = reactive({
     columns: [],
+    writable: false,
     fullName: ref(String(router.currentRoute.value.query.prefix || '')),
     tenantCode: ref(String(router.currentRoute.value.query.tenantCode || '')),
     resourceType: ref<ResourceType>(),
@@ -151,6 +152,7 @@ export function useTable() {
         render: (row: any) =>
           h(TableAction, {
             row,
+            writable: variables.writable,
             onReuploadResource: (name, description, fullName, user_name) =>
               reuploadResource(name, description, fullName, user_name),
             onRenameResource: (name, description, fullName, user_name) =>

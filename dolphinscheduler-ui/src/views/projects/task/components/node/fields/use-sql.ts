@@ -17,7 +17,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queryResourceList } from '@/service/modules/resources'
-import { useTaskNodeStore } from '@/store/project/task-node'
+import { useResourceProject } from './use-resource-project'
 import utils from '@/utils'
 import { useCustomParams } from '.'
 import type { IJsonItem, IResource } from '../types'
@@ -25,7 +25,7 @@ import type { IJsonItem, IResource } from '../types'
 export function useSql(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
   const hiveSpan = computed(() => (model.type === 'HIVE' ? 24 : 0))
-  const taskStore = useTaskNodeStore()
+  const projectCode = useResourceProject()
   const sqlResourceOptions = ref<IResource[]>([])
 
   const sqlEditorSpan = computed(() => (model.sqlSource === 'FILE' ? 0 : 24))
@@ -35,14 +35,13 @@ export function useSql(model: { [field: string]: any }): IJsonItem[] {
   )
 
   const loadSqlResourceTree = async () => {
-    if (taskStore.resources.length) {
-      sqlResourceOptions.value = taskStore.resources
-      return
-    }
-    const res = await queryResourceList({ type: 'FILE', fullName: '' })
+    const res = await queryResourceList({
+      projectCode,
+      type: 'FILE',
+      fullName: ''
+    })
     utils.removeUselessChildren(res)
     sqlResourceOptions.value = res || []
-    taskStore.updateResource(res)
   }
 
   onMounted(() => {
