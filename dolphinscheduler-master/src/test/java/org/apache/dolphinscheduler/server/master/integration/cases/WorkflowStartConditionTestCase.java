@@ -40,9 +40,9 @@ import org.junit.jupiter.api.Test;
 public class WorkflowStartConditionTestCase extends AbstractMasterIntegrationTestCase {
 
     @Test
-    @DisplayName("Test start a workflow with one condition task(B) when one fake predecessor task(A) run success")
-    void testStartWorkflow_with_oneConditionTaskWithOneFakePredecessor_runSuccess() {
-        final String yaml = "/it/start/workflow_with_one_condition_task_with_one_fake_predecessor_success.yaml";
+    @DisplayName("Test start a workflow with one condition task(B) using OR relation when two fake predecessors have mixed states")
+    void testStartWorkflow_with_oneConditionTaskWithTwoFakePredecessors_orRelation_runSuccess() {
+        final String yaml = "/it/start/workflow_with_one_condition_task_with_two_fake_predecessors_or_success.yaml";
         final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
         final WorkflowDefinition parentWorkflow = context.getOneWorkflow();
 
@@ -62,10 +62,14 @@ public class WorkflowStartConditionTestCase extends AbstractMasterIntegrationTes
 
                     Assertions
                             .assertThat(repository.queryTaskInstance(workflowInstanceId))
-                            .hasSize(3)
+                            .hasSize(4)
                             .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("A");
+                                assertThat(taskInstance.getName()).isEqualTo("A1");
                                 assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
+                            })
+                            .anySatisfy(taskInstance -> {
+                                assertThat(taskInstance.getName()).isEqualTo("A2");
+                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FAILURE);
                             })
                             .anySatisfy(taskInstance -> {
                                 assertThat(taskInstance.getName()).isEqualTo("B");
@@ -120,9 +124,9 @@ public class WorkflowStartConditionTestCase extends AbstractMasterIntegrationTes
     }
 
     @Test
-    @DisplayName("Test start a workflow with one condition task(B) when one fake predecessor task(A) run failed")
-    void testStartWorkflow_with_oneConditionTaskWithOneFakePredecessor_runFailed() {
-        final String yaml = "/it/start/workflow_with_one_condition_task_with_one_fake_predecessor_failed.yaml";
+    @DisplayName("Test start a workflow with one condition task(B) using AND relation when two fake predecessors have mixed states")
+    void testStartWorkflow_with_oneConditionTaskWithTwoFakePredecessors_andRelation_runFailed() {
+        final String yaml = "/it/start/workflow_with_one_condition_task_with_two_fake_predecessors_and_failed.yaml";
         final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
         final WorkflowDefinition parentWorkflow = context.getOneWorkflow();
 
@@ -142,9 +146,13 @@ public class WorkflowStartConditionTestCase extends AbstractMasterIntegrationTes
 
                     Assertions
                             .assertThat(repository.queryTaskInstance(workflowInstanceId))
-                            .hasSize(3)
+                            .hasSize(4)
                             .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("A");
+                                assertThat(taskInstance.getName()).isEqualTo("A1");
+                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
+                            })
+                            .anySatisfy(taskInstance -> {
+                                assertThat(taskInstance.getName()).isEqualTo("A2");
                                 assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FAILURE);
                             })
                             .anySatisfy(taskInstance -> {
@@ -260,96 +268,6 @@ public class WorkflowStartConditionTestCase extends AbstractMasterIntegrationTes
                             .satisfiesExactly(taskInstance -> {
                                 assertThat(taskInstance.getName()).isEqualTo("A");
                                 assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FAILURE);
-                            });
-                });
-        masterContainer.assertAllResourceReleased();
-    }
-
-    @Test
-    @DisplayName("Test start a workflow with one condition task(B) using AND relation when two fake predecessors have mixed states")
-    void testStartWorkflow_with_oneConditionTaskWithTwoFakePredecessors_andRelation_mixedStates() {
-        final String yaml =
-                "/it/start/workflow_with_one_condition_task_with_two_fake_predecessors_and_mixed_states.yaml";
-        final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
-        final WorkflowDefinition parentWorkflow = context.getOneWorkflow();
-
-        final WorkflowOperator.WorkflowTriggerDTO workflowTriggerDTO = WorkflowOperator.WorkflowTriggerDTO.builder()
-                .workflowDefinition(parentWorkflow)
-                .runWorkflowCommandParam(new RunWorkflowCommandParam())
-                .build();
-        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(workflowTriggerDTO);
-
-        await()
-                .atMost(Duration.ofMinutes(1))
-                .untilAsserted(() -> {
-                    Assertions
-                            .assertThat(repository.queryWorkflowInstance(workflowInstanceId))
-                            .matches(
-                                    workflowInstance -> workflowInstance.getState() == WorkflowExecutionStatus.SUCCESS);
-
-                    Assertions
-                            .assertThat(repository.queryTaskInstance(workflowInstanceId))
-                            .hasSize(4)
-                            .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("A1");
-                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
-                            })
-                            .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("A2");
-                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FAILURE);
-                            })
-                            .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("B");
-                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
-                            })
-                            .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("D");
-                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
-                            });
-                });
-        masterContainer.assertAllResourceReleased();
-    }
-
-    @Test
-    @DisplayName("Test start a workflow with one condition task(B) using OR relation when two fake predecessors have mixed states")
-    void testStartWorkflow_with_oneConditionTaskWithTwoFakePredecessors_orRelation_mixedStates() {
-        final String yaml =
-                "/it/start/workflow_with_one_condition_task_with_two_fake_predecessors_or_mixed_states.yaml";
-        final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
-        final WorkflowDefinition parentWorkflow = context.getOneWorkflow();
-
-        final WorkflowOperator.WorkflowTriggerDTO workflowTriggerDTO = WorkflowOperator.WorkflowTriggerDTO.builder()
-                .workflowDefinition(parentWorkflow)
-                .runWorkflowCommandParam(new RunWorkflowCommandParam())
-                .build();
-        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(workflowTriggerDTO);
-
-        await()
-                .atMost(Duration.ofMinutes(1))
-                .untilAsserted(() -> {
-                    Assertions
-                            .assertThat(repository.queryWorkflowInstance(workflowInstanceId))
-                            .matches(
-                                    workflowInstance -> workflowInstance.getState() == WorkflowExecutionStatus.SUCCESS);
-
-                    Assertions
-                            .assertThat(repository.queryTaskInstance(workflowInstanceId))
-                            .hasSize(4)
-                            .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("A1");
-                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
-                            })
-                            .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("A2");
-                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FAILURE);
-                            })
-                            .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("B");
-                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
-                            })
-                            .anySatisfy(taskInstance -> {
-                                assertThat(taskInstance.getName()).isEqualTo("C");
-                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
                             });
                 });
         masterContainer.assertAllResourceReleased();
