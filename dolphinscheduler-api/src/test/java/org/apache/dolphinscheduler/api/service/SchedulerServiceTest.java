@@ -23,7 +23,9 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
 import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.impl.SchedulerServiceImpl;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.validator.TenantExistValidator;
+import org.apache.dolphinscheduler.api.vo.ScheduleVO;
 import org.apache.dolphinscheduler.common.enums.FailureStrategy;
 import org.apache.dolphinscheduler.common.enums.Priority;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -43,7 +45,9 @@ import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.scheduler.api.SchedulerApi;
 
+import java.text.MessageFormat;
 import java.util.Collections;
+import java.util.Date;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Assertions;
@@ -61,6 +65,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -116,6 +122,92 @@ public class SchedulerServiceTest extends BaseServiceTestTool {
         user = new User();
         user.setUserName(userName);
         user.setId(userId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0L, processDefinitionCode})
+    public void testQuerySchedule(long workflowDefinitionCode) {
+        Project project = getProject();
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        if (workflowDefinitionCode != 0L) {
+            Mockito.when(workflowDefinitionDao.queryByCode(workflowDefinitionCode))
+                    .thenReturn(Optional.of(getProcessDefinition()));
+        }
+        Schedule schedule = getSchedule();
+        schedule.setCrontab("0 0 6 * * ? *");
+        schedule.setStartTime(new Date(0L));
+        schedule.setEndTime(new Date(86_400_000L));
+        Page<Schedule> schedulePage = new Page<>(2, 10, 11);
+        schedulePage.setRecords(Collections.singletonList(schedule));
+        Mockito.when(scheduleDao.queryByProjectAndWorkflowDefinitionCodePaging(
+                Mockito.argThat(page -> page.getCurrent() == 2 && page.getSize() == 10),
+                Mockito.eq(projectCode), Mockito.eq(workflowDefinitionCode), Mockito.eq("test")))
+                .thenReturn(schedulePage);
+
+        PageInfo<ScheduleVO> pageInfo =
+                schedulerService.querySchedule(user, projectCode, workflowDefinitionCode, "test", 2, 10);
+
+        Mockito.verify(projectService).checkProjectPermission(user, project, ProjectPermission.VIEW);
+        if (workflowDefinitionCode == 0L) {
+            Mockito.verifyNoInteractions(workflowDefinitionDao);
+        }
+        Assertions.assertEquals(11, pageInfo.getTotal());
+        Assertions.assertEquals(2, pageInfo.getCurrentPage());
+        Assertions.assertEquals(10, pageInfo.getPageNo());
+        Assertions.assertEquals(10, pageInfo.getPageSize());
+        Assertions.assertEquals(1, pageInfo.getTotalList().size());
+        ScheduleVO scheduleVO = pageInfo.getTotalList().get(0);
+        Assertions.assertEquals(scheduleId, scheduleVO.getId());
+        Assertions.assertEquals(processDefinitionCode, scheduleVO.getWorkflowDefinitionCode());
+        Assertions.assertEquals("0 0 6 * * ? *", scheduleVO.getCrontab());
+    }
+
+    @Test
+    public void testQueryScheduleRejectsMissingWorkflowDefinition() {
+        long workflowDefinitionCode = 4_294_967_296L;
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(getProject());
+        Mockito.when(workflowDefinitionDao.queryByCode(workflowDefinitionCode)).thenReturn(Optional.empty());
+
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> schedulerService.querySchedule(user, projectCode, workflowDefinitionCode, "", 1, 10));
+        Assertions.assertEquals(Status.WORKFLOW_DEFINITION_NOT_EXIST.getCode(), exception.getCode());
+        Assertions.assertEquals(MessageFormat.format(Status.WORKFLOW_DEFINITION_NOT_EXIST.getMsg(), "4294967296"),
+                exception.getMessage());
+        Mockito.verifyNoInteractions(scheduleDao);
+    }
+
+    @Test
+    public void testQueryScheduleRejectsWorkflowDefinitionFromAnotherProject() {
+        long workflowDefinitionCode = 4_294_967_297L;
+        WorkflowDefinition workflowDefinition = getProcessDefinition();
+        workflowDefinition.setCode(workflowDefinitionCode);
+        workflowDefinition.setProjectCode(projectCode + 1);
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(getProject());
+        Mockito.when(workflowDefinitionDao.queryByCode(workflowDefinitionCode))
+                .thenReturn(Optional.of(workflowDefinition));
+
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> schedulerService.querySchedule(user, projectCode, workflowDefinitionCode, "", 1, 10));
+        Assertions.assertEquals(Status.WORKFLOW_DEFINITION_NOT_EXIST.getCode(), exception.getCode());
+        Assertions.assertEquals(MessageFormat.format(Status.WORKFLOW_DEFINITION_NOT_EXIST.getMsg(), "4294967297"),
+                exception.getMessage());
+        Mockito.verifyNoInteractions(scheduleDao);
+    }
+
+    @Test
+    public void testQueryScheduleRejectsUserWithoutViewPermission() {
+        Project project = getProject();
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        ServiceException permissionDenied =
+                new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), projectCode);
+        Mockito.doThrow(permissionDenied)
+                .when(projectService).checkProjectPermission(user, project, ProjectPermission.VIEW);
+
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> schedulerService.querySchedule(user, projectCode, processDefinitionCode, "", 1, 10));
+        Assertions.assertSame(permissionDenied, exception);
+        Assertions.assertEquals(Status.USER_NO_OPERATION_PROJECT_PERM.getCode(), exception.getCode());
+        Mockito.verifyNoInteractions(workflowDefinitionDao, scheduleDao);
     }
 
     @Test
