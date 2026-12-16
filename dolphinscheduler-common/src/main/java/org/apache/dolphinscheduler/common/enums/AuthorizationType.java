@@ -35,7 +35,6 @@ public enum AuthorizationType {
      * 7 ALERT_GROUP;
      * 8 ENVIRONMENT;
      * 9 ACCESS_TOKEN;
-     * 10 QUEUE;
      * 11 DATA_ANALYSIS;
      * 12 K8S_NAMESPACE;
      * 13 MONITOR;
@@ -56,7 +55,6 @@ public enum AuthorizationType {
     ALERT_GROUP(7, "alert group"),
     ENVIRONMENT(8, "environment"),
     ACCESS_TOKEN(9, "access token"),
-    QUEUE(10, "queue"),
     DATA_ANALYSIS(11, "data analysis"),
     K8S_NAMESPACE(12, "k8s namespace"),
     MONITOR(13, "monitor"),

@@ -55,12 +55,7 @@ public class User {
     private String tenantCode;
 
     @TableField(exist = false)
-    private String queueName;
-
-    @TableField(exist = false)
     private String alertGroup;
-
-    private String queue;
 
     private String timeZone;
 

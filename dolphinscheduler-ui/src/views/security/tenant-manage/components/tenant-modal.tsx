@@ -23,7 +23,7 @@ import {
   watch
 } from 'vue'
 import Modal from '@/components/modal'
-import { NForm, NFormItem, NInput, NSelect } from 'naive-ui'
+import { NForm, NFormItem, NInput } from 'naive-ui'
 import { useModalData } from './use-modalData'
 import { useI18n } from 'vue-i18n'
 
@@ -45,7 +45,7 @@ const TenantModal = defineComponent({
   },
   emits: ['cancelModal', 'confirmModal'],
   setup(props, ctx) {
-    const { variables, getListData, handleValidate } = useModalData(props, ctx)
+    const { variables, handleValidate } = useModalData(props, ctx)
     const { t } = useI18n()
 
     const cancelModal = () => {
@@ -63,23 +63,14 @@ const TenantModal = defineComponent({
     const trim = getCurrentInstance()?.appContext.config.globalProperties.trim
 
     watch(
-      () => props.showModalRef,
-      () => {
-        props.showModalRef && getListData(props.statusRef)
-      }
-    )
-
-    watch(
       () => props.statusRef,
       () => {
         if (props.statusRef === 0) {
           variables.model.tenantCode = ''
           variables.model.description = ''
-          variables.model.queueId = null
         } else {
           variables.model.id = props.row.id
           variables.model.tenantCode = props.row.tenantCode
-          variables.model.queueId = props.row.queueId
           variables.model.description = props.row.description
         }
       }
@@ -90,7 +81,6 @@ const TenantModal = defineComponent({
       () => {
         variables.model.id = props.row.id
         variables.model.tenantCode = props.row.tenantCode
-        variables.model.queueId = props.row.queueId
         variables.model.description = props.row.description
       }
     )
@@ -134,17 +124,6 @@ const TenantModal = defineComponent({
                     disabled={this.statusRef === 1}
                     placeholder={t('security.tenant.tenant_code_tips')}
                     v-model={[this.model.tenantCode, 'value']}
-                  />
-                </NFormItem>
-                <NFormItem
-                  label={t('security.tenant.queue_name')}
-                  path='queueId'
-                >
-                  <NSelect
-                    class='select-queue'
-                    placeholder={t('security.tenant.queue_name_tips')}
-                    options={this.model.generalOptions}
-                    v-model={[this.model.queueId, 'value']}
                   />
                 </NFormItem>
                 <NFormItem

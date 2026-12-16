@@ -30,7 +30,6 @@ interface IRecord {
   userType: TUserType
   tenantCode: string
   tenantId: null | number
-  queueName: string
   email: string
   phone: string
   state: 0 | 1

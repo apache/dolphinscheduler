@@ -659,9 +659,9 @@ CREATE UNIQUE INDEX unique_project_preference_code on t_ds_project_preference (c
 --
 -- Table structure for table t_ds_queue
 --
-
-DROP TABLE IF EXISTS t_ds_queue;
-CREATE TABLE t_ds_queue (
+-- Upgrades preserve historical queue data. Create the same table on fresh installs
+-- for schema consistency, but leave it empty because queue management was removed.
+CREATE TABLE IF NOT EXISTS t_ds_queue (
   id int NOT NULL  ,
   queue_name varchar(64) DEFAULT NULL ,
   queue varchar(64) DEFAULT NULL ,
@@ -670,7 +670,7 @@ CREATE TABLE t_ds_queue (
   PRIMARY KEY (id)
 );
 -- add unique key to t_ds_queue
-CREATE UNIQUE INDEX unique_queue_name on t_ds_queue (queue_name);
+CREATE UNIQUE INDEX IF NOT EXISTS unique_queue_name on t_ds_queue (queue_name);
 
 --
 -- Table structure for table t_ds_relation_datasource_user
@@ -888,7 +888,6 @@ CREATE TABLE t_ds_tenant (
   id int NOT NULL  ,
   tenant_code varchar(64) DEFAULT NULL ,
   description varchar(255) DEFAULT NULL ,
-  queue_id int DEFAULT NULL ,
   create_time timestamp DEFAULT NULL ,
   update_time timestamp DEFAULT NULL ,
   PRIMARY KEY (id)
@@ -934,7 +933,6 @@ CREATE TABLE t_ds_user (
   tenant_id int DEFAULT -1 ,
   create_time timestamp DEFAULT NULL ,
   update_time timestamp DEFAULT NULL ,
-  queue varchar(64) DEFAULT NULL ,
   state int DEFAULT 1 ,
   time_zone varchar(32) DEFAULT NULL,
   PRIMARY KEY (id)
@@ -1026,8 +1024,7 @@ DROP SEQUENCE IF EXISTS t_ds_project_id_sequence;
 CREATE SEQUENCE  t_ds_project_id_sequence;
 ALTER TABLE t_ds_project ALTER COLUMN id SET DEFAULT NEXTVAL('t_ds_project_id_sequence');
 
-DROP SEQUENCE IF EXISTS t_ds_queue_id_sequence;
-CREATE SEQUENCE  t_ds_queue_id_sequence;
+CREATE SEQUENCE IF NOT EXISTS t_ds_queue_id_sequence;
 ALTER TABLE t_ds_queue ALTER COLUMN id SET DEFAULT NEXTVAL('t_ds_queue_id_sequence');
 
 DROP SEQUENCE IF EXISTS t_ds_relation_datasource_user_id_sequence;
@@ -1090,18 +1087,13 @@ INSERT INTO t_ds_user(user_name, user_password, user_type, email, phone, tenant_
 VALUES ('admin', '7ad2410b2f4c074479a8937a28a22b8f', '0', 'xxx@qq.com', '', '-1', 1, '2018-03-27 15:48:50', '2018-10-24 17:40:22', null);
 
 -- Records of t_ds_tenant
-INSERT INTO t_ds_tenant(id, tenant_code, description, queue_id, create_time, update_time)
-VALUES (-1, 'default', 'default tenant', '1', '2018-03-27 15:48:50', '2018-10-24 17:40:22');
+INSERT INTO t_ds_tenant(id, tenant_code, description, create_time, update_time)
+VALUES (-1, 'default', 'default tenant', '2018-03-27 15:48:50', '2018-10-24 17:40:22');
 
 -- Records of t_ds_alertgroup, default admin warning group
 INSERT INTO t_ds_alertgroup(alert_instance_ids, create_user_id, group_name, description, create_time, update_time)
 VALUES (NULL, 1, 'default admin warning group', 'default admin warning group', '2018-11-29 10:20:39', '2018-11-29 10:20:39');
 
--- Records of t_ds_queue,default queue name : default
-INSERT INTO t_ds_queue(queue_name, queue, create_time, update_time)
-VALUES ('default', 'default', '2018-11-29 10:22:33', '2018-11-29 10:22:33');
-
--- Records of t_ds_queue,default queue name : default
 INSERT INTO t_ds_version(version) VALUES ('3.5.0');
 
 --

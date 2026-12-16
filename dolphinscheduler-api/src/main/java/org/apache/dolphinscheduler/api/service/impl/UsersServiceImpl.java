@@ -105,7 +105,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      * @param email        email
      * @param tenantId     tenant id
      * @param phone        phone
-     * @param queue        queue
      * @return create result code
      * @throws Exception exception
      */
@@ -117,7 +116,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                            String email,
                            int tenantId,
                            String phone,
-                           String queue,
                            int state) throws Exception {
         if (!isAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
@@ -134,7 +132,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.TENANT_NOT_EXIST);
         }
 
-        User user = createUser(userName, userPassword, email, tenantId, phone, queue, state);
+        User user = createUser(userName, userPassword, email, tenantId, phone, state);
         log.info("User is created and id is {}.", user.getId());
         return user;
     }
@@ -146,7 +144,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                            String email,
                            int tenantId,
                            String phone,
-                           String queue,
                            int state) {
         User user = new User();
         Date now = new Date();
@@ -161,10 +158,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         user.setUserType(UserType.GENERAL_USER);
         user.setCreateTime(now);
         user.setUpdateTime(now);
-        if (StringUtils.isEmpty(queue)) {
-            queue = "";
-        }
-        user.setQueue(queue);
 
         // save user
         userDao.insert(user);
@@ -187,7 +180,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         user.setCreateTime(now);
         user.setUpdateTime(now);
         user.setTenantId(-1);
-        user.setQueue("");
         user.setState(Flag.YES.getCode());
 
         // save user
@@ -329,7 +321,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                            String email,
                            Integer tenantId,
                            String phone,
-                           String queue,
                            int state,
                            String timeZone) {
 
@@ -341,14 +332,8 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.USER_NOT_EXIST, userId);
         }
 
-        // non-admin should not modify tenantId and queue
-        if (!isAdmin(loginUser)) {
-            if (tenantId != null && user.getTenantId() != tenantId) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
-            if (StringUtils.isNotEmpty(queue) && !StringUtils.equals(queue, user.getQueue())) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
+        if (!isAdmin(loginUser) && tenantId != null && user.getTenantId() != tenantId) {
+            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
         if (StringUtils.isNotEmpty(userName) && !StringUtils.equals(userName, user.getUserName())) {
@@ -396,7 +381,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         }
 
         user.setPhone(phone);
-        user.setQueue(queue);
         user.setState(state);
         user.setUpdateTime(new Date());
         user.setTenantId(tenantId);
@@ -731,7 +715,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
     }
 
     /**
-     * registry user, default state is 0, default tenant_id is 1, no phone, no queue
+     * registry user, default state is 0, default tenant_id is 1, no phone
      *
      * @param userName       user name
      * @param userPassword   user password
@@ -752,7 +736,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         if (!userPassword.equals(repeatPassword)) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "two passwords are not same");
         }
-        return createUser(userName, userPassword, email, -1, "", "", Flag.NO.ordinal());
+        return createUser(userName, userPassword, email, -1, "", Flag.NO.ordinal());
     }
 
     /**
@@ -841,7 +825,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      * @param email        user email
      * @param phone        user phone
      * @param tenantCode   tenant code
-     * @param queue        queue
      * @param state        state
      * @return create result code
      */
@@ -852,16 +835,15 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                                       String email,
                                       String phone,
                                       String tenantCode,
-                                      String queue,
                                       int state) {
         User user = userDao.queryByUserNameAccurately(userName);
         if (Objects.isNull(user)) {
             Tenant tenant = tenantDao.queryByCode(tenantCode).orElse(null);
-            user = createUser(userName, userPassword, email, tenant.getId(), phone, queue, state);
+            user = createUser(userName, userPassword, email, tenant.getId(), phone, state);
             return user;
         }
 
-        updateUser(user, user.getId(), userName, userPassword, email, user.getTenantId(), phone, queue, state, null);
+        updateUser(user, user.getId(), userName, userPassword, email, user.getTenantId(), phone, state, null);
         user = userDao.queryDetailsById(user.getId());
         return user;
     }

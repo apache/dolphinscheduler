@@ -64,7 +64,6 @@ public class UsersControllerTest extends AbstractControllerTest {
         paramsMap.add("userName", "user_test");
         paramsMap.add("userPassword", "123456qwe?");
         paramsMap.add("tenantId", "109");
-        paramsMap.add("queue", "1");
         paramsMap.add("email", "12343534@qq.com");
         paramsMap.add("phone", "15800000000");
 
@@ -81,13 +80,32 @@ public class UsersControllerTest extends AbstractControllerTest {
     }
 
     @Test
+    @Transactional
+    public void testCreateUserWithoutQueue() throws Exception {
+        Tenant tenant = new Tenant("analytics", "Analytics");
+        Assertions.assertEquals(1, tenantDao.insert(tenant));
+
+        mockMvc.perform(post("/users/create")
+                .header(SESSION_ID, sessionId)
+                .param("userName", "analyst")
+                .param("userPassword", "123456qwe?")
+                .param("tenantId", tenant.getId().toString())
+                .param("email", "analyst@example.com")
+                .param("state", "1"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.tenantId").value(tenant.getId()))
+                .andExpect(jsonPath("$.data.queue").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.queueName").doesNotHaveJsonPath());
+    }
+
+    @Test
     public void testUpdateUser() throws Exception {
         MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
         paramsMap.add("id", "32");
         paramsMap.add("userName", "user_test");
         paramsMap.add("userPassword", "123456qwe?");
         paramsMap.add("tenantId", "9");
-        paramsMap.add("queue", "1");
         paramsMap.add("email", "12343534@qq.com");
         paramsMap.add("phone", "15800000000");
 
@@ -107,7 +125,7 @@ public class UsersControllerTest extends AbstractControllerTest {
     public void testUpdateTenantWithUnchangedEmailUsername() throws Exception {
         String username = "user@example.com";
         User target = usersService.createUser(UserType.GENERAL_USER, username, username);
-        Tenant tenant = new Tenant("email-user-tenant", "Tenant for the user edit test", 1);
+        Tenant tenant = new Tenant("email-user-tenant", "Tenant for the user edit test");
         Assertions.assertEquals(1, tenantDao.insert(tenant));
 
         mockMvc.perform(post("/users/update")
@@ -141,7 +159,6 @@ public class UsersControllerTest extends AbstractControllerTest {
         params.add("userName", target.getUserName());
         params.add("userPassword", "");
         params.add("tenantId", String.valueOf(tenantId));
-        params.add("queue", target.getQueue());
         params.add("email", target.getEmail());
         params.add("state", String.valueOf(target.getState()));
         return params;

@@ -403,17 +403,17 @@ public class PythonGateway {
         projectService.deleteProject(user, projectCode);
     }
 
-    public Tenant createTenant(String tenantCode, String desc, String queueName) {
-        return tenantService.createTenantIfNotExists(tenantCode, desc, queueName, queueName);
+    public Tenant createTenant(String tenantCode, String desc) {
+        return tenantService.createTenantIfNotExists(tenantCode, desc);
     }
 
     public Tenant queryTenantByCode(String tenantCode) {
         return tenantService.queryByTenantCode(tenantCode);
     }
 
-    public void updateTenant(String userName, int id, String tenantCode, int queueId, String desc) throws Exception {
+    public void updateTenant(String userName, int id, String tenantCode, String desc) throws Exception {
         User user = usersService.queryUser(userName);
-        tenantService.updateTenant(user, id, tenantCode, queueId, desc);
+        tenantService.updateTenant(user, id, tenantCode, desc);
     }
 
     public void deleteTenantById(String userName, Integer tenantId) throws Exception {
@@ -426,9 +426,8 @@ public class PythonGateway {
                            String email,
                            String phone,
                            String tenantCode,
-                           String queue,
                            int state) throws IOException {
-        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queue, state);
+        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, state);
     }
 
     public User queryUser(int id) {
@@ -440,8 +439,8 @@ public class PythonGateway {
     }
 
     public User updateUser(String userName, String userPassword, String email, String phone, String tenantCode,
-                           String queue, int state) throws Exception {
-        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queue, state);
+                           int state) throws Exception {
+        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, state);
     }
 
     public User deleteUser(String userName, int id) throws Exception {
