@@ -20,11 +20,15 @@ package org.apache.dolphinscheduler.api.service;
 import static org.apache.dolphinscheduler.api.utils.ServiceTestUtil.getGeneralUser;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.AssertionsHelper;
@@ -32,6 +36,7 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.impl.ProjectParameterServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.utils.CodeGenerateUtils;
@@ -42,10 +47,13 @@ import org.apache.dolphinscheduler.dao.mapper.ProjectParameterMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 
+import java.text.MessageFormat;
 import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -71,6 +79,9 @@ public class ProjectParameterServiceTest {
 
     @Mock
     private ProjectServiceImpl projectService;
+
+    @Captor
+    private ArgumentCaptor<Page<ProjectParameter>> pageCaptor;
 
     protected final static long projectCode = 1L;
 
@@ -202,57 +213,104 @@ public class ProjectParameterServiceTest {
     @Test
     public void testQueryProjectParameterByCode() {
         User loginUser = getGeneralUser();
+        Project project = getProject(projectCode);
+        ProjectParameter projectParameter = getProjectParameter();
+        long code = projectParameter.getCode();
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        when(projectParameterMapper.queryByCode(code)).thenReturn(projectParameter);
 
-        // NO PERMISSION
-        doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM))
-                .when(projectService)
-                .checkProjectPermission(any(), Mockito.<Project>any(), Mockito.eq(ProjectPermission.VIEW));
+        assertSame(projectParameter, projectParameterService.queryProjectParameterByCode(loginUser, projectCode, code));
+        verify(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
+    }
 
-        assertThrows(ServiceException.class,
-                () -> projectParameterService.queryProjectParameterByCode(loginUser, projectCode, 1));
-
-        // PROJECT_PARAMETER_NOT_EXISTS
+    @Test
+    public void testQueryProjectParameterByCodeWhenMissing() {
+        User loginUser = getGeneralUser();
+        long code = 2345L;
         when(projectDao.queryByCode(projectCode)).thenReturn(getProject(projectCode));
-        doNothing().when(projectService).checkProjectPermission(any(), Mockito.<Project>any(),
-                Mockito.eq(ProjectPermission.VIEW));
-        when(projectParameterMapper.queryByCode(Mockito.anyLong())).thenReturn(null);
-        Result result = projectParameterService.queryProjectParameterByCode(loginUser, projectCode, 1);
-        assertEquals(Status.PROJECT_PARAMETER_NOT_EXISTS.getCode(), result.getCode());
+        when(projectParameterMapper.queryByCode(code)).thenReturn(null);
 
-        // SUCCESS
-        when(projectParameterMapper.queryByCode(Mockito.anyLong())).thenReturn(getProjectParameter());
-        result = projectParameterService.queryProjectParameterByCode(loginUser, projectCode, 1);
-        assertEquals(Status.SUCCESS.getCode(), result.getCode());
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> projectParameterService.queryProjectParameterByCode(loginUser, projectCode, code));
+        assertEquals(Status.PROJECT_PARAMETER_NOT_EXISTS.getCode(), exception.getCode());
+        assertEquals(MessageFormat.format(Status.PROJECT_PARAMETER_NOT_EXISTS.getMsg(), String.valueOf(code)),
+                exception.getMessage());
+    }
+
+    @Test
+    public void testQueryProjectParameterByCodeFromAnotherProject() {
+        User loginUser = getGeneralUser();
+        ProjectParameter projectParameter = getProjectParameter();
+        projectParameter.setProjectCode(projectCode + 1);
+        projectParameter.setCode(2345L);
+        long code = projectParameter.getCode();
+        when(projectDao.queryByCode(projectCode)).thenReturn(getProject(projectCode));
+        when(projectParameterMapper.queryByCode(code)).thenReturn(projectParameter);
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> projectParameterService.queryProjectParameterByCode(loginUser, projectCode, code));
+        assertEquals(Status.PROJECT_PARAMETER_NOT_EXISTS.getCode(), exception.getCode());
+        assertEquals(MessageFormat.format(Status.PROJECT_PARAMETER_NOT_EXISTS.getMsg(), String.valueOf(code)),
+                exception.getMessage());
+    }
+
+    @Test
+    public void testQueryProjectParameterByCodeWithoutViewPermission() {
+        User loginUser = getGeneralUser();
+        Project project = getProject(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM))
+                .when(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
+
+        AssertionsHelper.assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
+                () -> projectParameterService.queryProjectParameterByCode(loginUser, projectCode, 1));
+        verifyNoInteractions(projectParameterMapper);
     }
 
     @Test
     public void testQueryProjectParameterListPaging() {
         User loginUser = getGeneralUser();
-        Integer pageSize = 10;
-        Integer pageNo = 1;
+        Project project = getProject(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
 
-        // NO PERMISSION
+        int pageSize = 10;
+        int pageNo = 2;
+        String searchVal = "key";
+        String dataType = DataType.VARCHAR.name();
+        ProjectParameter projectParameter = getProjectParameter();
+        Page<ProjectParameter> page = new Page<>(pageNo, pageSize, 21);
+        page.setRecords(Collections.singletonList(projectParameter));
+        when(projectParameterMapper.queryProjectParameterListPaging(any(), eq(projectCode), isNull(), eq(searchVal),
+                eq(dataType))).thenReturn(page);
+
+        PageInfo<ProjectParameter> pageInfo = projectParameterService.queryProjectParameterListPaging(loginUser,
+                projectCode, pageSize, pageNo, searchVal, dataType);
+
+        assertEquals(21, pageInfo.getTotal());
+        assertEquals(Collections.singletonList(projectParameter), pageInfo.getTotalList());
+        assertEquals(pageNo, pageInfo.getCurrentPage());
+        assertEquals(pageSize, pageInfo.getPageSize());
+        assertEquals(10, pageInfo.getPageNo());
+        assertEquals(3, pageInfo.getTotalPage());
+        verify(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
+        verify(projectParameterMapper).queryProjectParameterListPaging(pageCaptor.capture(), eq(projectCode), isNull(),
+                eq(searchVal), eq(dataType));
+        assertEquals(pageNo, pageCaptor.getValue().getCurrent());
+        assertEquals(pageSize, pageCaptor.getValue().getSize());
+    }
+
+    @Test
+    public void testQueryProjectParameterListPagingWithoutViewPermission() {
+        User loginUser = getGeneralUser();
+        Project project = getProject(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
         doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM))
-                .when(projectService)
-                .checkProjectPermission(any(), Mockito.<Project>any(), Mockito.eq(ProjectPermission.VIEW));
+                .when(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
-        assertThrows(ServiceException.class,
-                () -> projectParameterService.queryProjectParameterListPaging(loginUser, projectCode, pageSize, pageNo,
-                        null, DataType.VARCHAR.name()));
-
-        // SUCCESS
-        doNothing().when(projectService).checkProjectPermission(any(), Mockito.<Project>any(),
-                Mockito.eq(ProjectPermission.VIEW));
-
-        Page<ProjectParameter> page = new Page<>(pageNo, pageSize);
-        page.setRecords(Collections.singletonList(getProjectParameter()));
-
-        when(projectParameterMapper.queryProjectParameterListPaging(any(), anyLong(), any(), any(), any()))
-                .thenReturn(page);
-        Result result = projectParameterService.queryProjectParameterListPaging(loginUser, projectCode, pageSize,
-                pageNo,
-                null, null);
-        assertEquals(Status.SUCCESS.getCode(), result.getCode());
+        AssertionsHelper.assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
+                () -> projectParameterService.queryProjectParameterListPaging(loginUser, projectCode, 10, 1, null,
+                        null));
+        verifyNoInteractions(projectParameterMapper);
     }
 
     @Test
