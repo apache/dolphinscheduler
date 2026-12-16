@@ -32,10 +32,13 @@ Get the parameter with direction OUT from localParam, and do the following way a
 
 ### SQL node
 
-The structure returned by the parameter is List<Map<String,String>>, where the elements of List are each row of data, the key of Map is the column name, and the value is the value corresponding to the column.
+For queries, each OUT parameter name must match a result column label. A missing label fails the task even when the query returns no rows.
 
-* The OUT parameter names defined by the user when defining the task are matched against the result column names: a `LIST` OUT parameter takes the matched column values of all rows converted to `List<String>` and serialized as a JSON array as its value, while a non-`LIST` OUT parameter takes the single row value and requires the query to return exactly one row.
-* If an OUT parameter name matches no result column, or a non-`LIST` OUT parameter is used while the query returns zero or multiple rows, the task fails with a `TaskException` instead of silently discarding or passing a null value.
+* A `LIST` parameter collects the column values as a JSON array of strings. Zero rows produce `[]`, one empty string produces `[""]`, and one literal `[]` produces `["[]"]`.
+* A non-`LIST` parameter takes the value from exactly one row. Zero or multiple rows cause a `TaskException`.
+* In downstream SQL, an empty list expands to SQL `NULL` without a JDBC bind. `WHERE code IN (${codes})` then selects no rows. SQL null semantics also apply to `NOT IN (NULL)`, which excludes all rows in a `WHERE` clause.
+
+For non-query statements, the first OUT parameter receives the update count of the last main statement. Result column validation does not apply.
 
 ### SHELL node
 

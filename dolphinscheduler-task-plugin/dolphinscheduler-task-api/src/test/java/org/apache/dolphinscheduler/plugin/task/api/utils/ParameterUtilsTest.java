@@ -64,6 +64,24 @@ public class ParameterUtilsTest {
     }
 
     @Test
+    public void testEmptyListDoesNotConsumeBindIndex() {
+        Map<Integer, Property> params = new HashMap<>();
+        Property first = new Property("id", Direct.IN, DataType.INTEGER, "5");
+        params.put(1, first);
+        params.put(2, new Property("codes", Direct.IN, DataType.LIST, " [ ] "));
+        params.put(3, new Property("names", Direct.IN, DataType.LIST, "[\"a\",\"b\"]"));
+
+        String sql = ParameterUtils.expandListParameter(params,
+                "select * from items where id=${id} and code in ('${codes}') and name in (${names})");
+
+        assertEquals("select * from items where id=? and code in (NULL) and name in (?,?)", sql);
+        assertEquals(3, params.size());
+        assertEquals(first, params.get(1));
+        assertEquals("a", params.get(2).getValue());
+        assertEquals("b", params.get(3).getValue());
+    }
+
+    @Test
     public void testConvertParameterPlaceholders() throws ParseException {
         // parameterString,parameterMap is null
         Assertions.assertNull(ParameterUtils.convertParameterPlaceholders(null, null));

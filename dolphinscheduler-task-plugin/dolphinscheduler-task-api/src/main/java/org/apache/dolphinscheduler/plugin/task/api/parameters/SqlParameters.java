@@ -125,6 +125,16 @@ public class SqlParameters extends AbstractParameters {
         return resourceFiles;
     }
 
+    public void dealNonQueryOutParam(String updateCount) {
+        List<Property> outProperties = getOutProperty(localParams);
+        if (outProperties.isEmpty()) {
+            return;
+        }
+        // A write has no result columns. Only the first OUT parameter receives the raw update count.
+        outProperties.get(0).setValue(updateCount);
+        varPool = VarPoolUtils.mergeVarPool(Lists.newArrayList(varPool, outProperties));
+    }
+
     public void dealOutParam(String result) {
         if (CollectionUtils.isEmpty(localParams)) {
             return;

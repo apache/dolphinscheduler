@@ -31,12 +31,13 @@ Worker 收到后将 varPool 解析为 Map<String,Property> 的格式，其中 ma
 
 ### SQL 节点
 
-参数返回的结构为 List<Map<String,String>>
+查询任务的每个 OUT 参数名都必须与查询结果的列名或别名一致。即使查询返回零行，列名不匹配也会导致任务失败。
 
-其中，List 的元素为每行数据，Map 的 key 为列名，value 为该列对应的值
+* `LIST` 参数将对应列的值收集为 JSON 字符串数组。查询返回零行时输出 `[]`，返回一个空字符串时输出 `[""]`，返回一个字面值 `[]` 时输出 `["[]"]`。
+* 非 `LIST` 参数取单行中对应列的值。查询返回零行或多行时，任务抛出 `TaskException`。
+* 在下游 SQL 中，空数组展开为 SQL `NULL`，不占用 JDBC 参数位置。此时 `WHERE code IN (${codes})` 不匹配任何行。按照 SQL 的空值语义，`WHERE code NOT IN (NULL)` 同样不匹配任何行。
 
-* 用户在定义 task 时定义的 OUT 参数名与查询结果的列名进行匹配：`LIST` 类型 OUT 参数取匹配列所有行的值并转换为 `List<String>`，序列化为 JSON 数组作为参数值；非 `LIST` 类型 OUT 参数取单行数据对应的值，要求查询恰好返回一行。
-* 若 OUT 参数名未匹配到任何结果列，或非 `LIST` 类型 OUT 参数在查询返回零行或多行时使用，任务将直接失败并抛出 `TaskException`，不再静默丢弃或传递 null 值。
+非查询任务将最后一条主语句影响的行数赋给第一个 OUT 参数，不校验查询结果列名。
 
 ### SHELL 节点
 

@@ -31,7 +31,6 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskCallBack;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
-import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.enums.SqlType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskTimeoutStrategy;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
@@ -238,19 +237,13 @@ public class SqlTask extends AbstractTask {
             // pre execute
             executeUpdate(connection, preStatementsBinds, "pre");
 
-            // main execute
-            String result = null;
-            // decide whether to executeQuery or executeUpdate based on sqlType
             if (sqlParameters.getSqlType() == SqlType.QUERY.ordinal()) {
-                // query statements need to be convert to JsonArray and inserted into Alert to send
-                result = executeQuery(connection, mainStatementsBinds.get(0), "main");
+                String result = executeQuery(connection, mainStatementsBinds.get(0), "main");
+                sqlParameters.dealOutParam(result);
             } else if (sqlParameters.getSqlType() == SqlType.NON_QUERY.ordinal()) {
-                // non query statement
-                String updateResult = executeUpdate(connection, mainStatementsBinds, "main");
-                result = setNonQuerySqlReturn(updateResult, sqlParameters.getLocalParams());
+                String updateCount = executeUpdate(connection, mainStatementsBinds, "main");
+                sqlParameters.dealNonQueryOutParam(updateCount);
             }
-            // deal out params
-            sqlParameters.dealOutParam(result);
 
             // post execute
             executeUpdate(connection, postStatementsBinds, "post");
@@ -261,21 +254,6 @@ public class SqlTask extends AbstractTask {
             log.error("execute sql error: {}", e.getMessage());
             throw e;
         }
-    }
-
-    private String setNonQuerySqlReturn(String updateResult, List<Property> properties) {
-        String result = null;
-        for (Property info : properties) {
-            if (Direct.OUT == info.getDirect()) {
-                List<Map<String, String>> updateRL = new ArrayList<>();
-                Map<String, String> updateRM = new HashMap<>();
-                updateRM.put(info.getProp(), updateResult);
-                updateRL.add(updateRM);
-                result = JSONUtils.toJsonString(updateRL);
-                break;
-            }
-        }
-        return result;
     }
 
     /**
