@@ -34,6 +34,22 @@ services:
       interval: 5s
       timeout: 60s
       retries: 120
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:14.1
+    environment:
+      POSTGRES_PASSWORD: postgres
+    networks:
+      - api-test
+    expose:
+      - 5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 60s
+      retries: 120
 
 networks:
   api-test:

@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.test.cases;
 
+import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.test.core.DolphinScheduler;
 import org.apache.dolphinscheduler.api.test.entity.HttpResponse;
 import org.apache.dolphinscheduler.api.test.entity.LoginResponseData;
@@ -24,8 +25,11 @@ import org.apache.dolphinscheduler.api.test.pages.LoginPage;
 import org.apache.dolphinscheduler.api.test.pages.datasource.DataSourcePage;
 import org.apache.dolphinscheduler.api.test.utils.JSONUtils;
 
+import java.util.LinkedHashMap;
+
 import lombok.extern.slf4j.Slf4j;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Order;
@@ -45,6 +49,8 @@ public class DataSourceConnectionCheckEnabledAPITest {
 
     private static DataSourcePage dataSourcePage;
 
+    private static int createdDataSourceId;
+
     @BeforeAll
     public static void setup() {
         LoginPage loginPage = new LoginPage();
@@ -53,25 +59,68 @@ public class DataSourceConnectionCheckEnabledAPITest {
         dataSourcePage = new DataSourcePage(sessionId);
     }
 
+    @AfterAll
+    public static void cleanup() {
+        if (createdDataSourceId > 0) {
+            dataSourcePage.deleteDataSource(createdDataSourceId);
+        }
+    }
+
     @Test
     @Order(10)
     void testCreateDataSourceWithInvalidHostShouldFail() {
         HttpResponse response = dataSourcePage.createDataSource(
                 "mysql_test_invalid", "MYSQL", "invalid-host-12345", 3306, "root", "password", "test_db");
 
-        Assertions.assertFalse(response.getBody().getSuccess(),
-                "Creating datasource with invalid host should fail when connection check is enabled");
+        Assertions.assertEquals(Status.CONNECTION_TEST_FAILURE.getCode(), response.getBody().getCode(),
+                "Creating datasource with invalid host should fail with a connection test failure");
     }
 
     @Test
     @Order(20)
-    void testCreateDataSourceWithAnotherInvalidHostShouldFail() {
-        // no datasource can be created while the check is enabled and the host is unreachable,
-        // so the update path is covered by creating with an invalid host again before update
+    void testCreateReachableDataSourceShouldSucceed() {
         HttpResponse response = dataSourcePage.createDataSource(
-                "mysql_test_invalid_again", "MYSQL", "another-invalid-host", 3307, "root", "password", "test_db");
+                "pg_reachable", "POSTGRESQL", "postgres", 5432, "postgres", "postgres", "postgres");
 
-        Assertions.assertFalse(response.getBody().getSuccess(),
-                "Creating datasource with invalid host should still fail when connection check is enabled");
+        Assertions.assertTrue(response.getBody().getSuccess(),
+                "Creating a reachable datasource should succeed when connection check is enabled");
+
+        LinkedHashMap<String, Object> data = (LinkedHashMap<String, Object>) response.getBody().getData();
+        createdDataSourceId = ((Number) data.get("id")).intValue();
+    }
+
+    @Test
+    @Order(30)
+    void testUpdateDataSourceToInvalidHostShouldFailWithoutPersisting() {
+        HttpResponse response = dataSourcePage.updateDataSource(
+                createdDataSourceId, "pg_reachable_updated", "POSTGRESQL", "another-invalid-host", 5432,
+                "postgres", "postgres", "postgres");
+
+        Assertions.assertEquals(Status.CONNECTION_TEST_FAILURE.getCode(), response.getBody().getCode(),
+                "Updating datasource to an invalid host should fail with a connection test failure");
+
+        HttpResponse queryResponse = dataSourcePage.queryDataSource(createdDataSourceId);
+        Assertions.assertTrue(queryResponse.getBody().getSuccess(), "Querying datasource should succeed");
+
+        LinkedHashMap<String, Object> data = (LinkedHashMap<String, Object>) queryResponse.getBody().getData();
+        Assertions.assertEquals("pg_reachable", data.get("name"), "The failed update must not change the name");
+        Assertions.assertEquals("postgres", data.get("host"), "The failed update must not change the host");
+    }
+
+    @Test
+    @Order(40)
+    void testUpdateDataSourceToReachableHostShouldSucceed() {
+        HttpResponse response = dataSourcePage.updateDataSource(
+                createdDataSourceId, "pg_reachable_updated", "POSTGRESQL", "postgres", 5432,
+                "postgres", "postgres", "postgres");
+
+        Assertions.assertTrue(response.getBody().getSuccess(),
+                "Updating a datasource to a reachable host should succeed when connection check is enabled");
+
+        HttpResponse queryResponse = dataSourcePage.queryDataSource(createdDataSourceId);
+        LinkedHashMap<String, Object> data = (LinkedHashMap<String, Object>) queryResponse.getBody().getData();
+        Assertions.assertEquals("pg_reachable_updated", data.get("name"),
+                "The successful update should persist the new name");
+        Assertions.assertEquals("postgres", data.get("host"), "The successful update should persist the new params");
     }
 }

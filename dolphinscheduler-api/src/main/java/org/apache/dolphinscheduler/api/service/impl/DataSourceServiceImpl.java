@@ -157,6 +157,12 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
+        // the datasource type is immutable after creation, otherwise the connection params would disagree with
+        // the stored type and the connectivity check would report a misleading connection failure
+        if (!dataSource.getType().equals(dataSourceParam.getType())) {
+            throw new ServiceException(Status.DATASOURCE_TYPE_NOT_MATCH);
+        }
+
         // check name can use or not
         if (!dataSourceParam.getName().trim().equals(dataSource.getName()) && checkName(dataSourceParam.getName())) {
             throw new ServiceException(Status.DATASOURCE_EXIST);
@@ -301,12 +307,18 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
-        DataSourceProcessor sshDataSourceProcessor = DataSourceUtils.getDatasourceProcessor(type);
-        boolean connectivity = sshDataSourceProcessor.checkDataSourceConnectivity(connectionParam);
-        if (connectivity) {
-            return;
+        checkConnection(type, connectionParam);
+    }
+
+    /**
+     * Check the connectivity without the administrator gate, so that create/update can verify the
+     * credentials being persisted with the datasource permission they already checked.
+     */
+    private void checkConnection(DbType type, ConnectionParam connectionParam) {
+        DataSourceProcessor dataSourceProcessor = DataSourceUtils.getDatasourceProcessor(type);
+        if (!dataSourceProcessor.checkDataSourceConnectivity(connectionParam)) {
+            throw new ServiceException(Status.CONNECTION_TEST_FAILURE);
         }
-        throw new ServiceException(Status.CONNECTION_TEST_FAILURE);
     }
 
     @Override

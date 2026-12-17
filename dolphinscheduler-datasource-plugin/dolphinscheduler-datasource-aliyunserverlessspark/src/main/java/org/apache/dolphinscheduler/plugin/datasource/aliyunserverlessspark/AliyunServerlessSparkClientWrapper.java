@@ -24,6 +24,7 @@ import org.apache.commons.lang3.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 
 import com.aliyun.emr_serverless_spark20230808.Client;
+import com.aliyun.emr_serverless_spark20230808.models.ListWorkspacesRequest;
 import com.aliyun.teaopenapi.models.Config;
 
 @Slf4j
@@ -51,10 +52,13 @@ public class AliyunServerlessSparkClientWrapper implements AutoCloseable {
         aliyunServerlessSparkClient = new Client(config);
     }
 
-    // TODO: update checkConnect when aliyun serverless spark service support the service connection check
     public boolean checkConnect(String accessKeyId, String accessKeySecret, String regionId) {
         try {
-            // If the login fails, an exception will be thrown directly
+            // An authenticated API call is the only way to verify the credentials, because building the
+            // client does not contact the service and would accept any access key.
+            aliyunServerlessSparkClient.listWorkspaces(new ListWorkspacesRequest()
+                    .setRegionId(regionId)
+                    .setMaxResults(1));
             return true;
         } catch (Exception e) {
             log.info("spark client failed to connect to the server", e);

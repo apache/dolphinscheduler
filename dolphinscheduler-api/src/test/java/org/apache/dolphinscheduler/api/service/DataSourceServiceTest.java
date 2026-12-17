@@ -324,6 +324,52 @@ public class DataSourceServiceTest {
     }
 
     @Test
+    public void testCreateDataSourceByGeneralUserChecksConnectionWithoutAdminGate() {
+        User loginUser = getGeneralUser();
+        PostgreSQLDataSourceParamDTO postgreSqlDatasourceParam = buildPostgreSQLParam("newSecret");
+        ConnectionParam connectionParam = DataSourceUtils.buildConnectionParams(postgreSqlDatasourceParam);
+
+        try (
+                MockedStatic<DataSourceUtils> mockedStaticDataSourceUtils = Mockito.mockStatic(DataSourceUtils.class)) {
+            DataSourceProcessor dataSourceProcessor = Mockito.mock(DataSourceProcessor.class);
+
+            mockedStaticDataSourceUtils
+                    .when(() -> DataSourceUtils.buildConnectionParams(Mockito.any())).thenReturn(connectionParam);
+            when(DataSourceUtils.getDatasourceProcessor(Mockito.any())).thenReturn(dataSourceProcessor);
+            when(dataSourceProcessor.checkDataSourceConnectivity(Mockito.any())).thenReturn(true);
+            when(apiConfig.isDatasourceConnectionCheckEnabled()).thenReturn(true);
+            when(dataSourceDao.queryDataSourceByName(Mockito.anyString())).thenReturn(null);
+            passResourcePermissionCheckService();
+
+            // save-time validation must not require the administrator role, otherwise general users could not
+            // create datasources once the check is enabled
+            Assertions.assertNotNull(dataSourceService.createDataSource(loginUser, postgreSqlDatasourceParam));
+
+            Mockito.verify(dataSourceProcessor).checkDataSourceConnectivity(Mockito.any());
+            Mockito.verify(dataSourceDao).insert(Mockito.any(DataSource.class));
+        }
+    }
+
+    @Test
+    public void testUpdateDataSourceRejectsTypeChange() {
+        int dataSourceId = 12;
+        DataSource dataSource = new DataSource();
+        dataSource.setId(dataSourceId);
+        dataSource.setName("dataSource01");
+        dataSource.setType(DbType.MYSQL);
+        dataSource.setConnectionParams("{}");
+        when(dataSourceDao.queryById(dataSourceId)).thenReturn(dataSource);
+        passResourcePermissionCheckService();
+
+        PostgreSQLDataSourceParamDTO postgreSqlDatasourceParam = buildPostgreSQLParam("newSecret");
+        postgreSqlDatasourceParam.setId(dataSourceId);
+
+        assertThrowsServiceException(Status.DATASOURCE_TYPE_NOT_MATCH,
+                () -> dataSourceService.updateDataSource(getAdminUser(), postgreSqlDatasourceParam));
+        Mockito.verify(dataSourceDao, Mockito.never()).updateById(Mockito.any(DataSource.class));
+    }
+
+    @Test
     public void testUpdateDataSourceChecksConnectionWithEffectiveCredentialsWhenEnabled() {
         User loginUser = getAdminUser();
         int dataSourceId = 12;
