@@ -17,7 +17,6 @@
 
 package org.apache.dolphinscheduler.api.service;
 
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.dao.entity.ResponseTaskLog;
 import org.apache.dolphinscheduler.dao.entity.User;
 
@@ -30,9 +29,9 @@ public interface LoggerService {
      * @param taskInstId task instance id
      * @param skipLineNum skip line number
      * @param limit limit
-     * @return log string data
+     * @return paged task log
      */
-    Result<ResponseTaskLog> queryLog(User loginUser, int taskInstId, int skipLineNum, int limit);
+    ResponseTaskLog queryLog(User loginUser, int taskInstId, int skipLineNum, int limit);
 
     /**
      * get log size

@@ -33,12 +33,10 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
 import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
-import org.apache.dolphinscheduler.api.service.impl.LoggerServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowDefinitionServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowInstanceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
 import org.apache.dolphinscheduler.api.vo.WorkflowInstanceSummaryVO;
@@ -167,9 +165,6 @@ public class WorkflowInstanceServiceTest {
 
     @Mock
     WorkflowDefinitionService workflowDefinitionService;
-
-    @Mock
-    LoggerServiceImpl loggerService;
 
     @Mock
     UsersService usersService;
@@ -739,14 +734,10 @@ public class WorkflowInstanceServiceTest {
                 Lists.asList(dependentResultTaskInstanceContext, new DependentResultTaskInstanceContext[0]));
         List<Integer> taskInstanceIdList = new ArrayList<>();
         taskInstanceIdList.add(0);
-        Result res = new Result();
-        res.setCode(Status.SUCCESS.ordinal());
-        res.setData("xxx");
         when(processService.findWorkflowInstanceDetailById(workflowInstance.getId()))
                 .thenReturn(Optional.of(workflowInstance));
         when(taskInstanceDao.queryValidTaskListByWorkflowInstanceId(workflowInstance.getId()))
                 .thenReturn(taskInstanceList);
-        when(loggerService.queryLog(loginUser, taskInstance.getId(), 0, 4098)).thenReturn(res);
         when(taskInstanceContextDao.batchQueryByTaskInstanceIdsAndContextType(taskInstanceIdList,
                 ContextType.DEPENDENT_RESULT_CONTEXT))
                         .thenReturn(Lists.asList(taskInstanceContext, new TaskInstanceContext[0]));
