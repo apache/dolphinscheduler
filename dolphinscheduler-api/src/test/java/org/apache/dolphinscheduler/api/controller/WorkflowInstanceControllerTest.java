@@ -17,6 +17,8 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
+import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.apache.dolphinscheduler.api.dto.workflowInstance.SubWorkflowInstanceDTO;
 import org.apache.dolphinscheduler.api.dto.workflowInstance.WorkflowInstanceTaskListDTO;
 import org.apache.dolphinscheduler.api.dto.workflowInstance.WorkflowInstanceVariablesDTO;
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -310,35 +313,49 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
 
     @Test
     public void testQuerySubWorkflowInstanceIncludesActualProjectCode() throws Exception {
-        Map<String, Object> child = new LinkedHashMap<>();
-        child.put("subWorkflowInstanceId", 1204);
-        child.put("projectCode", 4294967296L);
+        SubWorkflowInstanceDTO child = new SubWorkflowInstanceDTO(1204, 4294967296L);
         Mockito.when(workflowInstanceService.querySubWorkflowInstanceByTaskId(Mockito.any(), Mockito.eq(1113L),
                 Mockito.eq(1203))).thenReturn(child);
 
         mockMvc.perform(get("/projects/1113/workflow-instances/query-sub-by-parent")
                 .header(SESSION_ID, sessionId).param("taskId", "1203"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data", aMapWithSize(2)))
+                .andExpect(jsonPath("$.data.subWorkflowInstanceId").isNumber())
                 .andExpect(jsonPath("$.data.subWorkflowInstanceId").value(1204))
+                .andExpect(jsonPath("$.data.projectCode").isNumber())
                 .andExpect(jsonPath("$.data.projectCode").value(4294967296L));
     }
 
     @Test
     public void testQuerySubWorkflowInstanceByTaskId() throws Exception {
-        Mockito.when(workflowInstanceService.querySubWorkflowInstanceByTaskId(Mockito.any(), Mockito.anyLong(),
-                Mockito.anyInt())).thenThrow(new ServiceException(Status.TASK_INSTANCE_NOT_EXISTS));
+        ServiceException error = new ServiceException(Status.TASK_INSTANCE_NOT_EXISTS, 1203);
+        Mockito.when(workflowInstanceService.querySubWorkflowInstanceByTaskId(Mockito.any(), Mockito.eq(1113L),
+                Mockito.eq(1203))).thenThrow(error);
 
-        MvcResult mvcResult = mockMvc
-                .perform(get("/projects/{projectCode}/workflow-instances/query-sub-by-parent", "1113")
-                        .header(SESSION_ID, sessionId)
-                        .param("taskId", "1203"))
+        mockMvc.perform(get("/projects/1113/workflow-instances/query-sub-by-parent")
+                .header(SESSION_ID, sessionId).param("taskId", "1203"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
+                .andExpect(jsonPath("$.code").value(Status.TASK_INSTANCE_NOT_EXISTS.getCode()))
+                .andExpect(jsonPath("$.msg").value(error.getMessage()))
+                .andExpect(jsonPath("$.data", nullValue()));
+    }
 
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.TASK_INSTANCE_NOT_EXISTS.getCode(), result.getCode().intValue());
+    @Test
+    public void testQuerySubWorkflowInstanceUnexpectedError() throws Exception {
+        Mockito.when(workflowInstanceService.querySubWorkflowInstanceByTaskId(Mockito.any(), Mockito.eq(1113L),
+                Mockito.eq(1203))).thenThrow(new IllegalStateException("lookup failed"));
+
+        mockMvc.perform(get("/projects/1113/workflow-instances/query-sub-by-parent")
+                .header(SESSION_ID, sessionId).header("language", "en_US").param("taskId", "1203"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code")
+                        .value(Status.QUERY_SUB_WORKFLOW_INSTANCE_DETAIL_INFO_BY_TASK_ID_ERROR.getCode()))
+                .andExpect(jsonPath("$.msg")
+                        .value("query sub workflow instance detail info by task id error:lookup failed"))
+                .andExpect(jsonPath("$.data", nullValue()));
     }
 
     @Test

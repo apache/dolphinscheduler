@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.api.service;
 
 import org.apache.dolphinscheduler.api.dto.gantt.GanttDto;
+import org.apache.dolphinscheduler.api.dto.workflowInstance.SubWorkflowInstanceDTO;
 import org.apache.dolphinscheduler.api.dto.workflowInstance.WorkflowInstanceTaskListDTO;
 import org.apache.dolphinscheduler.api.dto.workflowInstance.WorkflowInstanceVariablesDTO;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
@@ -101,9 +102,9 @@ public interface WorkflowInstanceService {
      * @param taskId      task id
      * @return child instance ID and its actual project code
      */
-    Map<String, Object> querySubWorkflowInstanceByTaskId(User loginUser,
-                                                         long projectCode,
-                                                         Integer taskId);
+    SubWorkflowInstanceDTO querySubWorkflowInstanceByTaskId(User loginUser,
+                                                            long projectCode,
+                                                            Integer taskId);
 
     /**
      * update workflow instance
