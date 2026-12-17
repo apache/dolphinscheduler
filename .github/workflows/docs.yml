@@ -108,7 +108,7 @@ jobs:
           DIFF=$(git diff ${GITHUB_WORKSPACE}/deploy/kubernetes/*md)
           if [ ! -z "$DIFF" ]; then
               echo "###### ERROR: helm-doc is not up to date ######"
-              echo "Please execute './mvnw validate -P helm-doc -pl :dolphinscheduler' in your clone, of your fork, of the project, and commit an updated deploy/kubernetes/README.md for the chart."
+              echo 'Please run `./mvnw validate -P helm-doc -pl :dolphinscheduler` to regenerate the Helm chart README, then commit and push the updated file.'
               echo "###### ERROR: helm-doc is not up to date ######"
           fi
           git diff --exit-code

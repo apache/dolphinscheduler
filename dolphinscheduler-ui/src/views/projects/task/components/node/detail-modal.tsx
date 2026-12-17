@@ -102,6 +102,8 @@ const NodeDetailModal = defineComponent({
       return () => h(NIcon, null, { default: () => h(icon) })
     }
     const detailRef = ref()
+    const formInitializing = ref(false)
+    provide('taskFormInitializing', formInitializing)
 
     const onConfirm = async () => {
       await detailRef.value.value.validate()
@@ -207,7 +209,10 @@ const NodeDetailModal = defineComponent({
               ).then((res: any) => {
                 router.push({
                   name: 'workflow-instance-detail',
-                  params: { id: res.subWorkflowInstanceId },
+                  params: {
+                    projectCode: res.projectCode,
+                    id: res.subWorkflowInstanceId
+                  },
                   query: { code: props.data.taskParams?.workflowDefinitionCode }
                 })
               })
@@ -248,12 +253,18 @@ const NodeDetailModal = defineComponent({
       () => [props.show, props.data],
       async () => {
         if (!props.show) return
-        initHeaderLinks(props.workflowInstance, props.data.taskType)
-        taskStore.init()
-        const nodeData = formatModel(props.data)
-        await nextTick()
-        restructureNodeData(nodeData)
-        detailRef.value.value.setValues(nodeData)
+        formInitializing.value = true
+        try {
+          initHeaderLinks(props.workflowInstance, props.data.taskType)
+          taskStore.init()
+          const nodeData = formatModel(props.data)
+          await nextTick()
+          restructureNodeData(nodeData)
+          detailRef.value.value.setValues(nodeData)
+          await nextTick()
+        } finally {
+          formInitializing.value = false
+        }
       }
     )
 

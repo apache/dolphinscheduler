@@ -57,6 +57,7 @@ data "template_file" "standalone_user_data" {
     "database_password"          = aws_db_instance.database.password
     "zookeeper_connect_string"   = ""
     "alert_server_host"          = ""
+    "api_rpc_port"               = ""
     "s3_access_key_id"           = aws_iam_access_key.s3.id
     "s3_secret_access_key"       = aws_iam_access_key.s3.secret
     "s3_region"                  = var.aws_region

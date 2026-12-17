@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowLineageServiceImpl;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -41,6 +42,7 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowTaskLineageDao;
 import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -115,7 +117,7 @@ public class WorkflowTaskLineageServiceTest {
         when(projectDao.queryByCode(1L)).thenReturn(project);
         Mockito.doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, loginUser.getUserName(),
                 project.getCode())).when(projectService)
-                .checkProjectAndAuthThrowException(Mockito.eq(loginUser), Mockito.eq(project), Mockito.anyString());
+                .checkProjectPermission(Mockito.eq(loginUser), Mockito.eq(project), Mockito.eq(ProjectPermission.VIEW));
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> workflowLineageService.queryWorkFlowLineageByName(loginUser, 1L, "test"));
         Assertions.assertEquals(Status.USER_NO_OPERATION_PROJECT_PERM.getCode(), exception.getCode());
@@ -281,8 +283,12 @@ public class WorkflowTaskLineageServiceTest {
         workflowDefinition.setName("TestWorkflow");
 
         when(projectDao.queryByCode(projectCode)).thenReturn(getProject("test"));
-        when(workflowTaskLineageDao.queryWorkFlowLineageByDept(projectCode, workflowDefinitionCode, 0L))
+        when(workflowTaskLineageDao.queryWorkFlowLineageByDept(0L, workflowDefinitionCode, 0L))
                 .thenReturn(dependentWorkflowList);
+        WorkflowDefinition targetWorkflow = new WorkflowDefinition();
+        targetWorkflow.setCode(workflowDefinitionCode);
+        targetWorkflow.setProjectCode(projectCode);
+        when(workflowDefinitionDao.queryByCode(workflowDefinitionCode)).thenReturn(Optional.of(targetWorkflow));
         when(workflowDefinitionDao.queryByCode(50L)).thenReturn(Optional.of(workflowDefinition));
         when(taskDefinitionDao.queryByCode(999L)).thenReturn(null); // Task definition not found
 
@@ -290,6 +296,32 @@ public class WorkflowTaskLineageServiceTest {
         Optional<String> result =
                 workflowLineageService.taskDependentMsg(loginUser, projectCode, workflowDefinitionCode, taskCode);
         Assertions.assertFalse(result.isPresent());
+    }
+
+    @Test
+    public void testTaskDependentMsgKeepsSelfLineageForTaskDeletion() {
+        long workflowCode = 100L;
+        long taskCode = 200L;
+        User loginUser = getLoginUser();
+        WorkflowTaskLineage lineage = new WorkflowTaskLineage();
+        lineage.setWorkflowDefinitionCode(workflowCode);
+        lineage.setDeptWorkflowDefinitionCode(workflowCode);
+        lineage.setTaskDefinitionCode(taskCode);
+        lineage.setDeptTaskDefinitionCode(taskCode);
+        WorkflowDefinition workflow = new WorkflowDefinition();
+        workflow.setName("self-dependent-workflow");
+        TaskDefinition task = new TaskDefinition();
+        task.setName("self-dependent-task");
+        when(projectDao.queryByCode(1L)).thenReturn(getProject("test"));
+        when(workflowTaskLineageDao.queryWorkFlowLineageByDept(1L, workflowCode, taskCode))
+                .thenReturn(Collections.singletonList(lineage));
+        when(workflowDefinitionDao.queryByCode(workflowCode)).thenReturn(Optional.of(workflow));
+        when(taskDefinitionDao.queryByCode(taskCode)).thenReturn(task);
+
+        Optional<String> result = workflowLineageService.taskDependentMsg(loginUser, 1L, workflowCode, taskCode);
+
+        Assertions.assertTrue(result.isPresent());
+        Assertions.assertTrue(result.get().contains("self-dependent-task"));
     }
 
     @Test

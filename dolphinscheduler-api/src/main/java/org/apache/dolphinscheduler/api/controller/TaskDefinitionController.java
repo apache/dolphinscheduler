@@ -55,6 +55,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -187,6 +188,7 @@ public class TaskDefinitionController extends BaseController {
      */
     @Operation(summary = "genTaskCodeList", description = "GEN_TASK_CODE_LIST_NOTES")
     @Parameters({
+            @Parameter(name = "projectCode", description = "PROJECT_CODE", in = ParameterIn.PATH, required = true, schema = @Schema(type = "integer", format = "int64")),
             @Parameter(name = "genNum", description = "GEN_NUM", required = true, schema = @Schema(implementation = int.class, example = "1"))
     })
     @GetMapping(value = "/gen-task-codes")
@@ -211,7 +213,7 @@ public class TaskDefinitionController extends BaseController {
     @Parameters({
             @Parameter(name = "projectCode", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = long.class)),
             @Parameter(name = "code", description = "TASK_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "123456789")),
-            @Parameter(name = "releaseState", description = "RELEASE_WORKFLOW_DEFINITION_NOTES", required = true, schema = @Schema(implementation = ReleaseState.class))
+            @Parameter(name = "releaseState", description = "RELEASE_WORKFLOW_DEFINITION_NOTES")
     })
     @PostMapping(value = "/{code}/release")
     @ResponseStatus(HttpStatus.OK)

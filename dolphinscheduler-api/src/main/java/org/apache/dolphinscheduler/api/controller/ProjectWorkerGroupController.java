@@ -48,6 +48,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -72,16 +73,12 @@ public class ProjectWorkerGroupController extends BaseController {
      * @return create result code
      */
     @Operation(summary = "assignWorkerGroups", description = "ASSIGN_WORKER_GROUPS_NOTES")
-    @Parameters({
-            @Parameter(name = "projectCode", description = "PROJECT_CODE", schema = @Schema(implementation = long.class, example = "123456")),
-            @Parameter(name = "workerGroups", description = "WORKER_GROUP_LIST", schema = @Schema(implementation = List.class))
-    })
     @PostMapping()
     @ResponseStatus(HttpStatus.CREATED)
     @ApiException(ASSIGN_WORKER_GROUP_TO_PROJECT_ERROR)
     public Result assignWorkerGroups(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                     @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                     @Parameter(name = "workerGroups") String[] workerGroups) {
+                                     @Parameter(name = "projectCode", description = "PROJECT_CODE", example = "123456") @PathVariable long projectCode,
+                                     @Parameter(name = "workerGroups", description = "WORKER_GROUP_LIST", in = ParameterIn.QUERY) String[] workerGroups) {
 
         List<String> workerGroupList = Arrays.stream(workerGroups).collect(Collectors.toList());
         return projectWorkerGroupRelationService.assignWorkerGroupsToProject(loginUser, projectCode, workerGroupList);

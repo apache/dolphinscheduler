@@ -20,8 +20,6 @@ package org.apache.dolphinscheduler.api.controller;
 import static org.apache.dolphinscheduler.api.enums.Status.CREATE_USER_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.DELETE_USER_BY_ID_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.GET_USER_INFO_ERROR;
-import static org.apache.dolphinscheduler.api.enums.Status.GRANT_DATASOURCE_ERROR;
-import static org.apache.dolphinscheduler.api.enums.Status.GRANT_K8S_NAMESPACE_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.GRANT_PROJECT_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.QUERY_USER_LIST_PAGING_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.REVOKE_PROJECT_ERROR;
@@ -31,9 +29,9 @@ import static org.apache.dolphinscheduler.api.enums.Status.VERIFY_USERNAME_ERROR
 
 import org.apache.dolphinscheduler.api.audit.OperatorLog;
 import org.apache.dolphinscheduler.api.audit.enums.AuditType;
-import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.service.UsersService;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.UserSimpleInfoVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
@@ -94,10 +92,7 @@ public class UsersController extends BaseController {
                                    @RequestParam(value = "email") String email,
                                    @RequestParam(value = "phone", required = false) String phone,
                                    @RequestParam(value = "state", required = false) int state) throws Exception {
-        Result verifyRet = usersService.verifyUserName(userName);
-        if (verifyRet.getCode() != Status.SUCCESS.getCode()) {
-            return verifyRet;
-        }
+        usersService.verifyUserName(userName);
         User user = usersService.createUser(loginUser, userName, userPassword, email, tenantId, phone, queue, state);
         return Result.success(user);
     }
@@ -111,13 +106,14 @@ public class UsersController extends BaseController {
     @GetMapping(value = "/list-paging")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_USER_LIST_PAGING_ERROR)
-    public Result queryUserList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                @RequestParam("pageNo") Integer pageNo,
-                                @RequestParam("pageSize") Integer pageSize,
-                                @RequestParam(value = "searchVal", required = false) String searchVal) {
+    public Result<PageInfo<User>> queryUserList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                @RequestParam("pageNo") Integer pageNo,
+                                                @RequestParam("pageSize") Integer pageSize,
+                                                @RequestParam(value = "searchVal", required = false) String searchVal) {
         checkPageParams(pageNo, pageSize);
         searchVal = ParameterUtils.handleEscapes(searchVal);
-        return usersService.queryUserList(loginUser, searchVal, pageNo, pageSize);
+        PageInfo<User> pageInfo = usersService.queryUserList(loginUser, searchVal, pageNo, pageSize);
+        return Result.success(pageInfo);
     }
 
     @Operation(summary = "updateUser", description = "UPDATE_USER_NOTES")
@@ -247,36 +243,6 @@ public class UsersController extends BaseController {
         return Result.success();
     }
 
-    @Operation(summary = "grantNamespace", description = "GRANT_NAMESPACE_NOTES")
-    @Parameters({
-            @Parameter(name = "userId", description = "USER_ID", required = true, schema = @Schema(implementation = int.class, example = "100")),
-            @Parameter(name = "namespaceIds", description = "NAMESPACE_IDS", required = true, schema = @Schema(implementation = String.class))
-    })
-    @PostMapping(value = "/grant-namespace")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(GRANT_K8S_NAMESPACE_ERROR)
-    public Result<Void> grantNamespace(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                       @RequestParam(value = "userId") int userId,
-                                       @RequestParam(value = "namespaceIds") String namespaceIds) {
-        usersService.grantNamespaces(loginUser, userId, namespaceIds);
-        return Result.success();
-    }
-
-    @Operation(summary = "grantDataSource", description = "GRANT_DATASOURCE_NOTES")
-    @Parameters({
-            @Parameter(name = "userId", description = "USER_ID", required = true, schema = @Schema(implementation = int.class, example = "100")),
-            @Parameter(name = "datasourceIds", description = "DATASOURCE_IDS", required = true, schema = @Schema(implementation = String.class))
-    })
-    @PostMapping(value = "/grant-datasource")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(GRANT_DATASOURCE_ERROR)
-    public Result<Void> grantDataSource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                        @RequestParam(value = "userId") int userId,
-                                        @RequestParam(value = "datasourceIds") String datasourceIds) {
-        usersService.grantDataSource(loginUser, userId, datasourceIds);
-        return Result.success();
-    }
-
     @Operation(summary = "getUserInfo", description = "GET_USER_INFO_NOTES")
     @GetMapping(value = "/get-user-info")
     @ResponseStatus(HttpStatus.OK)
@@ -308,9 +274,10 @@ public class UsersController extends BaseController {
     @GetMapping(value = "/verify-user-name")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(VERIFY_USERNAME_ERROR)
-    public Result verifyUserName(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                 @RequestParam(value = "userName") String userName) {
-        return usersService.verifyUserName(userName);
+    public Result<Void> verifyUserName(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                       @RequestParam(value = "userName") String userName) {
+        usersService.verifyUserName(userName);
+        return Result.success();
     }
 
     @Operation(summary = "registerUser", description = "REGISTER_USER_NOTES")
@@ -331,10 +298,7 @@ public class UsersController extends BaseController {
         userPassword = ParameterUtils.handleEscapes(userPassword);
         repeatPassword = ParameterUtils.handleEscapes(repeatPassword);
         email = ParameterUtils.handleEscapes(email);
-        Result<Object> verifyRet = usersService.verifyUserName(userName);
-        if (verifyRet.getCode() != Status.SUCCESS.getCode()) {
-            return new Result<>(verifyRet.getCode(), verifyRet.getMsg());
-        }
+        usersService.verifyUserName(userName);
         return Result.success(usersService.registerUser(userName, userPassword, repeatPassword, email));
     }
 
@@ -352,14 +316,11 @@ public class UsersController extends BaseController {
     }
 
     @Operation(summary = "batchActivateUser", description = "BATCH_ACTIVATE_USER_NOTES")
-    @Parameters({
-            @Parameter(name = "userNames", description = "USER_NAMES", required = true, schema = @Schema(implementation = List.class)),
-    })
     @PostMapping("/batch/activate")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(UPDATE_USER_ERROR)
     public Result<Map<String, Object>> batchActivateUser(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                         @RequestBody List<String> userNames) {
+                                                         @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "User names to activate") @RequestBody List<String> userNames) {
         List<String> formatUserNames =
                 userNames.stream().map(ParameterUtils::handleEscapes).collect(Collectors.toList());
         return Result.success(usersService.batchActivateUser(loginUser, formatUserNames));

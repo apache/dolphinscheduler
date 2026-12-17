@@ -46,6 +46,8 @@ Set necessary variables by creating a file `terraform.tfvars` and adding the fol
 
 Make sure `ds_ami_name` is the same as the one in `ds-ami.pkrvars.hcl` above.
 
+For AMIs with API metadata RPC support, `api_rpc_port` configures both the API listener and the port allowed between replicas in the API security group. It defaults to `12346`. Cloud-init sets the listener when the instance is first provisioned. Changing the port on an existing instance also requires updating `API_RPCPORT` in its systemd service configuration and restarting the API service.
+
 ```tfvars
 cat <<EOF > terraform.tfvars
 aws_access_key = ""
@@ -82,6 +84,7 @@ open http://$(terraform output -json api_server_instance_public_dns | jq -r '.[0
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
+| <a name="input_api_rpc_port"></a> [api\_rpc\_port](#input\_api\_rpc\_port) | Internal metadata RPC port for API replicas | `number` | `12346` | no |
 | <a name="input_aws_access_key"></a> [aws\_access\_key](#input\_aws\_access\_key) | AWS access key | `string` | n/a | yes |
 | <a name="input_aws_region"></a> [aws\_region](#input\_aws\_region) | AWS region | `string` | `"cn-north-1"` | no |
 | <a name="input_aws_secret_key"></a> [aws\_secret\_key](#input\_aws\_secret\_key) | AWS secret key | `string` | n/a | yes |

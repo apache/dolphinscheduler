@@ -20,10 +20,14 @@ package org.apache.dolphinscheduler.api.controller;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ApiExceptionHandler;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.User;
 
@@ -31,8 +35,11 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -40,23 +47,58 @@ public class K8sNamespaceControllerTest extends AbstractControllerTest {
 
     private static final String NAMESPACE_CREATE_STRING = "namespace1";
     private static final Logger logger = LoggerFactory.getLogger(K8sNamespaceControllerTest.class);
-    protected User user;
+
+    @Autowired
+    private K8sNamespaceController controller;
 
     @Test
-    public void queryProjectListPaging() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("searchVal", "");
-        paramsMap.add("pageNo", "1");
-        paramsMap.add("pageSize", "20");
-
-        MvcResult mvcResult = mockMvc.perform(get("/k8s-namespace")
+    void queryNamespaceListPaging() throws Exception {
+        mockMvc.perform(get("/k8s-namespace")
                 .header(SESSION_ID, sessionId)
-                .params(paramsMap))
+                .param("searchVal", "spark")
+                .param("pageNo", "1")
+                .param("pageSize", "20"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.currentPage").value(1))
+                .andExpect(jsonPath("$.data.pageSize").value(20))
+                .andExpect(jsonPath("$.data.totalPage").value(1))
+                .andExpect(jsonPath("$.data.totalList[0].namespace").value("spark_test"));
+    }
+
+    @Test
+    void rejectsZeroPageSize() throws Exception {
+        mockMvc.perform(get("/k8s-namespace")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "1")
+                .param("pageSize", "0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+    }
+
+    @Test
+    void ordinaryUsersCannotListOrVerifyNamespaces() throws Exception {
+        User ordinaryUser = new User();
+        ordinaryUser.setUserType(UserType.GENERAL_USER);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new ApiExceptionHandler()).build();
+
+        mvc.perform(get("/k8s-namespace")
+                .accept(MediaType.APPLICATION_JSON)
+                .requestAttr(Constants.SESSION_USER, ordinaryUser)
+                .param("pageNo", "1")
+                .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PERM.getCode()));
+        mvc.perform(post("/k8s-namespace/verify")
+                .accept(MediaType.APPLICATION_JSON)
+                .requestAttr(Constants.SESSION_USER, ordinaryUser)
+                .param("namespace", "spark_test")
+                .param("clusterCode", "0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PERM.getCode()));
     }
 
     @Test
@@ -80,39 +122,40 @@ public class K8sNamespaceControllerTest extends AbstractControllerTest {
     }
 
     @Test
-    public void verifyNamespace() throws Exception {
-        // queue value exist
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("namespace", "NAMESPACE_CREATE_STRING");
-        paramsMap.add("clusterCode", "100");
-
-        // success
-
-        MvcResult mvcResult = mockMvc.perform(post("/k8s-namespace/verify")
+    void verifyAvailableNamespaceReturnsSuccessWithoutData() throws Exception {
+        mockMvc.perform(post("/k8s-namespace/verify")
                 .header(SESSION_ID, sessionId)
-                .params(paramsMap))
+                .param("namespace", "available-namespace")
+                .param("clusterCode", "100"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
-        logger.info("verify namespace return result:{}", mvcResult.getResponse().getContentAsString());
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
 
-        // error
-        paramsMap.clear();
-        paramsMap.add("namespace", null);
-        paramsMap.add("clusterCode", "100");
-        mvcResult = mockMvc.perform(post("/k8s-namespace/verify")
+    @Test
+    void verifyExistingNamespacePreservesBusinessError() throws Exception {
+        mockMvc.perform(post("/k8s-namespace/verify")
                 .header(SESSION_ID, sessionId)
-                .params(paramsMap))
+                .param("namespace", "spark_test")
+                .param("clusterCode", "0"))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-        result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.VERIFY_K8S_NAMESPACE_ERROR.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
-        logger.info("verify namespace return result:{}", mvcResult.getResponse().getContentAsString());
+                .andExpect(jsonPath("$.code").value(Status.K8S_NAMESPACE_EXIST.getCode()));
+    }
+
+    @Test
+    void verifyDistinguishesEmptyAndMissingNamespace() throws Exception {
+        mockMvc.perform(post("/k8s-namespace/verify")
+                .header(SESSION_ID, sessionId)
+                .param("namespace", "")
+                .param("clusterCode", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+        mockMvc.perform(post("/k8s-namespace/verify")
+                .header(SESSION_ID, sessionId)
+                .param("clusterCode", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.VERIFY_K8S_NAMESPACE_ERROR.getCode()));
     }
 
     @Test
@@ -135,36 +178,13 @@ public class K8sNamespaceControllerTest extends AbstractControllerTest {
 
     @Test
     public void testQueryUnauthorizedNamespace() throws Exception {
-
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("userId", "1");
-
-        MvcResult mvcResult = mockMvc.perform(get("/k8s-namespace/unauth-namespace")
-                .header(SESSION_ID, sessionId)
-                .params(paramsMap))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
+        mockMvc.perform(get("/k8s-namespace/unauth-namespace").header(SESSION_ID, sessionId).param("userId", "2"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
     public void testQueryAuthorizedNamespace() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("userId", "1");
-
-        MvcResult mvcResult = mockMvc.perform(get("/k8s-namespace/authed-namespace")
-                .header(SESSION_ID, sessionId)
-                .params(paramsMap))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
+        mockMvc.perform(get("/k8s-namespace/authed-namespace").header(SESSION_ID, sessionId).param("userId", "2"))
+                .andExpect(status().isNotFound());
     }
 }

@@ -413,3 +413,15 @@ Usage:
         {{- tpl (.value | toYaml) .context }}
     {{- end }}
 {{- end -}}
+
+{{/* Hash all chart-managed configuration to roll the servers when conf.auto is enabled. */}}
+{{- define "dolphinscheduler.configuration" -}}
+{{- range $path := list "configmap.yaml" "configmap-dolphinscheduler-common.yaml" "configmap-dolphinscheduler-master.yaml" "configmap-dolphinscheduler-worker.yaml" "configmap-dolphinscheduler-api.yaml" "configmap-dolphinscheduler-alert.yaml" "secret-external-database.yaml" "secret-registry-database.yaml" "secret-external-etcd-ssl.yaml" "secret-external-ldap-ssl.yaml" -}}
+{{- include (print $.Template.BasePath "/" $path) $ -}}
+{{- end -}}
+{{- if .Values.postgresql.enabled -}}
+{{- toYaml .Values.postgresql.auth -}}
+{{- else if .Values.mysql.enabled -}}
+{{- toYaml .Values.mysql.auth -}}
+{{- end -}}
+{{- end -}}

@@ -17,7 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service;
 
-import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.dao.entity.K8sNamespace;
 import org.apache.dolphinscheduler.dao.entity.User;
 
@@ -37,7 +37,7 @@ public interface K8sNamespaceService {
      * @param pageSize  page size
      * @return k8s namespace list
      */
-    Result queryListPaging(User loginUser, String searchVal, Integer pageNo, Integer pageSize);
+    PageInfo<K8sNamespace> queryListPaging(User loginUser, String searchVal, Integer pageNo, Integer pageSize);
 
     /**
      * register namespace in db,need to create namespace in k8s first
@@ -49,13 +49,13 @@ public interface K8sNamespaceService {
     K8sNamespace registerK8sNamespace(User loginUser, String namespace, Long clusterCode);
 
     /**
-     * verify namespace and k8s
+     * Verify that the namespace is available in the cluster.
      *
+     * @param loginUser   login user
      * @param namespace   namespace
      * @param clusterCode cluster code
-     * @return true if the k8s and namespace not exists, otherwise return false
      */
-    Result<Object> verifyNamespaceK8s(String namespace, Long clusterCode);
+    void verifyNamespaceK8s(User loginUser, String namespace, Long clusterCode);
 
     /**
      * delete namespace by id
@@ -66,28 +66,10 @@ public interface K8sNamespaceService {
     void deleteNamespaceById(User loginUser, int id);
 
     /**
-     * query unauthorized namespace
-     *
-     * @param loginUser login user
-     * @param userId    user id
-     * @return the namespaces which user have not permission to see
-     */
-    List<K8sNamespace> queryUnauthorizedNamespace(User loginUser, Integer userId);
-
-    /**
-     * query unauthorized namespace
-     *
-     * @param loginUser login user
-     * @param userId    user id
-     * @return namespaces which the user have permission to see
-     */
-    List<K8sNamespace> queryAuthorizedNamespace(User loginUser, Integer userId);
-
-    /**
      * query namespace can use
      *
      * @param loginUser login user
      * @return namespace list
      */
-    List<K8sNamespace> queryNamespaceAvailable(User loginUser);
+    List<K8sNamespace> queryNamespaceAvailable(User loginUser, long projectCode);
 }
