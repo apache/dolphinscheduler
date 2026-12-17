@@ -43,6 +43,7 @@ import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import lombok.SneakyThrows;
@@ -230,9 +231,7 @@ public class S3StorageOperator extends AbstractStorageOperator implements Closea
                 .withPrefix(s3ResourceAbsolutePath);
 
         List<StorageEntity> storageEntities = new ArrayList<>();
-        ListObjectsV2Result listObjectsV2Result;
-        do {
-            listObjectsV2Result = s3Client.listObjectsV2(listObjectsV2Request);
+        forEachListingPage(listObjectsV2Request, listObjectsV2Result -> {
             storageEntities.addAll(listObjectsV2Result.getCommonPrefixes()
                     .stream()
                     .map(this::transformCommonPrefixToStorageEntity)
@@ -242,18 +241,39 @@ public class S3StorageOperator extends AbstractStorageOperator implements Closea
                             .filter(s3ObjectSummary -> !s3ObjectSummary.getKey().equals(s3ResourceAbsolutePath))
                             .map(this::transformS3ObjectToStorageEntity)
                             .collect(Collectors.toList()));
-            listObjectsV2Request.setContinuationToken(listObjectsV2Result.getNextContinuationToken());
-        } while (listObjectsV2Result.isTruncated());
+        });
 
         return storageEntities;
     }
 
     @Override
     public List<StorageEntity> listFileStorageEntityRecursively(String resourceAbsolutePath) {
-        return listStorageEntityRecursively(resourceAbsolutePath)
-                .stream()
-                .filter(storageEntity -> !storageEntity.isDirectory())
-                .collect(Collectors.toList());
+        if (StringUtils.isBlank(resourceAbsolutePath)) {
+            throw new IllegalArgumentException("Invalid resource path: " + resourceAbsolutePath);
+        }
+        ListObjectsV2Request request = new ListObjectsV2Request()
+                .withBucketName(bucketName)
+                .withPrefix(StringUtils.appendIfMissing(resourceAbsolutePath, "/"));
+        List<StorageEntity> files = new ArrayList<>();
+        forEachListingPage(request, page -> {
+            for (S3ObjectSummary object : page.getObjectSummaries()) {
+                if (!object.getKey().endsWith("/")) {
+                    StorageEntity file = transformS3ObjectToStorageEntity(object);
+                    file.setDirectory(false);
+                    files.add(file);
+                }
+            }
+        });
+        return files;
+    }
+
+    private void forEachListingPage(ListObjectsV2Request request, Consumer<ListObjectsV2Result> consumer) {
+        ListObjectsV2Result page;
+        do {
+            page = s3Client.listObjectsV2(request);
+            consumer.accept(page);
+            request.setContinuationToken(page.getNextContinuationToken());
+        } while (page.isTruncated());
     }
 
     @Override

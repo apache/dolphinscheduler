@@ -30,6 +30,7 @@ import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
 
 import java.util.List;
 import java.util.Map;
@@ -225,8 +226,13 @@ public interface WorkflowDefinitionService {
      */
     WorkflowDefinitionVariablesDTO viewVariables(User loginUser, long projectCode, long code);
 
-    void saveWorkflowLineage(long projectCode,
-                             long workflowDefinitionCode,
+    void checkRemovedTasksAreNotReferenced(WorkflowDefinition workflowDefinition,
+                                           List<WorkflowTaskRelation> currentTaskRelations,
+                                           List<? extends WorkflowTaskRelation> newTaskRelations,
+                                           List<TaskDefinitionLog> newTasks);
+
+    void saveWorkflowLineage(long workflowDefinitionCode,
                              int workflowDefinitionVersion,
+                             List<? extends WorkflowTaskRelation> taskRelations,
                              List<TaskDefinitionLog> taskDefinitionLogList);
 }

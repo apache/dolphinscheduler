@@ -191,6 +191,10 @@ master:
   logic-task-config:
 #   The number of threads used to execute logic task.
     task-executor-thread-count: 10
+    switch-sandbox:
+      # CPU time and approximate memory allocation per Switch expression.
+      max-cpu-time: 1s
+      max-memory: 32MB
   # master heartbeat interval
   max-heartbeat-interval: 10s
   kill-application-when-task-failover: true

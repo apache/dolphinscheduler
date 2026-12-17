@@ -24,8 +24,10 @@ import static org.apache.dolphinscheduler.api.enums.Status.UPDATE_PROJECT_PARAME
 
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.service.ProjectParameterService;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.dao.entity.ProjectParameter;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
@@ -133,18 +135,19 @@ public class ProjectParameterController extends BaseController {
     @GetMapping()
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_PROJECT_PARAMETER_ERROR)
-    public Result queryProjectParameterListPaging(
-                                                  @Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                  @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                                  @RequestParam(value = "searchVal", required = false) String searchVal,
-                                                  @RequestParam(value = "projectParameterDataType", required = false) String projectParameterDataType,
-                                                  @RequestParam("pageNo") Integer pageNo,
-                                                  @RequestParam("pageSize") Integer pageSize) {
+    public Result<PageInfo<ProjectParameter>> queryProjectParameterListPaging(
+                                                                              @Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                              @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
+                                                                              @RequestParam(value = "searchVal", required = false) String searchVal,
+                                                                              @RequestParam(value = "projectParameterDataType", required = false) String projectParameterDataType,
+                                                                              @RequestParam("pageNo") Integer pageNo,
+                                                                              @RequestParam("pageSize") Integer pageSize) {
 
         checkPageParams(pageNo, pageSize);
         searchVal = ParameterUtils.handleEscapes(searchVal);
-        return projectParameterService.queryProjectParameterListPaging(loginUser, projectCode, pageSize, pageNo,
-                searchVal, projectParameterDataType);
+        PageInfo<ProjectParameter> pageInfo = projectParameterService.queryProjectParameterListPaging(loginUser,
+                projectCode, pageSize, pageNo, searchVal, projectParameterDataType);
+        return Result.success(pageInfo);
     }
 
     @Operation(summary = "queryProjectParameterByCode", description = "QUERY_PROJECT_PARAMETER_NOTES")
@@ -154,10 +157,12 @@ public class ProjectParameterController extends BaseController {
     @GetMapping(value = "/{code}")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_PROJECT_PARAMETER_ERROR)
-    public Result queryProjectParameterByCode(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                              @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                              @PathVariable("code") long code) {
-        return projectParameterService.queryProjectParameterByCode(loginUser, projectCode, code);
+    public Result<ProjectParameter> queryProjectParameterByCode(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
+                                                                @PathVariable("code") long code) {
+        ProjectParameter projectParameter =
+                projectParameterService.queryProjectParameterByCode(loginUser, projectCode, code);
+        return Result.success(projectParameter);
     }
 
 }

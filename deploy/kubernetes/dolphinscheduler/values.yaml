@@ -267,7 +267,7 @@ security:
         truststorepassword: ""
 
 conf:
-  # -- auto restart, if true, all components will be restarted automatically after the common configuration is updated. if false, you need to restart the components manually. default is false
+  # -- Restart all components when chart-managed ConfigMaps or Secrets change. Referenced external ConfigMaps and Secrets require a manual restart. Default is false
   auto: false
   # common configuration
   common:
@@ -764,7 +764,7 @@ worker:
     # -- Worker max disk usage , when the worker's disk usage is smaller then this value, worker server can be dispatched tasks.
     WORKER_SERVER_LOAD_PROTECTION_MAX_DISK_USAGE_PERCENTAGE_THRESHOLDS: 0.7
     # -- Worker execute thread number to limit task instances
-    WORKER_EXEC_THREADS: "100"
+    WORKER_PHYSICALTASKCONFIG_TASKEXECUTORTHREADSIZE: "100"
     # -- Worker heartbeat interval
     WORKER_MAX_HEARTBEAT_INTERVAL: "10s"
     # -- Worker host weight to dispatch tasks
