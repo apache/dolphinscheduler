@@ -17,7 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service;
 
-import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.vo.UserSimpleInfoVO;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -77,7 +77,7 @@ public interface UsersService {
     /**
      * query user list
      */
-    Result queryUserList(User loginUser, String searchVal, Integer pageNo, Integer pageSize);
+    PageInfo<User> queryUserList(User loginUser, String searchVal, Integer pageNo, Integer pageSize);
 
     /**
      * Update an existing user entity.
@@ -141,9 +141,9 @@ public interface UsersService {
     List<UserSimpleInfoVO> queryUserList(User loginUser);
 
     /**
-     * verify user name exists
+     * Verify that the user name is available.
      */
-    Result<Object> verifyUserName(String userName);
+    void verifyUserName(String userName);
 
     /**
      * registry user, default state is 0, default tenant_id is 1, no phone, no queue
