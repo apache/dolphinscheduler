@@ -19,7 +19,7 @@ import { useI18n } from 'vue-i18n'
 import { IEmit } from '../types'
 import { updateResource } from '@/service/modules/resources'
 
-export function useRename(state: any) {
+export function useRename(state: any, isDirectory: () => boolean) {
   const { t } = useI18n()
 
   const handleRenameFile = async (
@@ -33,6 +33,8 @@ export function useRename(state: any) {
     try {
       await updateResource({
         ...state.renameForm,
+        // the row type, a directory name can look like a file name
+        isDirectory: isDirectory(),
         tenantCode: state.renameForm.user_name
       })
       window.$message.success(t('resource.file.success'))

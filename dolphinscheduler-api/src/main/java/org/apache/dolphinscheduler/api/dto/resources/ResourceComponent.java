@@ -32,6 +32,9 @@ public abstract class ResourceComponent {
     protected String name;
     protected String currentDir;
     protected String fullName;
+
+    // the key of the node in a selector, a directory and a file can have the same full name
+    protected String key;
     protected String description;
     protected boolean isDirctory;
 

@@ -52,6 +52,10 @@ const props = {
   userName: {
     type: String as PropType<string>,
     default: ''
+  },
+  directory: {
+    type: Boolean as PropType<boolean>,
+    default: false
   }
 }
 
@@ -67,7 +71,7 @@ export default defineComponent({
       props.description,
       props.userName
     )
-    const { handleRenameFile } = useRename(state)
+    const { handleRenameFile } = useRename(state, () => props.directory)
     const hideModal = () => {
       ctx.emit('update:show', false)
     }

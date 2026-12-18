@@ -43,6 +43,7 @@ public class RenameDirectoryRequestTransformer implements ITransformer<RenameDir
 
         return RenameDirectoryDto.builder()
                 .loginUser(renameDirectoryRequest.getLoginUser())
+                .isDirectory(renameDirectoryRequest.getIsDirectory())
                 .originDirectoryAbsolutePath(originDirectoryAbsolutePath)
                 .targetDirectoryAbsolutePath(targetDirectoryAbsolutePath)
                 .build();

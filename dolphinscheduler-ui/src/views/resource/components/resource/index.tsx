@@ -304,6 +304,7 @@ export default defineComponent({
           fullName={this.renameInfo.fullName}
           description={this.renameInfo.description}
           userName={this.renameInfo.user_name}
+          directory={this.renameInfo.directory}
           onUpdateList={this.updateList}
         />
       </NSpace>

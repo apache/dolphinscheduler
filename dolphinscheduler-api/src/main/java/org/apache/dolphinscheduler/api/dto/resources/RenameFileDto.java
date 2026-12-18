@@ -35,4 +35,7 @@ public class RenameFileDto {
     private String originFileAbsolutePath;
 
     private String targetFileAbsolutePath;
+
+    // the type of the renamed row, null when the caller does not know it
+    private Boolean isDirectory;
 }

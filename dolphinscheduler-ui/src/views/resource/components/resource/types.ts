@@ -39,7 +39,13 @@ export interface IReuploadResource {
 }
 
 export interface IRenameResource {
-  (name: string, description: string, fullName: string, user_name: string): void
+  (
+    name: string,
+    description: string,
+    fullName: string,
+    user_name: string,
+    directory: boolean
+  ): void
 }
 
 export interface IRtDisb {

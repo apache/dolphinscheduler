@@ -37,6 +37,10 @@ public class RenameFileDtoValidator extends AbstractResourceValidator<RenameFile
         User loginUser = renameFileDto.getLoginUser();
         String targetFileAbsolutePath = renameFileDto.getTargetFileAbsolutePath();
 
+        // a directory row whose name looks like a file name lands here, a storage that cannot rename it says so
+        exceptionDirectoryRenameNotSupported(Boolean.TRUE.equals(renameFileDto.getIsDirectory()),
+                originFileAbsolutePath);
+
         exceptionResourceAbsolutePathInvalidated(originFileAbsolutePath);
         exceptionResourceNotExists(originFileAbsolutePath);
         exceptionResourceIsNotFile(originFileAbsolutePath);

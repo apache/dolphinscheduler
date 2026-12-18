@@ -54,7 +54,9 @@ public class ResourceTreeVisitor implements Visitor {
                 // if it is a root node.
                 ResourceComponent tempResourceComponent = getResourceComponent(resource);
                 rootDirectory.add(tempResourceComponent);
-                tempResourceComponent.setChildren(setChildren(tempResourceComponent.getFullName(), resourceList));
+                if (collectsChildren(tempResourceComponent, resourceList)) {
+                    tempResourceComponent.setChildren(setChildren(tempResourceComponent.getFullName(), resourceList));
+                }
             }
         }
         return rootDirectory;
@@ -76,12 +78,24 @@ public class ResourceTreeVisitor implements Visitor {
             }
         }
         for (ResourceComponent resourceComponent : childList) {
-            resourceComponent.setChildren(setChildren(resourceComponent.getFullName(), list));
+            if (collectsChildren(resourceComponent, list)) {
+                resourceComponent.setChildren(setChildren(resourceComponent.getFullName(), list));
+            }
         }
         if (childList.size() == 0) {
             return new ArrayList<>();
         }
         return childList;
+    }
+
+    /**
+     * A file and a directory can have the same full name, then only the directory gets the children. A node typed as a
+     * file keeps them otherwise, as some storages type a directory with a dot in its name as a file.
+     */
+    private static boolean collectsChildren(ResourceComponent resourceComponent, List<StorageEntity> list) {
+        return resourceComponent instanceof Directory || list.stream().noneMatch(
+                resource -> resource.isDirectory()
+                        && Objects.equals(resource.getFullName(), resourceComponent.getFullName()));
     }
 
     /**
@@ -119,6 +133,10 @@ public class ResourceTreeVisitor implements Visitor {
 
         tempResourceComponent.setName(resource.getFileName());
         tempResourceComponent.setFullName(resource.getFullName());
+        // A selector needs distinct keys for a directory and a file with the same name, a file keeps its path
+        tempResourceComponent.setKey(resource.isDirectory() && !resource.getFullName().endsWith("/")
+                ? resource.getFullName() + "/"
+                : resource.getFullName());
         tempResourceComponent.setType(resource.getType());
         tempResourceComponent.setCurrentDir(resource.getRelativePath());
         return tempResourceComponent;

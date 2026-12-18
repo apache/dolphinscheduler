@@ -84,6 +84,7 @@ export default defineComponent({
 
     const handleDeleteFile = (fullNameObj: {
       fullName: string
+      isDirectory: boolean
       tenantCode: string
     }) => {
       deleteResource(fullNameObj).then(() => emit('updateList'))
@@ -102,9 +103,10 @@ export default defineComponent({
       name: string,
       description: string,
       fullName: string,
-      user_name: string
+      user_name: string,
+      directory: boolean
     ) => {
-      emit('renameResource', name, description, fullName, user_name)
+      emit('renameResource', name, description, fullName, user_name, directory)
     }
 
     return {
@@ -189,7 +191,8 @@ export default defineComponent({
                     this.row.name,
                     this.row.description,
                     this.row.fullName,
-                    this.row.user_name
+                    this.row.user_name,
+                    !!this.row.directory
                   )
                 }}
                 style={{ marginRight: '-5px' }}
@@ -236,6 +239,8 @@ export default defineComponent({
                 onPositiveClick={() => {
                   this.handleDeleteFile({
                     fullName: this.row.fullName,
+                    // a file and a directory can share a name, tell which
+                    isDirectory: !!this.row.directory,
                     tenantCode: this.row.user_name
                   })
                 }}
