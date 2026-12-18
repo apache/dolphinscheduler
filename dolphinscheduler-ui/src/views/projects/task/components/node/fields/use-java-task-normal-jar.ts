@@ -91,7 +91,7 @@ export function useJavaTaskNormalJar(model: {
         showPath: true,
         checkStrategy: 'child',
         placeholder: t('project.node.main_package_tips'),
-        keyField: 'fullName',
+        keyField: 'key',
         labelField: 'name'
       },
       validate: {

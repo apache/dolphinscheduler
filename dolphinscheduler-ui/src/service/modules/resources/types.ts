@@ -40,6 +40,10 @@ interface FullNameReq {
   fullName: string
 }
 
+interface IsDirectoryReq {
+  isDirectory?: boolean
+}
+
 interface IdReq {
   id: number
 }
@@ -115,6 +119,7 @@ export {
   FileNameReq,
   FullNameReq,
   TenantCodeReq,
+  IsDirectoryReq,
   IdReq,
   ContentReq,
   DescriptionReq,

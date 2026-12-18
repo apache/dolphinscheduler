@@ -34,6 +34,11 @@ public abstract class ResourceComponent {
     protected String fullName;
     protected String description;
     protected boolean isDirctory;
+    /**
+     * Identity of the component inside a resource tree. A directory keeps its trailing slash, so a
+     * directory and an object sharing the same path stay distinguishable for the API clients.
+     */
+    protected String key;
 
     /**
      * resoruce type

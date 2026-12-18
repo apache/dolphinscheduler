@@ -35,6 +35,7 @@ export function useResources(
   interface ResourceOption {
     name: string
     fullName: string
+    key: string
     dirctory: boolean
     disable: boolean
     children?: ResourceOption[]
@@ -67,13 +68,6 @@ export function useResources(
     parentDir: string[],
     resources: ResourceOption[]
   ): boolean => {
-    const isDirectory = (res: ResourceOption): boolean => {
-      return (
-        res.dirctory &&
-        (fullName === res.fullName || fullName.startsWith(`${res.fullName}/`))
-      )
-    }
-
     const processDirectory = (res: ResourceOption): boolean => {
       if (!res.children) {
         res.children = []
@@ -86,17 +80,20 @@ export function useResources(
       )
     }
 
-    if (resources.length > 0) {
-      for (const res of resources) {
-        if (isDirectory(res)) {
+    for (const res of resources) {
+      if (res.dirctory) {
+        // a directory only owns the entries below it, an object sharing its path is a
+        // sibling entry of its own, so the directory must not swallow the object
+        if (fullName.startsWith(`${res.fullName}/`)) {
           return processDirectory(res)
         }
-
-        if (res.fullName === fullName) {
-          return true
-        }
+        continue
+      }
+      if (res.fullName === fullName) {
+        return true
       }
     }
+
     addResourceNode(fullName, parentDir, resources)
     return false
   }
@@ -108,6 +105,7 @@ export function useResources(
   ) => {
     const resourceNode = {
       fullName: fullName,
+      key: fullName,
       name: getResourceDirAfter(fullName, parentDir),
       dirctory: false,
       disable: true
@@ -155,7 +153,7 @@ export function useResources(
       clearFilterAfterSelect: false,
       checkStrategy: 'child',
       placeholder: t('project.node.resources_tips'),
-      keyField: 'fullName',
+      keyField: 'key',
       labelField: 'name',
       disabledField: 'disable',
       loading: resourcesLoading,

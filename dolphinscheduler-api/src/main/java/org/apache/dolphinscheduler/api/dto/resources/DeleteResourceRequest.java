@@ -32,4 +32,5 @@ public class DeleteResourceRequest {
 
     private User loginUser;
     private String resourceAbsolutePath;
+    private Boolean resourceIsDirectory;
 }

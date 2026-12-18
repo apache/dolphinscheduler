@@ -23,6 +23,7 @@ import {
   FileNameReq,
   FullNameReq,
   TenantCodeReq,
+  IsDirectoryReq,
   ContentReq,
   DescriptionReq,
   CreateReq,
@@ -33,7 +34,11 @@ import {
 } from './types'
 
 export function queryResourceListPaging(
-  params: ListReq & ResourceTypeReq & FullNameReq & TenantCodeReq
+  params: ListReq &
+    ResourceTypeReq &
+    FullNameReq &
+    TenantCodeReq &
+    IsDirectoryReq
 ): any {
   return axios({
     url: '/resources',
@@ -111,7 +116,9 @@ export function updateResource(
   })
 }
 
-export function deleteResource(params: FullNameReq & TenantCodeReq): any {
+export function deleteResource(
+  params: FullNameReq & TenantCodeReq & IsDirectoryReq
+): any {
   return axios({
     url: '/resources',
     method: 'delete',
