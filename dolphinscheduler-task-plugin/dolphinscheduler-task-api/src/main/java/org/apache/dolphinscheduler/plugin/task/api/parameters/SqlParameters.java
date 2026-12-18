@@ -113,7 +113,7 @@ public class SqlParameters extends AbstractParameters {
     @Override
     public List<ResourceInfo> getResourceFilesList() {
         List<ResourceInfo> resourceFiles = new ArrayList<>();
-        if (StringUtils.isNotEmpty(sqlResource)) {
+        if (StringUtils.isEmpty(sql) && StringUtils.isNotEmpty(sqlResource)) {
             ResourceInfo resourceInfo = new ResourceInfo();
             resourceInfo.setResourceName(sqlResource);
             resourceFiles.add(resourceInfo);

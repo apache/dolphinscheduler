@@ -32,6 +32,7 @@ import org.apache.dolphinscheduler.api.dto.resources.UpdateFileRequest;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.vo.ResourceItemVO;
 import org.apache.dolphinscheduler.api.vo.resources.FetchFileContentResponse;
+import org.apache.dolphinscheduler.api.vo.resources.ResourceRoot;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
@@ -85,16 +86,16 @@ public interface ResourcesService {
     void updateFileFromContent(UpdateFileFromContentRequest updateFileContentRequest);
 
     /**
-     * Paging query resource items.
-     * <p>If the login user is not admin will only query the resource items that under the user's tenant.
-     * <p>If the login user is admin and {@link PagingResourceItemRequest##resourceAbsolutePath} is null will return all the resource items.
+     * List resource files from tenants visible through project grants, or all tenants for admins.
      */
     PageInfo<ResourceItemVO> pagingResourceItem(PagingResourceItemRequest pagingResourceItemRequest);
 
     /**
-     * Query the resource file items by the given resource type and program type.
+     * List the file trees granted to the selected project.
      */
-    List<ResourceComponent> queryResourceFiles(User loginUser, ResourceType type);
+    List<ResourceComponent> queryResourceFiles(User loginUser, ResourceType type, long projectCode);
+
+    List<ResourceRoot> queryResourceRoots(User loginUser);
 
     /**
      * Delete the resource item.
@@ -118,7 +119,7 @@ public interface ResourcesService {
      * @param userName user who query resource
      * @param fileName file name of the resource
      */
-    StorageEntity queryFileStatus(String userName, String fileName) throws Exception;
+    StorageEntity queryFileStatus(String userName, String fileName);
 
     String queryResourceBaseDir(User loginUser, ResourceType type);
 

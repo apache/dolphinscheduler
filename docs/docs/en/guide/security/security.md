@@ -132,7 +132,13 @@ System administrators can grant projects access to seven resource types: datasou
 
 Resource-use grants **do not grant permission to modify, delete or re-grant resources**. `MANAGE_MEMBERS` only manages member operation permissions within the current project. It cannot grant or revoke project resources or promote a user to system administrator. Only system administrators can grant or revoke project resources or query global resource catalogs without project context.
 
-Project resource selectors require `projectCode` and filter results by the user's `VIEW` permission and the project's resource grants. Datasource selections omit connection parameters; environment selections omit environment configuration. Resource files are outside these seven types and retain their existing authorization mechanism.
+Project resource selectors require `projectCode` and filter results by the user's `VIEW` permission and the project's resource grants. Datasource selections omit connection parameters; environment selections omit environment configuration.
+
+### Resource files
+
+In the Resource Center, `VIEW` on a project allows browsing and downloading files from tenants granted to that project. `DEVELOP` allows creating, editing and deleting those files. Administrators can manage files across all tenants. Editing a shared script affects every project that uses it.
+
+The task picker lists files from the current project's granted tenants. A task may use files from multiple tenants independently of its execution tenant. Files from different tenants must have distinct relative paths within a task because the Worker downloads them into the same working directory.
 
 Default resources also require explicit grants, including the `default` worker group and built-in `default` tenant when used. The built-in tenant already has a database record; do not create another one. Grants for optional resources such as environments and alert groups are required when a concrete resource is selected.
 

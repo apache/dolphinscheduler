@@ -22,6 +22,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import org.apache.dolphinscheduler.api.dto.resources.PagingResourceItemRequest;
 import org.apache.dolphinscheduler.api.dto.resources.QueryResourceDto;
 import org.apache.dolphinscheduler.api.validator.ITransformer;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -59,27 +60,16 @@ public class PagingResourceItemRequestTransformer implements ITransformer<Paging
                     .build();
         }
 
-        ResourceType resourceType = pagingResourceItemRequest.getResourceType();
         User loginUser = pagingResourceItemRequest.getLoginUser();
-        if (loginUser.getUserType() == UserType.ADMIN_USER) {
-            // If the current user is admin
-            // then will query all tenant resources
-            List<String> resourceAbsolutePaths = tenantDao.queryAll()
-                    .stream()
-                    .map(tenant -> storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), resourceType))
-                    .collect(Collectors.toList());
-            return QueryResourceDto.builder()
-                    .resourceAbsolutePaths(resourceAbsolutePaths)
-                    .build();
-        } else {
-            // todo: inject the tenantCode when login
-            Tenant tenant = tenantDao.queryById(loginUser.getTenantId());
-            String storageBaseDirectory = storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), resourceType);
-            return QueryResourceDto.builder()
-                    .resourceAbsolutePaths(Lists.newArrayList(storageBaseDirectory))
-                    .build();
-        }
-
+        List<Tenant> tenants = loginUser.getUserType() == UserType.ADMIN_USER
+                ? tenantDao.queryAll()
+                : tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.VIEW);
+        return QueryResourceDto.builder()
+                .resourceAbsolutePaths(tenants.stream()
+                        .map(tenant -> storageOperator.getStorageBaseDirectory(tenant.getTenantCode(),
+                                ResourceType.FILE))
+                        .collect(Collectors.toList()))
+                .build();
     }
 
     private void validatePagingResourceItemRequest(PagingResourceItemRequest pagingResourceItemRequest) {

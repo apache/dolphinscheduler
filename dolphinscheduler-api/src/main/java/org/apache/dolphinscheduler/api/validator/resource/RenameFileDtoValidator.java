@@ -38,13 +38,13 @@ public class RenameFileDtoValidator extends AbstractResourceValidator<RenameFile
         String targetFileAbsolutePath = renameFileDto.getTargetFileAbsolutePath();
 
         exceptionResourceAbsolutePathInvalidated(originFileAbsolutePath);
-        exceptionResourceNotExists(originFileAbsolutePath);
         exceptionResourceIsNotFile(originFileAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, originFileAbsolutePath);
+        requireWritePermission(loginUser, originFileAbsolutePath);
+        exceptionResourceNotExists(originFileAbsolutePath);
 
         exceptionResourceAbsolutePathInvalidated(targetFileAbsolutePath);
-        exceptionResourceExists(targetFileAbsolutePath);
         exceptionResourceIsNotFile(targetFileAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, targetFileAbsolutePath);
+        requireWritePermission(loginUser, targetFileAbsolutePath);
+        exceptionResourceExists(targetFileAbsolutePath);
     }
 }

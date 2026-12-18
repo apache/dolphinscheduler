@@ -16,6 +16,7 @@
  */
 
 import { axios } from '@/service/service'
+import type { ProjectPermission } from '@/service/modules/projects/authorization'
 import utils from '@/utils'
 import {
   ResourceTypeReq,
@@ -40,6 +41,16 @@ export function queryResourceListPaging(
     method: 'get',
     params
   })
+}
+
+export interface ResourceRoot {
+  tenantCode: string
+  fullName: string
+  permissions: ProjectPermission[]
+}
+
+export function queryResourceRoots(): Promise<ResourceRoot[]> {
+  return axios({ url: '/resources/roots', method: 'get' })
 }
 
 export function queryBaseDir(params: ResourceTypeReq): any {
@@ -71,7 +82,9 @@ export function createDirectory(
   })
 }
 
-export function queryResourceList(params: ResourceTypeReq & FullNameReq): any {
+export function queryResourceList(
+  params: ResourceTypeReq & FullNameReq & { projectCode: number }
+): any {
   return axios({
     url: '/resources/list',
     method: 'get',
@@ -91,7 +104,7 @@ export function onlineCreateResource(
 }
 
 export function queryResourceByProgramType(
-  params: ResourceTypeReq & ProgramTypeReq
+  params: ResourceTypeReq & ProgramTypeReq & { projectCode: number }
 ): any {
   return axios({
     url: '/resources/query-by-type',

@@ -39,9 +39,9 @@ public class CreateFileDtoValidator extends AbstractResourceValidator<CreateFile
         MultipartFile file = createFileDto.getFile();
 
         exceptionResourceAbsolutePathInvalidated(fileAbsolutePath);
-        exceptionResourceExists(fileAbsolutePath);
         exceptionFileInvalidated(file);
-        exceptionUserNoResourcePermission(loginUser, fileAbsolutePath);
+        requireWritePermission(loginUser, fileAbsolutePath);
+        exceptionResourceExists(fileAbsolutePath);
         exceptionResourceIsNotFile(fileAbsolutePath);
     }
 }

@@ -18,7 +18,7 @@
 import { ref, onMounted, Ref, isRef, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queryResourceList } from '@/service/modules/resources'
-import { useTaskNodeStore } from '@/store/project/task-node'
+import { useResourceProject } from './use-resource-project'
 import utils from '@/utils'
 import type { IJsonItem, IResource } from '../types'
 import { NButton, NIcon, NTag } from 'naive-ui'
@@ -43,23 +43,22 @@ export function useResources(
   const resourcesOptions = ref<ResourceOption[] | IResource[]>([])
   const resourcesLoading = ref(false)
 
-  const taskStore = useTaskNodeStore()
+  const projectCode = useResourceProject()
 
   const source = ref('Hello')
   const { copy, isSupported } = useClipboard({ source })
 
   const getResources = async () => {
-    if (taskStore.resources.length) {
-      resourcesOptions.value = taskStore.resources
-      return
-    }
     if (resourcesLoading.value) return
     resourcesLoading.value = true
-    const res = await queryResourceList({ type: 'FILE', fullName: '' })
+    const res = await queryResourceList({
+      projectCode,
+      type: 'FILE',
+      fullName: ''
+    })
     utils.removeUselessChildren(res)
     resourcesOptions.value = res || []
     resourcesLoading.value = false
-    taskStore.updateResource(res)
   }
 
   const validateResourceExist = (

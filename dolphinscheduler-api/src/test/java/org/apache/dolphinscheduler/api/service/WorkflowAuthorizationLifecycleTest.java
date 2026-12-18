@@ -18,10 +18,16 @@
 package org.apache.dolphinscheduler.api.service;
 
 import org.apache.dolphinscheduler.api.controller.AbstractControllerTest;
+import org.apache.dolphinscheduler.api.dto.resources.CreateFileDto;
+import org.apache.dolphinscheduler.api.dto.resources.CreateFileRequest;
 import org.apache.dolphinscheduler.api.enums.ExecuteType;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.executor.workflow.RepeatRunningWorkflowInstanceExecutorDelegate;
+import org.apache.dolphinscheduler.api.validator.resource.CreateDirectoryDtoValidator;
+import org.apache.dolphinscheduler.api.validator.resource.CreateFileDtoValidator;
+import org.apache.dolphinscheduler.api.validator.resource.FileRequestTransformer;
+import org.apache.dolphinscheduler.api.vo.resources.ResourceRoot;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.Priority;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -52,10 +58,13 @@ import org.apache.dolphinscheduler.dao.mapper.WorkflowInstanceMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowInstanceRelationMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
+import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
+import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
 
 import org.junit.jupiter.api.Assertions;
@@ -67,6 +76,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -92,6 +102,16 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     private ExecutorService executorService;
     @Autowired
     private TenantMapper tenantMapper;
+    @Autowired
+    private ResourcesService resourcesService;
+    @Autowired
+    private StorageOperator storageOperator;
+    @Autowired
+    private CreateDirectoryDtoValidator resourceValidator;
+    @Autowired
+    private FileRequestTransformer fileRequestTransformer;
+    @Autowired
+    private CreateFileDtoValidator fileValidator;
     @MockBean
     private RepeatRunningWorkflowInstanceExecutorDelegate repeatRunningDelegate;
     @Autowired
@@ -131,6 +151,111 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         projectMapper.insert(project);
         projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.WORKER_GROUP,
                 "default");
+    }
+
+    @Test
+    public void resourceAccessRequiresPermissionAndTenantGrantOnTheSameProject() {
+        Tenant tenant = new Tenant();
+        tenant.setTenantCode("shared");
+        tenantMapper.insert(tenant);
+        User member = new User();
+        member.setUserName("resource-member");
+        member.setUserType(UserType.GENERAL_USER);
+        member.setTenantId(tenant.getId());
+        userMapper.insert(member);
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, member.getId(),
+                Collections.singleton(ProjectPermission.VIEW));
+        Assertions.assertTrue(resourcesService.queryResourceRoots(member).isEmpty());
+        projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
+                tenant.getId().toString());
+        ResourceRoot root = resourcesService.queryResourceRoots(member).get(0);
+        Assertions.assertEquals("shared", root.getTenantCode());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW), root.getPermissions());
+        String path = storageOperator.getStorageBaseDirectory("shared", ResourceType.FILE) + "/job.sh";
+        resourceValidator.requirePermission(member, path, ProjectPermission.VIEW);
+        Assertions.assertThrows(ServiceException.class,
+                () -> resourceValidator.requirePermission(member, path, ProjectPermission.DEVELOP));
+
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, member.getId(),
+                EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP));
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP),
+                resourcesService.queryResourceRoots(member).get(0).getPermissions());
+        resourceValidator.requirePermission(member, path, ProjectPermission.DEVELOP);
+        projectResourceAuthorizationService.revokeResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
+                tenant.getId().toString());
+        Assertions.assertThrows(ServiceException.class,
+                () -> resourceValidator.requirePermission(member, path, ProjectPermission.VIEW));
+        Assertions.assertTrue(resourcesService.queryResourceRoots(member).isEmpty());
+    }
+
+    @Test
+    public void resourceRootsCombineOnlyPermissionsFromProjectsGrantedTheTenant() {
+        Tenant tenant = new Tenant();
+        tenant.setTenantCode("shared-files");
+        tenantMapper.insert(tenant);
+        User member = new User();
+        member.setUserName("file-contributor");
+        member.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(member);
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, member.getId(),
+                Collections.singleton(ProjectPermission.DEVELOP));
+        projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
+                tenant.getId().toString());
+
+        Project other = new Project();
+        other.setCode(PROJECT_CODE + 1);
+        other.setName("resource-viewer");
+        other.setUserId(user.getId());
+        other.setCreateTime(new Date());
+        projectMapper.insert(other);
+        projectAuthorizationService.replaceMemberPermissions(user, other.getCode(), member.getId(),
+                Collections.singleton(ProjectPermission.VIEW));
+
+        List<ResourceRoot> roots = resourcesService.queryResourceRoots(member);
+        Assertions.assertEquals(1, roots.size());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.DEVELOP), roots.get(0).getPermissions());
+        String path = roots.get(0).getFullName() + "/job.sh";
+        resourceValidator.requirePermission(member, path, ProjectPermission.DEVELOP);
+        Assertions.assertThrows(ServiceException.class,
+                () -> resourceValidator.requirePermission(member, path, ProjectPermission.VIEW));
+
+        projectResourceAuthorizationService.grantResource(user, other.getCode(), ProjectResourceType.TENANT,
+                tenant.getId().toString());
+        roots = resourcesService.queryResourceRoots(member);
+        Assertions.assertEquals(1, roots.size());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP),
+                roots.get(0).getPermissions());
+        resourceValidator.requirePermission(member, path, ProjectPermission.VIEW);
+    }
+
+    @Test
+    public void uploadUsesSelectedTenantAndRejectsAmbiguousRoot() {
+        User member = new User();
+        member.setUserName("file-developer");
+        member.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(member);
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, member.getId(),
+                EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP));
+        for (String code : Arrays.asList("files-a", "files-b")) {
+            Tenant tenant = new Tenant();
+            tenant.setTenantCode(code);
+            tenantMapper.insert(tenant);
+            projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
+                    tenant.getId().toString());
+        }
+        CreateFileRequest request = CreateFileRequest.builder()
+                .loginUser(member).type(ResourceType.FILE).fileName("job.sh")
+                .file(new MockMultipartFile("file", new byte[]{1}))
+                .parentAbsoluteDirectory("/").build();
+        Assertions.assertThrows(ServiceException.class, () -> fileRequestTransformer.transform(request));
+        String root = storageOperator.getStorageBaseDirectory("files-b", ResourceType.FILE);
+        request.setParentAbsoluteDirectory(root);
+        CreateFileDto upload = fileRequestTransformer.transform(request);
+        Assertions.assertEquals(root + "/job.sh", upload.getFileAbsolutePath());
+        fileValidator.validate(upload);
+        request.setParentAbsoluteDirectory(storageOperator.getStorageBaseDirectory("files-c", ResourceType.FILE));
+        Assertions.assertThrows(ServiceException.class,
+                () -> fileValidator.validate(fileRequestTransformer.transform(request)));
     }
 
     @Test

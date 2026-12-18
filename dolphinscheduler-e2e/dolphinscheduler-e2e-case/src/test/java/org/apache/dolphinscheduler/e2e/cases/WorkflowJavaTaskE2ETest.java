@@ -244,6 +244,7 @@ public class WorkflowJavaTaskE2ETest {
         FileManagePage file = new NavBarPage(browser)
                 .goToNav(ResourcePage.class)
                 .goToTab(FileManagePage.class)
+                .selectTenant(tenant)
                 .uploadFile(filePath + "/fat.jar");
 
         WebDriverWait wait = WebDriverWaitFactory.createWebDriverWait(browser);
@@ -262,8 +263,8 @@ public class WorkflowJavaTaskE2ETest {
         WorkflowForm workflow1 = workflowDefinitionPage.createWorkflow();
         workflow1.<JavaTaskForm>addTask(WorkflowForm.TaskType.JAVA)
                 .selectRunType("FAT_JAR")
-                .selectMainPackage("fat.jar")
-                .selectJavaResource("fat.jar")
+                .selectMainPackage(tenant, "fat.jar")
+                .selectResource("fat.jar")
                 .name("test-1")
                 .selectEnv(environmentName)
                 .submit()
@@ -318,6 +319,7 @@ public class WorkflowJavaTaskE2ETest {
         FileManagePage file = new NavBarPage(browser)
                 .goToNav(ResourcePage.class)
                 .goToTab(FileManagePage.class)
+                .selectTenant(tenant)
                 .delete("fat.jar")
                 .uploadFile(filePath + "/normal2.jar");
 
@@ -341,9 +343,9 @@ public class WorkflowJavaTaskE2ETest {
         workflowDefinitionPage.createWorkflow()
                 .<JavaTaskForm>addTask(WorkflowForm.TaskType.JAVA)
                 .selectRunType("NORMAL_JAR")
-                .selectMainPackage("normal1.jar")
-                .selectJavaResource("normal1.jar")
-                .selectJavaResource("normal2.jar")
+                .selectMainPackage(tenant, "normal1.jar")
+                .selectResource("normal1.jar")
+                .selectResource("normal2.jar")
                 .name("test-2")
                 .selectEnv(environmentName)
                 .submit()

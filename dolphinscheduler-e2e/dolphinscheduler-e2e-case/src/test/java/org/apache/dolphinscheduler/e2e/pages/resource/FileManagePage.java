@@ -88,6 +88,18 @@ public class FileManagePage extends NavBarPage implements ResourcePage.Tab {
 
     }
 
+    public FileManagePage selectTenant(String tenantCode) {
+        UiInteraction.click(driver, ".n-card:has(.btn-create-file) .n-base-selection");
+        WebElement option = WebDriverWaitFactory.createWebDriverWait(driver).until(ignored -> driver
+                .findElements(By.cssSelector(".n-base-select-option")).stream()
+                .filter(WebElement::isDisplayed).filter(element -> tenantCode.equals(element.getText()))
+                .findFirst().orElse(null));
+        option.click();
+        WebDriverWaitFactory.createWebDriverWait(driver)
+                .until(ExpectedConditions.textToBe(By.cssSelector(".n-breadcrumb-item .n-button"), tenantCode));
+        return this;
+    }
+
     public FileManagePage createDirectory(String name) {
         waitForPageLoading();
         UiInteraction.click(driver, ".btn-create-directory");
@@ -179,7 +191,7 @@ public class FileManagePage extends NavBarPage implements ResourcePage.Tab {
         createFileBox.inputFileName().sendKeys(fileName);
         createFileBox.codeEditor().content(scripts);
         createFileBox.buttonSubmit().click();
-        WebDriverWaitFactory.createWebDriverWait(driver).until(ExpectedConditions.urlContains("/resource/file-manage"));
+        waitForPageLoading();
         return this;
     }
 
@@ -252,7 +264,7 @@ public class FileManagePage extends NavBarPage implements ResourcePage.Tab {
     }
 
     private void waitForPageLoading() {
-        WebDriverWaitFactory.createWebDriverWait(driver).until(ExpectedConditions.urlContains("/resource/file-manage"));
+        WebDriverWaitFactory.createWebDriverWait(driver).until(ExpectedConditions.visibilityOf(buttonCreateFile()));
     }
 
     @Getter

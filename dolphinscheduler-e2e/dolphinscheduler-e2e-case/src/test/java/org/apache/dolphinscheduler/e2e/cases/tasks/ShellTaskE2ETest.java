@@ -219,6 +219,7 @@ public class ShellTaskE2ETest extends BaseWorkflowE2ETest {
         new ResourcePage(browser)
                 .goToNav(ResourcePage.class)
                 .goToTab(FileManagePage.class)
+                .selectTenant(adminUser.getTenant())
                 .createFileUntilSuccess(testFileName, "echo 123");
 
         final WorkflowDefinitionTab workflowDefinitionPage =

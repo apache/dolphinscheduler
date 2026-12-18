@@ -22,6 +22,7 @@ import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters
 
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import lombok.Data;
@@ -78,6 +79,11 @@ public class JavaParameters extends AbstractParameters {
      **/
     @Override
     public List<ResourceInfo> getResourceFilesList() {
-        return this.resourceList;
+        List<ResourceInfo> files = resourceList == null ? new ArrayList<>() : new ArrayList<>(resourceList);
+        if (mainJar != null && files.stream().noneMatch(file -> file != null
+                && StringUtils.equals(file.getResourceName(), mainJar.getResourceName()))) {
+            files.add(mainJar);
+        }
+        return files;
     }
 }

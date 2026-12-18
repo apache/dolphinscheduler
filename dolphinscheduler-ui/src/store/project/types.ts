@@ -83,8 +83,6 @@ interface TaskNodeState {
   postTaskOptions: IOption[]
   preTaskOptions: IOption[]
   preTasks: number[]
-  resources: IResource[]
-  mainJars: { [key in ProgramType]?: IMainJar[] }
   name: string
   dependentResult: DependentResultType
 }
