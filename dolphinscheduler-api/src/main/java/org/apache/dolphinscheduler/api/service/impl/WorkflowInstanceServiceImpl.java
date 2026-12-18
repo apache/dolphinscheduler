@@ -21,7 +21,6 @@ import static org.apache.dolphinscheduler.api.enums.Status.WORKFLOW_INSTANCE_NOT
 import static org.apache.dolphinscheduler.api.enums.Status.WORKFLOW_INSTANCE_STATE_OPERATION_ERROR;
 import static org.apache.dolphinscheduler.common.constants.Constants.LOCAL_PARAMS;
 import static org.apache.dolphinscheduler.common.constants.Constants.PARENT_WORKFLOW_INSTANCE;
-import static org.apache.dolphinscheduler.common.constants.Constants.SUBWORKFLOW_INSTANCE_ID;
 import static org.apache.dolphinscheduler.common.utils.JSONUtils.parseObject;
 import static org.apache.dolphinscheduler.plugin.task.api.TaskPluginManager.checkTaskParameters;
 
@@ -42,6 +41,7 @@ import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.SensitivePropertyUtils;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
+import org.apache.dolphinscheduler.api.vo.SubWorkflowInstanceVO;
 import org.apache.dolphinscheduler.api.vo.WorkflowInstanceSummaryVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ContextType;
@@ -361,7 +361,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
     }
 
     @Override
-    public Map<String, Object> querySubWorkflowInstanceByTaskId(User loginUser, long projectCode, Integer taskId) {
+    public SubWorkflowInstanceVO querySubWorkflowInstanceByTaskId(User loginUser, long projectCode, Integer taskId) {
         Project project = projectDao.queryByCode(projectCode);
         // check user access for project
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
@@ -390,10 +390,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
             throw new ServiceException(Status.SUB_WORKFLOW_INSTANCE_NOT_EXIST, taskId);
         }
         projectService.checkProjectPermission(loginUser, subWorkflowInstance.getProjectCode(), ProjectPermission.VIEW);
-        Map<String, Object> result = new HashMap<>();
-        result.put(SUBWORKFLOW_INSTANCE_ID, subWorkflowInstance.getId());
-        result.put("projectCode", subWorkflowInstance.getProjectCode());
-        return result;
+        return new SubWorkflowInstanceVO(subWorkflowInstance.getId(), subWorkflowInstance.getProjectCode());
     }
 
     @Transactional
