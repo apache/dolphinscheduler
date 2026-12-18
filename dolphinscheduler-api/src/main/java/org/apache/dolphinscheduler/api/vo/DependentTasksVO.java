@@ -15,18 +15,23 @@
  * limitations under the License.
  */
 
-package org.apache.dolphinscheduler.api.dto.workflowInstance;
+package org.apache.dolphinscheduler.api.vo;
+
+import org.apache.dolphinscheduler.dao.entity.DependentLineageTask;
+
+import java.util.List;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * Preserves the nested data field consumed by lineage clients.
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class SubWorkflowInstanceDTO {
+public class DependentTasksVO {
 
-    private Integer subWorkflowInstanceId;
-
-    private Long projectCode;
+    private List<DependentLineageTask> data;
 }

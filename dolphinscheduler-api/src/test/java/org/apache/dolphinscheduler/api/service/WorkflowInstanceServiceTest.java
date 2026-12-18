@@ -27,7 +27,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import org.apache.dolphinscheduler.api.dto.workflowInstance.SubWorkflowInstanceDTO;
 import org.apache.dolphinscheduler.api.dto.workflowInstance.WorkflowInstanceTaskListDTO;
 import org.apache.dolphinscheduler.api.dto.workflowInstance.WorkflowInstanceVariablesDTO;
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -40,6 +39,7 @@ import org.apache.dolphinscheduler.api.service.impl.WorkflowInstanceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
+import org.apache.dolphinscheduler.api.vo.SubWorkflowInstanceVO;
 import org.apache.dolphinscheduler.api.vo.WorkflowInstanceSummaryVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.CommandType;
@@ -795,7 +795,7 @@ public class WorkflowInstanceServiceTest {
         WorkflowInstance workflowInstance = getProcessInstance();
         when(processService.findSubWorkflowInstance(taskInstance.getWorkflowInstanceId(), taskInstance.getId()))
                 .thenReturn(workflowInstance);
-        SubWorkflowInstanceDTO subprocessExistRes =
+        SubWorkflowInstanceVO subprocessExistRes =
                 workflowInstanceService.querySubWorkflowInstanceByTaskId(loginUser, projectCode, 1);
         Assertions.assertEquals(workflowInstance.getId(), subprocessExistRes.getSubWorkflowInstanceId());
         Assertions.assertEquals(workflowInstance.getProjectCode(), subprocessExistRes.getProjectCode());
@@ -816,7 +816,7 @@ public class WorkflowInstanceServiceTest {
         movedDefinition.setProjectCode(2L);
         when(taskDefinitionDao.queryByCode(task.getTaskCode())).thenReturn(movedDefinition);
 
-        SubWorkflowInstanceDTO response =
+        SubWorkflowInstanceVO response =
                 workflowInstanceService.querySubWorkflowInstanceByTaskId(loginUser, 1L, task.getId());
 
         Assertions.assertEquals(child.getId(), response.getSubWorkflowInstanceId());

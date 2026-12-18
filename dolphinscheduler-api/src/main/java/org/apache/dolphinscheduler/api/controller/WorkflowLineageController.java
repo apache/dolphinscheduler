@@ -25,7 +25,8 @@ import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.WorkflowLineageService;
 import org.apache.dolphinscheduler.api.utils.Result;
-import org.apache.dolphinscheduler.api.vo.LineageDataVO;
+import org.apache.dolphinscheduler.api.vo.DependentTasksVO;
+import org.apache.dolphinscheduler.api.vo.WorkflowLineageVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.DependentLineageTask;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -81,22 +82,22 @@ public class WorkflowLineageController extends BaseController {
     @GetMapping(value = "/{workFlowCode}")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_WORKFLOW_LINEAGE_ERROR)
-    public Result<LineageDataVO<WorkFlowLineage>> queryWorkFlowLineageByCode(@Parameter(hidden = true) @RequestAttribute(value = SESSION_USER) User loginUser,
-                                                                             @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                                                             @PathVariable(value = "workFlowCode") long workFlowCode) {
+    public Result<WorkflowLineageVO> queryWorkFlowLineageByCode(@Parameter(hidden = true) @RequestAttribute(value = SESSION_USER) User loginUser,
+                                                                @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
+                                                                @PathVariable(value = "workFlowCode") long workFlowCode) {
         WorkFlowLineage workFlowLineage =
                 workflowLineageService.queryWorkFlowLineageByCode(loginUser, projectCode, workFlowCode);
-        return Result.success(new LineageDataVO<>(workFlowLineage));
+        return Result.success(new WorkflowLineageVO(workFlowLineage));
     }
 
     @Operation(summary = "queryWorkFlowList", description = "QUERY_WORKFLOW_LINEAGE_NOTES")
     @GetMapping(value = "/list")
     @ResponseStatus(HttpStatus.OK)
-    public Result<LineageDataVO<WorkFlowLineage>> queryWorkFlowLineage(@Parameter(hidden = true) @RequestAttribute(value = SESSION_USER) User loginUser,
-                                                                       @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode) {
+    public Result<WorkflowLineageVO> queryWorkFlowLineage(@Parameter(hidden = true) @RequestAttribute(value = SESSION_USER) User loginUser,
+                                                          @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode) {
         try {
             WorkFlowLineage workFlowLineage = workflowLineageService.queryWorkFlowLineage(loginUser, projectCode);
-            return Result.success(new LineageDataVO<>(workFlowLineage));
+            return Result.success(new WorkflowLineageVO(workFlowLineage));
         } catch (Exception e) {
             log.error(QUERY_WORKFLOW_LINEAGE_ERROR.getMsg(), e);
             return Result.error(QUERY_WORKFLOW_LINEAGE_ERROR);
@@ -144,14 +145,14 @@ public class WorkflowLineageController extends BaseController {
     @GetMapping(value = "/query-dependent-tasks")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_WORKFLOW_LINEAGE_ERROR)
-    public Result<LineageDataVO<List<DependentLineageTask>>> queryDependentTasks(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                                                 @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                                                                 @RequestParam(value = "workFlowCode") long workFlowCode,
-                                                                                 @RequestParam(value = "taskCode", required = false) Long taskCode) {
+    public Result<DependentTasksVO> queryDependentTasks(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                        @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
+                                                        @RequestParam(value = "workFlowCode") long workFlowCode,
+                                                        @RequestParam(value = "taskCode", required = false) Long taskCode) {
         List<DependentLineageTask> dependentLineageTaskList =
                 workflowLineageService.queryDependentWorkflowDefinitions(loginUser, projectCode, workFlowCode,
                         taskCode);
-        return Result.success(new LineageDataVO<>(dependentLineageTaskList));
+        return Result.success(new DependentTasksVO(dependentLineageTaskList));
     }
 
 }

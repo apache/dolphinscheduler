@@ -17,6 +17,8 @@
 
 package org.apache.dolphinscheduler.api.vo;
 
+import org.apache.dolphinscheduler.dao.entity.WorkFlowLineage;
+
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -27,7 +29,7 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class LineageDataVO<T> {
+public class WorkflowLineageVO {
 
-    private T data;
+    private WorkFlowLineage data;
 }
