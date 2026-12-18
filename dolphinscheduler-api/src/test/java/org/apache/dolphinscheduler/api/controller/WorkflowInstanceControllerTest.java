@@ -94,7 +94,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
 
         Mockito.when(workflowInstanceService
                 .queryWorkflowInstanceList(Mockito.any(User.class), Mockito.eq(1113L), Mockito.eq(91L),
-                        Mockito.eq("2019-12-15 00:00:00"), Mockito.eq("2019-12-16 00:00:00"), Mockito.eq("cxc////%"),
+                        Mockito.eq("2019-12-15 00:00:00"), Mockito.eq("2019-12-16 00:00:00"), Mockito.eq("cxc%"),
                         Mockito.isNull(), Mockito.eq(WorkflowExecutionStatus.SUCCESS), Mockito.eq("192.168.1.13"),
                         Mockito.eq(2), Mockito.eq(10)))
                 .thenReturn(pageInfo);
