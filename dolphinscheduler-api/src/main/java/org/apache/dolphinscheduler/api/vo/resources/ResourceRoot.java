@@ -17,6 +17,10 @@
 
 package org.apache.dolphinscheduler.api.vo.resources;
 
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
+
+import java.util.Set;
+
 import lombok.Value;
 
 @Value
@@ -24,5 +28,5 @@ public class ResourceRoot {
 
     String tenantCode;
     String fullName;
-    boolean writable;
+    Set<ProjectPermission> permissions;
 }

@@ -155,6 +155,18 @@ public class TaskParameterPermissionCheckerTest {
     }
 
     @Test
+    void javaMainJarRequiresProjectGrantWithoutResourceList() {
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType("JAVA");
+        task.setTaskParams("{\"runType\":\"FAT_JAR\",\"mainJar\":{\"resourceName\":\"/b/resources/main.jar\"}}");
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Tenant tenant = grantedTenant("b", "main.jar");
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.singletonList(tenant));
+        checker.checkPermission(100L, Collections.singletonList(task));
+    }
+
+    @Test
     void sqlFileRequiresProjectGrant() {
         TaskDefinition task = new TaskDefinition();
         task.setTaskType("SQL");

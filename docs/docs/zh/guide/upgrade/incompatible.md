@@ -63,7 +63,7 @@
 
 ## 3.5.0
 
-* 资源文件权限改由项目租户授权决定。升级前检查共享租户下的脚本和项目成员的 DEVELOP 权限，并为工作流引用的所有文件所属租户授权。文件无需搬迁。同一任务中的不同文件不能有相同的相对路径。 文件选择接口 /resources/list 和 /resources/query-by-type 必须传 projectCode，结果按租户分组。通过 /resources/roots 查询可见目录及写权限。多租户上传需传完整 currentDir，/resources/base-dir 返回存储根目录。Python Gateway 的 getResourcesFileInfo 需在 fullName 前传 userName。 ([#18926](https://github.com/apache/dolphinscheduler/issues/18926))
+* 资源文件权限改由项目租户授权决定。升级前检查共享租户下的脚本和项目成员的 DEVELOP 权限，并为工作流引用的所有文件所属租户授权。文件无需搬迁。同一任务中的不同文件不能有相同的相对路径。 文件选择接口 /resources/list 和 /resources/query-by-type 必须传 projectCode，结果按租户分组。/resources/roots 按租户返回当前用户的文件权限 permissions。仅有 DEVELOP 权限时可新建和上传文件，浏览文件需要 VIEW 权限。多租户上传需传完整 currentDir，/resources/base-dir 返回存储根目录。Python Gateway 的 getResourcesFileInfo 需在 fullName 前传 userName。 ([#18926](https://github.com/apache/dolphinscheduler/issues/18926))
 
 * **数据源管理收敛为系统管理员专属操作**：普通用户不再具有数据源创建、全局列表查询、详情与敏感配置访问、修改、连接测试和删除权限，历史创建者身份及个人授权不会保留这些管理能力。普通用户仍可通过带 `projectCode` 的项目资源选择接口，凭项目 `VIEW` 查询已授权数据源，并按项目操作权限配置或执行任务。
 * 仅系统管理员或项目创建者可以修改项目信息、删除项目。修改项目信息保留原所有者，`DEVELOP` 不包含这些项目生命周期操作。

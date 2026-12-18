@@ -86,7 +86,10 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -320,16 +323,25 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
 
     @Override
     public List<ResourceRoot> queryResourceRoots(User loginUser) {
-        boolean admin = loginUser.getUserType() == UserType.ADMIN_USER;
-        List<Tenant> visible = admin ? tenantDao.queryAll()
-                : tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.VIEW);
-        Set<String> writable = (admin ? visible
-                : tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP))
-                        .stream().map(Tenant::getTenantCode).collect(Collectors.toSet());
-        return visible.stream().map(Tenant::getTenantCode)
-                .map(code -> new ResourceRoot(code, storageOperator.getStorageBaseDirectory(code, ResourceType.FILE),
-                        writable.contains(code)))
-                .collect(Collectors.toList());
+        Map<String, Set<ProjectPermission>> permissionsByTenant = new LinkedHashMap<>();
+        if (loginUser.getUserType() == UserType.ADMIN_USER) {
+            for (Tenant tenant : tenantDao.queryAll()) {
+                permissionsByTenant.put(tenant.getTenantCode(),
+                        EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP));
+            }
+        } else {
+            for (ProjectPermission permission : EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP)) {
+                for (Tenant tenant : tenantDao.queryByUserPermission(loginUser.getId(), permission)) {
+                    permissionsByTenant
+                            .computeIfAbsent(tenant.getTenantCode(), code -> EnumSet.noneOf(ProjectPermission.class))
+                            .add(permission);
+                }
+            }
+        }
+        List<ResourceRoot> roots = new ArrayList<>();
+        permissionsByTenant.forEach((code, permissions) -> roots.add(new ResourceRoot(code,
+                storageOperator.getStorageBaseDirectory(code, ResourceType.FILE), permissions)));
+        return roots;
     }
 
     @Override

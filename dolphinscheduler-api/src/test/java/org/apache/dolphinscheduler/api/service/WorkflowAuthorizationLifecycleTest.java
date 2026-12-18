@@ -170,7 +170,7 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
                 tenant.getId().toString());
         ResourceRoot root = resourcesService.queryResourceRoots(member).get(0);
         Assertions.assertEquals("shared", root.getTenantCode());
-        Assertions.assertFalse(root.isWritable());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW), root.getPermissions());
         String path = storageOperator.getStorageBaseDirectory("shared", ResourceType.FILE) + "/job.sh";
         resourceValidator.requirePermission(member, path, ProjectPermission.VIEW);
         Assertions.assertThrows(ServiceException.class,
@@ -178,13 +178,54 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
 
         projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, member.getId(),
                 EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP));
-        Assertions.assertTrue(resourcesService.queryResourceRoots(member).get(0).isWritable());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP),
+                resourcesService.queryResourceRoots(member).get(0).getPermissions());
         resourceValidator.requirePermission(member, path, ProjectPermission.DEVELOP);
         projectResourceAuthorizationService.revokeResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
                 tenant.getId().toString());
         Assertions.assertThrows(ServiceException.class,
                 () -> resourceValidator.requirePermission(member, path, ProjectPermission.VIEW));
         Assertions.assertTrue(resourcesService.queryResourceRoots(member).isEmpty());
+    }
+
+    @Test
+    public void resourceRootsCombineOnlyPermissionsFromProjectsGrantedTheTenant() {
+        Tenant tenant = new Tenant();
+        tenant.setTenantCode("shared-files");
+        tenantMapper.insert(tenant);
+        User member = new User();
+        member.setUserName("file-contributor");
+        member.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(member);
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, member.getId(),
+                Collections.singleton(ProjectPermission.DEVELOP));
+        projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
+                tenant.getId().toString());
+
+        Project other = new Project();
+        other.setCode(PROJECT_CODE + 1);
+        other.setName("resource-viewer");
+        other.setUserId(user.getId());
+        other.setCreateTime(new Date());
+        projectMapper.insert(other);
+        projectAuthorizationService.replaceMemberPermissions(user, other.getCode(), member.getId(),
+                Collections.singleton(ProjectPermission.VIEW));
+
+        List<ResourceRoot> roots = resourcesService.queryResourceRoots(member);
+        Assertions.assertEquals(1, roots.size());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.DEVELOP), roots.get(0).getPermissions());
+        String path = roots.get(0).getFullName() + "/job.sh";
+        resourceValidator.requirePermission(member, path, ProjectPermission.DEVELOP);
+        Assertions.assertThrows(ServiceException.class,
+                () -> resourceValidator.requirePermission(member, path, ProjectPermission.VIEW));
+
+        projectResourceAuthorizationService.grantResource(user, other.getCode(), ProjectResourceType.TENANT,
+                tenant.getId().toString());
+        roots = resourcesService.queryResourceRoots(member);
+        Assertions.assertEquals(1, roots.size());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP),
+                roots.get(0).getPermissions());
+        resourceValidator.requirePermission(member, path, ProjectPermission.VIEW);
     }
 
     @Test

@@ -135,7 +135,7 @@ export default defineComponent({
     const openDirectory = (root: ResourceRoot, path: string) => {
       variables.fullName = path
       variables.tenantCode = root.tenantCode
-      variables.writable = root.writable
+      variables.permissions = root.permissions
       fileStore.setCurrentDir(path)
       breadListRef.value = [
         root.tenantCode,
@@ -218,6 +218,8 @@ export default defineComponent({
       tableWidth
     } = this
     const manageTitle = t('resource.file.file_manage')
+    const readable = this.permissions.includes('VIEW')
+    const writable = this.permissions.includes('DEVELOP')
 
     return (
       <NSpace vertical>
@@ -240,7 +242,7 @@ export default defineComponent({
                 <NButton
                   type='primary'
                   onClick={handleCreateFolder}
-                  disabled={!this.writable}
+                  disabled={!writable}
                   class='btn-create-directory'
                 >
                   {t('resource.file.create_folder')}
@@ -248,7 +250,7 @@ export default defineComponent({
                 {
                   <NButton
                     onClick={handleCreateFile}
-                    disabled={!this.writable}
+                    disabled={!writable}
                     class='btn-create-file'
                   >
                     {t('resource.file.create_file')}
@@ -256,74 +258,78 @@ export default defineComponent({
                 }
                 <NButton
                   onClick={handleUploadFile}
-                  disabled={!this.writable}
+                  disabled={!writable}
                   class='btn-upload-resource'
                 >
                   {t('resource.file.upload_files')}
                 </NButton>
               </NButtonGroup>
             </NSpace>
-            <NSpace>
-              <Search
-                placeholder={t('resource.file.enter_keyword_tips')}
-                v-model:value={this.searchRef}
-                onSearch={handleConditions}
-              />
-              <NButton size='small' type='primary' onClick={handleConditions}>
-                <NIcon>
-                  <SearchOutlined />
-                </NIcon>
-              </NButton>
-            </NSpace>
+            {readable && (
+              <NSpace>
+                <Search
+                  placeholder={t('resource.file.enter_keyword_tips')}
+                  v-model:value={this.searchRef}
+                  onSearch={handleConditions}
+                />
+                <NButton size='small' type='primary' onClick={handleConditions}>
+                  <NIcon>
+                    <SearchOutlined />
+                  </NIcon>
+                </NButton>
+              </NSpace>
+            )}
           </NSpace>
         </Card>
-        <Card title={manageTitle}>
-          {{
-            header: () => (
-              <NBreadcrumb separator='>'>
-                {this.breadListRef?.map((item, index) => (
-                  <NBreadcrumbItem>
-                    <NButton
-                      text
-                      disabled={
-                        index > 0 && index === this.breadListRef!.length - 1
-                      }
-                      onClick={() => this.handleBread(index)}
-                    >
-                      {item}
-                    </NButton>
-                  </NBreadcrumbItem>
-                ))}
-              </NBreadcrumb>
-            ),
-            default: () => (
-              <NSpace vertical>
-                <NDataTable
-                  remote
-                  columns={this.columns}
-                  data={this.resourceList?.table}
-                  striped
-                  size={'small'}
-                  class={styles['table-box']}
-                  row-class-name='items'
-                  scrollX={tableWidth}
-                />
-                <NSpace justify='center'>
-                  <NPagination
-                    v-model:page={this.pagination.page}
-                    v-model:pageSize={this.pagination.pageSize}
-                    pageSizes={this.pagination.pageSizes}
-                    item-count={this.pagination.itemCount}
-                    onUpdatePage={this.handleUpdatePage}
-                    onUpdatePageSize={this.handleUpdatePageSize}
-                    show-quick-jumper
-                    show-size-picker
+        {readable && (
+          <Card title={manageTitle}>
+            {{
+              header: () => (
+                <NBreadcrumb separator='>'>
+                  {this.breadListRef?.map((item, index) => (
+                    <NBreadcrumbItem>
+                      <NButton
+                        text
+                        disabled={
+                          index > 0 && index === this.breadListRef!.length - 1
+                        }
+                        onClick={() => this.handleBread(index)}
+                      >
+                        {item}
+                      </NButton>
+                    </NBreadcrumbItem>
+                  ))}
+                </NBreadcrumb>
+              ),
+              default: () => (
+                <NSpace vertical>
+                  <NDataTable
+                    remote
+                    columns={this.columns}
+                    data={this.resourceList?.table}
+                    striped
+                    size={'small'}
+                    class={styles['table-box']}
+                    row-class-name='items'
+                    scrollX={tableWidth}
                   />
+                  <NSpace justify='center'>
+                    <NPagination
+                      v-model:page={this.pagination.page}
+                      v-model:pageSize={this.pagination.pageSize}
+                      pageSizes={this.pagination.pageSizes}
+                      item-count={this.pagination.itemCount}
+                      onUpdatePage={this.handleUpdatePage}
+                      onUpdatePageSize={this.handleUpdatePageSize}
+                      show-quick-jumper
+                      show-size-picker
+                    />
+                  </NSpace>
                 </NSpace>
-              </NSpace>
-            )
-          }}
-        </Card>
+              )
+            }}
+          </Card>
+        )}
         <ResourceFolderModal
           v-model:show={this.folderShowRef}
           resourceType={this.resourceType}

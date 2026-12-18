@@ -46,6 +46,20 @@ import org.junit.jupiter.api.Test;
 @Slf4j
 class JavaTaskTest {
 
+    @Test
+    void resourceFilesIncludeMainJarOnce() {
+        JavaParameters parameters = createJavaParametersObject(RUN_TYPE_FAT_JAR);
+        ResourceInfo dependency = parameters.getResourceList().get(0);
+        assertThat(parameters.getResourceFilesList()).containsExactly(dependency, parameters.getMainJar()).inOrder();
+        assertThat(parameters.getResourceList()).containsExactly(dependency);
+
+        parameters.setResourceList(null);
+        assertThat(parameters.getResourceFilesList()).containsExactly(parameters.getMainJar());
+
+        JavaParameters normalJar = createNormalJarJavaParameters(RUN_TYPE_NORMAL_JAR);
+        assertThat(normalJar.getResourceFilesList()).containsExactlyElementsIn(normalJar.getResourceList()).inOrder();
+    }
+
     /**
      * Construct a java -jar command
      *
@@ -77,7 +91,7 @@ class JavaTaskTest {
         JavaTask javaTask = createJavaTaskWithCusVar();
         assertThat(javaTask.buildNormalJarCommand())
                 .isEqualTo(
-                        "${JAVA_HOME}/bin/java -xms:1G -classpath .:/tmp/dolphinscheduler/test/executepath:/tmp/dolphinscheduler/test/executepath/opt/share/jar/resource2.jar Test -host 0.0.0.0 -port 12345");
+                        "${JAVA_HOME}/bin/java -xms:1G -classpath .:/tmp/dolphinscheduler/test/executepath:/tmp/dolphinscheduler/test/executepath/opt/share/jar/resource2.jar:/tmp/dolphinscheduler/test/executepath/opt/share/jar/main.jar Test -host 0.0.0.0 -port 12345");
     }
 
     /**

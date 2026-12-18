@@ -16,6 +16,7 @@
  */
 
 import { axios } from '@/service/service'
+import type { ProjectPermission } from '@/service/modules/projects/authorization'
 import utils from '@/utils'
 import {
   ResourceTypeReq,
@@ -45,7 +46,7 @@ export function queryResourceListPaging(
 export interface ResourceRoot {
   tenantCode: string
   fullName: string
-  writable: boolean
+  permissions: ProjectPermission[]
 }
 
 export function queryResourceRoots(): Promise<ResourceRoot[]> {

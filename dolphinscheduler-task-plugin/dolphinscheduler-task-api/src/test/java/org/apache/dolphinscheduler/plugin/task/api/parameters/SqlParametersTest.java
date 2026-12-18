@@ -103,9 +103,10 @@ public class SqlParametersTest {
         sqlParameters.dealOutParam(sqlResult);
         Assertions.assertNotNull(sqlParameters.getVarPool().get(0));
 
-        // resource files list should contain sqlResource when it is set
-        sqlParameters.setSql(null);
+        // The SQL task only reads the resource when inline SQL is absent.
         sqlParameters.setSqlResource("/sql/demo.sql");
+        Assertions.assertTrue(sqlParameters.getResourceFilesList().isEmpty());
+        sqlParameters.setSql(null);
         Assertions.assertFalse(CollectionUtils.isEmpty(sqlParameters.getResourceFilesList()));
     }
 
