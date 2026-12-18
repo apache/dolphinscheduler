@@ -268,8 +268,8 @@ public class DmsHook {
         }
         if (parameter.startsWith("file://")) {
             String filePath = parameter.substring(7);
-            try {
-                return IOUtils.toString(new FileInputStream(filePath), StandardCharsets.UTF_8);
+            try (FileInputStream in = new FileInputStream(filePath)) {
+                return IOUtils.toString(in, StandardCharsets.UTF_8);
             } catch (IOException e) {
                 throw new IOException("Error reading file: " + filePath, e);
             }
@@ -318,3 +318,4 @@ public class DmsHook {
         public static final int CHECK_INTERVAL = 1000;
     }
 }
+
