@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   useCustomParams,
@@ -29,7 +29,62 @@ import {
   useResources,
   useYarnQueue
 } from '.'
-import type { IJsonItem } from '../types'
+import {
+  getResourceDirAfter,
+  spliceUselessResources,
+  validateResourceExist
+} from './use-resources'
+import type { ResourceOption } from './use-resources'
+import type { IJsonItem, IJsonItemParams } from '../types'
+
+const findDuplicateBasename = (
+  value: string[],
+  otherList: string[] = []
+): string[] | false => {
+  const allPaths = [...value, ...otherList.filter(Boolean)]
+  const seenBasename = new Map<string, string>()
+  for (const path of allPaths) {
+    const basename = path.slice(path.lastIndexOf('/') + 1)
+    if (basename && seenBasename.has(basename)) {
+      return [seenBasename.get(basename) as string, path]
+    }
+    seenBasename.set(basename, path)
+  }
+  return false
+}
+
+// a name with glob syntax characters would be resolved as a pattern by Hadoop's glob, not as a literal file
+const findGlobNames = (value: string[]): string[] =>
+  value.filter((name) => /[*?[\]{}\\]/.test(name))
+
+// the flags emitted by the dedicated fields: a repeated flag in Option Parameters loses to the field appended after it
+const DEDICATED_FLAGS = ['--py-files', '--archives', '--principal', '--keytab']
+
+const findOtherFlags = (others: string): string[] => {
+  if (!others || !others.trim()) return []
+  const tokens = others.trim().split(/\s+/)
+  return DEDICATED_FLAGS.filter((flag) =>
+    tokens.some((token) => token === flag || token.startsWith(`${flag}=`))
+  )
+}
+
+// whether the dedicated field backing the flag carries a value
+const fieldSetByFlag = (
+  model: { [field: string]: any },
+  flag: string
+): boolean => {
+  switch (flag) {
+    case '--py-files':
+      return model.pyFiles && model.pyFiles.length > 0
+    case '--archives':
+      return model.archives && model.archives.length > 0
+    case '--principal':
+      return !!(model.principal && model.principal.trim())
+    case '--keytab':
+      return !!model.keytab
+  }
+  return false
+}
 
 export function useSpark(
   model: { [field: string]: any },
@@ -52,9 +107,21 @@ export function useSpark(
     model.programType === 'SQL' && model.sqlExecutionType === 'FILE'
   )
 
+  const pyFilesSpan = computed(() => (model.programType === 'PYTHON' ? 24 : 0))
+
   const resourcesLimit = computed(() =>
     model.programType === 'SQL' && model.sqlExecutionType === 'FILE' ? 1 : -1
   )
+
+  const resourcesField = useResources(
+    24,
+    resourcesRequired,
+    resourcesLimit
+  ) as IJsonItemParams
+
+  const resourcesOptions = resourcesField.options as Ref<ResourceOption[]>
+  const resourcesLoading = resourcesField.props.loading as Ref<boolean>
+  const resourcesLoadError = resourcesField.props.loadError as Ref<boolean>
 
   const sqlExecutionTypeSpan = computed(() =>
     model.programType === 'SQL' ? 12 : 0
@@ -90,6 +157,7 @@ export function useSpark(
         'on-update:value': () => {
           model.mainJar = null
           model.mainClass = ''
+          model.pyFiles = []
         }
       }
     },
@@ -187,9 +255,281 @@ export function useSpark(
       props: {
         type: 'textarea',
         placeholder: t('project.node.option_parameters_tips')
+      },
+      validate: {
+        trigger: ['input', 'blur'],
+        validator(validate: any, value: string) {
+          // a flag in Option Parameters loses to the dedicated field appended after it, so the overlap is rejected
+          const conflictingFlags = findOtherFlags(value).filter((flag) =>
+            fieldSetByFlag(model, flag)
+          )
+          if (conflictingFlags.length > 0) {
+            return new Error(
+              t('project.node.flag_in_others_tips') +
+                ': ' +
+                conflictingFlags.join(';') +
+                ';'
+            )
+          }
+        }
       }
     },
-    useResources(24, resourcesRequired, resourcesLimit),
+    {
+      type: 'tree-select',
+      field: 'pyFiles',
+      span: pyFilesSpan,
+      name: t('project.node.py_files'),
+      options: resourcesField.options,
+      props: {
+        multiple: true,
+        checkable: true,
+        cascade: true,
+        showPath: true,
+        filterable: true,
+        clearFilterAfterSelect: false,
+        checkStrategy: 'child',
+        placeholder: t('project.node.py_files_tips'),
+        keyField: 'fullName',
+        labelField: 'name'
+      },
+      validate: {
+        trigger: ['blur'],
+        validator(validate: any, value: string[]) {
+          if (value && value.length > 0) {
+            const commaNames = value.filter((name) => name.includes(','))
+            if (commaNames.length > 0) {
+              return new Error(
+                t('project.node.comma_in_resource_tips') +
+                  ': ' +
+                  commaNames
+                    .map((name) => getResourceDirAfter(name, []))
+                    .join(';') +
+                  ';'
+              )
+            }
+            const globNames = findGlobNames(value)
+            if (globNames.length > 0) {
+              return new Error(
+                t('project.node.glob_in_resource_tips') +
+                  ': ' +
+                  globNames
+                    .map((name) => getResourceDirAfter(name, []))
+                    .join(';') +
+                  ';'
+              )
+            }
+            const otherList =
+              model.programType === 'PYTHON' && model.mainJar
+                ? [...(model.archives || []), model.mainJar]
+                : model.archives || []
+            const duplicateBasename = findDuplicateBasename(value, otherList)
+            if (duplicateBasename) {
+              return new Error(
+                t('project.node.duplicate_resource_basename_tips') +
+                  ': ' +
+                  duplicateBasename.join(';') +
+                  ';'
+              )
+            }
+            const conflictingFlags = findOtherFlags(model.others).filter(
+              (flag) => flag === '--py-files'
+            )
+            if (conflictingFlags.length > 0) {
+              return new Error(
+                t('project.node.flag_in_others_tips') +
+                  ': ' +
+                  conflictingFlags.join(';') +
+                  ';'
+              )
+            }
+            if (resourcesLoading.value) {
+              return new Error(t('project.node.resources_loading_tips'))
+            }
+            if (resourcesLoadError.value) {
+              return new Error(t('project.node.resources_load_failed_tips'))
+            }
+            const errorName = spliceUselessResources(
+              value,
+              resourcesOptions.value
+            )
+            if (errorName) {
+              return new Error(
+                t('project.node.useless_resources_tips') + errorName
+              )
+            }
+          }
+        }
+      }
+    },
+    {
+      type: 'tree-select',
+      field: 'archives',
+      span: 24,
+      name: t('project.node.archives'),
+      options: resourcesField.options,
+      props: {
+        multiple: true,
+        checkable: true,
+        cascade: true,
+        showPath: true,
+        filterable: true,
+        clearFilterAfterSelect: false,
+        checkStrategy: 'child',
+        placeholder: t('project.node.archives_tips'),
+        keyField: 'fullName',
+        labelField: 'name'
+      },
+      validate: {
+        trigger: ['blur'],
+        validator(validate: any, value: string[]) {
+          if (value && value.length > 0) {
+            const commaNames = value.filter((name) => name.includes(','))
+            if (commaNames.length > 0) {
+              return new Error(
+                t('project.node.comma_in_resource_tips') +
+                  ': ' +
+                  commaNames
+                    .map((name) => getResourceDirAfter(name, []))
+                    .join(';') +
+                  ';'
+              )
+            }
+            const globNames = findGlobNames(value)
+            if (globNames.length > 0) {
+              return new Error(
+                t('project.node.glob_in_resource_tips') +
+                  ': ' +
+                  globNames
+                    .map((name) => getResourceDirAfter(name, []))
+                    .join(';') +
+                  ';'
+              )
+            }
+            const otherList =
+              model.programType === 'PYTHON' && model.mainJar
+                ? [...(model.pyFiles || []), model.mainJar]
+                : model.pyFiles || []
+            const duplicateBasename = findDuplicateBasename(value, otherList)
+            if (duplicateBasename) {
+              return new Error(
+                t('project.node.duplicate_resource_basename_tips') +
+                  ': ' +
+                  duplicateBasename.join(';') +
+                  ';'
+              )
+            }
+            const conflictingFlags = findOtherFlags(model.others).filter(
+              (flag) => flag === '--archives'
+            )
+            if (conflictingFlags.length > 0) {
+              return new Error(
+                t('project.node.flag_in_others_tips') +
+                  ': ' +
+                  conflictingFlags.join(';') +
+                  ';'
+              )
+            }
+            if (resourcesLoading.value) {
+              return new Error(t('project.node.resources_loading_tips'))
+            }
+            if (resourcesLoadError.value) {
+              return new Error(t('project.node.resources_load_failed_tips'))
+            }
+            const errorName = spliceUselessResources(
+              value,
+              resourcesOptions.value
+            )
+            if (errorName) {
+              return new Error(
+                t('project.node.useless_resources_tips') + errorName
+              )
+            }
+          }
+        }
+      }
+    },
+    {
+      type: 'input',
+      field: 'principal',
+      span: 24,
+      name: t('project.node.principal'),
+      props: {
+        placeholder: t('project.node.principal_tips')
+      },
+      validate: {
+        trigger: ['input', 'blur'],
+        validator(validate: any, value: string) {
+          // a spaces-only principal is treated as absent, consistent with backend validation and command generation
+          if (value && value.trim() && !model.keytab) {
+            return new Error(t('project.node.principal_keytab_pair_tips'))
+          }
+          if (
+            value &&
+            value.trim() &&
+            findOtherFlags(model.others).some((flag) => flag === '--principal')
+          ) {
+            return new Error(
+              t('project.node.flag_in_others_tips') + ': --principal;'
+            )
+          }
+        }
+      }
+    },
+    {
+      type: 'tree-select',
+      field: 'keytab',
+      span: 24,
+      name: t('project.node.keytab'),
+      options: resourcesField.options,
+      props: {
+        checkable: true,
+        cascade: true,
+        showPath: true,
+        filterable: true,
+        checkStrategy: 'child',
+        placeholder: t('project.node.keytab_tips'),
+        keyField: 'fullName',
+        labelField: 'name'
+      },
+      validate: {
+        trigger: ['blur'],
+        validator(validate: any, value: string) {
+          if (value) {
+            // a '#' in the name passes the Kerberos login but breaks YARN staging, which resolves the value as a URI
+            if (value.includes('#')) {
+              return new Error(t('project.node.hash_in_keytab_tips'))
+            }
+            // keytab existence can only be judged after a successful lookup; keep the saved value while the tree is loading or failed to load
+            if (resourcesLoading.value) {
+              return new Error(t('project.node.resources_loading_tips'))
+            }
+            if (resourcesLoadError.value) {
+              return new Error(t('project.node.resources_load_failed_tips'))
+            }
+            if (!validateResourceExist(value, [], resourcesOptions.value)) {
+              model.keytab = null
+              return new Error(
+                t('project.node.useless_resources_tips') +
+                  ': ' +
+                  getResourceDirAfter(value, []) +
+                  ';'
+              )
+            }
+            if (!model.principal || !model.principal.trim()) {
+              return new Error(t('project.node.principal_keytab_pair_tips'))
+            }
+            if (
+              findOtherFlags(model.others).some((flag) => flag === '--keytab')
+            ) {
+              return new Error(
+                t('project.node.flag_in_others_tips') + ': --keytab;'
+              )
+            }
+          }
+        }
+      }
+    },
+    resourcesField,
     ...useCustomParams({
       model,
       field: 'localParams',
