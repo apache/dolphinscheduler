@@ -104,6 +104,8 @@ This document records the incompatible updates between each version. You need to
 
 * API now registers its identity and serves metadata RPC on `api.rpc-port` (default `12346`). Open this internal port between API instances and override it if the port is already in use. The API HTTP port is unchanged. Master/Worker/DB monitoring URLs redirect to the new cluster overview; the DB menu entry is removed.
 
+* Switch now escapes double quotes in string parameter values automatically. If you added backslashes solely to escape double quotes for Switch, use the original text after upgrading (for example, enter `ACME "Books"` instead of `ACME \"Books\"` in the parameter value field). Keep backslashes that are part of the data and any escaping required by JSON. ([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
+
 ### Project authorization model
 
 See [Security (Authorization System)](../security/security.md#granted-permissions) for operation permissions, resource grants, cross-project checks and when revocation takes effect.
