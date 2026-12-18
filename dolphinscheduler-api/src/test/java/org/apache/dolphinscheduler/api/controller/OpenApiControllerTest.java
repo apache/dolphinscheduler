@@ -75,9 +75,12 @@ class OpenApiControllerTest extends AbstractControllerTest {
         String project = "$.paths['/projects/{projectCode}";
         String deleteCode = project + "/workflow-definition/{code}'].delete.parameters[?(@.name == 'code')]";
         String releaseState =
-                project + "/task-definition/{code}/release'].post.parameters[?(@.name == 'releaseState')]";
+                project + "/workflow-definition/{code}'].put.parameters[?(@.name == 'releaseState')]";
         mockMvc.perform(get(API_DOCS))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath(project + "/task-definition/{code}/versions']").exists())
+                .andExpect(jsonPath(project + "/task-definition/{code}/versions/{version}']").doesNotExist())
+                .andExpect(jsonPath(project + "/task-definition/{code}/release']").doesNotExist())
                 .andExpect(jsonPath(deleteCode + ".schema.format", hasItem("int64")))
                 .andExpect(jsonPath(releaseState + ".required", hasItem(false)))
                 .andExpect(jsonPath(releaseState + ".schema.default", hasItem("OFFLINE")));

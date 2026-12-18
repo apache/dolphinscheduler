@@ -36,6 +36,7 @@ public abstract class AbstractTaskInstanceFactory<BUILDER extends ITaskInstanceF
         result.setWorkflowInstanceName(originTaskInstance.getWorkflowInstanceName());
         result.setProjectCode(originTaskInstance.getProjectCode());
         result.setTaskCode(originTaskInstance.getTaskCode());
+        result.setTaskDefinitionLogId(originTaskInstance.getTaskDefinitionLogId());
         result.setTaskDefinitionVersion(originTaskInstance.getTaskDefinitionVersion());
         result.setState(originTaskInstance.getState());
         result.setFirstSubmitTime(originTaskInstance.getFirstSubmitTime());
@@ -72,16 +73,11 @@ public abstract class AbstractTaskInstanceFactory<BUILDER extends ITaskInstanceF
         taskInstance.setName(taskDefinition.getName());
         taskInstance.setTaskType(taskDefinition.getTaskType());
         taskInstance.setTaskCode(taskDefinition.getCode());
+        taskInstance.setTaskDefinitionLogId(taskDefinition.getId());
         taskInstance.setTaskDefinitionVersion(taskDefinition.getVersion());
         taskInstance.setMaxRetryTimes(taskDefinition.getFailRetryTimes());
         taskInstance.setRetryInterval(taskDefinition.getFailRetryInterval());
         taskInstance.setTaskInstancePriority(taskDefinition.getTaskPriority());
-        taskInstance.setWorkerGroup(
-                WorkerGroupUtils.getWorkerGroupOrDefault(
-                        taskInstance.getWorkerGroup(), taskDefinition.getWorkerGroup()));
-        taskInstance.setEnvironmentCode(
-                EnvironmentUtils.getEnvironmentCodeOrDefault(
-                        taskInstance.getEnvironmentCode(), taskDefinition.getEnvironmentCode()));
         taskInstance.setDelayTime(taskDefinition.getDelayTime());
         taskInstance.setTaskParams(taskDefinition.getTaskParams());
         taskInstance.setTaskGroupId(taskDefinition.getTaskGroupId());
@@ -90,16 +86,18 @@ public abstract class AbstractTaskInstanceFactory<BUILDER extends ITaskInstanceF
         taskInstance.setTaskExecuteType(taskDefinition.getTaskExecuteType());
     }
 
+    protected void setDispatchSettings(TaskInstance taskInstance, TaskDefinition taskDefinition,
+                                       WorkflowInstance workflowInstance) {
+        taskInstance.setWorkerGroup(WorkerGroupUtils.getWorkerGroupOrDefault(
+                taskDefinition.getWorkerGroup(), workflowInstance.getWorkerGroup()));
+        taskInstance.setEnvironmentCode(EnvironmentUtils.getEnvironmentCodeOrDefault(
+                taskDefinition.getEnvironmentCode(), workflowInstance.getEnvironmentCode()));
+    }
+
     protected void injectMetadataFromWorkflowInstance(TaskInstance taskInstance, WorkflowInstance workflowInstance) {
         taskInstance.setWorkflowInstanceId(workflowInstance.getId());
         taskInstance.setWorkflowInstanceName(workflowInstance.getName());
         taskInstance.setProjectCode(workflowInstance.getProjectCode());
-        taskInstance.setWorkerGroup(
-                WorkerGroupUtils.getWorkerGroupOrDefault(
-                        taskInstance.getWorkerGroup(), workflowInstance.getWorkerGroup()));
-        taskInstance.setEnvironmentCode(
-                EnvironmentUtils.getEnvironmentCodeOrDefault(
-                        taskInstance.getEnvironmentCode(), workflowInstance.getEnvironmentCode()));
         taskInstance.setExecutorId(workflowInstance.getExecutorId());
         taskInstance.setVarPool(workflowInstance.getVarPool());
         taskInstance.setExecutorName(workflowInstance.getExecutorName());

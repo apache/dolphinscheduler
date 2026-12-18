@@ -96,8 +96,6 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
     @Autowired
     private WorkflowInstanceService workflowInstanceService;
     @Autowired
-    private TaskDefinitionService taskDefinitionService;
-    @Autowired
     private ProjectResourceAuthorizationService projectResourceAuthorizationService;
     @Autowired
     private WorkflowLineageService workflowLineageService;
@@ -134,6 +132,7 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
         }
         TaskDefinitionLog task = dependentTask(SOURCE_TASK_CODE, SOURCE_PROJECT_CODE, "self-dependent",
                 SOURCE_PROJECT_CODE, SOURCE_WORKFLOW_CODE, 0);
+        task.setWorkflowDefinitionCode(SOURCE_WORKFLOW_CODE);
         taskDefinitionLogMapper.insert(task);
         taskDefinitionMapper.insert(new TaskDefinitionLog(task));
         WorkflowDefinition workflow = new WorkflowDefinition();
@@ -329,7 +328,7 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
     }
 
     @Test
-    public void switchingDependentTaskVersionRebuildsLineageForTheWholeDag() {
+    public void switchingWorkflowVersionRebuildsLineageForTheWholeDag() {
         TaskDefinitionLog originalTarget = shellTask(REFERENCED_TASK_CODE, "original-target");
         TaskDefinitionLog newTarget = shellTask(OTHER_TARGET_TASK_CODE, "new-target");
         TaskDefinitionLog unchangedTarget = shellTask(REMAINING_TASK_CODE, "unchanged-target");
@@ -340,12 +339,13 @@ public class WorkflowCopyLineageTest extends AbstractControllerTest {
                 "unchanged-dependent", TARGET_PROJECT_CODE, upstream.getCode(), REMAINING_TASK_CODE);
         WorkflowDefinition downstream = createWorkflow(DEPENDENT_PROJECT_CODE, "downstream-workflow",
                 dependent, unchangedDependent);
-        int originalTaskVersion = taskDefinitionMapper.queryByCode(EXTERNAL_TASK_CODE).getVersion();
+        int originalWorkflowVersion = downstream.getVersion();
         TaskDefinitionLog retargeted = dependentTask(EXTERNAL_TASK_CODE, DEPENDENT_PROJECT_CODE,
                 "external-dependent", TARGET_PROJECT_CODE, upstream.getCode(), OTHER_TARGET_TASK_CODE);
         updateWorkflow(downstream, retargeted, unchangedDependent);
 
-        taskDefinitionService.switchVersion(user, DEPENDENT_PROJECT_CODE, EXTERNAL_TASK_CODE, originalTaskVersion);
+        workflowDefinitionService.switchWorkflowDefinitionVersion(user, DEPENDENT_PROJECT_CODE, downstream.getCode(),
+                originalWorkflowVersion);
 
         assertThat(workflowLineageService.queryDependentWorkflowDefinitions(user, TARGET_PROJECT_CODE,
                 upstream.getCode(), REFERENCED_TASK_CODE)).hasSize(1);

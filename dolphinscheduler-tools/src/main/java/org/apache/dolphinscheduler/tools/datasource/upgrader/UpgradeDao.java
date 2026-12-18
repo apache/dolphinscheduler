@@ -85,8 +85,43 @@ public class UpgradeDao {
     }
 
     public void upgradeDolphinScheduler(String schemaDir) {
+        if ("3.5.0_schema".equals(schemaDir)) {
+            validateTaskWorkflowOwnership();
+        }
         upgradeDolphinSchedulerDDL(schemaDir, "dolphinscheduler_ddl.sql");
         upgradeDolphinSchedulerDML(schemaDir, "dolphinscheduler_dml.sql");
+    }
+
+    private void validateTaskWorkflowOwnership() {
+        String sql = "SELECT task_code, MIN(workflow_definition_code), MAX(workflow_definition_code) FROM ("
+                + "SELECT pre_task_code AS task_code, workflow_definition_code FROM t_ds_workflow_task_relation "
+                + "UNION ALL SELECT post_task_code, workflow_definition_code FROM t_ds_workflow_task_relation "
+                + "UNION ALL SELECT pre_task_code, workflow_definition_code FROM t_ds_workflow_task_relation_log "
+                + "UNION ALL SELECT post_task_code, workflow_definition_code FROM t_ds_workflow_task_relation_log"
+                + ") refs WHERE task_code <> 0 GROUP BY task_code "
+                + "HAVING MIN(workflow_definition_code) <> MAX(workflow_definition_code) LIMIT 1";
+        try (
+                Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql);
+                ResultSet result = statement.executeQuery()) {
+            if (result.next()) {
+                throw new IllegalStateException(String.format(
+                        "Task code %d belongs to multiple workflows (%d and %d). "
+                                + "Correct the workflow task relations before upgrading to 3.5.0.",
+                        result.getLong(1), result.getLong(2), result.getLong(3)));
+            }
+            try (
+                    PreparedStatement duplicates = connection.prepareStatement(
+                            "SELECT code FROM t_ds_task_definition GROUP BY code HAVING COUNT(*) > 1 LIMIT 1");
+                    ResultSet codes = duplicates.executeQuery()) {
+                if (codes.next()) {
+                    throw new IllegalStateException("Duplicate current task definitions for code " + codes.getLong(1)
+                            + ". Correct the task definitions before upgrading to 3.5.0.");
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to validate task ownership before upgrading to 3.5.0", e);
+        }
     }
 
     private void upgradeDolphinSchedulerDML(String schemaDir, String scriptFile) {

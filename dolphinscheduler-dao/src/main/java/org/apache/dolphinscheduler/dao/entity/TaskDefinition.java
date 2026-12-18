@@ -58,7 +58,12 @@ public class TaskDefinition {
     @TableId(value = "id", type = IdType.AUTO)
     private Integer id;
 
+    // An instance-only task owns its code before it has a current definition.
+    public static final int NO_CURRENT_VERSION = -1;
+
     private long code;
+
+    private long workflowDefinitionCode;
 
     private String name;
 

@@ -31,6 +31,7 @@ import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TimeoutFlag;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
+import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
@@ -49,9 +50,16 @@ import org.apache.dolphinscheduler.dao.mapper.WorkflowInstanceMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.WorkflowTaskRelationMapper;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,7 +117,8 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
 
     @BeforeEach
     public void createWorkflow() {
-        for (String table : Arrays.asList("t_ds_project_resource_authorization", "t_ds_workflow_instance",
+        for (String table : Arrays.asList("t_ds_project_resource_authorization", "t_ds_task_instance",
+                "t_ds_workflow_instance",
                 "t_ds_workflow_task_relation",
                 "t_ds_workflow_task_relation_log", "t_ds_workflow_definition", "t_ds_workflow_definition_log",
                 "t_ds_task_definition", "t_ds_task_definition_log")) {
@@ -179,12 +188,12 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
                 .andExpect(jsonPath("$.data.workflowTaskRelationList.length()").value(2))
                 .andExpect(jsonPath("$.data.taskDefinitionList.length()").value(2))
                 .andExpect(jsonPath("$.data.taskDefinitionList[?(@.code == " + EXISTING_TASK_CODE + ")].version")
-                        .value(org.hamcrest.Matchers.contains(2)))
+                        .value(org.hamcrest.Matchers.contains(version)))
                 .andExpect(jsonPath(
                         "$.data.taskDefinitionList[?(@.code == " + EXISTING_TASK_CODE + ")].taskParams.rawScript")
                                 .value(org.hamcrest.Matchers.contains("echo test")))
                 .andExpect(jsonPath("$.data.taskDefinitionList[?(@.code == " + NEW_TASK_CODE + ")].version")
-                        .value(org.hamcrest.Matchers.contains(1)));
+                        .value(org.hamcrest.Matchers.contains(version)));
 
         Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
         Assertions.assertEquals("[]", workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getGlobalParams());
@@ -199,8 +208,9 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
     @Test
     public void rejectsPreviewAfterARecordedTaskVersionIsDeleted() throws Exception {
         int version = saveInstanceWithNewTask();
-        Assertions.assertNotNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(EXISTING_TASK_CODE, 2));
-        taskDefinitionService.deleteByCodeAndVersion(user, PROJECT_CODE, EXISTING_TASK_CODE, 2);
+        Assertions.assertNotNull(
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, EXISTING_TASK_CODE, 2));
+        taskDefinitionLogMapper.deleteByCodeAndVersion(EXISTING_TASK_CODE, 2);
 
         mockMvc.perform(get("/projects/{projectCode}/workflow-definition/{code}/versions/{version}/detail",
                 PROJECT_CODE, WORKFLOW_CODE, version).header(SESSION_ID, sessionId))
@@ -213,6 +223,174 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
         Assertions.assertEquals(1, taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE).getVersion());
         Assertions.assertNotNull(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, version));
         Mockito.verifyNoInteractions(schedulerService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anotherWorkflowCannotUseAnOwnedTask(boolean instanceOnly) {
+        int sourceVersion = instanceOnly ? saveInstanceWithNewTask() : 1;
+        long code = instanceOnly ? NEW_TASK_CODE : EXISTING_TASK_CODE;
+        String tasks = JSONUtils.toJsonString(Collections.singletonList(task(code, "overwritten")));
+        String edges = edgesForNewWorkflow(code);
+        ServiceException create = Assertions.assertThrows(ServiceException.class,
+                () -> createWorkflow("conflicting-workflow", edges, tasks));
+        Assertions.assertEquals(Status.CREATE_TASK_DEFINITION_ERROR.getCode(), create.getCode());
+
+        long otherTask = NEW_TASK_CODE + 1;
+        WorkflowDefinition other = createWorkflow("other-workflow", edgesForNewWorkflow(otherTask),
+                JSONUtils.toJsonString(Collections.singletonList(task(otherTask, "other"))));
+        ServiceException update = Assertions.assertThrows(ServiceException.class,
+                () -> workflowDefinitionService.updateWorkflowDefinition(user, PROJECT_CODE, other.getName(),
+                        other.getCode(), "", "[]", "[]", 0, edges, tasks, WorkflowExecutionTypeEnum.PARALLEL));
+        Assertions.assertEquals(Status.UPDATE_TASK_DEFINITION_ERROR.getCode(), update.getCode());
+        instance.setWorkflowDefinitionCode(other.getCode());
+        instance.setWorkflowDefinitionVersion(1);
+        workflowInstanceMapper.updateById(instance);
+        for (boolean sync : Arrays.asList(false, true)) {
+            ServiceException edit = Assertions.assertThrows(ServiceException.class,
+                    () -> workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(),
+                            edges, tasks, null, sync, "[]", "[]", 0));
+            Assertions.assertEquals(Status.UPDATE_TASK_DEFINITION_ERROR.getCode(), edit.getCode());
+        }
+        Assertions.assertNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(other.getCode(), code, 2));
+        Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(other.getCode()).getVersion());
+        Assertions.assertEquals(instanceOnly ? "new" : "existing",
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, code, sourceVersion).getName());
+        if (instanceOnly) {
+            Assertions.assertNull(taskDefinitionMapper.queryByCode(code));
+        } else {
+            Assertions.assertEquals("existing", taskDefinitionMapper.queryByCode(code).getName());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void instanceEditRejectsAnEdgeToAnOmittedTask(boolean syncDefine) {
+        createWorkflow("other-workflow", edgesForNewWorkflow(NEW_TASK_CODE),
+                JSONUtils.toJsonString(Collections.singletonList(task(NEW_TASK_CODE, "foreign"))));
+        String edges = JSONUtils.toJsonString(Arrays.asList(relation(0, EXISTING_TASK_CODE),
+                relation(EXISTING_TASK_CODE, NEW_TASK_CODE)));
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> workflowInstanceService.updateWorkflowInstance(user, PROJECT_CODE, instance.getId(),
+                        edges, JSONUtils.toJsonString(Collections.singletonList(existingTask)),
+                        null, syncDefine, "[]", "[]", 0));
+        Assertions.assertEquals(Status.WORKFLOW_DAG_IS_INVALID.getCode(), error.getCode());
+        Assertions.assertTrue(error.getMessage().contains(String.valueOf(NEW_TASK_CODE)));
+        Assertions.assertEquals(1, workflowInstanceMapper.selectById(instance.getId()).getWorkflowDefinitionVersion());
+        Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
+        Assertions.assertNull(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, 2));
+        Assertions.assertTrue(workflowTaskRelationLogMapper.queryByWorkflowCodeAndVersion(WORKFLOW_CODE, 2).isEmpty());
+        List<WorkflowTaskRelation> current = workflowTaskRelationMapper.queryByWorkflowDefinitionCode(WORKFLOW_CODE);
+        Assertions.assertEquals(1, current.size());
+        Assertions.assertEquals(EXISTING_TASK_CODE, current.get(0).getPostTaskCode());
+    }
+
+    @Test
+    void deletingWorkflowRemovesItsInstanceOnlyTaskReservations() {
+        saveInstanceWithNewTask();
+        long otherCode = NEW_TASK_CODE + 1;
+        WorkflowDefinition other = createWorkflow("other-workflow", edgesForNewWorkflow(otherCode),
+                JSONUtils.toJsonString(Collections.singletonList(task(otherCode, "other"))));
+        workflowDefinitionService.deleteWorkflowDefinitionByCode(user, WORKFLOW_CODE);
+        Assertions.assertTrue(taskDefinitionMapper.queryTaskOwners(Arrays.asList(NEW_TASK_CODE, EXISTING_TASK_CODE))
+                .isEmpty());
+        Assertions.assertEquals(other.getCode(),
+                taskDefinitionMapper.queryByCode(otherCode).getWorkflowDefinitionCode());
+    }
+
+    @Test
+    void concurrentWorkflowsCannotClaimTheSameNewTask() throws Exception {
+        String tasks = JSONUtils.toJsonString(Collections.singletonList(task(NEW_TASK_CODE, "contended")));
+        String edges = edgesForNewWorkflow(NEW_TASK_CODE);
+        CyclicBarrier firstRead = new CyclicBarrier(2);
+        // Both transactions have observed that the task does not yet exist.
+        Mockito.doAnswer(invocation -> {
+            Assertions.assertEquals(0, jdbcTemplate.queryForObject(
+                    "select count(*) from t_ds_task_definition where code = ?", Integer.class, NEW_TASK_CODE));
+            firstRead.await(10, TimeUnit.SECONDS);
+            return Collections.emptyList();
+        }).when(taskDefinitionMapper).queryTaskOwners(Collections.singletonList(NEW_TASK_CODE));
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (String name : Arrays.asList("first-claim", "second-claim")) {
+                results.add(executor.submit(() -> {
+                    try {
+                        createWorkflow(name, edges, tasks);
+                        return true;
+                    } catch (ServiceException e) {
+                        Assertions.assertEquals(Status.CREATE_TASK_DEFINITION_ERROR.getCode(), e.getCode());
+                        return false;
+                    }
+                }));
+            }
+            Assertions.assertNotEquals(results.get(0).get(20, TimeUnit.SECONDS),
+                    results.get(1).get(20, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+        TaskDefinition current = taskDefinitionMapper.queryByCode(NEW_TASK_CODE);
+        Assertions.assertNotNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(
+                current.getWorkflowDefinitionCode(), NEW_TASK_CODE, 1));
+        Assertions.assertEquals(1, jdbcTemplate.queryForObject(
+                "select count(*) from t_ds_task_definition_log where code = ?", Integer.class, NEW_TASK_CODE));
+    }
+
+    private String edgesForNewWorkflow(long taskCode) {
+        WorkflowTaskRelationLog edge = relation(0, taskCode);
+        edge.setWorkflowDefinitionCode(0);
+        return JSONUtils.toJsonString(Collections.singletonList(edge));
+    }
+
+    private WorkflowDefinition createWorkflow(String name, String edges, String tasks) {
+        return workflowDefinitionService.createWorkflowDefinition(user, PROJECT_CODE, name, "", "[]", "[]", 0,
+                edges, tasks, null, WorkflowExecutionTypeEnum.PARALLEL);
+    }
+
+    @Test
+    public void metadataEditsCopyUnchangedTasksAndIdenticalSavesKeepTheVersion() {
+        String tasks = JSONUtils.toJsonString(Arrays.asList(existingTask));
+        String edges = JSONUtils.toJsonString(Arrays.asList(relation(0L, EXISTING_TASK_CODE)));
+        WorkflowDefinition changed = workflowDefinitionService.updateWorkflowDefinition(user, PROJECT_CODE,
+                "restore-history-only-task", WORKFLOW_CODE, "new description", "[]", "[]", 0,
+                edges, tasks, WorkflowExecutionTypeEnum.PARALLEL);
+        Assertions.assertEquals(2, changed.getVersion());
+        Assertions.assertEquals(2, taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE).getVersion());
+        Assertions.assertNotNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(
+                WORKFLOW_CODE, EXISTING_TASK_CODE, 1));
+
+        WorkflowDefinition unchanged = workflowDefinitionService.updateWorkflowDefinition(user, PROJECT_CODE,
+                changed.getName(), WORKFLOW_CODE, changed.getDescription(), "[]", "[]", 0,
+                edges, tasks, WorkflowExecutionTypeEnum.PARALLEL);
+        Assertions.assertEquals(changed.getVersion(), unchanged.getVersion());
+    }
+
+    @Test
+    public void deletesOnlyTasksOwnedByAnUnusedWorkflowVersion() {
+        int first = saveInstanceWithNewTask();
+        int second = saveInstanceWithNewTask();
+        TaskDefinitionLog oldTask = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(
+                WORKFLOW_CODE, NEW_TASK_CODE, first);
+        TaskDefinitionLog newTask = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(
+                WORKFLOW_CODE, NEW_TASK_CODE, second);
+        Assertions.assertEquals(oldTask.getTaskParams(), newTask.getTaskParams());
+        Assertions.assertNotEquals(oldTask.getId(), newTask.getId());
+
+        jdbcTemplate.update("insert into t_ds_task_instance "
+                + "(id, project_code, workflow_instance_id, task_type, task_code, task_definition_version, task_definition_log_id) "
+                + "values (?, ?, ?, 'SHELL', ?, ?, ?)", 9876510, PROJECT_CODE, instance.getId(),
+                NEW_TASK_CODE, first, oldTask.getId());
+        ServiceException inUse = Assertions.assertThrows(ServiceException.class,
+                () -> workflowDefinitionService.deleteWorkflowDefinitionVersion(user, PROJECT_CODE, WORKFLOW_CODE,
+                        first));
+        Assertions.assertEquals(Status.WORKFLOW_DEFINITION_VERSION_IS_USED.getCode(), inUse.getCode());
+        jdbcTemplate.update("delete from t_ds_task_instance where id = ?", 9876510);
+
+        workflowDefinitionService.deleteWorkflowDefinitionVersion(user, PROJECT_CODE, WORKFLOW_CODE, first);
+        Assertions.assertNull(taskDefinitionLogMapper.selectById(oldTask.getId()));
+        Assertions.assertNotNull(taskDefinitionLogMapper.selectById(newTask.getId()));
+        Assertions.assertEquals(2, workflowDefinitionService.queryWorkflowDefinitionByVersion(
+                user, PROJECT_CODE, WORKFLOW_CODE, second).getTaskDefinitionList().size());
     }
 
     @Test
@@ -241,15 +419,15 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    public void rollsBackWorkflowRestoreIfTaskWriteFails(boolean failInsert) {
+    public void rollsBackWorkflowRestoreIfTaskWriteFails(boolean failNewTask) {
         int version = saveInstanceWithNewTask();
         TaskDefinition currentTask = taskDefinitionMapper.queryByCode(EXISTING_TASK_CODE);
         currentTask.setVersion(9);
         taskDefinitionMapper.updateById(currentTask);
         taskDefinitionLogMapper.insert(new TaskDefinitionLog(currentTask));
-        if (failInsert) {
+        if (failNewTask) {
             Mockito.doReturn(0).when(taskDefinitionMapper)
-                    .insert(Mockito.argThat(task -> task.getCode() == NEW_TASK_CODE));
+                    .updateById(Mockito.argThat(task -> task.getCode() == NEW_TASK_CODE));
         } else {
             Mockito.doReturn(0).when(taskDefinitionMapper)
                     .updateById(Mockito.argThat(task -> task.getCode() == EXISTING_TASK_CODE));
@@ -280,13 +458,15 @@ public class WorkflowVersionRestoreTest extends AbstractControllerTest {
         int version = workflowInstanceMapper.selectById(instance.getId()).getWorkflowDefinitionVersion();
         Assertions.assertTrue(version > 1);
         Assertions.assertEquals(1, workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getVersion());
-        Assertions.assertNotNull(taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(NEW_TASK_CODE, 1));
+        Assertions.assertNotNull(
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, NEW_TASK_CODE, version));
         Assertions.assertNull(taskDefinitionMapper.queryByCode(NEW_TASK_CODE));
         return version;
     }
 
     private TaskDefinitionLog task(long code, String name) {
         TaskDefinitionLog task = new TaskDefinitionLog();
+        task.setWorkflowDefinitionCode(WORKFLOW_CODE);
         task.setCode(code);
         task.setVersion(1);
         task.setName(name);

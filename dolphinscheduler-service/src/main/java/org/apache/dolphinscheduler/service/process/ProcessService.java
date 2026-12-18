@@ -66,15 +66,16 @@ public interface ProcessService {
 
     int switchWorkflowTaskRelationVersion(WorkflowDefinition workflowDefinition);
 
-    int switchTaskDefinitionVersion(long taskCode, int taskVersion);
+    int switchTaskDefinitionVersion(long workflowCode, long taskCode, int taskVersion);
 
-    int saveTaskDefine(User operator, long projectCode, List<TaskDefinitionLog> taskDefinitionLogs, Boolean syncDefine);
+    int saveTaskSnapshot(User operator, WorkflowDefinition workflow, List<TaskDefinitionLog> taskDefinitionLogs,
+                         Boolean syncDefine);
 
     int saveWorkflowDefine(User operator, WorkflowDefinition workflowDefinition, Boolean syncDefine,
                            Boolean isFromWorkflowDefinition);
 
     int saveTaskRelation(User operator, long projectCode, long workflowDefinitionCode, int workflowDefinitionVersion,
-                         List<WorkflowTaskRelationLog> taskRelationList, List<TaskDefinitionLog> taskDefinitionLogs,
+                         List<WorkflowTaskRelationLog> taskRelationList,
                          Boolean syncDefine);
 
     boolean isTaskOnline(long taskCode);

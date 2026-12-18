@@ -160,8 +160,8 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         WorkflowInstance instance = createInstance(
                 workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, 1), Flag.NO);
         List<TaskDefinitionLog> tasks = Arrays.asList(
-                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(SHELL_TASK_CODE, 1),
-                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(DEPENDENT_TASK_CODE, 1));
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, SHELL_TASK_CODE, 1),
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, DEPENDENT_TASK_CODE, 1));
         String taskJson = JSONUtils.toJsonString(tasks);
         String relationJson = JSONUtils.toJsonString(
                 workflowTaskRelationLogMapper.queryByWorkflowCodeAndVersion(WORKFLOW_CODE, 1));
@@ -200,8 +200,10 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         createHistoricalTasks(WORKFLOW_CODE, SHELL_TASK_CODE);
         WorkflowInstance instance = createInstance(
                 workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, 1), Flag.NO);
-        TaskDefinitionLog shell = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(SHELL_TASK_CODE, 1);
-        TaskDefinitionLog dependent = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(DEPENDENT_TASK_CODE, 1);
+        TaskDefinitionLog shell =
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, SHELL_TASK_CODE, 1);
+        TaskDefinitionLog dependent =
+                taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(WORKFLOW_CODE, DEPENDENT_TASK_CODE, 1);
         ObjectNode editedShell = JSONUtils.parseObject(JSONUtils.toJsonString(shell), ObjectNode.class);
         editedShell.put("description", "Updated in the DAG editor");
         editedShell.remove("projectCode");
@@ -388,6 +390,7 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
 
     private TaskDefinitionLog historicalTask(long code, String type, String parameters) {
         TaskDefinitionLog task = new TaskDefinitionLog();
+        task.setWorkflowDefinitionCode(WORKFLOW_CODE);
         task.setCode(code);
         task.setProjectCode(PROJECT_CODE);
         task.setVersion(1);

@@ -72,7 +72,7 @@ public class TaskDefinitionLogMapperTest extends BaseDaoTest {
     public void testQueryByDefinitionCodeAndVersion() {
         TaskDefinitionLog taskDefinitionLog = insertOne();
         TaskDefinitionLog tdl = taskDefinitionLogMapper
-                .queryByDefinitionCodeAndVersion(taskDefinitionLog.getCode(), taskDefinitionLog.getVersion());
+                .queryByDefinitionCodeAndVersion(0L, taskDefinitionLog.getCode(), taskDefinitionLog.getVersion());
         Assertions.assertNotNull(tdl);
     }
 
@@ -90,7 +90,8 @@ public class TaskDefinitionLogMapperTest extends BaseDaoTest {
         taskDefinitions.add(taskDefinition);
 
         TaskDefinitionLog taskDefinitionLog = insertOne();
-        List<TaskDefinitionLog> taskDefinitionLogs = taskDefinitionLogMapper.queryByTaskDefinitions(taskDefinitions);
+        List<TaskDefinitionLog> taskDefinitionLogs =
+                taskDefinitionLogMapper.queryByTaskDefinitions(0L, taskDefinitions);
         Assertions.assertNotEquals(0, taskDefinitionLogs.size());
     }
 

@@ -51,6 +51,7 @@ public class FirstRunTaskInstanceFactory extends AbstractTaskInstanceFactory<Fir
         TaskInstance taskInstance = new TaskInstance();
         injectMetadataFromTaskDefinition(taskInstance, taskDefinition);
         injectMetadataFromWorkflowInstance(taskInstance, workflowInstance);
+        setDispatchSettings(taskInstance, taskDefinition, workflowInstance);
 
         taskInstance.setState(TaskExecutionStatus.SUBMITTED_SUCCESS);
         taskInstance.setFirstSubmitTime(new Date());

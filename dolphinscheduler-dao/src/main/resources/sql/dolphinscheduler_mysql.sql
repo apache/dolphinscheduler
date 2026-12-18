@@ -484,6 +484,7 @@ CREATE TABLE `t_ds_workflow_definition_log` (
 -- ----------------------------
 DROP TABLE IF EXISTS `t_ds_task_definition`;
 CREATE TABLE `t_ds_task_definition` (
+    workflow_definition_code bigint NOT NULL DEFAULT 0,
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'self-increasing id',
   `code` bigint(20) NOT NULL COMMENT 'encoding',
   `name` varchar(255) DEFAULT NULL COMMENT 'task definition name',
@@ -514,12 +515,15 @@ CREATE TABLE `t_ds_task_definition` (
   PRIMARY KEY (`id`,`code`),
   KEY `idx_project_code` (`project_code`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 COLLATE = utf8_bin;
+CREATE UNIQUE INDEX uk_task_definition_code ON t_ds_task_definition (code);
+CREATE INDEX idx_task_owner ON t_ds_task_definition (workflow_definition_code);
 
 -- ----------------------------
 -- Table structure for t_ds_task_definition_log
 -- ----------------------------
 DROP TABLE IF EXISTS `t_ds_task_definition_log`;
 CREATE TABLE `t_ds_task_definition_log` (
+    workflow_definition_code bigint NOT NULL DEFAULT 0,
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'self-increasing id',
   `code` bigint(20) NOT NULL COMMENT 'encoding',
   `name` varchar(255) DEFAULT NULL COMMENT 'task definition name',
@@ -553,6 +557,7 @@ CREATE TABLE `t_ds_task_definition_log` (
   KEY `idx_code_version` (`code`,`version`),
   KEY `idx_project_code` (`project_code`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 COLLATE = utf8_bin;
+CREATE UNIQUE INDEX uk_task_workflow_version_code ON t_ds_task_definition_log (workflow_definition_code, version, code);
 
 -- ----------------------------
 -- Table structure for t_ds_workflow_task_relation
@@ -900,6 +905,7 @@ CREATE TABLE `t_ds_session` (
 -- ----------------------------
 DROP TABLE IF EXISTS `t_ds_task_instance`;
 CREATE TABLE `t_ds_task_instance` (
+    task_definition_log_id int,
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'key',
   `name` varchar(255) DEFAULT NULL COMMENT 'task name',
   `task_type` varchar(50) NOT NULL COMMENT 'task type',
@@ -942,6 +948,7 @@ CREATE TABLE `t_ds_task_instance` (
   KEY `idx_code_version` (`task_code`, `task_definition_version`) USING BTREE,
   KEY `idx_project_submit_time` (`project_code` ASC, `submit_time` DESC) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 COLLATE = utf8_bin;
+CREATE INDEX idx_task_instance_definition_log ON t_ds_task_instance (task_definition_log_id);
 
 -- ----------------------------
 -- Records of t_ds_task_instance

@@ -17,15 +17,10 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
-import static org.apache.dolphinscheduler.api.enums.Status.DELETE_TASK_DEFINITION_VERSION_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.LOGIN_USER_QUERY_PROJECT_LIST_PAGING_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.QUERY_DETAIL_OF_TASK_DEFINITION_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.QUERY_TASK_DEFINITION_VERSIONS_ERROR;
-import static org.apache.dolphinscheduler.api.enums.Status.RELEASE_TASK_DEFINITION_ERROR;
-import static org.apache.dolphinscheduler.api.enums.Status.SWITCH_TASK_DEFINITION_VERSION_ERROR;
 
-import org.apache.dolphinscheduler.api.audit.OperatorLog;
-import org.apache.dolphinscheduler.api.audit.enums.AuditType;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.service.TaskDefinitionService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
@@ -33,7 +28,6 @@ import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.utils.SensitivePropertyUtils;
 import org.apache.dolphinscheduler.api.vo.TaskDefinitionVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
-import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.User;
 
@@ -42,10 +36,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -105,58 +97,6 @@ public class TaskDefinitionController extends BaseController {
     }
 
     /**
-     * switch task definition version
-     *
-     * @param loginUser login user info
-     * @param projectCode project code
-     * @param code the task definition code
-     * @param version the version user want to switch
-     * @return switch version result code
-     */
-    @Operation(summary = "switchVersion", description = "SWITCH_TASK_DEFINITION_VERSION_NOTES")
-    @Parameters({
-            @Parameter(name = "code", description = "TASK_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "1")),
-            @Parameter(name = "version", description = "VERSION", required = true, schema = @Schema(implementation = int.class, example = "100"))
-    })
-    @GetMapping(value = "/{code}/versions/{version}")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(SWITCH_TASK_DEFINITION_VERSION_ERROR)
-    @OperatorLog(auditType = AuditType.TASK_SWITCH_VERSION)
-    public Result<Void> switchTaskDefinitionVersion(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                    @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                                    @PathVariable(value = "code") long code,
-                                                    @PathVariable(value = "version") int version) {
-        taskDefinitionService.switchVersion(loginUser, projectCode, code, version);
-        return Result.success();
-    }
-
-    /**
-     * delete the certain task definition version by version and code
-     *
-     * @param loginUser login user info
-     * @param projectCode project code
-     * @param code the task definition code
-     * @param version the task definition version user want to delete
-     * @return delete version result code
-     */
-    @Operation(summary = "deleteVersion", description = "DELETE_TASK_DEFINITION_VERSION_NOTES")
-    @Parameters({
-            @Parameter(name = "code", description = "TASK_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "1")),
-            @Parameter(name = "version", description = "VERSION", required = true, schema = @Schema(implementation = int.class, example = "100"))
-    })
-    @DeleteMapping(value = "/{code}/versions/{version}")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(DELETE_TASK_DEFINITION_VERSION_ERROR)
-    @OperatorLog(auditType = AuditType.TASK_DELETE_VERSION)
-    public Result<Void> deleteTaskDefinitionVersion(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                    @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                                    @PathVariable(value = "code") long code,
-                                                    @PathVariable(value = "version") int version) {
-        taskDefinitionService.deleteByCodeAndVersion(loginUser, projectCode, code, version);
-        return Result.success();
-    }
-
-    /**
      * query detail of task definition by code
      *
      * @param loginUser login user
@@ -198,32 +138,5 @@ public class TaskDefinitionController extends BaseController {
                                               @RequestParam("genNum") Integer genNum) {
         List<Long> taskCodes = taskDefinitionService.genTaskCodeList(genNum);
         return Result.success(taskCodes);
-    }
-
-    /**
-     * release task definition
-     *
-     * @param loginUser login user
-     * @param projectCode project code
-     * @param code task definition code
-     * @param releaseState releaseState
-     * @return update result code
-     */
-    @Operation(summary = "releaseTaskDefinition", description = "RELEASE_TASK_DEFINITION_NOTES")
-    @Parameters({
-            @Parameter(name = "projectCode", description = "WORKFLOW_DEFINITION_NAME", required = true, schema = @Schema(implementation = long.class)),
-            @Parameter(name = "code", description = "TASK_DEFINITION_CODE", required = true, schema = @Schema(implementation = long.class, example = "123456789")),
-            @Parameter(name = "releaseState", description = "RELEASE_WORKFLOW_DEFINITION_NOTES")
-    })
-    @PostMapping(value = "/{code}/release")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(RELEASE_TASK_DEFINITION_ERROR)
-    @OperatorLog(auditType = AuditType.TASK_RELEASE)
-    public Result<Void> releaseTaskDefinition(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                              @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
-                                              @PathVariable(value = "code", required = true) long code,
-                                              @RequestParam(value = "releaseState", required = true, defaultValue = "OFFLINE") ReleaseState releaseState) {
-        taskDefinitionService.releaseTaskDefinition(loginUser, projectCode, code, releaseState);
-        return Result.success();
     }
 }
