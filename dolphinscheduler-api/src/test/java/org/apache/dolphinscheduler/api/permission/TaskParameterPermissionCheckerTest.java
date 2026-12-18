@@ -36,6 +36,8 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -152,6 +154,34 @@ public class TaskParameterPermissionCheckerTest {
         Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.singletonList(a));
         Assertions.assertThrows(ServiceException.class,
                 () -> checker.checkPermission(100L, Collections.singletonList(task)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "job.sh, job.sh/",
+            "job.sh/, job.sh",
+            "lib.jar, lib.jar/config.json",
+            "lib.jar/config.json, lib.jar"
+    })
+    void shouldRejectConflictingLocalResourcePaths(String first, String second) {
+        Tenant a = grantedTenant("a", first);
+        Tenant b = grantedTenant("b", second);
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Arrays.asList(a, b));
+        TaskDefinition task = shellWithFiles("/a/resources/" + first, "/b/resources/" + second);
+
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), exception.getCode());
+    }
+
+    @Test
+    void shouldAllowFilesWithSimilarPathPrefixes() {
+        Tenant a = grantedTenant("a", "lib/job");
+        Tenant b = grantedTenant("b", "lib/jobs/config.json");
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Arrays.asList(a, b));
+        TaskDefinition task = shellWithFiles("/a/resources/lib/job", "/b/resources/lib/jobs/config.json");
+
+        checker.checkPermission(100L, Collections.singletonList(task));
     }
 
     @Test

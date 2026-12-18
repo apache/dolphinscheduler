@@ -33,6 +33,8 @@ import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.AbstractResourceParameters;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.ResourceParametersHelper;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -108,17 +110,26 @@ public class TaskParameterPermissionChecker {
 
     private void checkResourceFiles(List<ResourceInfo> files, Set<String> grantedRoots) {
         // The Worker downloads all files of one task into the same working directory.
-        Map<String, String> sources = new HashMap<>();
+        Map<Path, String> sources = new HashMap<>();
         for (ResourceInfo file : files) {
             String path = file == null ? null : file.getResourceName();
             if (grantedRoots.stream().noneMatch(root -> ResourceFilePath.matches(root, path, false))) {
                 throw new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION);
             }
             String relative = storageOperator.getResourceMetaData(path).getResourceRelativePath();
-            String previous = sources.putIfAbsent(relative, path);
+            Path destination = Paths.get(relative).normalize();
+            String previous = sources.putIfAbsent(destination, path);
             if (previous != null && !previous.equals(path)) {
                 throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                         "Conflicting task resource paths: " + relative);
+            }
+        }
+        for (Path destination : sources.keySet()) {
+            for (Path parent = destination.getParent(); parent != null; parent = parent.getParent()) {
+                if (sources.containsKey(parent)) {
+                    throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                            "Conflicting task resource paths: " + parent + " and " + destination);
+                }
             }
         }
     }
