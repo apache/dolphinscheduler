@@ -41,6 +41,14 @@ public abstract class AbstractYarnTask extends AbstractRemoteTask {
         this.shellCommandExecutor = new ShellCommandExecutor(taskRequest);
     }
 
+    protected void setManageDriverPod(boolean manageDriverPod) {
+        shellCommandExecutor.setManageDriverPod(manageDriverPod);
+    }
+
+    protected boolean shouldManageDriverPod() {
+        return shellCommandExecutor.shouldManageDriverPod();
+    }
+
     // todo split handle to submit and track
     @Override
     public void handle(TaskCallBack taskCallBack) throws TaskException {
