@@ -41,3 +41,6 @@ CREATE INDEX idx_resource_authorization_project ON t_ds_project_resource_authori
 
 -- Preserve complete project authorization audit details.
 ALTER TABLE t_ds_audit_log MODIFY COLUMN detail varchar(2048) DEFAULT NULL, MODIFY COLUMN model_name varchar(255) DEFAULT NULL;
+
+-- Optimistic lock for the TaskGroup useSize reconciliation.
+ALTER TABLE t_ds_task_group ADD COLUMN `version` int(11) NOT NULL DEFAULT '0' COMMENT 'optimistic lock version, bumped on every use size change';

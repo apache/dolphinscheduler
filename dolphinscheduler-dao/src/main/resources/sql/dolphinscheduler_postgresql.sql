@@ -1209,6 +1209,7 @@ CREATE TABLE t_ds_task_group (
    group_size  int NOT NULL ,
    project_code bigint DEFAULT '0' ,
    use_size    int DEFAULT '0' ,
+   version     int NOT NULL DEFAULT 0 ,
    user_id     int DEFAULT NULL ,
    status      int DEFAULT '1'  ,
    create_time timestamp DEFAULT NULL ,

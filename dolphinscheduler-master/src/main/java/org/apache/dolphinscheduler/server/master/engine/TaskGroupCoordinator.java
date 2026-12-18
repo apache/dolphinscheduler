@@ -143,14 +143,20 @@ public class TaskGroupCoordinator implements ITaskGroupCoordinator, AutoCloseabl
 
         for (TaskGroup taskGroup : taskGroups) {
             int actualUseSize = taskGroupQueueDao.countUsingTaskGroupQueueByGroupId(taskGroup.getId());
-            if (taskGroup.getUseSize() == actualUseSize) {
+            int recordedUseSize = taskGroup.getUseSize();
+            if (recordedUseSize == actualUseSize) {
                 continue;
             }
             log.warn("The TaskGroup: {} useSize is {}, but the actual use size is {}, will amend it",
                     taskGroup.getName(),
-                    taskGroup.getUseSize(), actualUseSize);
-            taskGroup.setUseSize(actualUseSize);
-            taskGroupDao.updateById(taskGroup);
+                    recordedUseSize, actualUseSize);
+            // Amend against the version the count was based on: a slot acquired or released between the
+            // count and this write bumps the version, and writing the stale count back would let the
+            // TaskGroup hand out more slots than group_size.
+            if (!taskGroupDao.amendTaskGroupUseSize(taskGroup.getId(), taskGroup.getVersion(), actualUseSize)) {
+                log.info("The TaskGroup: {} changed while amending {} -> {}, will amend it in the next round",
+                        taskGroup.getName(), recordedUseSize, actualUseSize);
+            }
         }
         log.info("Success amend TaskGroup useSize cost: {}/ms", taskGroupCoordinatorRoundTimeCost.getTime());
     }
