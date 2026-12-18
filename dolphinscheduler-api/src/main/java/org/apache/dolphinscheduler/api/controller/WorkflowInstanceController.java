@@ -36,7 +36,6 @@ import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 import org.apache.dolphinscheduler.plugin.task.api.utils.PropertySensitiveUtils;
 
 import org.apache.commons.lang3.StringUtils;
@@ -120,7 +119,6 @@ public class WorkflowInstanceController extends BaseController {
                                                                                  @RequestParam("pageSize") Integer pageSize) {
 
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
         PageInfo<WorkflowInstanceSummaryVO> pageInfo =
                 workflowInstanceService.queryWorkflowInstanceList(loginUser, projectCode, workflowDefinitionCode,
                         startTime, endTime, searchVal, executorName, stateType, host, pageNo,

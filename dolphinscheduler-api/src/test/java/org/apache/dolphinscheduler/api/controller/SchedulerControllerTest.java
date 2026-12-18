@@ -183,7 +183,7 @@ public class SchedulerControllerTest extends AbstractControllerTest {
         pageInfo.setTotal(31);
         pageInfo.setTotalList(Collections.singletonList(new ScheduleVO(schedule)));
         Mockito.when(schedulerService.querySchedule(isA(User.class), eq(123L), eq(40L),
-                eq("test////%"), eq(2), eq(30))).thenReturn(pageInfo);
+                eq("test%"), eq(2), eq(30))).thenReturn(pageInfo);
 
         mockMvc.perform(get("/projects/{projectCode}/schedules/", 123)
                 .header(SESSION_ID, sessionId)
