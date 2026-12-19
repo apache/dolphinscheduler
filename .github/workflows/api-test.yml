@@ -134,6 +134,10 @@ jobs:
             class: org.apache.dolphinscheduler.api.test.cases.LdapLoginAPITest
           - name: GrpcTaskAPITest
             class: org.apache.dolphinscheduler.api.test.cases.GrpcTaskAPITest
+          - name: DataSourceConnectionCheckDisabledAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.DataSourceConnectionCheckDisabledAPITest
+          - name: DataSourceConnectionCheckEnabledAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.DataSourceConnectionCheckEnabledAPITest
           - name: OidcLoginAPITest
             class: org.apache.dolphinscheduler.api.test.cases.OidcLoginAPITest
           - name: DependentTaskAPITest

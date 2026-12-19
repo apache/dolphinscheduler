@@ -101,7 +101,6 @@ public class AliyunServerlessSparkDataSourceProcessorTest {
         AliyunServerlessSparkConnectionParam connectionParam =
                 aliyunServerlessSparkDataSourceProcessor
                         .createConnectionParams(aliyunServerlessSparkDataSourceParamDTO);
-        Assertions.assertTrue(aliyunServerlessSparkDataSourceProcessor.checkDataSourceConnectivity(connectionParam));
         try (
                 MockedConstruction<AliyunServerlessSparkClientWrapper> AliyunServerlessSparkClientWrapper =
                         Mockito.mockConstruction(AliyunServerlessSparkClientWrapper.class, (mock, context) -> {
@@ -112,6 +111,18 @@ public class AliyunServerlessSparkDataSourceProcessorTest {
                         })) {
             Assertions
                     .assertTrue(aliyunServerlessSparkDataSourceProcessor.checkDataSourceConnectivity(connectionParam));
+        }
+        // the wrapper now performs a real authenticated request and its outcome decides the check result
+        try (
+                MockedConstruction<AliyunServerlessSparkClientWrapper> AliyunServerlessSparkClientWrapper =
+                        Mockito.mockConstruction(AliyunServerlessSparkClientWrapper.class, (mock, context) -> {
+                            Mockito.when(
+                                    mock.checkConnect(connectionParam.getAccessKeyId(),
+                                            connectionParam.getAccessKeySecret(), connectionParam.getRegionId()))
+                                    .thenReturn(false);
+                        })) {
+            Assertions.assertFalse(
+                    aliyunServerlessSparkDataSourceProcessor.checkDataSourceConnectivity(connectionParam));
         }
     }
 }
