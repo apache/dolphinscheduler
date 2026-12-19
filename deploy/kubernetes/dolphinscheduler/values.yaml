@@ -177,8 +177,10 @@ externalDatabase:
       truststoreKey: "truststore.jks"
       # -- JDBC truststore type, `JKS` or `PKCS12`
       truststoreType: "JKS"
-      # -- Truststore password
+      # -- Truststore password for the chart-managed Secret. The chart URL-encodes it in the Secret
       truststorePassword: ""
+      # -- Secret key holding the URL-encoded MySQL truststore password
+      truststorePasswordKey: "truststore-password"
       # -- JDBC `sslMode` parameter. `VERIFY_IDENTITY` verifies the CA and server hostname
       sslMode: "VERIFY_IDENTITY"
       # -- Base64 truststore content for the chart-managed Secret

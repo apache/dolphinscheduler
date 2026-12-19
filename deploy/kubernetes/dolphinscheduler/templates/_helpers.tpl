@@ -186,6 +186,13 @@ Create a database environment variables.
   {{- else }}
   value: {{ .Values.externalDatabase.driverClassName | quote }}
   {{- end }}
+{{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) (eq .Values.externalDatabase.type "mysql") .Values.externalDatabase.ssl.enabled }}
+- name: MYSQL_TRUSTSTORE_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "dolphinscheduler.database.ssl.secretName" . }}
+      key: {{ .Values.externalDatabase.ssl.mysql.truststorePasswordKey }}
+{{- end }}
 {{- end -}}
 
 {{/*
@@ -198,11 +205,7 @@ Create the additional JDBC URL parameters for an external database TLS connectio
 {{- printf "&sslmode=%s&sslrootcert=/opt/dolphinscheduler/db-ssl/%s" $ssl.sslmode $ssl.caCertKey -}}
 {{- else if eq .Values.externalDatabase.type "mysql" -}}
 {{- $ssl := .Values.externalDatabase.ssl.mysql -}}
-{{- $params := printf "&sslMode=%s&trustCertificateKeyStoreUrl=file:/opt/dolphinscheduler/db-ssl/%s&trustCertificateKeyStoreType=%s" $ssl.sslMode $ssl.truststoreKey $ssl.truststoreType -}}
-{{- if $ssl.truststorePassword -}}
-{{- $params = printf "%s&trustCertificateKeyStorePassword=%s" $params ($ssl.truststorePassword | urlquery) -}}
-{{- end -}}
-{{- $params -}}
+{{- printf "&sslMode=%s&trustCertificateKeyStoreUrl=file:/opt/dolphinscheduler/db-ssl/%s&trustCertificateKeyStoreType=%s&trustCertificateKeyStorePassword=${MYSQL_TRUSTSTORE_PASSWORD}" $ssl.sslMode $ssl.truststoreKey $ssl.truststoreType -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

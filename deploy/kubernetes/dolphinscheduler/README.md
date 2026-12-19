@@ -59,11 +59,13 @@ The paths above match the API and Worker server classpaths. Check the configurat
 
 Set `externalDatabase.ssl.enabled=true` to connect to an external PostgreSQL or MySQL database over TLS. The chart mounts the TLS files at `/opt/dolphinscheduler/db-ssl` in the API, Master, Worker, Alert and schema initializer pods.
 
-Set `externalDatabase.ssl.existingSecret` to use an existing Secret in the release namespace. Leave it empty to let the chart create `<release-name>-externaldb-ssl` from the inline values under `externalDatabase.ssl`.
+Set `externalDatabase.ssl.existingSecret` to use an existing Secret in the release namespace. Leave it empty to let the chart create `<release-name>-externaldb-ssl` from the inline values under `externalDatabase.ssl`. When the chart creates the Secret, the TLS material for the selected database type is required: `externalDatabase.ssl.postgresql.caCertContent` for PostgreSQL or `externalDatabase.ssl.mysql.truststoreBase64Content` for MySQL.
 
 For PostgreSQL, put a PEM CA certificate in the Secret (`ca.crt` by default). The JDBC URL appends `sslmode` (default `verify-full`) and `sslrootcert`:
 
 ```yaml
+postgresql:
+  enabled: false
 externalDatabase:
   enabled: true
   type: postgresql
@@ -78,11 +80,11 @@ hostAliases:
       - db.internal.example.com
 ```
 
-For MySQL, put a JKS or PKCS12 truststore in the Secret and set `truststoreKey`, `truststoreType` and `truststorePassword`. The JDBC URL appends `sslMode` (default `VERIFY_IDENTITY`), `trustCertificateKeyStoreUrl` and `trustCertificateKeyStoreType`. The chart-managed Secret accepts a base64 truststore in `externalDatabase.ssl.mysql.truststoreBase64Content`.
+For MySQL, put a JKS or PKCS12 truststore in the Secret and set `truststoreKey`, `truststoreType` and `truststorePasswordKey`. The JDBC URL appends `sslMode` (default `VERIFY_IDENTITY`), `trustCertificateKeyStoreUrl` and `trustCertificateKeyStoreType`. The truststore password is not rendered into pod specifications: it is read from the Secret key `truststorePasswordKey` and injected into `SPRING_DATASOURCE_URL` through `${MYSQL_TRUSTSTORE_PASSWORD}`. The value must be URL-encoded. The chart-managed Secret accepts a base64 truststore in `externalDatabase.ssl.mysql.truststoreBase64Content` and URL-encodes `externalDatabase.ssl.mysql.truststorePassword` into `truststorePasswordKey`.
 
 `hostAliases` is added to every pod that connects to the database. It can map an internal database FQDN to an IP when that hostname is used in the server certificate.
 
-When Worker KEDA autoscaling is enabled for external PostgreSQL, the scaler uses the same `sslmode`. The KEDA operator needs its own trust configuration for the CA.
+When Worker KEDA autoscaling is enabled for external PostgreSQL, the scaler uses the same `sslmode`. The KEDA operator needs its own trust configuration for the CA. Worker KEDA autoscaling is not supported with external MySQL TLS because the KEDA MySQL scaler does not support the chart's JKS/PKCS12 truststore configuration; the chart rejects this combination.
 
 ## Values
 
@@ -255,14 +257,15 @@ When Worker KEDA autoscaling is enabled for external PostgreSQL, the scaler uses
 | externalDatabase.params | string | `"characterEncoding=utf8"` | The params of external database |
 | externalDatabase.password | string | `"root"` | The password of external database |
 | externalDatabase.port | string | `"5432"` | The port of external database |
-| externalDatabase.ssl | object | `{"enabled":false,"existingSecret":"","mysql":{"sslMode":"VERIFY_IDENTITY","truststoreBase64Content":"","truststoreKey":"truststore.jks","truststorePassword":"","truststoreType":"JKS"},"postgresql":{"caCertContent":"","caCertKey":"ca.crt","sslmode":"verify-full"}}` | TLS settings for external database connections |
+| externalDatabase.ssl | object | `{"enabled":false,"existingSecret":"","mysql":{"sslMode":"VERIFY_IDENTITY","truststoreBase64Content":"","truststoreKey":"truststore.jks","truststorePassword":"","truststorePasswordKey":"truststore-password","truststoreType":"JKS"},"postgresql":{"caCertContent":"","caCertKey":"ca.crt","sslmode":"verify-full"}}` | TLS settings for external database connections |
 | externalDatabase.ssl.enabled | bool | `false` | Enable TLS for the external database connection |
 | externalDatabase.ssl.existingSecret | string | `""` | Existing Secret with TLS files. If empty, the chart creates `<fullname>-externaldb-ssl` from the values below. |
-| externalDatabase.ssl.mysql | object | `{"sslMode":"VERIFY_IDENTITY","truststoreBase64Content":"","truststoreKey":"truststore.jks","truststorePassword":"","truststoreType":"JKS"}` | MySQL TLS settings, used when `externalDatabase.type` is `mysql` |
+| externalDatabase.ssl.mysql | object | `{"sslMode":"VERIFY_IDENTITY","truststoreBase64Content":"","truststoreKey":"truststore.jks","truststorePassword":"","truststorePasswordKey":"truststore-password","truststoreType":"JKS"}` | MySQL TLS settings, used when `externalDatabase.type` is `mysql` |
 | externalDatabase.ssl.mysql.sslMode | string | `"VERIFY_IDENTITY"` | JDBC `sslMode` parameter. `VERIFY_IDENTITY` verifies the CA and server hostname |
 | externalDatabase.ssl.mysql.truststoreBase64Content | string | `""` | Base64 truststore content for the chart-managed Secret |
 | externalDatabase.ssl.mysql.truststoreKey | string | `"truststore.jks"` | Secret key for the JKS or PKCS12 truststore |
-| externalDatabase.ssl.mysql.truststorePassword | string | `""` | Truststore password |
+| externalDatabase.ssl.mysql.truststorePassword | string | `""` | Truststore password for the chart-managed Secret. The chart URL-encodes it in the Secret |
+| externalDatabase.ssl.mysql.truststorePasswordKey | string | `"truststore-password"` | Secret key holding the URL-encoded MySQL truststore password |
 | externalDatabase.ssl.mysql.truststoreType | string | `"JKS"` | JDBC truststore type, `JKS` or `PKCS12` |
 | externalDatabase.ssl.postgresql | object | `{"caCertContent":"","caCertKey":"ca.crt","sslmode":"verify-full"}` | PostgreSQL TLS settings, used when `externalDatabase.type` is `postgresql` |
 | externalDatabase.ssl.postgresql.caCertContent | string | `""` | PEM CA certificate content for the chart-managed Secret |

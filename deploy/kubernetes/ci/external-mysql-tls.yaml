@@ -26,5 +26,5 @@ externalDatabase:
   ssl:
     enabled: true
     mysql:
-      truststorePassword: "changeit"
+      truststorePassword: "s3cr3t&pass"
       truststoreBase64Content: "dGVzdA=="
