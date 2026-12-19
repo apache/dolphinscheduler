@@ -66,18 +66,15 @@ public class JdbcRegistryLockManager implements IJdbcRegistryLockManager {
                     .build();
             try {
                 jdbcRegistryLockRepository.insert(jdbcRegistryLock);
-                if (jdbcRegistryLock != null) {
-                    jdbcRegistryLockHolderMap.put(lockKey, LockEntry.builder()
-                            .lockKey(lockKey)
-                            .lockOwner(lockOwner)
-                            .jdbcRegistryLock(jdbcRegistryLock)
-                            .build());
-                    return;
-                }
+                jdbcRegistryLockHolderMap.put(lockKey, LockEntry.builder()
+                        .lockKey(lockKey)
+                        .lockOwner(lockOwner)
+                        .jdbcRegistryLock(jdbcRegistryLock)
+                        .build());
                 log.debug("{} acquire the lock {} success", lockOwner, lockKey);
+                return;
             } catch (DuplicateKeyException duplicateKeyException) {
                 // The lock is already exist, wait it release.
-                continue;
             }
             log.debug("{} acquire the lock {} failed try again", lockOwner, lockKey);
             // acquire failed, wait and try again
@@ -110,22 +107,24 @@ public class JdbcRegistryLockManager implements IJdbcRegistryLockManager {
                     .build();
             try {
                 jdbcRegistryLockRepository.insert(jdbcRegistryLock);
-                if (jdbcRegistryLock != null) {
-                    jdbcRegistryLockHolderMap.put(lockKey, LockEntry.builder()
-                            .lockKey(lockKey)
-                            .lockOwner(lockOwner)
-                            .jdbcRegistryLock(jdbcRegistryLock)
-                            .build());
-                    return true;
-                }
+                jdbcRegistryLockHolderMap.put(lockKey, LockEntry.builder()
+                        .lockKey(lockKey)
+                        .lockOwner(lockOwner)
+                        .jdbcRegistryLock(jdbcRegistryLock)
+                        .build());
                 log.debug("{} acquire the lock {} success", lockOwner, lockKey);
+                return true;
             } catch (DuplicateKeyException duplicateKeyException) {
                 // The lock is already exist, wait it release.
-                continue;
             }
             log.debug("{} acquire the lock {} failed try again", lockOwner, lockKey);
-            // acquire failed, wait and try again
-            ThreadUtils.sleep(jdbcRegistryProperties.getHeartbeatRefreshInterval().toMillis());
+            // acquire failed, wait (never beyond the timeout) and try again
+            long remainingMillis = timeout - (System.currentTimeMillis() - start);
+            if (remainingMillis <= 0) {
+                break;
+            }
+            ThreadUtils.sleep(
+                    Math.min(jdbcRegistryProperties.getHeartbeatRefreshInterval().toMillis(), remainingMillis));
         }
         return false;
     }
