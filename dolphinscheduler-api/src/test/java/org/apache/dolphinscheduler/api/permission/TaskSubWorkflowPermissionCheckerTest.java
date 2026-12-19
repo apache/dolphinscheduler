@@ -724,6 +724,11 @@ public class TaskSubWorkflowPermissionCheckerTest {
                 .thenReturn(Collections.singletonList(first));
         Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(44L)))
                 .thenReturn(Collections.singletonList(shared));
+        Mockito.lenient()
+                .when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(ANOTHER_SUB_WORKFLOW_CODE, 0))
+                .thenReturn(Collections.singletonList(new TaskDefinitionLog(getSubWorkflowTaskDefinition(44L))));
+        Mockito.lenient().when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(44L, 0))
+                .thenReturn(Collections.emptyList());
         Mockito.lenient().doNothing().when(projectService)
                 .checkProjectPermission(loginUser, 100L, ProjectPermission.EXECUTE);
         Mockito.doThrow(new ServiceException(Status.USER_NO_WRITE_PROJECT_PERM)).when(projectService)
