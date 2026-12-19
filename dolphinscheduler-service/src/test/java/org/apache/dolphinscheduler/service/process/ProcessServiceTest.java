@@ -129,6 +129,23 @@ public class ProcessServiceTest {
     }
 
     @Test
+    public void testFindAllSubWorkflowDefinitionCodeTerminatesOnCycle() {
+        TaskDefinition first = new TaskDefinition();
+        first.setTaskParams("{\"workflowDefinitionCode\":2}");
+        TaskDefinition second = new TaskDefinition();
+        second.setTaskParams("{\"workflowDefinitionCode\":1}");
+        when(taskDefinitionDao.getTaskDefinitionListByDefinition(1L)).thenReturn(Collections.singletonList(first));
+        when(taskDefinitionDao.getTaskDefinitionListByDefinition(2L)).thenReturn(Collections.singletonList(second));
+
+        Assertions.assertEquals(Collections.singletonList(2L),
+                processService.findAllSubWorkflowDefinitionCode(1L));
+
+        Mockito.verify(taskDefinitionDao).getTaskDefinitionListByDefinition(1L);
+        Mockito.verify(taskDefinitionDao).getTaskDefinitionListByDefinition(2L);
+        Mockito.verifyNoMoreInteractions(taskDefinitionDao);
+    }
+
+    @Test
     public void testSwitchVersion() {
         WorkflowDefinition workflowDefinition = new WorkflowDefinition();
         workflowDefinition.setCode(1L);

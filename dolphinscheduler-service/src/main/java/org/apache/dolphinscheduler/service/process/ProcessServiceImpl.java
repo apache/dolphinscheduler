@@ -74,7 +74,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -215,23 +214,33 @@ public class ProcessServiceImpl implements ProcessService {
      */
     @Override
     public List<Long> findAllSubWorkflowDefinitionCode(long parentCode) {
+        List<Long> subWorkflowDefinitionCodes = new ArrayList<>();
+        Set<Long> visitedWorkflowCodes = new HashSet<>();
+        visitedWorkflowCodes.add(parentCode);
+        collectSubWorkflowDefinitionCodes(parentCode, subWorkflowDefinitionCodes, visitedWorkflowCodes);
+        return subWorkflowDefinitionCodes;
+    }
+
+    private void collectSubWorkflowDefinitionCodes(long parentCode,
+                                                   List<Long> subWorkflowDefinitionCodes,
+                                                   Set<Long> visitedWorkflowCodes) {
         List<TaskDefinition> taskNodeList = taskDefinitionDao.getTaskDefinitionListByDefinition(parentCode);
         if (CollectionUtils.isEmpty(taskNodeList)) {
-            return Collections.emptyList();
+            return;
         }
-        List<Long> subWorkflowDefinitionCodes = new ArrayList<>();
-
         for (TaskDefinition taskNode : taskNodeList) {
             String parameter = taskNode.getTaskParams();
             ObjectNode parameterJson = JSONUtils.parseObject(parameter);
             if (parameterJson.get(CMD_PARAM_SUB_WORKFLOW_DEFINITION_CODE) != null) {
                 SubWorkflowParameters subProcessParam = JSONUtils.parseObject(parameter, SubWorkflowParameters.class);
                 long subWorkflowDefinitionCode = subProcessParam.getWorkflowDefinitionCode();
-                subWorkflowDefinitionCodes.add(subWorkflowDefinitionCode);
-                subWorkflowDefinitionCodes.addAll(findAllSubWorkflowDefinitionCode(subWorkflowDefinitionCode));
+                if (visitedWorkflowCodes.add(subWorkflowDefinitionCode)) {
+                    subWorkflowDefinitionCodes.add(subWorkflowDefinitionCode);
+                    collectSubWorkflowDefinitionCodes(subWorkflowDefinitionCode, subWorkflowDefinitionCodes,
+                            visitedWorkflowCodes);
+                }
             }
         }
-        return subWorkflowDefinitionCodes;
     }
 
     /**
