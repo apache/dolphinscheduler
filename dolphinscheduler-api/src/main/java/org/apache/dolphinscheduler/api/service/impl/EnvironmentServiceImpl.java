@@ -27,7 +27,6 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.EnvironmentService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
@@ -165,9 +164,8 @@ public class EnvironmentServiceImpl extends BaseServiceImpl implements Environme
      * @return environment list page
      */
     @Override
-    public Result queryEnvironmentListPaging(User loginUser, Integer pageNo, Integer pageSize, String searchVal) {
-        Result<Object> result = new Result();
-
+    public PageInfo<EnvironmentDto> queryEnvironmentListPaging(User loginUser, Integer pageNo, Integer pageSize,
+                                                               String searchVal) {
         Page<Environment> page = new Page<>(pageNo, pageSize);
         PageInfo<EnvironmentDto> pageInfo = new PageInfo<>(pageNo, pageSize);
         IPage<Environment> environmentIPage;
@@ -177,9 +175,7 @@ public class EnvironmentServiceImpl extends BaseServiceImpl implements Environme
             Set<Integer> ids = resourcePermissionCheckService
                     .userOwnedResourceIdsAcquisition(AuthorizationType.ENVIRONMENT, loginUser.getId(), log);
             if (ids.isEmpty()) {
-                result.setData(pageInfo);
-                putMsg(result, Status.SUCCESS);
-                return result;
+                return pageInfo;
             }
             environmentIPage = environmentMapper.queryEnvironmentListPagingByIds(page, new ArrayList<>(ids), searchVal);
         }
@@ -204,9 +200,7 @@ public class EnvironmentServiceImpl extends BaseServiceImpl implements Environme
             pageInfo.setTotalList(new ArrayList<>());
         }
 
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     /**

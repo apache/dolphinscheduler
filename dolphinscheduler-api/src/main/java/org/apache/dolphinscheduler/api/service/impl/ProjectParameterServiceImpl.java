@@ -222,10 +222,10 @@ public class ProjectParameterServiceImpl extends BaseServiceImpl implements Proj
     }
 
     @Override
-    public Result queryProjectParameterListPaging(User loginUser, long projectCode, Integer pageSize, Integer pageNo,
-                                                  String searchVal, String projectParameterDataType) {
-        Result result = new Result();
-
+    public PageInfo<ProjectParameter> queryProjectParameterListPaging(User loginUser, long projectCode,
+                                                                      Integer pageSize, Integer pageNo,
+                                                                      String searchVal,
+                                                                      String projectParameterDataType) {
         Project project = projectDao.queryByCode(projectCode);
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
@@ -240,27 +240,19 @@ public class ProjectParameterServiceImpl extends BaseServiceImpl implements Proj
 
         pageInfo.setTotal((int) iPage.getTotal());
         pageInfo.setTotalList(projectParameterList);
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     @Override
-    public Result queryProjectParameterByCode(User loginUser, long projectCode, long code) {
-        Result result = new Result();
-
+    public ProjectParameter queryProjectParameterByCode(User loginUser, long projectCode, long code) {
         Project project = projectDao.queryByCode(projectCode);
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
         ProjectParameter projectParameter = projectParameterMapper.queryByCode(code);
         if (projectParameter == null || projectCode != projectParameter.getProjectCode()) {
-            log.error("Project parameter does not exist, code:{}.", code);
-            putMsg(result, Status.PROJECT_PARAMETER_NOT_EXISTS, String.valueOf(code));
-            return result;
+            throw new ServiceException(Status.PROJECT_PARAMETER_NOT_EXISTS, String.valueOf(code));
         }
 
-        result.setData(projectParameter);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return projectParameter;
     }
 }

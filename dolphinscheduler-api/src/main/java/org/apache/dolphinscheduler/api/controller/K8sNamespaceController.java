@@ -27,11 +27,11 @@ import org.apache.dolphinscheduler.api.audit.OperatorLog;
 import org.apache.dolphinscheduler.api.audit.enums.AuditType;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.service.K8sNamespaceService;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.K8sNamespace;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.util.List;
 
@@ -77,14 +77,13 @@ public class K8sNamespaceController extends BaseController {
     @GetMapping()
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_K8S_NAMESPACE_LIST_PAGING_ERROR)
-    public Result queryNamespaceListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                           @RequestParam(value = "searchVal", required = false) String searchVal,
-                                           @RequestParam("pageSize") Integer pageSize,
-                                           @RequestParam("pageNo") Integer pageNo) {
+    public Result<PageInfo<K8sNamespace>> queryNamespaceListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                   @RequestParam(value = "searchVal", required = false) String searchVal,
+                                                                   @RequestParam("pageSize") Integer pageSize,
+                                                                   @RequestParam("pageNo") Integer pageNo) {
 
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
-        return k8sNamespaceService.queryListPaging(loginUser, searchVal, pageNo, pageSize);
+        return Result.success(k8sNamespaceService.queryListPaging(loginUser, searchVal, pageNo, pageSize));
     }
 
     /**
@@ -112,12 +111,12 @@ public class K8sNamespaceController extends BaseController {
     }
 
     /**
-     * verify namespace and k8s,one k8s namespace is unique
+     * Verify that the namespace is available in the cluster.
      *
      * @param loginUser   login user
      * @param namespace   namespace
      * @param clusterCode cluster code
-     * @return true if the k8s and namespace not exists, otherwise return false
+     * @return success when the namespace is available
      */
     @Operation(summary = "verifyNamespaceK8s", description = "VERIFY_NAMESPACE_K8S_NOTES")
     @Parameters({
@@ -127,11 +126,12 @@ public class K8sNamespaceController extends BaseController {
     @PostMapping(value = "/verify")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(VERIFY_K8S_NAMESPACE_ERROR)
-    public Result verifyNamespace(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                  @RequestParam(value = "namespace") String namespace,
-                                  @RequestParam(value = "clusterCode") Long clusterCode) {
+    public Result<Void> verifyNamespace(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                        @RequestParam(value = "namespace") String namespace,
+                                        @RequestParam(value = "clusterCode") Long clusterCode) {
 
-        return k8sNamespaceService.verifyNamespaceK8s(loginUser, namespace, clusterCode);
+        k8sNamespaceService.verifyNamespaceK8s(loginUser, namespace, clusterCode);
+        return Result.success();
     }
 
     /**

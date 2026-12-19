@@ -218,6 +218,17 @@ public class ProjectMapperTest extends BaseDaoTest {
     }
 
     @Test
+    public void testSearchTreatsLikeWildcardsAsLiteralCharacters() {
+        Project expected = insertVisibleProject("prefix-a!b_c%d-suffix", 102);
+        insertVisibleProject("prefix-a!bXc%d-suffix", 102);
+        insertVisibleProject("prefix-a!b_c123d-suffix", 102);
+
+        IPage<Project> page = projectMapper.queryVisibleProjectListPaging(new Page<>(1, 10), 101, true, "a!b_c%d");
+        Assertions.assertEquals(1, page.getTotal());
+        Assertions.assertEquals(expected.getId(), page.getRecords().get(0).getId());
+    }
+
+    @Test
     public void testAdminCanQueryAllProjectsWithoutMembership() {
         insertVisibleProject("admin-visible-a", 102);
         insertVisibleProject("admin-visible-b", 103);
