@@ -19,21 +19,20 @@ package org.apache.dolphinscheduler.api.service;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertDoesNotThrow;
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ALERT_GROUP_CREATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ALERT_GROUP_DELETE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ALERT_GROUP_UPDATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ALERT_GROUP_VIEW;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
 import org.apache.dolphinscheduler.api.service.impl.AlertGroupServiceImpl;
-import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.AlertGroup;
@@ -55,8 +54,6 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -65,8 +62,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 @ExtendWith(MockitoExtension.class)
 public class AlertGroupServiceTest {
 
-    private static final Logger baseServiceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
-    private static final Logger alertGroupServiceLogger = LoggerFactory.getLogger(AlertGroupServiceImpl.class);
     private String tooLongDescription =
             "this is a toooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
                     +
@@ -81,6 +76,9 @@ public class AlertGroupServiceTest {
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     @Mock
+    private ProjectAuthorizationService projectAuthorizationService;
+
+    @Mock
     private AlertGroupDao alertGroupDao;
 
     private String groupName = "AlertGroupServiceTest";
@@ -93,11 +91,34 @@ public class AlertGroupServiceTest {
         User user = getLoginUser();
         when(alertGroupDao.queryAllGroupList()).thenReturn(getList());
         Assertions.assertEquals(1, alertGroupService.queryAllAlertGroup(user).size());
+        Assertions.assertEquals(1, alertGroupService.queryAllAlertGroup(user, null).size());
         user.setUserType(UserType.GENERAL_USER);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
                 () -> alertGroupService.queryAllAlertGroup(user));
-        Mockito.verifyNoInteractions(resourcePermissionCheckService);
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> alertGroupService.queryAllAlertGroup(user, null));
+        verifyNoInteractions(resourcePermissionCheckService);
+    }
 
+    @Test
+    public void testQueryAlertGroupByProject() {
+        User user = new User();
+        user.setId(2);
+        user.setUserType(UserType.GENERAL_USER);
+        long projectCode = 100L;
+
+        when(alertGroupDao.queryByProject(projectCode)).thenReturn(getList());
+        Assertions.assertEquals(1, alertGroupService.queryAllAlertGroup(user, projectCode).size());
+        verify(projectAuthorizationService).requirePermission(user, projectCode, ProjectPermission.VIEW);
+
+        when(alertGroupDao.queryByProject(projectCode)).thenReturn(Collections.emptyList());
+        Assertions.assertTrue(alertGroupService.queryAllAlertGroup(user, projectCode).isEmpty());
+
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PERM))
+                .when(projectAuthorizationService).requirePermission(user, 200L, ProjectPermission.VIEW);
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> alertGroupService.queryAllAlertGroup(user, 200L));
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
@@ -106,20 +127,11 @@ public class AlertGroupServiceTest {
         user.setId(2);
         user.setUserType(UserType.GENERAL_USER);
 
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_GROUP, 2, ALERT_GROUP_VIEW,
-                baseServiceLogger))
-                        .thenReturn(false);
-
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
                 () -> alertGroupService.queryAlertGroupById(user, 1));
 
         user.setId(1);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_GROUP, 1, ALERT_GROUP_VIEW,
-                baseServiceLogger))
-                        .thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP, new Object[]{999}, 1,
-                baseServiceLogger))
-                        .thenReturn(true);
+        user.setUserType(UserType.ADMIN_USER);
         when(alertGroupDao.queryById(999)).thenReturn(null);
 
         assertThrowsServiceException(Status.ALERT_GROUP_NOT_EXIST,
@@ -127,6 +139,7 @@ public class AlertGroupServiceTest {
 
         when(alertGroupDao.queryById(999)).thenReturn(getEntity());
         assertDoesNotThrow(() -> alertGroupService.queryAlertGroupById(user, 999));
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
@@ -136,30 +149,19 @@ public class AlertGroupServiceTest {
         page.setRecords(getList());
         when(alertGroupDao.queryAlertGroupPage(any(Page.class), eq(groupName))).thenReturn(page);
         User user = new User();
-        // no operate
+        // non-admin denied
         user.setUserType(UserType.GENERAL_USER);
         user.setId(88);
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> alertGroupService.listPaging(user, groupName, 1, 10));
 
-        PageInfo<AlertGroup> alertGroupPageInfo = alertGroupService.listPaging(user, groupName, 1, 10);
-        assertNotNull(alertGroupPageInfo);
-        // success
+        // admin allowed
         user.setUserType(UserType.ADMIN_USER);
         user.setId(0);
-        alertGroupPageInfo = alertGroupService.listPaging(user, groupName, 1, 10);
+        PageInfo<AlertGroup> alertGroupPageInfo = alertGroupService.listPaging(user, groupName, 1, 10);
+        assertNotNull(alertGroupPageInfo);
         Assertions.assertTrue(CollectionUtils.isNotEmpty(alertGroupPageInfo.getTotalList()));
-
-        user.setUserType(UserType.GENERAL_USER);
-        user.setId(99);
-        page.setTotal(1);
-        page.setRecords(Collections.singletonList(getEntity()));
-
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.ALERT_GROUP, user.getId(),
-                alertGroupServiceLogger))
-                        .thenReturn(Collections.singleton(1));
-        when(alertGroupDao.queryAlertGroupPageByIds(any(Page.class), any(List.class), eq(groupName)))
-                .thenReturn(page);
-
-        alertGroupService.listPaging(user, groupName, 1, 10).getTotal();
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
@@ -176,11 +178,6 @@ public class AlertGroupServiceTest {
         user.setUserType(UserType.ADMIN_USER);
         user.setId(0);
         // success
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_GROUP, user.getId(),
-                ALERT_GROUP_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP, null, user.getId(),
-                baseServiceLogger)).thenReturn(true);
-
         assertThrowsServiceException(Status.DESCRIPTION_TOO_LONG_ERROR,
                 () -> alertGroupService.createAlertGroup(user, groupName, tooLongDescription, null));
         AlertGroup alertGroup = alertGroupService.createAlertGroup(user, groupName, groupName, null);
@@ -193,6 +190,7 @@ public class AlertGroupServiceTest {
         when(alertGroupDao.insert(any(AlertGroup.class))).thenThrow(DuplicateKeyException.class);
         assertThrowsServiceException(Status.ALERT_GROUP_EXIST,
                 () -> alertGroupService.createAlertGroup(user, groupName, groupName, null));
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
@@ -202,12 +200,9 @@ public class AlertGroupServiceTest {
         User user = new User();
         user.setUserType(UserType.ADMIN_USER);
         user.setId(0);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_GROUP, user.getId(),
-                ALERT_GROUP_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP, null, user.getId(),
-                baseServiceLogger)).thenReturn(true);
         assertThrowsServiceException(Status.ALERT_GROUP_EXIST,
                 () -> alertGroupService.createAlertGroup(user, groupName, groupName, null));
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
@@ -222,10 +217,6 @@ public class AlertGroupServiceTest {
 
         // not exist
         user.setUserType(UserType.ADMIN_USER);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_GROUP, user.getId(),
-                ALERT_GROUP_UPDATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP, new Object[]{1}, 0,
-                baseServiceLogger)).thenReturn(true);
         assertThrowsServiceException(Status.ALERT_GROUP_NOT_EXIST,
                 () -> alertGroupService.updateAlertGroupById(user, 1, groupName, groupName, null));
 
@@ -233,10 +224,9 @@ public class AlertGroupServiceTest {
                 () -> alertGroupService.updateAlertGroupById(user, 1, groupName, tooLongDescription, null));
 
         // success
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP, new Object[]{2},
-                user.getId(), baseServiceLogger)).thenReturn(true);
         when(alertGroupDao.queryById(2)).thenReturn(getEntity());
         assertDoesNotThrow(() -> alertGroupService.updateAlertGroupById(user, 2, groupName, groupName, null));
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
@@ -244,15 +234,12 @@ public class AlertGroupServiceTest {
         User user = new User();
         user.setId(0);
         user.setUserType(UserType.ADMIN_USER);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_GROUP,
-                user.getId(), ALERT_GROUP_UPDATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP,
-                new Object[]{2}, user.getId(), baseServiceLogger)).thenReturn(true);
         when(alertGroupDao.queryById(2)).thenReturn(getEntity());
         when(alertGroupDao.updateById(Mockito.any()))
                 .thenThrow(new DuplicateKeyException("group name exist"));
         assertThrowsServiceException(Status.ALERT_GROUP_EXIST,
                 () -> alertGroupService.updateAlertGroupById(user, 2, groupName, groupName, null));
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
@@ -261,36 +248,33 @@ public class AlertGroupServiceTest {
         user.setId(0);
         // no operate
         user.setUserType(UserType.GENERAL_USER);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_GROUP, user.getId(),
-                ALERT_GROUP_DELETE, baseServiceLogger)).thenReturn(true);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
                 () -> alertGroupService.deleteAlertGroupById(user, 1));
 
         // not exist
         user.setUserType(UserType.ADMIN_USER);
         user.setId(0);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_GROUP,
-                user.getId(), ALERT_GROUP_DELETE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP,
-                new Object[]{2}, 0, baseServiceLogger)).thenReturn(true);
         assertThrowsServiceException(Status.ALERT_GROUP_NOT_EXIST,
                 () -> alertGroupService.deleteAlertGroupById(user, 2));
 
         // not allowed
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP, new Object[]{1}, 0,
-                baseServiceLogger)).thenReturn(true);
         assertThrowsServiceException(Status.NOT_ALLOW_TO_DELETE_DEFAULT_ALARM_GROUP,
                 () -> alertGroupService.deleteAlertGroupById(user, 1));
         // success
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_GROUP, new Object[]{4}, 0,
-                baseServiceLogger)).thenReturn(true);
         when(alertGroupDao.queryById(4)).thenReturn(getEntity());
         assertDoesNotThrow(() -> alertGroupService.deleteAlertGroupById(user, 4));
         Mockito.verify(resourceAuthorizationDao).revokeByResource(ProjectResourceType.ALERT_GROUP, "4");
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
     public void testVerifyGroupName() {
+        User generalUser = new User();
+        generalUser.setId(2);
+        generalUser.setUserType(UserType.GENERAL_USER);
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> alertGroupService.existGroupName(generalUser, groupName));
+
         // group name not exist
         boolean result = alertGroupService.existGroupName(getLoginUser(), groupName);
         Assertions.assertFalse(result);
@@ -299,6 +283,7 @@ public class AlertGroupServiceTest {
         // group name exist
         result = alertGroupService.existGroupName(getLoginUser(), groupName);
         Assertions.assertTrue(result);
+        verifyNoInteractions(resourcePermissionCheckService);
     }
 
     /**
