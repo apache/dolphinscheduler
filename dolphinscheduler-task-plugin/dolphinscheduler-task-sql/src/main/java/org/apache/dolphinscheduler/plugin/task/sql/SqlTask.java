@@ -31,7 +31,6 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskCallBack;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
-import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.enums.SqlType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskTimeoutStrategy;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
@@ -238,19 +237,13 @@ public class SqlTask extends AbstractTask {
             // pre execute
             executeUpdate(connection, preStatementsBinds, "pre");
 
-            // main execute
-            String result = null;
-            // decide whether to executeQuery or executeUpdate based on sqlType
             if (sqlParameters.getSqlType() == SqlType.QUERY.ordinal()) {
-                // query statements need to be convert to JsonArray and inserted into Alert to send
-                result = executeQuery(connection, mainStatementsBinds.get(0), "main");
+                String result = executeQuery(connection, mainStatementsBinds.get(0), "main");
+                sqlParameters.dealOutParam(result);
             } else if (sqlParameters.getSqlType() == SqlType.NON_QUERY.ordinal()) {
-                // non query statement
-                String updateResult = executeUpdate(connection, mainStatementsBinds, "main");
-                result = setNonQuerySqlReturn(updateResult, sqlParameters.getLocalParams());
+                String updateCount = executeUpdate(connection, mainStatementsBinds, "main");
+                sqlParameters.dealNonQueryOutParam(updateCount);
             }
-            // deal out params
-            sqlParameters.dealOutParam(result);
 
             // post execute
             executeUpdate(connection, postStatementsBinds, "post");
@@ -263,21 +256,6 @@ public class SqlTask extends AbstractTask {
         }
     }
 
-    private String setNonQuerySqlReturn(String updateResult, List<Property> properties) {
-        String result = null;
-        for (Property info : properties) {
-            if (Direct.OUT == info.getDirect()) {
-                List<Map<String, String>> updateRL = new ArrayList<>();
-                Map<String, String> updateRM = new HashMap<>();
-                updateRM.put(info.getProp(), updateResult);
-                updateRL.add(updateRM);
-                result = JSONUtils.toJsonString(updateRL);
-                break;
-            }
-        }
-        return result;
-    }
-
     /**
      * result process
      *
@@ -286,10 +264,11 @@ public class SqlTask extends AbstractTask {
      */
     private String resultProcess(ResultSet resultSet) throws Exception {
         ArrayNode resultJSONArray = JSONUtils.createArrayNode();
+        String[] columnLabels = null;
         if (resultSet != null) {
             ResultSetMetaData md = resultSet.getMetaData();
             int num = md.getColumnCount();
-            String[] columnLabels = new String[num];
+            columnLabels = new String[num];
 
             // Check for duplicates in column definitions (across all columns)
             Set<String> uniqueLabels = new HashSet<>(num);
@@ -319,14 +298,19 @@ public class SqlTask extends AbstractTask {
                     resultJSONArray.size());
         }
 
-        String result;
+        String result = JSONUtils.toJsonString(resultJSONArray);
         ArrayNode alertArray = resultJSONArray;
         if (resultJSONArray.isEmpty()) {
-            ArrayNode emptyRow = generateEmptyRow(resultSet);
-            result = JSONUtils.toJsonString(emptyRow);
-            alertArray = emptyRow;
-        } else {
-            result = JSONUtils.toJsonString(resultJSONArray);
+            // validate the OUT parameter names while the schema is still available: a zero-row
+            // result carries no column information, so a misspelled name would otherwise only
+            // fail once rows appear
+            if (columnLabels != null) {
+                sqlParameters.checkOutParamColumns(columnLabels);
+            }
+            // the synthetic empty row is only for alert rendering so that the alert still
+            // shows the column headers; OUT parameter processing must receive the real
+            // empty result, a synthetic row would leak an artificial "" value into the varPool
+            alertArray = generateEmptyRow(resultSet);
         }
 
         if (Boolean.TRUE.equals(sqlParameters.getSendEmail())) {

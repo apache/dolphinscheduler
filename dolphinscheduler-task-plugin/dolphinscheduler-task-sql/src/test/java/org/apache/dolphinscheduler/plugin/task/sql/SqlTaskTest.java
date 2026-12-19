@@ -24,12 +24,16 @@ import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.utils.DateUtils;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.common.utils.PropertyUtils;
+import org.apache.dolphinscheduler.plugin.datasource.api.datasource.DataSourceProcessor;
+import org.apache.dolphinscheduler.plugin.datasource.api.plugin.DataSourceClientProvider;
+import org.apache.dolphinscheduler.plugin.datasource.api.plugin.DataSourcePluginManager;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.enums.ResourceType;
+import org.apache.dolphinscheduler.plugin.task.api.enums.SqlType;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskAlertInfo;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.SqlParameters;
@@ -45,8 +49,12 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.Statement;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +65,9 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
@@ -270,6 +281,81 @@ class SqlTaskTest {
         Assertions.assertEquals(Direct.OUT, varPoolParam.getDirect());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = DataType.class, names = {"LONG", "LIST"})
+    void testNonQueryWithTwoOutParametersRunsPostStatement(DataType countType) throws Exception {
+        String url = "jdbc:h2:mem:nonQueryOut" + countType;
+        try (
+                Connection connection = DriverManager.getConnection(url);
+                Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE events (id INT PRIMARY KEY)");
+            SqlParameters parameters = new SqlParameters();
+            parameters.setSqlType(SqlType.NON_QUERY.ordinal());
+            parameters.setSql("INSERT INTO events VALUES (1), (2)");
+            parameters.setPostStatements(Collections.singletonList("INSERT INTO events VALUES (3)"));
+            parameters.setLocalParams(Lists.newArrayList(
+                    new Property("affected", Direct.OUT, countType, null),
+                    new Property("extra", Direct.OUT, DataType.VARCHAR, null)));
+
+            List<Property> outputs = runSqlTask(url, parameters, Collections.emptyMap());
+            Map<String, Property> byName = outputs.stream().collect(Collectors.toMap(Property::getProp, p -> p));
+            Assertions.assertEquals("2", byName.get("affected").getValue());
+            Assertions.assertNull(byName.get("extra").getValue());
+            try (ResultSet result = statement.executeQuery("SELECT COUNT(*) FROM events WHERE id = 3")) {
+                Assertions.assertTrue(result.next());
+                Assertions.assertEquals(1, result.getInt(1));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void testDownstreamInDistinguishesEmptyListFromLiteralBrackets(int rows) throws Exception {
+        String url = "jdbc:h2:mem:listOut" + rows;
+        try (
+                Connection connection = DriverManager.getConnection(url);
+                Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE items (code VARCHAR(20))");
+            statement.execute("INSERT INTO items VALUES ('[]')");
+            SqlParameters upstream = new SqlParameters();
+            upstream.setSql("SELECT code AS \"codes\" FROM items LIMIT " + rows);
+            upstream.setLocalParams(Collections.singletonList(new Property("codes", Direct.OUT, DataType.LIST, null)));
+            Property codes = runSqlTask(url, upstream, Collections.emptyMap()).get(0);
+            Assertions.assertEquals(rows == 0 ? "[]" : "[\"[]\"]", codes.getValue());
+
+            SqlParameters downstream = new SqlParameters();
+            downstream.setSql("SELECT COUNT(*) AS \"matches\" FROM items WHERE code IN (${codes})");
+            downstream.setLocalParams(
+                    Collections.singletonList(new Property("matches", Direct.OUT, DataType.LONG, null)));
+            List<Property> outputs = runSqlTask(url, downstream, Collections.singletonMap("codes", codes));
+            Assertions.assertEquals(String.valueOf(rows), outputs.get(0).getValue());
+        }
+    }
+
+    private List<Property> runSqlTask(String url, SqlParameters parameters,
+                                      Map<String, Property> inputs) throws Exception {
+        parameters.setDatasource(1);
+        parameters.setType(DbType.H2.name());
+        TaskExecutionContext context = new TaskExecutionContext();
+        context.setResourceParametersHelper(getResourceParametersHelperWithDatasourceType(DbType.H2));
+        context.setTaskParams(JSONUtils.toJsonString(parameters));
+        context.setScheduleTime(System.currentTimeMillis());
+        context.setPrepareParamsMap(inputs);
+
+        DataSourceProcessor processor = mock(DataSourceProcessor.class);
+        when(processor.splitAndRemoveComment(parameters.getSql()))
+                .thenReturn(Collections.singletonList(parameters.getSql()));
+        try (
+                MockedStatic<DataSourcePluginManager> plugins = Mockito.mockStatic(DataSourcePluginManager.class);
+                MockedStatic<DataSourceClientProvider> clients = Mockito.mockStatic(DataSourceClientProvider.class)) {
+            plugins.when(() -> DataSourcePluginManager.getDataSourceProcessor(DbType.H2)).thenReturn(processor);
+            clients.when(() -> DataSourceClientProvider.getAdHocConnection(DbType.H2, null))
+                    .thenAnswer(invocation -> DriverManager.getConnection(url));
+            new SqlTask(context).handle(null);
+            return context.getVarPool();
+        }
+    }
+
     @Test
     void testGenerateEmptyRow_WithNonNullResultSet_ReturnsEmptyValuesForAllColumns() throws Exception {
         ResultSet mockResultSet = mock(ResultSet.class);
@@ -291,6 +377,75 @@ class SqlTaskTest {
         ObjectNode row = (ObjectNode) result.get(0);
         Assertions.assertEquals("", row.get("id").asText());
         Assertions.assertEquals("", row.get("name").asText());
+    }
+
+    @Test
+    void testZeroRowResultPassedToDealOutParam_IsRealEmptyResult() throws Exception {
+        // a query that returns zero rows must feed the real empty result into OUT parameter
+        // processing: the synthetic all-empty-string row is only for alert rendering
+        ResultSet mockResultSet = mock(ResultSet.class);
+        ResultSetMetaData mockMetaData = mock(ResultSetMetaData.class);
+
+        when(mockResultSet.getMetaData()).thenReturn(mockMetaData);
+        when(mockMetaData.getColumnCount()).thenReturn(2);
+        when(mockMetaData.getColumnLabel(1)).thenReturn("id");
+        when(mockMetaData.getColumnLabel(2)).thenReturn("name");
+        when(mockResultSet.next()).thenReturn(false);
+
+        Method method = SqlTask.class.getDeclaredMethod("resultProcess", ResultSet.class);
+        method.setAccessible(true);
+        String result = (String) method.invoke(sqlTask, mockResultSet);
+
+        Assertions.assertEquals("[]", result);
+
+        // LIST out parameter gets an empty json array
+        SqlParameters listParameters = new SqlParameters();
+        listParameters.setLocalParams(Lists.newArrayList(new Property("id", Direct.OUT, DataType.LIST, null)));
+        listParameters.varPool = Lists.newArrayList();
+        listParameters.dealOutParam(result);
+        Assertions.assertEquals("[]", listParameters.getVarPool().get(0).getValue());
+
+        // non LIST out parameter fails fast instead of passing an artificial value
+        SqlParameters varcharParameters = new SqlParameters();
+        varcharParameters.setLocalParams(Lists.newArrayList(new Property("id", Direct.OUT, DataType.VARCHAR, null)));
+        varcharParameters.varPool = Lists.newArrayList();
+        TaskException exception = Assertions.assertThrows(TaskException.class,
+                () -> varcharParameters.dealOutParam(result));
+        Assertions.assertTrue(exception.getMessage().contains("id"));
+    }
+
+    @Test
+    void testZeroRowResultValidatesOutParamNamesAgainstSchema() throws Exception {
+        // a misspelled LIST OUT parameter must fail on a zero-row result too: the column
+        // names are validated while the schema is still available, so the failure no longer
+        // depends on whether rows happen to appear
+        ResultSet mockResultSet = mock(ResultSet.class);
+        ResultSetMetaData mockMetaData = mock(ResultSetMetaData.class);
+
+        when(mockResultSet.getMetaData()).thenReturn(mockMetaData);
+        when(mockMetaData.getColumnCount()).thenReturn(1);
+        when(mockMetaData.getColumnLabel(1)).thenReturn("id");
+        when(mockResultSet.next()).thenReturn(false);
+
+        SqlParameters parameters = new SqlParameters();
+        parameters.setLocalParams(Lists.newArrayList(new Property("idd", Direct.OUT, DataType.LIST, null)));
+        parameters.varPool = Lists.newArrayList();
+        Field sqlParametersField = SqlTask.class.getDeclaredField("sqlParameters");
+        sqlParametersField.setAccessible(true);
+        sqlParametersField.set(sqlTask, parameters);
+
+        Method method = SqlTask.class.getDeclaredMethod("resultProcess", ResultSet.class);
+        method.setAccessible(true);
+
+        TaskException exception = Assertions.assertThrows(TaskException.class, () -> {
+            try {
+                method.invoke(sqlTask, mockResultSet);
+            } catch (InvocationTargetException e) {
+                throw (Exception) e.getCause();
+            }
+        });
+        Assertions.assertTrue(exception.getMessage().contains("idd"));
+        Assertions.assertTrue(exception.getMessage().contains("id"));
     }
 
     @Test
@@ -339,8 +494,10 @@ class SqlTaskTest {
 
         String result = (String) resultProcessMethod.invoke(sqlTask, (ResultSet) null);
 
+        // OUT parameter processing receives the real empty result; the synthetic error row
+        // is only for alert rendering and must not leak into the task result
         Assertions.assertNotNull(result);
-        Assertions.assertTrue(result.equalsIgnoreCase("[{\"error\":\"resultSet is null\"}]"));
+        Assertions.assertEquals("[]", result);
     }
 
     @Test
@@ -359,11 +516,10 @@ class SqlTaskTest {
 
         String result = (String) resultProcessMethod.invoke(sqlTask, mockResultSet);
 
+        // OUT parameter processing receives the real empty result; the synthetic all-empty-string
+        // row is only for alert rendering and must not leak into the task result
         Assertions.assertNotNull(result);
-        Assertions.assertTrue(result.contains("\"id\":\"\""));
-        Assertions.assertTrue(result.contains("\"name\":\"\""));
-        Assertions.assertTrue(result.startsWith("[{"));
-        Assertions.assertTrue(result.endsWith("}]"));
+        Assertions.assertEquals("[]", result);
     }
 
     @Test
