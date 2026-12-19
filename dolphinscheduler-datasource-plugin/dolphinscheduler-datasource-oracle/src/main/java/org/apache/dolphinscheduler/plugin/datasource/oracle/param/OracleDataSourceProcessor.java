@@ -36,6 +36,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -152,7 +153,8 @@ public class OracleDataSourceProcessor extends AbstractDataSourceProcessor {
 
     @Override
     public List<String> splitAndRemoveComment(String sql) {
-        if (sql.toUpperCase().contains("BEGIN") && sql.toUpperCase().contains("END")) {
+        String upperSql = sql.toUpperCase(Locale.ROOT);
+        if (upperSql.contains("BEGIN") && upperSql.contains("END")) {
             return new OracleStatementParser(sql).parseStatementList().stream().map(SQLStatement::toString)
                     .collect(Collectors.toList());
         }

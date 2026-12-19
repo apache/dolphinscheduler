@@ -28,7 +28,8 @@
         from t_ds_alertgroup
         where 1 = 1
         <if test="groupName != null and groupName != ''">
-            and group_name like concat('%', #{groupName}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(groupName)" />
+            and group_name like #{searchPattern} ESCAPE '!'
         </if>
         order by update_time desc
     </select>
@@ -39,7 +40,8 @@
         from t_ds_alertgroup
         where 1 = 1
         <if test="searchVal != null and searchVal != ''">
-            and group_name like concat('%', #{searchVal}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchVal)" />
+            and group_name like #{searchPattern} ESCAPE '!'
         </if>
         <if test="ids != null and ids.size() > 0">
             and id  in

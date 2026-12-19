@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -32,14 +33,15 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.executor.logging.LogClientDelegate;
 import org.apache.dolphinscheduler.api.service.impl.LoggerServiceImpl;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.UserType;
+import org.apache.dolphinscheduler.dao.entity.ResponseTaskLog;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 
+import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.HashMap;
 import java.util.Map;
@@ -83,12 +85,13 @@ public class LoggerServiceTest {
         task.setHost("127.0.0.1:18080");
         task.setLogPath("/temp/log");
         when(taskInstanceDao.queryById(1)).thenReturn(task);
-        doThrow(new ServiceException(Status.USER_NO_OPERATION_PERM)).when(projectService)
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), 200L))
+                .when(projectService)
                 .checkProjectPermission(user, 200L, ProjectPermission.VIEW);
 
-        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
                 () -> loggerService.queryLog(user, 1, 0, 10));
-        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
                 () -> loggerService.getLogBytes(user, 1));
         verifyNoInteractions(logClientDelegate);
     }
@@ -116,53 +119,73 @@ public class LoggerServiceTest {
 
     @Test
     public void testQueryLog() {
-
         User loginUser = new User();
-        loginUser.setId(1);
         TaskInstance taskInstance = new TaskInstance();
         taskInstance.setProjectCode(1L);
-        taskInstance.setExecutorId(loginUser.getId() + 1);
-        when(taskInstanceDao.queryById(1)).thenReturn(taskInstance);
-        Result result = loggerService.queryLog(loginUser, 2, 1, 1);
-        // TASK_INSTANCE_NOT_FOUND
-        Assertions.assertEquals(Status.TASK_INSTANCE_NOT_FOUND.getCode(), result.getCode().intValue());
-
-        try {
-            // HOST NOT FOUND OR ILLEGAL
-            result = loggerService.queryLog(loginUser, 1, 1, 1);
-        } catch (RuntimeException e) {
-            Assertions.assertTrue(true);
-            logger.error("testQueryDataSourceList error {}", e.getMessage());
-        }
-        Assertions.assertEquals(Status.TASK_INSTANCE_HOST_IS_NULL.getCode(), result.getCode().intValue());
-
-        // PROJECT_NOT_EXIST
         taskInstance.setHost("127.0.0.1:" + nettyServerPort);
         taskInstance.setLogPath("/temp/log");
+        when(taskInstanceDao.queryById(1)).thenReturn(taskInstance);
+        String firstPageLog = "first line\r\nsecond line\r\n";
+        String secondPageLog = "third line\r\nfourth line\r\n";
+        when(logClientDelegate.getPartLogString(taskInstance, 0, 2)).thenReturn(firstPageLog);
+        when(logClientDelegate.getPartLogString(taskInstance, 2, 2)).thenReturn(secondPageLog);
+
+        ResponseTaskLog response = loggerService.queryLog(loginUser, 1, 2, 2);
+        assertEquals(2, response.getLineNum());
+        assertEquals(secondPageLog, response.getMessage());
+        verify(projectService).checkProjectPermission(loginUser, taskInstance.getProjectCode(), ProjectPermission.VIEW);
+
+        ResponseTaskLog firstPage = loggerService.queryLog(loginUser, 1, 0, 2);
+        assertEquals("[LOG-PATH]: /temp/log, [HOST]: " + taskInstance.getHost() + Constants.SYSTEM_LINE_SEPARATOR
+                + firstPageLog, firstPage.getMessage());
+        verify(logClientDelegate).getPartLogString(taskInstance, 0, 2);
+        verify(logClientDelegate).getPartLogString(taskInstance, 2, 2);
+    }
+
+    @Test
+    public void testQueryLogWithMissingTaskInstance() {
+        assertThrowsServiceException(Status.TASK_INSTANCE_NOT_FOUND,
+                () -> loggerService.queryLog(new User(), 2, 1, 1));
+        verifyNoInteractions(projectService, logClientDelegate);
+    }
+
+    @Test
+    public void testQueryLogWithBlankHost() {
+        TaskInstance taskInstance = new TaskInstance();
+        taskInstance.setHost(" ");
+        when(taskInstanceDao.queryById(1)).thenReturn(taskInstance);
+
+        assertThrowsServiceException(Status.TASK_INSTANCE_HOST_IS_NULL,
+                () -> loggerService.queryLog(new User(), 1, 1, 1));
+        verifyNoInteractions(projectService, logClientDelegate);
+    }
+
+    @Test
+    public void testQueryLogWithMissingProject() {
+        User loginUser = new User();
+        TaskInstance taskInstance = new TaskInstance();
+        taskInstance.setProjectCode(1L);
+        taskInstance.setHost("127.0.0.1:" + nettyServerPort);
+        when(taskInstanceDao.queryById(1)).thenReturn(taskInstance);
         doThrow(new ServiceException(Status.PROJECT_NOT_EXIST)).when(projectService)
                 .checkProjectPermission(loginUser, taskInstance.getProjectCode(), ProjectPermission.VIEW);
-        AssertionsHelper.assertThrowsServiceException(Status.PROJECT_NOT_EXIST,
+
+        assertThrowsServiceException(Status.PROJECT_NOT_EXIST,
                 () -> loggerService.queryLog(loginUser, 1, 1, 1));
+        verifyNoInteractions(logClientDelegate);
+    }
 
-        // USER_NO_OPERATION_PERM
-        doThrow(new ServiceException(Status.USER_NO_OPERATION_PERM)).when(projectService)
-                .checkProjectPermission(loginUser, taskInstance.getProjectCode(), ProjectPermission.VIEW);
-        AssertionsHelper.assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
-                () -> loggerService.queryLog(loginUser, 1, 1, 1));
-
-        // SUCCESS
-        doNothing().when(projectService).checkProjectPermission(loginUser, taskInstance.getProjectCode(),
-                ProjectPermission.VIEW);
-        when(taskInstanceDao.queryById(1)).thenReturn(taskInstance);
-        result = loggerService.queryLog(loginUser, 1, 1, 1);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-
-        result = loggerService.queryLog(loginUser, 1, 0, 1);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-
+    @Test
+    public void testQueryLogWithMissingLogPath() {
+        TaskInstance taskInstance = new TaskInstance();
+        taskInstance.setProjectCode(1L);
+        taskInstance.setHost("127.0.0.1:" + nettyServerPort);
         taskInstance.setLogPath("");
+        when(taskInstanceDao.queryById(1)).thenReturn(taskInstance);
+
         assertThrowsServiceException(Status.QUERY_TASK_INSTANCE_LOG_ERROR,
-                () -> loggerService.queryLog(loginUser, 1, 1, 1));
+                () -> loggerService.queryLog(new User(), 1, 1, 1));
+        verifyNoInteractions(logClientDelegate);
     }
 
     @Test
@@ -214,7 +237,8 @@ public class LoggerServiceTest {
                 ProjectPermission.VIEW);
         when(logClientDelegate.getWholeLogBytes(any())).thenReturn(new byte[0]);
         byte[] logBytes = loggerService.getLogBytes(loginUser, 1);
-        Assertions.assertEquals(42, logBytes.length - String.valueOf(nettyServerPort).length());
+        String expected = "[LOG-PATH]: /temp/log, [HOST]: " + taskInstance.getHost() + Constants.SYSTEM_LINE_SEPARATOR;
+        Assertions.assertArrayEquals(expected.getBytes(StandardCharsets.UTF_8), logBytes);
     }
 
     @Test

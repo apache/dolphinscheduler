@@ -26,7 +26,6 @@ import org.apache.dolphinscheduler.api.service.ExecutorService;
 import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.service.SchedulerService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.validator.TenantExistValidator;
 import org.apache.dolphinscheduler.api.vo.ScheduleVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
@@ -287,10 +286,8 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
      * @return schedule list page
      */
     @Override
-    public Result querySchedule(User loginUser, long projectCode, long workflowDefinitionCode, String searchVal,
-                                Integer pageNo, Integer pageSize) {
-        Result result = new Result();
-
+    public PageInfo<ScheduleVO> querySchedule(User loginUser, long projectCode, long workflowDefinitionCode,
+                                              String searchVal, Integer pageNo, Integer pageSize) {
         Project project = projectDao.queryByCode(projectCode);
 
         // check project auth
@@ -301,8 +298,8 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
                     workflowDefinitionDao.queryByCode(workflowDefinitionCode).orElse(null);
             if (workflowDefinition == null || projectCode != workflowDefinition.getProjectCode()) {
                 log.error("workflow definition does not exist, workflowDefinitionCode:{}.", workflowDefinitionCode);
-                putMsg(result, Status.WORKFLOW_DEFINITION_NOT_EXIST, String.valueOf(workflowDefinitionCode));
-                return result;
+                throw new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST,
+                        String.valueOf(workflowDefinitionCode));
             }
         }
 
@@ -320,9 +317,7 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
         PageInfo<ScheduleVO> pageInfo = new PageInfo<>(pageNo, pageSize);
         pageInfo.setTotal((int) schedulePage.getTotal());
         pageInfo.setTotalList(scheduleList);
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     public List<Schedule> queryScheduleByWorkflowDefinitionCodes(@NonNull List<Long> workflowDefinitionCodes) {

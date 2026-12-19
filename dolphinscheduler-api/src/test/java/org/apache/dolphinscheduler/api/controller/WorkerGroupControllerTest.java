@@ -21,8 +21,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
@@ -32,6 +35,7 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 import org.apache.dolphinscheduler.registry.api.RegistryClient;
 import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -83,20 +87,50 @@ public class WorkerGroupControllerTest extends AbstractControllerTest {
     }
 
     @Test
-    public void testQueryAllWorkerGroupsPaging() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("pageNo", "2");
-        paramsMap.add("searchVal", "cxc");
-        paramsMap.add("pageSize", "2");
-        MvcResult mvcResult = mockMvc.perform(get("/worker-groups")
-                .header("sessionId", sessionId)
-                .params(paramsMap))
+    void testQueryAllWorkerGroupsPaging() throws Exception {
+        WorkerGroup group = new WorkerGroup();
+        group.setName("cxc_work_group");
+        Mockito.when(workerGroupDao.queryAllWorkerGroup()).thenReturn(Collections.singletonList(group));
+
+        mockMvc.perform(get("/worker-groups")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "2")
+                .param("searchVal", "cxc")
+                .param("pageSize", "5"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertTrue(result != null && result.isSuccess());
-        logger.info(mvcResult.getResponse().getContentAsString());
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.currentPage").value(2))
+                .andExpect(jsonPath("$.data.pageNo").value(5))
+                .andExpect(jsonPath("$.data.pageSize").value(5))
+                .andExpect(jsonPath("$.data.totalPage").value(1))
+                .andExpect(jsonPath("$.data.totalList").isEmpty());
+    }
+
+    @Test
+    void rejectsNegativePageSize() throws Exception {
+        mockMvc.perform(get("/worker-groups")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "1")
+                .param("pageSize", "-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+        Mockito.verify(workerGroupDao, Mockito.never()).queryAllWorkerGroup();
+    }
+
+    @Test
+    void pagingPreservesWorkerFailureMessage() throws Exception {
+        Mockito.when(registryClient.getServerList(RegistryNodeType.WORKER))
+                .thenThrow(new ServiceException(Status.QUERY_WORKER_GROUP_FAIL.getCode(), "pending:1234"));
+
+        mockMvc.perform(get("/worker-groups")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "1")
+                .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.QUERY_WORKER_GROUP_FAIL.getCode()))
+                .andExpect(jsonPath("$.msg").value("pending:1234"));
     }
 
     @Test
