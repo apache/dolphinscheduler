@@ -27,7 +27,6 @@ import org.apache.dolphinscheduler.api.service.TaskDefinitionService;
 import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
 import org.apache.dolphinscheduler.api.service.WorkflowTaskRelationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
 import org.apache.dolphinscheduler.api.vo.TaskDefinitionVO;
@@ -293,12 +292,11 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
     }
 
     @Override
-    public Result<PageInfo<TaskDefinitionLog>> queryTaskDefinitionVersions(User loginUser,
-                                                                           long projectCode,
-                                                                           long taskCode,
-                                                                           int pageNo,
-                                                                           int pageSize) {
-        Result<PageInfo<TaskDefinitionLog>> result = new Result<>();
+    public PageInfo<TaskDefinitionLog> queryTaskDefinitionVersions(User loginUser,
+                                                                   long projectCode,
+                                                                   long taskCode,
+                                                                   int pageNo,
+                                                                   int pageSize) {
         Project project = projectDao.queryByCode(projectCode);
         // check user access for project
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
@@ -311,9 +309,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
 
         pageInfo.setTotalList(taskDefinitionLogs);
         pageInfo.setTotal((int) taskDefinitionVersionsPaging.getTotal());
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     @Override

@@ -115,7 +115,7 @@ public class TaskInstanceController extends BaseController {
                                                               @RequestParam("pageNo") Integer pageNo,
                                                               @RequestParam("pageSize") Integer pageSize) {
         checkPageParams(pageNo, pageSize);
-        Result<PageInfo<TaskInstance>> result = taskInstanceService.queryTaskListPaging(
+        PageInfo<TaskInstance> pageInfo = taskInstanceService.queryTaskListPaging(
                 loginUser,
                 projectCode,
                 workflowInstanceId,
@@ -132,13 +132,12 @@ public class TaskInstanceController extends BaseController {
                 taskExecuteType,
                 pageNo,
                 pageSize);
-        PageInfo<TaskInstance> pageInfo = result.getData();
         if (pageInfo != null && pageInfo.getTotalList() != null) {
             pageInfo.setTotalList(pageInfo.getTotalList().stream()
                     .map(SensitivePropertyUtils::mask)
                     .collect(Collectors.toList()));
         }
-        return result;
+        return Result.success(pageInfo);
     }
 
     /**

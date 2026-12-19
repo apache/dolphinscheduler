@@ -105,23 +105,22 @@ public class TaskInstanceServiceImpl extends BaseServiceImpl implements TaskInst
      * @return task list page
      */
     @Override
-    public Result<PageInfo<TaskInstance>> queryTaskListPaging(User loginUser,
-                                                              long projectCode,
-                                                              Integer workflowInstanceId,
-                                                              String workflowInstanceName,
-                                                              String workflowDefinitionName,
-                                                              String taskName,
-                                                              Long taskCode,
-                                                              String executorName,
-                                                              String startDate,
-                                                              String endDate,
-                                                              String searchVal,
-                                                              TaskExecutionStatus stateType,
-                                                              String host,
-                                                              TaskExecuteType taskExecuteType,
-                                                              Integer pageNo,
-                                                              Integer pageSize) {
-        Result<PageInfo<TaskInstance>> result = new Result<>();
+    public PageInfo<TaskInstance> queryTaskListPaging(User loginUser,
+                                                      long projectCode,
+                                                      Integer workflowInstanceId,
+                                                      String workflowInstanceName,
+                                                      String workflowDefinitionName,
+                                                      String taskName,
+                                                      Long taskCode,
+                                                      String executorName,
+                                                      String startDate,
+                                                      String endDate,
+                                                      String searchVal,
+                                                      TaskExecutionStatus stateType,
+                                                      String host,
+                                                      TaskExecuteType taskExecuteType,
+                                                      Integer pageNo,
+                                                      Integer pageSize) {
         // check user access for project
         projectService.checkProjectPermission(loginUser, projectCode, ProjectPermission.VIEW);
         int[] statusArray = null;
@@ -178,9 +177,7 @@ public class TaskInstanceServiceImpl extends BaseServiceImpl implements TaskInst
         }
         pageInfo.setTotal((int) taskInstanceIPage.getTotal());
         pageInfo.setTotalList(taskInstanceList);
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     /**
