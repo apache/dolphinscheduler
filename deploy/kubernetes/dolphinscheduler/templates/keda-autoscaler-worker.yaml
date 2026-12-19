@@ -19,6 +19,9 @@
 ## DolphinScheduler Worker KEDA Scaler
 #################################
 {{- if and .Values.worker.keda.enabled .Values.worker.enabled }}
+{{- if and .Values.externalDatabase.enabled (eq .Values.externalDatabase.type "mysql") .Values.externalDatabase.ssl.enabled }}
+{{- fail "externalDatabase.ssl for MySQL is not supported with worker.keda.enabled: the KEDA MySQL scaler does not support the chart's JKS/PKCS12 truststore TLS configuration" }}
+{{- end }}
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
@@ -91,7 +94,11 @@ spec:
         dbName: {{ .Values.externalDatabase.database }}
         userName: {{ .Values.externalDatabase.username }}
         passwordFromEnv: SPRING_DATASOURCE_PASSWORD
+        {{- if .Values.externalDatabase.ssl.enabled }}
+        sslmode: {{ .Values.externalDatabase.ssl.postgresql.sslmode | quote }}
+        {{- else }}
         sslmode: "disable"
+        {{- end }}
         targetQueryValue: "1"
         query: >-
           SELECT ceil(COUNT(*)::decimal / {{ .Values.worker.env.WORKER_PHYSICALTASKCONFIG_TASKEXECUTORTHREADSIZE }})
