@@ -23,7 +23,6 @@ import org.apache.dolphinscheduler.api.k8s.K8sClientService;
 import org.apache.dolphinscheduler.api.service.K8sNamespaceService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
@@ -81,12 +80,10 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
      * @return k8s namespace list
      */
     @Override
-    public Result queryListPaging(User loginUser, String searchVal, Integer pageNo, Integer pageSize) {
-        Result result = new Result();
+    public PageInfo<K8sNamespace> queryListPaging(User loginUser, String searchVal, Integer pageNo, Integer pageSize) {
         if (!isAdmin(loginUser)) {
             log.warn("Only admin can query namespace list, current login user name:{}.", loginUser.getUserName());
-            putMsg(result, Status.USER_NO_OPERATION_PERM);
-            return result;
+            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
         Page<K8sNamespace> page = new Page<>(pageNo, pageSize);
@@ -97,10 +94,7 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
         PageInfo<K8sNamespace> pageInfo = new PageInfo<>(pageNo, pageSize);
         pageInfo.setTotal(count);
         pageInfo.setTotalList(k8sNamespaceList.getRecords());
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-
-        return result;
+        return pageInfo;
     }
 
     /**
@@ -165,38 +159,31 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
     }
 
     /**
-     * verify namespace and k8s
+     * Verify that the namespace is available in the cluster.
      *
+     * @param loginUser   login user
      * @param namespace   namespace
      * @param clusterCode cluster code
-     * @return true if the k8s and namespace not exists, otherwise return false
      */
     @Override
-    public Result<Object> verifyNamespaceK8s(User loginUser, String namespace, Long clusterCode) {
+    public void verifyNamespaceK8s(User loginUser, String namespace, Long clusterCode) {
         if (!isAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
-        Result<Object> result = new Result<>();
         if (StringUtils.isEmpty(namespace)) {
             log.warn("Parameter namespace is empty.");
-            putMsg(result, Status.REQUEST_PARAMS_NOT_VALID_ERROR, Constants.NAMESPACE);
-            return result;
+            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, Constants.NAMESPACE);
         }
 
         if (clusterCode == null) {
             log.warn("Parameter clusterCode is null.");
-            putMsg(result, Status.REQUEST_PARAMS_NOT_VALID_ERROR, Constants.CLUSTER);
-            return result;
+            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, Constants.CLUSTER);
         }
 
         if (checkNamespaceExistInDb(namespace, clusterCode)) {
             log.warn("K8S namespace already exists.");
-            putMsg(result, Status.K8S_NAMESPACE_EXIST, namespace, clusterCode);
-            return result;
+            throw new ServiceException(Status.K8S_NAMESPACE_EXIST, namespace, clusterCode);
         }
-
-        putMsg(result, Status.SUCCESS);
-        return result;
     }
 
     /**
@@ -224,10 +211,7 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
     }
 
     /**
-     * check namespace name exist
-     *
-     * @param namespace namespace
-     * @return true if the k8s and namespace not exists, otherwise return false
+     * @return whether the namespace exists in the cluster
      */
     private boolean checkNamespaceExistInDb(String namespace, Long clusterCode) {
         return k8sNamespaceDao.existNamespace(namespace, clusterCode);

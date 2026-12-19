@@ -35,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -100,29 +102,33 @@ public class ProjectControllerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({",", "'',''", "test,test", "abc%,abc////%", "'abc\ndef',abc_def"})
-    public void testQueryProjectListPaging(String searchVal, String escapedSearchVal) {
+    @NullAndEmptySource
+    @ValueSource(strings = {"test", "abc%", "abc\ndef"})
+    public void testQueryProjectListPaging(String searchVal) {
         PageInfo<Project> page = new PageInfo<>(1, 10);
         page.setTotal(1);
         page.setTotalList(Collections.singletonList(getProject()));
-        Mockito.when(projectService.queryProjectListPaging(user, 10, 1, escapedSearchVal)).thenReturn(page);
+        Mockito.when(projectService.queryProjectListPaging(user, 10, 1, searchVal)).thenReturn(page);
 
         Result<PageInfo<Project>> response = projectController.queryProjectListPaging(user, searchVal, 10, 1);
 
+        Mockito.verify(projectService).queryProjectListPaging(user, 10, 1, searchVal);
         Assertions.assertTrue(response.isSuccess());
         Assertions.assertSame(page, response.getData());
     }
 
     @ParameterizedTest
-    @CsvSource({",", "'',''", "test,test", "abc%,abc////%", "'abc\ndef',abc_def"})
-    public void testQueryProjectWithAuthorizedLevelListPaging(String searchVal, String escapedSearchVal) {
+    @NullAndEmptySource
+    @ValueSource(strings = {"test", "abc%", "abc\ndef"})
+    public void testQueryProjectWithAuthorizedLevelListPaging(String searchVal) {
         PageInfo<Project> page = new PageInfo<>(2, 10);
-        Mockito.when(projectService.queryProjectWithAuthorizedLevelListPaging(3, user, 10, 2, escapedSearchVal))
+        Mockito.when(projectService.queryProjectWithAuthorizedLevelListPaging(3, user, 10, 2, searchVal))
                 .thenReturn(page);
 
         Result<PageInfo<Project>> response =
                 projectController.queryProjectWithAuthorizedLevelListPaging(user, 3, searchVal, 10, 2);
 
+        Mockito.verify(projectService).queryProjectWithAuthorizedLevelListPaging(3, user, 10, 2, searchVal);
         Assertions.assertTrue(response.isSuccess());
         Assertions.assertSame(page, response.getData());
     }

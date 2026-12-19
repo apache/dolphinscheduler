@@ -214,7 +214,7 @@ export function useForm(id?: number) {
             state.detailForm.mode === 'IAM-accessKey' &&
             state.detailForm.type != 'SAGEMAKER'
           ) {
-            return new Error(t('datasource.IAM-accessKey'))
+            return new Error(t('datasource.dbUser_tips'))
           }
         }
       }

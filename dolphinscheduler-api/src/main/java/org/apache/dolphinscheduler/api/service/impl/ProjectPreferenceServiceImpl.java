@@ -28,6 +28,7 @@ import org.apache.dolphinscheduler.dao.entity.ProjectPreference;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.mapper.ProjectPreferenceMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
+import org.apache.dolphinscheduler.dao.repository.ProjectPreferenceDao;
 
 import java.util.Date;
 import java.util.Objects;
@@ -47,6 +48,9 @@ public class ProjectPreferenceServiceImpl extends BaseServiceImpl
 
     @Autowired
     private ProjectPreferenceMapper projectPreferenceMapper;
+
+    @Autowired
+    private ProjectPreferenceDao projectPreferenceDao;
 
     @Autowired
     private ProjectService projectService;
@@ -102,20 +106,11 @@ public class ProjectPreferenceServiceImpl extends BaseServiceImpl
     }
 
     @Override
-    public Result queryProjectPreferenceByProjectCode(User loginUser, long projectCode) {
-        Result result = new Result();
-
+    public ProjectPreference queryProjectPreferenceByProjectCode(User loginUser, long projectCode) {
         Project project = projectDao.queryByCode(projectCode);
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
-        ProjectPreference projectPreference = projectPreferenceMapper
-                .selectOne(new QueryWrapper<ProjectPreference>().lambda().eq(ProjectPreference::getProjectCode,
-                        projectCode));
-
-        result.setData(projectPreference);
-
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return projectPreferenceDao.queryByProjectCode(projectCode);
     }
 
     @Override

@@ -29,11 +29,11 @@ import org.apache.dolphinscheduler.api.audit.enums.AuditType;
 import org.apache.dolphinscheduler.api.dto.EnvironmentDto;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.service.EnvironmentService;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.Environment;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.util.List;
 
@@ -160,14 +160,13 @@ public class EnvironmentController extends BaseController {
     @GetMapping(value = "/list-paging")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_ENVIRONMENT_ERROR)
-    public Result queryEnvironmentListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                             @RequestParam(value = "searchVal", required = false) String searchVal,
-                                             @RequestParam("pageSize") Integer pageSize,
-                                             @RequestParam("pageNo") Integer pageNo) {
+    public Result<PageInfo<EnvironmentDto>> queryEnvironmentListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                       @RequestParam(value = "searchVal", required = false) String searchVal,
+                                                                       @RequestParam("pageSize") Integer pageSize,
+                                                                       @RequestParam("pageNo") Integer pageNo) {
 
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
-        return environmentService.queryEnvironmentListPaging(loginUser, pageNo, pageSize, searchVal);
+        return Result.success(environmentService.queryEnvironmentListPaging(loginUser, pageNo, pageSize, searchVal));
     }
 
     /**

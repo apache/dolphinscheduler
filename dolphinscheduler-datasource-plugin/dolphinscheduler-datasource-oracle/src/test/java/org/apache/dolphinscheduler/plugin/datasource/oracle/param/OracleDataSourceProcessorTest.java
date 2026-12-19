@@ -24,11 +24,14 @@ import org.apache.dolphinscheduler.spi.enums.DbType;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -126,6 +129,23 @@ public class OracleDataSourceProcessorTest {
                 "\tWHERE employee_id = 100;\n" +
                 "END;", sqls.get(0));
         Assertions.assertEquals("DBMS_OUTPUT.PUT_LINE('bonus = ' || TO_CHAR(bonus));", sqls.get(1));
+    }
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    void splitAndRemoveComment_PLSQLWithTurkishLocale() {
+        Locale previous = Locale.getDefault();
+        Locale previousDisplay = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale previousFormat = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            List<String> sqls = oracleDatasourceProcessor.splitAndRemoveComment("begin null; null; end;");
+            Assertions.assertEquals(1, sqls.size());
+        } finally {
+            Locale.setDefault(previous);
+            Locale.setDefault(Locale.Category.DISPLAY, previousDisplay);
+            Locale.setDefault(Locale.Category.FORMAT, previousFormat);
+        }
     }
 
     @Test
