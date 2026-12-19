@@ -45,12 +45,14 @@ public class SubWorkflowCycleValidator {
     }
 
     public void validate(final WorkflowInstance workflowInstance,
-                         final long targetWorkflowDefinitionCode) throws MasterTaskExecuteException {
+                         final long targetWorkflowDefinitionCode,
+                         final int targetWorkflowDefinitionVersion) throws MasterTaskExecuteException {
         final List<Long> workflowChain = new ArrayList<>();
         WorkflowInstance current = workflowInstance;
         while (current != null) {
             workflowChain.add(current.getWorkflowDefinitionCode());
-            if (Objects.equals(current.getWorkflowDefinitionCode(), targetWorkflowDefinitionCode)) {
+            if (Objects.equals(current.getWorkflowDefinitionCode(), targetWorkflowDefinitionCode)
+                    && current.getWorkflowDefinitionVersion() == targetWorkflowDefinitionVersion) {
                 Collections.reverse(workflowChain);
                 workflowChain.add(targetWorkflowDefinitionCode);
                 throw new MasterTaskExecuteException("Cyclic sub workflow dependency detected: "

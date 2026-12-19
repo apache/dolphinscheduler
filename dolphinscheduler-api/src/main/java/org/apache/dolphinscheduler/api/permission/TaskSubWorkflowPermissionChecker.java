@@ -86,35 +86,63 @@ public class TaskSubWorkflowPermissionChecker {
         if (taskDefinitions == null || taskDefinitions.isEmpty()) {
             return;
         }
-        Set<Long> visitedWorkflows = new HashSet<>();
-        Set<Long> visitingWorkflows = new LinkedHashSet<>();
+        Set<WorkflowDefinitionKey> visitedWorkflows = new HashSet<>();
+        Set<WorkflowDefinitionKey> visitingWorkflows = new LinkedHashSet<>();
         Set<Long> viewedProjects = new HashSet<>();
         Set<Long> executeCheckedProjects = new HashSet<>();
         if (pendingDefinition != null && pendingDefinition.getCode() > 0) {
-            visitingWorkflows.add(pendingDefinition.getCode());
+            visitingWorkflows.add(WorkflowDefinitionKey.pending(pendingDefinition.getCode()));
         }
         checkDependentReferences(loginUser, taskDefinitions, viewedProjects, pendingDefinition, taskRelations);
-        for (Long subWorkflowCode : querySubWorkflowCodes(taskDefinitions)) {
+        Map<Long, WorkflowDefinition> workflowCache = new HashMap<>();
+        Set<Long> subWorkflowCodes = querySubWorkflowCodes(taskDefinitions);
+        for (Long subWorkflowCode : subWorkflowCodes) {
+            throwIfPendingCycle(visitingWorkflows, subWorkflowCode);
+        }
+        for (Long subWorkflowCode : subWorkflowCodes) {
+            WorkflowDefinition subWorkflow = querySubWorkflowDefinition(loginUser, subWorkflowCode, workflowCache);
+            checkSubWorkflowExecutePermission(loginUser, subWorkflow, executeCheckedProjects);
+        }
+        for (Long subWorkflowCode : subWorkflowCodes) {
             checkSubWorkflowPermission(loginUser, subWorkflowCode, visitedWorkflows, visitingWorkflows,
-                    viewedProjects, executeCheckedProjects, true);
+                    viewedProjects, workflowCache);
         }
     }
 
     private void checkSubWorkflowPermission(User loginUser,
                                             Long subWorkflowCode,
-                                            Set<Long> visitedWorkflows,
-                                            Set<Long> visitingWorkflows,
+                                            Set<WorkflowDefinitionKey> visitedWorkflows,
+                                            Set<WorkflowDefinitionKey> visitingWorkflows,
                                             Set<Long> viewedProjects,
-                                            Set<Long> executeCheckedProjects,
-                                            boolean checkSubWorkflowExecute) {
-        if (visitingWorkflows.contains(subWorkflowCode)) {
-            throw subWorkflowCycleException(visitingWorkflows, subWorkflowCode);
+                                            Map<Long, WorkflowDefinition> workflowCache) {
+        throwIfPendingCycle(visitingWorkflows, subWorkflowCode);
+        WorkflowDefinition subWorkflow = querySubWorkflowDefinition(loginUser, subWorkflowCode, workflowCache);
+        WorkflowDefinitionKey workflowKey = WorkflowDefinitionKey.of(subWorkflow);
+        int cycleIndex = findCycleIndex(visitingWorkflows, workflowKey);
+        if (cycleIndex >= 0) {
+            throw subWorkflowCycleException(visitingWorkflows, cycleIndex, subWorkflow.getCode());
         }
-        if (!visitedWorkflows.add(subWorkflowCode)) {
+        if (!visitedWorkflows.add(workflowKey)) {
             return;
         }
-        WorkflowDefinition subWorkflow = querySubWorkflowDefinition(loginUser, subWorkflowCode);
-        if (checkSubWorkflowExecute && executeCheckedProjects.add(subWorkflow.getProjectCode())) {
+        visitingWorkflows.add(workflowKey);
+        try {
+            List<TaskDefinitionLog> tasks = taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(
+                    subWorkflow.getCode(), subWorkflow.getVersion());
+            checkDependentReferences(loginUser, tasks, viewedProjects, null, null);
+            for (Long childCode : querySubWorkflowCodes(tasks)) {
+                checkSubWorkflowPermission(loginUser, childCode, visitedWorkflows, visitingWorkflows,
+                        viewedProjects, workflowCache);
+            }
+        } finally {
+            visitingWorkflows.remove(workflowKey);
+        }
+    }
+
+    private void checkSubWorkflowExecutePermission(User loginUser,
+                                                   WorkflowDefinition subWorkflow,
+                                                   Set<Long> executeCheckedProjects) {
+        if (executeCheckedProjects.add(subWorkflow.getProjectCode())) {
             try {
                 projectService.checkProjectPermission(loginUser, subWorkflow.getProjectCode(),
                         ProjectPermission.EXECUTE);
@@ -122,18 +150,6 @@ public class TaskSubWorkflowPermissionChecker {
                 log.warn("Referenced sub workflow is unavailable, userId:{}.", loginUser.getId());
                 throw new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION);
             }
-        }
-        visitingWorkflows.add(subWorkflowCode);
-        try {
-            List<TaskDefinitionLog> tasks = taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(
-                    subWorkflow.getCode(), subWorkflow.getVersion());
-            checkDependentReferences(loginUser, tasks, viewedProjects, null, null);
-            for (Long childCode : querySubWorkflowCodes(tasks)) {
-                checkSubWorkflowPermission(loginUser, childCode, visitedWorkflows, visitingWorkflows,
-                        viewedProjects, executeCheckedProjects, false);
-            }
-        } finally {
-            visitingWorkflows.remove(subWorkflowCode);
         }
     }
 
@@ -158,18 +174,19 @@ public class TaskSubWorkflowPermissionChecker {
         if (taskDefinitions == null || taskDefinitions.isEmpty()) {
             return;
         }
-        Set<Long> visitedWorkflows = new HashSet<>();
-        Set<Long> visitingWorkflows = new LinkedHashSet<>();
+        Set<WorkflowDefinitionKey> visitedWorkflows = new HashSet<>();
+        Set<WorkflowDefinitionKey> visitingWorkflows = new LinkedHashSet<>();
         Set<Long> viewedProjects = new HashSet<>();
         Set<Long> executeCheckedProjects = new HashSet<>();
         if (workflowDefinition != null && workflowDefinition.getCode() > 0) {
-            visitingWorkflows.add(workflowDefinition.getCode());
+            visitingWorkflows.add(WorkflowDefinitionKey.of(workflowDefinition));
         }
         checkDependentReferences(loginUser, taskDefinitions, viewedProjects, workflowDefinition, null);
+        Map<Long, WorkflowDefinition> workflowCache = new HashMap<>();
         for (Long subWorkflowCode : querySubWorkflowCodes(taskDefinitions)) {
             checkSubWorkflowResource(loginUser, subWorkflowCode, workerGroup, environmentCode, tenantCode,
                     warningGroupId, requireOnline, visitedWorkflows, visitingWorkflows, viewedProjects,
-                    executeCheckedProjects);
+                    executeCheckedProjects, workflowCache);
         }
     }
 
@@ -180,17 +197,20 @@ public class TaskSubWorkflowPermissionChecker {
                                           String tenantCode,
                                           Integer warningGroupId,
                                           boolean requireOnline,
-                                          Set<Long> visitedWorkflows,
-                                          Set<Long> visitingWorkflows,
+                                          Set<WorkflowDefinitionKey> visitedWorkflows,
+                                          Set<WorkflowDefinitionKey> visitingWorkflows,
                                           Set<Long> viewedProjects,
-                                          Set<Long> executeCheckedProjects) {
-        if (visitingWorkflows.contains(subWorkflowCode)) {
-            throw subWorkflowCycleException(visitingWorkflows, subWorkflowCode);
+                                          Set<Long> executeCheckedProjects,
+                                          Map<Long, WorkflowDefinition> workflowCache) {
+        WorkflowDefinition subWorkflow = querySubWorkflowDefinition(loginUser, subWorkflowCode, workflowCache);
+        WorkflowDefinitionKey workflowKey = WorkflowDefinitionKey.of(subWorkflow);
+        int cycleIndex = findCycleIndex(visitingWorkflows, workflowKey);
+        if (cycleIndex >= 0) {
+            throw subWorkflowCycleException(visitingWorkflows, cycleIndex, subWorkflow.getCode());
         }
-        if (!visitedWorkflows.add(subWorkflowCode)) {
+        if (!visitedWorkflows.add(workflowKey)) {
             return;
         }
-        WorkflowDefinition subWorkflow = querySubWorkflowDefinition(loginUser, subWorkflowCode);
         if (executeCheckedProjects.add(subWorkflow.getProjectCode())) {
             try {
                 projectService.checkProjectPermission(loginUser, subWorkflow.getProjectCode(),
@@ -200,7 +220,7 @@ public class TaskSubWorkflowPermissionChecker {
                 throw new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION);
             }
         }
-        visitingWorkflows.add(subWorkflowCode);
+        visitingWorkflows.add(workflowKey);
         try {
             if (requireOnline && subWorkflow.getReleaseState() != ReleaseState.ONLINE) {
                 throw new ServiceException(Status.SUB_WORKFLOW_DEFINITION_NOT_RELEASE);
@@ -214,10 +234,10 @@ public class TaskSubWorkflowPermissionChecker {
             for (Long childCode : querySubWorkflowCodes(tasks)) {
                 checkSubWorkflowResource(loginUser, childCode, workerGroup, environmentCode, tenantCode,
                         warningGroupId, requireOnline, visitedWorkflows, visitingWorkflows, viewedProjects,
-                        executeCheckedProjects);
+                        executeCheckedProjects, workflowCache);
             }
         } finally {
-            visitingWorkflows.remove(subWorkflowCode);
+            visitingWorkflows.remove(workflowKey);
         }
     }
 
@@ -320,7 +340,13 @@ public class TaskSubWorkflowPermissionChecker {
         return subWorkflowDefinitionCodes;
     }
 
-    private WorkflowDefinition querySubWorkflowDefinition(User loginUser, Long subWorkflowCode) {
+    private WorkflowDefinition querySubWorkflowDefinition(User loginUser,
+                                                          Long subWorkflowCode,
+                                                          Map<Long, WorkflowDefinition> workflowCache) {
+        WorkflowDefinition cached = workflowCache.get(subWorkflowCode);
+        if (cached != null) {
+            return cached;
+        }
         List<WorkflowDefinition> subWorkflowDefinitions =
                 workflowDefinitionDao.queryByCodes(Collections.singleton(subWorkflowCode));
         if (subWorkflowDefinitions == null) {
@@ -329,6 +355,7 @@ public class TaskSubWorkflowPermissionChecker {
         }
         for (WorkflowDefinition subWorkflowDefinition : subWorkflowDefinitions) {
             if (subWorkflowCode.equals(subWorkflowDefinition.getCode())) {
+                workflowCache.put(subWorkflowCode, subWorkflowDefinition);
                 return subWorkflowDefinition;
             }
         }
@@ -336,13 +363,88 @@ public class TaskSubWorkflowPermissionChecker {
         throw new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION);
     }
 
-    private ServiceException subWorkflowCycleException(Collection<Long> visitingWorkflows, Long repeatedWorkflowCode) {
-        List<Long> visitingPath = new ArrayList<>(visitingWorkflows);
-        List<Long> cyclePath = new ArrayList<>(
-                visitingPath.subList(visitingPath.indexOf(repeatedWorkflowCode), visitingPath.size()));
+    private void throwIfPendingCycle(Collection<WorkflowDefinitionKey> visitingWorkflows, long workflowCode) {
+        int index = 0;
+        for (WorkflowDefinitionKey workflowKey : visitingWorkflows) {
+            if (workflowKey.matchesPendingCode(workflowCode)) {
+                throw subWorkflowCycleException(visitingWorkflows, index, workflowCode);
+            }
+            index++;
+        }
+    }
+
+    private int findCycleIndex(Collection<WorkflowDefinitionKey> visitingWorkflows,
+                               WorkflowDefinitionKey candidate) {
+        int index = 0;
+        for (WorkflowDefinitionKey workflowKey : visitingWorkflows) {
+            if (workflowKey.matches(candidate.code, candidate.version)) {
+                return index;
+            }
+            index++;
+        }
+        return -1;
+    }
+
+    private ServiceException subWorkflowCycleException(Collection<WorkflowDefinitionKey> visitingWorkflows,
+                                                       int repeatedIndex,
+                                                       long repeatedWorkflowCode) {
+        List<WorkflowDefinitionKey> visitingPath = new ArrayList<>(visitingWorkflows);
+        List<Long> cyclePath = new ArrayList<>();
+        for (int i = repeatedIndex; i < visitingPath.size(); i++) {
+            cyclePath.add(visitingPath.get(i).code);
+        }
         cyclePath.add(repeatedWorkflowCode);
         String path = cyclePath.stream().map(String::valueOf).collect(Collectors.joining(" -> "));
         log.warn("Cyclic sub workflow dependency detected: {}.", path);
         return new ServiceException(Status.SUB_WORKFLOW_CYCLE_DETECTED, path);
+    }
+
+    private static final class WorkflowDefinitionKey {
+
+        private final long code;
+        private final int version;
+        private final boolean pending;
+
+        private WorkflowDefinitionKey(long code, int version, boolean pending) {
+            this.code = code;
+            this.version = version;
+            this.pending = pending;
+        }
+
+        private static WorkflowDefinitionKey of(WorkflowDefinition workflowDefinition) {
+            return new WorkflowDefinitionKey(workflowDefinition.getCode(), workflowDefinition.getVersion(), false);
+        }
+
+        private static WorkflowDefinitionKey pending(long code) {
+            return new WorkflowDefinitionKey(code, 0, true);
+        }
+
+        private boolean matchesPendingCode(long workflowCode) {
+            return pending && code == workflowCode;
+        }
+
+        private boolean matches(long workflowCode, int workflowVersion) {
+            return code == workflowCode && (pending || version == workflowVersion);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof WorkflowDefinitionKey)) {
+                return false;
+            }
+            WorkflowDefinitionKey that = (WorkflowDefinitionKey) o;
+            return code == that.code && version == that.version && pending == that.pending;
+        }
+
+        @Override
+        public int hashCode() {
+            int result = Long.hashCode(code);
+            result = 31 * result + version;
+            result = 31 * result + Boolean.hashCode(pending);
+            return result;
+        }
     }
 }

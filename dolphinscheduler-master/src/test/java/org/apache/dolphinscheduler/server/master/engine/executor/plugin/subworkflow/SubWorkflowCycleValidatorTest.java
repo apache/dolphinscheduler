@@ -47,7 +47,7 @@ class SubWorkflowCycleValidatorTest {
         WorkflowInstance current = instance(1, 42L);
 
         MasterTaskExecuteException exception = assertThrows(MasterTaskExecuteException.class,
-                () -> validator.validate(current, 42L));
+                () -> validator.validate(current, 42L, 1));
 
         assertTrue(exception.getMessage().contains("42 -> 42"));
         verify(workflowInstanceMapDao, never()).queryWorkflowMapBySubWorkflowId(1);
@@ -66,7 +66,7 @@ class SubWorkflowCycleValidatorTest {
         when(workflowInstanceDao.queryById(1)).thenReturn(root);
 
         MasterTaskExecuteException exception = assertThrows(MasterTaskExecuteException.class,
-                () -> validator.validate(current, 42L));
+                () -> validator.validate(current, 42L, 1));
 
         assertTrue(exception.getMessage().contains("42 -> 43 -> 44 -> 42"));
         verify(workflowInstanceMapDao, never()).queryWorkflowMapBySubWorkflowId(1);
@@ -81,16 +81,48 @@ class SubWorkflowCycleValidatorTest {
         when(workflowInstanceMapDao.queryWorkflowMapBySubWorkflowId(1)).thenReturn(null);
         when(workflowInstanceDao.queryById(1)).thenReturn(root);
 
-        assertDoesNotThrow(() -> validator.validate(current, 44L));
+        assertDoesNotThrow(() -> validator.validate(current, 44L, 1));
 
         verify(workflowInstanceMapDao).queryWorkflowMapBySubWorkflowId(2);
         verify(workflowInstanceDao).queryById(1);
     }
 
+    @Test
+    void allowsHistoricalRerunPathWhenTargetVersionDiffersFromAncestorVersion() {
+        WorkflowInstance current = instance(2, 43L, 2);
+        WorkflowInstance root = instance(1, 42L, 1);
+        when(workflowInstanceMapDao.queryWorkflowMapBySubWorkflowId(2))
+                .thenReturn(relation(1, 2));
+        when(workflowInstanceDao.queryById(1)).thenReturn(root);
+
+        assertDoesNotThrow(() -> validator.validate(current, 42L, 2));
+
+        verify(workflowInstanceDao).queryById(1);
+    }
+
+    @Test
+    void rejectsCycleToAncestorWithMatchingDefinitionAndVersion() {
+        WorkflowInstance current = instance(2, 43L, 2);
+        WorkflowInstance root = instance(1, 42L, 1);
+        when(workflowInstanceMapDao.queryWorkflowMapBySubWorkflowId(2))
+                .thenReturn(relation(1, 2));
+        when(workflowInstanceDao.queryById(1)).thenReturn(root);
+
+        MasterTaskExecuteException exception = assertThrows(MasterTaskExecuteException.class,
+                () -> validator.validate(current, 42L, 1));
+
+        assertTrue(exception.getMessage().contains("42 -> 43 -> 42"));
+    }
+
     private WorkflowInstance instance(int id, long workflowDefinitionCode) {
+        return instance(id, workflowDefinitionCode, 1);
+    }
+
+    private WorkflowInstance instance(int id, long workflowDefinitionCode, int workflowDefinitionVersion) {
         WorkflowInstance workflowInstance = new WorkflowInstance();
         workflowInstance.setId(id);
         workflowInstance.setWorkflowDefinitionCode(workflowDefinitionCode);
+        workflowInstance.setWorkflowDefinitionVersion(workflowDefinitionVersion);
         return workflowInstance;
     }
 

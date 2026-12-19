@@ -231,7 +231,7 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Cannot find the sub workflow definition: " + taskParameters.getWorkflowDefinitionCode()));
         applicationContext.getBean(SubWorkflowCycleValidator.class)
-                .validate(workflowInstance, subWorkflowDefinition.getCode());
+                .validate(workflowInstance, subWorkflowDefinition.getCode(), subWorkflowDefinition.getVersion());
 
         final ICommandParam commandParam =
                 JSONUtils.parseObject(workflowInstance.getCommandParam(), ICommandParam.class);

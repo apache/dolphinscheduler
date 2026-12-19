@@ -713,6 +713,60 @@ public class TaskSubWorkflowPermissionCheckerTest {
         Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(44L, 0);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void sharedSubworkflowStillRequiresDirectExecutePermissionInAnyTaskOrder(boolean reverseOrder) {
+        WorkflowDefinition first = getWorkflowDefinition(ANOTHER_SUB_WORKFLOW_CODE);
+        first.setProjectCode(100L);
+        WorkflowDefinition shared = getWorkflowDefinition(44L);
+        shared.setProjectCode(101L);
+        Mockito.lenient().when(workflowDefinitionDao.queryByCodes(Collections.singleton(ANOTHER_SUB_WORKFLOW_CODE)))
+                .thenReturn(Collections.singletonList(first));
+        Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(44L)))
+                .thenReturn(Collections.singletonList(shared));
+        Mockito.lenient().doNothing().when(projectService)
+                .checkProjectPermission(loginUser, 100L, ProjectPermission.EXECUTE);
+        Mockito.doThrow(new ServiceException(Status.USER_NO_WRITE_PROJECT_PERM)).when(projectService)
+                .checkProjectPermission(loginUser, 101L, ProjectPermission.EXECUTE);
+        TaskDefinition firstReference = getSubWorkflowTaskDefinition(ANOTHER_SUB_WORKFLOW_CODE);
+        TaskDefinition sharedReference = getSubWorkflowTaskDefinition(44L);
+        java.util.List<TaskDefinition> tasks = reverseOrder
+                ? Arrays.asList(sharedReference, firstReference)
+                : Arrays.asList(firstReference, sharedReference);
+
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> taskSubWorkflowPermissionChecker.checkPermission(loginUser, tasks));
+
+        Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), exception.getCode());
+        Mockito.verify(projectService).checkProjectPermission(loginUser, 101L, ProjectPermission.EXECUTE);
+    }
+
+    @Test
+    void historicalRerunAllowsCurrentTargetVersionDifferentFromParentVersion() {
+        WorkflowDefinition historicalRoot = getWorkflowDefinition(ROOT_WORKFLOW_CODE);
+        historicalRoot.setVersion(1);
+        WorkflowDefinition child = getWorkflowDefinition(SUB_WORKFLOW_CODE);
+        child.setVersion(2);
+        WorkflowDefinition currentRoot = getWorkflowDefinition(ROOT_WORKFLOW_CODE);
+        currentRoot.setVersion(2);
+        Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(SUB_WORKFLOW_CODE)))
+                .thenReturn(Collections.singletonList(child));
+        Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(ROOT_WORKFLOW_CODE)))
+                .thenReturn(Collections.singletonList(currentRoot));
+        Mockito.when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(SUB_WORKFLOW_CODE, 2))
+                .thenReturn(Collections.singletonList(
+                        new TaskDefinitionLog(getSubWorkflowTaskDefinition(ROOT_WORKFLOW_CODE))));
+        Mockito.when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(ROOT_WORKFLOW_CODE, 2))
+                .thenReturn(Collections.emptyList());
+
+        Assertions.assertDoesNotThrow(() -> taskSubWorkflowPermissionChecker.checkExecutionPermission(loginUser,
+                Collections.singletonList(getSubWorkflowTaskDefinition(SUB_WORKFLOW_CODE)),
+                historicalRoot, "parent-workers", 10L, "parent-tenant", 20));
+
+        Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(SUB_WORKFLOW_CODE, 2);
+        Mockito.verify(taskDefinitionLogDao).queryByWorkflowDefinitionCodeAndVersion(ROOT_WORKFLOW_CODE, 2);
+    }
+
     private void checkReferences(String operation, TaskDefinition task) {
         if ("save".equals(operation)) {
             taskSubWorkflowPermissionChecker.checkPermission(loginUser, Collections.singletonList(task));
