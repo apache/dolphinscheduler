@@ -17,12 +17,22 @@
 
 package org.apache.dolphinscheduler.api.python;
 
+import org.apache.dolphinscheduler.api.service.ExecutorService;
 import org.apache.dolphinscheduler.api.service.ResourcesService;
+import org.apache.dolphinscheduler.api.service.SchedulerService;
+import org.apache.dolphinscheduler.api.service.UsersService;
+import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
+import org.apache.dolphinscheduler.common.enums.FailureStrategy;
+import org.apache.dolphinscheduler.common.enums.Priority;
+import org.apache.dolphinscheduler.common.enums.WarningType;
+import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.dao.entity.Project;
+import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
+import org.apache.dolphinscheduler.dao.repository.ScheduleDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
@@ -49,6 +59,16 @@ public class PythonGatewayTest {
     private PythonGateway pythonGateway;
 
     @Mock
+    private UsersService usersService;
+    @Mock
+    private SchedulerService schedulerService;
+    @Mock
+    private ScheduleDao scheduleDao;
+    @Mock
+    private WorkflowDefinitionService workflowDefinitionService;
+    @Mock
+    private ExecutorService executorService;
+    @Mock
     private ProjectDao projectDao;
 
     @Mock
@@ -59,6 +79,61 @@ public class PythonGatewayTest {
 
     @Mock
     private ResourcesService resourcesService;
+
+    @Test
+    public void scheduleRequiresTenantBeforeWritingWorkflow() {
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", "{}", false,
+                        "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL"));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", "{}", false,
+                        "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL", " "));
+        Mockito.verifyNoInteractions(workflowDefinitionService, schedulerService);
+    }
+
+    @Test
+    public void definitionOnlyNeedsNoTenantAndScheduleUsesExplicitTenant() {
+        User user = new User();
+        Project project = getTestProject();
+        WorkflowDefinition workflow = getTestProcessDefinition();
+        Mockito.when(usersService.queryUser("alice")).thenReturn(user);
+        Mockito.when(projectDao.queryByName("project")).thenReturn(project);
+        Mockito.when(workflowDefinitionService.createWorkflowDefinition(user, project.getCode(), "daily", "", "[]",
+                null, 0, "[]", "[]", "{}", WorkflowExecutionTypeEnum.PARALLEL)).thenReturn(workflow);
+        pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", null, false,
+                "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL");
+        Mockito.verifyNoInteractions(schedulerService);
+        Schedule schedule = new Schedule();
+        schedule.setId(7);
+        Mockito.when(
+                schedulerService.insertSchedule(user, project.getCode(), workflow.getCode(), "{}", WarningType.NONE,
+                        0, FailureStrategy.CONTINUE, Priority.MEDIUM, "default", "first", -1L))
+                .thenReturn(schedule);
+        pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", "{}", false,
+                "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL", "first");
+        Mockito.when(scheduleDao.queryByWorkflowDefinitionCode(workflow.getCode())).thenReturn(schedule);
+        pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", "{}", false,
+                "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL", "second");
+        Mockito.verify(schedulerService).updateSchedule(user, project.getCode(), 7, "{}", WarningType.NONE, 0,
+                FailureStrategy.CONTINUE, Priority.MEDIUM, "default", "second", -1L);
+    }
+
+    @Test
+    public void manualExecutionUsesExplicitTenant() {
+        User user = new User();
+        user.setTenantCode("legacy");
+        Project project = getTestProject();
+        WorkflowDefinition workflow = getTestProcessDefinition();
+        Mockito.when(usersService.queryUser("alice")).thenReturn(user);
+        Mockito.when(projectDao.queryByName("project")).thenReturn(project);
+        Mockito.when(workflowDefinitionDao.queryByDefineName(project.getCode(), "daily")).thenReturn(workflow);
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> pythonGateway.execWorkflowInstance("alice", "project", "daily", "default", "NONE", 0, ""));
+        Mockito.verifyNoInteractions(workflowDefinitionService, executorService);
+        pythonGateway.execWorkflowInstance("alice", "project", "daily", "default", "NONE", 0, "execution");
+        Mockito.verify(executorService).triggerWorkflowDefinition(
+                Mockito.argThat(request -> "execution".equals(request.getTenantCode())));
+    }
 
     @Test
     public void testGetCodeAndVersion() {

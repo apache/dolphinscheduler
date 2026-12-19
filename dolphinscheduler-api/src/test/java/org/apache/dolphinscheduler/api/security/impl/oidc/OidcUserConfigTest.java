@@ -31,15 +31,11 @@ public class OidcUserConfigTest {
         OidcUserConfig config = new OidcUserConfig();
 
         Assertions.assertFalse(config.isAutoCreate());
-        Assertions.assertEquals("default", config.getDefaultTenantCode());
         Assertions.assertEquals("default", config.getDefaultQueue());
         Assertions.assertNull(config.getAdminGroupMapping());
 
         config.setAutoCreate(true);
         Assertions.assertTrue(config.isAutoCreate());
-
-        config.setDefaultTenantCode("custom-tenant");
-        Assertions.assertEquals("custom-tenant", config.getDefaultTenantCode());
 
         config.setDefaultQueue("custom-queue");
         Assertions.assertEquals("custom-queue", config.getDefaultQueue());
@@ -53,19 +49,16 @@ public class OidcUserConfigTest {
     public void testEqualsAndHashCode() {
         OidcUserConfig config1 = new OidcUserConfig();
         config1.setAutoCreate(true);
-        config1.setDefaultTenantCode("custom-tenant");
         config1.setDefaultQueue("custom-queue");
         config1.setAdminGroupMapping(Collections.singletonList("admin-group"));
 
         OidcUserConfig config2 = new OidcUserConfig();
         config2.setAutoCreate(true);
-        config2.setDefaultTenantCode("custom-tenant");
         config2.setDefaultQueue("custom-queue");
         config2.setAdminGroupMapping(Collections.singletonList("admin-group"));
 
         OidcUserConfig config3 = new OidcUserConfig();
         config3.setAutoCreate(false);
-        config3.setDefaultTenantCode("different-tenant");
         config3.setDefaultQueue("different-queue");
         config3.setAdminGroupMapping(Collections.singletonList("different-group"));
 
@@ -80,7 +73,6 @@ public class OidcUserConfigTest {
     public void testToString() {
         OidcUserConfig config = new OidcUserConfig();
         config.setAutoCreate(true);
-        config.setDefaultTenantCode("custom-tenant");
         config.setDefaultQueue("custom-queue");
         config.setAdminGroupMapping(Collections.singletonList("admin-group"));
 
@@ -88,7 +80,6 @@ public class OidcUserConfigTest {
 
         Assertions.assertNotNull(toString);
         Assertions.assertTrue(toString.contains("autoCreate=true"));
-        Assertions.assertTrue(toString.contains("defaultTenantCode=custom-tenant"));
         Assertions.assertTrue(toString.contains("defaultQueue=custom-queue"));
         Assertions.assertTrue(toString.contains("adminGroupMapping=[admin-group]"));
     }

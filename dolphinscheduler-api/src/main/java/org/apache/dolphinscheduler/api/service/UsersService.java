@@ -126,7 +126,7 @@ public interface UsersService {
     void revokeProject(User loginUser, int userId, long projectCode);
 
     /**
-     * query user info (with tenantCode / alertGroup / timeZone populated, password stripped)
+     * query user info (with alertGroup / timeZone populated, password stripped)
      */
     User getUserInfo(User loginUser);
 
@@ -146,7 +146,7 @@ public interface UsersService {
     void verifyUserName(String userName);
 
     /**
-     * registry user, default state is 0, default tenant_id is 1, no phone, no queue
+     * registry user, default state is 0, no phone, no queue
      */
     User registerUser(String userName, String userPassword, String repeatPassword, String email);
 

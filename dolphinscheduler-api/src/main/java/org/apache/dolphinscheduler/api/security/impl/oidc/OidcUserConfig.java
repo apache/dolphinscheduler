@@ -33,11 +33,6 @@ public class OidcUserConfig {
     private boolean autoCreate = false;
 
     /**
-     * Default tenant code for auto-created users
-     */
-    private String defaultTenantCode = "default";
-
-    /**
      * Default queue for auto-created users
      */
     private String defaultQueue = "default";
