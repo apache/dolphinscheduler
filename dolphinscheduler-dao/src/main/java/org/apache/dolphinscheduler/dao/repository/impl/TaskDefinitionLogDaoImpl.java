@@ -69,15 +69,16 @@ public class TaskDefinitionLogDaoImpl extends BaseDao<TaskDefinitionLog, TaskDef
         if (CollectionUtils.isEmpty(workflowTaskRelations)) {
             return Collections.emptyList();
         }
-        Set<TaskDefinition> taskDefinitionSet = workflowTaskRelations.stream()
+        // TaskDefinition equality compares task settings, so keep every code and version for the query.
+        List<TaskDefinition> taskDefinitions = workflowTaskRelations.stream()
                 .filter(p -> p.getPostTaskCode() > 0)
                 .map(p -> new TaskDefinition(p.getPostTaskCode(), p.getPostTaskVersion()))
-                .collect(Collectors.toSet());
+                .collect(Collectors.toList());
 
-        if (CollectionUtils.isEmpty(taskDefinitionSet)) {
+        if (taskDefinitions.isEmpty()) {
             return Collections.emptyList();
         }
-        return mybatisMapper.queryByTaskDefinitions(taskDefinitionSet);
+        return mybatisMapper.queryByTaskDefinitions(taskDefinitions);
     }
 
     @Override

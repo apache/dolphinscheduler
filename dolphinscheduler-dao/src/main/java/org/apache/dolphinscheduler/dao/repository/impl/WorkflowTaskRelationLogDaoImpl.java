@@ -40,6 +40,11 @@ public class WorkflowTaskRelationLogDaoImpl extends BaseDao<WorkflowTaskRelation
     }
 
     @Override
+    public List<WorkflowTaskRelationLog> queryCurrentRelations() {
+        return mybatisMapper.queryCurrentRelations();
+    }
+
+    @Override
     public List<WorkflowTaskRelationLog> queryByWorkflowDefinitionCode(long workflowDefinitionCode) {
         return mybatisMapper.queryByWorkflowDefinitionCode(workflowDefinitionCode);
     }

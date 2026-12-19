@@ -42,6 +42,11 @@ public class WorkflowTaskLineageDaoImpl extends BaseDao<WorkflowTaskLineage, Wor
     }
 
     @Override
+    public List<WorkflowTaskLineage> queryCurrentTaskReferencesWithoutRelations() {
+        return mybatisMapper.queryCurrentTaskReferencesWithoutRelations();
+    }
+
+    @Override
     public int batchDeleteByWorkflowDefinitionCode(List<Long> workflowDefinitionCodes) {
         if (CollectionUtils.isEmpty(workflowDefinitionCodes)) {
             return 0;

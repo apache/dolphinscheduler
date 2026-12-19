@@ -56,12 +56,25 @@ Execution result:
 
 ### Upgrade Lineage
 
-Execute script: `sh ./tools/bin/migrate-lineage.sh`.
+After upgrading the metadata database, keep DolphinScheduler services stopped and run the script from the target release. Run one lineage migration at a time.
 
-Execution result:
+```bash
+bash ./tools/bin/migrate-lineage.sh
+```
 
-- Migrate lineage data to new table `t_ds_workflow_task_lineage`.
-- This script only performs upsert operations, not deletes. You can delete it manually if you need to.
+For existing workflows, the script reconciles `t_ds_workflow_task_lineage` with the dependencies from their current version's task relation logs. It inserts missing records and removes obsolete or duplicate records. Records whose workflow definition no longer exists are preserved. Running the script again with the same workflow definitions adds no duplicate records.
+
+#### Recover Incorrect Lineage
+
+If an earlier migration wrote incorrect lineage, use a release that supports `--rebuild-lineage`. Keep DolphinScheduler services stopped and back up `t_ds_workflow_task_lineage` before rebuilding it.
+
+```bash
+bash ./tools/bin/migrate-lineage.sh --rebuild-lineage
+```
+
+The rebuild validates the workflow task references and dependency parameters before replacing all rows in the lineage table in a single transaction. It uses the task versions referenced by the current workflows.
+
+If either command fails, the script exits with a nonzero status and rolls back any changes. For a validation error, use the reported workflow code, task code, and task version to correct the dependency parameters or restore the referenced task version before retrying. If the script reports a missing workflow task relation log, restore the relation log for the reported workflow code and version before retrying.
 
 ### Upgrade Service
 

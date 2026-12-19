@@ -17,8 +17,14 @@
 
 package org.apache.dolphinscheduler.dao.mapper;
 
+import static java.util.Arrays.asList;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
+import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation;
+import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
 
 import java.util.Date;
 import java.util.List;
@@ -32,6 +38,12 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
 
     @Autowired
     private WorkflowTaskRelationMapper workflowTaskRelationMapper;
+
+    @Autowired
+    private WorkflowTaskRelationLogMapper workflowTaskRelationLogMapper;
+
+    @Autowired
+    private WorkflowDefinitionMapper workflowDefinitionMapper;
 
     /**
      * insert
@@ -77,10 +89,54 @@ public class WorkflowTaskRelationMapperTest extends BaseDaoTest {
     }
 
     @Test
+    void queriesRelationsForTheCurrentWorkflowVersion() {
+        insertWorkflow(100L, 4);
+        insertRelation(100L, 3, 11L, 1, 88L, 2);
+        insertRelation(100L, 4, 22L, 3, 88L, 5);
+        insertRelation(200L, 4, 22L, 3, 88L, 5);
+
+        for (List<? extends WorkflowTaskRelation> relations : asList(
+                workflowTaskRelationMapper.queryCurrentRelations(),
+                workflowTaskRelationLogMapper.queryCurrentRelations())) {
+            assertThat(relations)
+                    .extracting(WorkflowTaskRelation::getWorkflowDefinitionCode,
+                            WorkflowTaskRelation::getWorkflowDefinitionVersion,
+                            WorkflowTaskRelation::getPreTaskCode, WorkflowTaskRelation::getPreTaskVersion,
+                            WorkflowTaskRelation::getPostTaskCode, WorkflowTaskRelation::getPostTaskVersion)
+                    .containsExactly(tuple(100L, 4, 22L, 3, 88L, 5));
+        }
+    }
+
+    @Test
     public void testDeleteByWorkflowDefinitionCode() {
         WorkflowTaskRelation workflowTaskRelation = insertOne();
         int i = workflowTaskRelationMapper.deleteByWorkflowDefinitionCode(1L, 1L);
         Assertions.assertNotEquals(0, i);
+    }
+
+    private void insertWorkflow(long code, int version) {
+        WorkflowDefinition workflowDefinition = new WorkflowDefinition();
+        workflowDefinition.setCode(code);
+        workflowDefinition.setVersion(version);
+        workflowDefinition.setProjectCode(1L);
+        workflowDefinition.setCreateTime(new Date());
+        workflowDefinitionMapper.insert(workflowDefinition);
+    }
+
+    private void insertRelation(long workflowCode, int workflowVersion, long preTaskCode, int preTaskVersion,
+                                long postTaskCode, int postTaskVersion) {
+        WorkflowTaskRelation relation = WorkflowTaskRelation.builder()
+                .projectCode(2L)
+                .workflowDefinitionCode(workflowCode)
+                .workflowDefinitionVersion(workflowVersion)
+                .preTaskCode(preTaskCode)
+                .preTaskVersion(preTaskVersion)
+                .postTaskCode(postTaskCode)
+                .postTaskVersion(postTaskVersion)
+                .createTime(new Date())
+                .build();
+        workflowTaskRelationMapper.insert(relation);
+        workflowTaskRelationLogMapper.insert(new WorkflowTaskRelationLog(relation));
     }
 
 }
