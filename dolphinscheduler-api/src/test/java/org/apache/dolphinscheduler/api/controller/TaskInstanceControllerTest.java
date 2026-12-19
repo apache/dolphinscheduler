@@ -81,11 +81,12 @@ public class TaskInstanceControllerTest extends AbstractControllerTest {
         taskInstance.setExecutorName("admin");
         taskInstance.setDuration("5s");
 
+        String searchVal = "abc%";
         when(taskInstanceService.queryTaskListPaging(user, 1L, 1, "instance", "definition", "task", 8L, "admin",
-                "2020-01-01 00:00:00", "2020-01-02 00:00:00", "abc////%", TaskExecutionStatus.SUCCESS,
+                "2020-01-01 00:00:00", "2020-01-02 00:00:00", searchVal, TaskExecutionStatus.SUCCESS,
                 "host", TaskExecuteType.BATCH, pageNo, pageSize)).thenReturn(pageInfo);
         Result<PageInfo<TaskInstance>> taskResult = taskInstanceController.queryTaskListPaging(
-                user, 1L, 1, "instance", "definition", "abc%", "task", 8L, "admin", TaskExecutionStatus.SUCCESS,
+                user, 1L, 1, "instance", "definition", searchVal, "task", 8L, "admin", TaskExecutionStatus.SUCCESS,
                 "host", "2020-01-01 00:00:00", "2020-01-02 00:00:00", TaskExecuteType.BATCH, pageNo, pageSize);
         Assertions.assertEquals(Integer.valueOf(Status.SUCCESS.getCode()), taskResult.getCode());
         Assertions.assertEquals(Status.SUCCESS.getMsg(), taskResult.getMsg());

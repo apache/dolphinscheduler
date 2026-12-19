@@ -26,12 +26,12 @@ import org.apache.dolphinscheduler.api.audit.OperatorLog;
 import org.apache.dolphinscheduler.api.audit.enums.AuditType;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.service.WorkerGroupService;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkerGroup;
 import org.apache.dolphinscheduler.dao.entity.WorkerGroupPageDetail;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.util.List;
 import java.util.Set;
@@ -109,13 +109,12 @@ public class WorkerGroupController extends BaseController {
     @GetMapping()
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_WORKER_GROUP_FAIL)
-    public Result queryAllWorkerGroupsPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                             @RequestParam("pageNo") Integer pageNo,
-                                             @RequestParam("pageSize") Integer pageSize,
-                                             @RequestParam(value = "searchVal", required = false) String searchVal) {
+    public Result<PageInfo<WorkerGroupPageDetail>> queryAllWorkerGroupsPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                              @RequestParam("pageNo") Integer pageNo,
+                                                                              @RequestParam("pageSize") Integer pageSize,
+                                                                              @RequestParam(value = "searchVal", required = false) String searchVal) {
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
-        return workerGroupService.queryAllGroupPaging(loginUser, pageNo, pageSize, searchVal);
+        return Result.success(workerGroupService.queryAllGroupPaging(loginUser, pageNo, pageSize, searchVal));
     }
 
     /**

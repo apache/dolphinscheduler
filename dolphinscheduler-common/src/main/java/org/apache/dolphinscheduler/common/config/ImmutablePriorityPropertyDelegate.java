@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.common.config;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -100,7 +101,7 @@ public class ImmutablePriorityPropertyDelegate implements IPropertyDelegate {
         if (value != null) {
             return Optional.of(ConfigValue.fromEnv(key, value));
         }
-        String envVarKey = String.valueOf(key).replaceAll("[.-]", "_").toUpperCase();
+        String envVarKey = String.valueOf(key).replaceAll("[.-]", "_").toUpperCase(Locale.ROOT);
         String envVarVal = System.getenv(envVarKey);
         if (envVarVal != null) {
             return Optional.of(ConfigValue.fromEnv(key, envVarVal));
