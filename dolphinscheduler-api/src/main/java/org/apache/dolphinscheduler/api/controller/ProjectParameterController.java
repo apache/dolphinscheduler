@@ -29,7 +29,6 @@ import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.ProjectParameter;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -144,7 +143,6 @@ public class ProjectParameterController extends BaseController {
                                                                               @RequestParam("pageSize") Integer pageSize) {
 
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
         PageInfo<ProjectParameter> pageInfo = projectParameterService.queryProjectParameterListPaging(loginUser,
                 projectCode, pageSize, pageNo, searchVal, projectParameterDataType);
         return Result.success(pageInfo);
