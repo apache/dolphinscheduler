@@ -31,6 +31,13 @@
         from t_ds_user
         where user_type=1;
     </select>
+    <select id="selectByIdForUpdate" resultType="org.apache.dolphinscheduler.dao.entity.User">
+        select
+        <include refid="baseSql"/>
+        from t_ds_user
+        where id = #{userId}
+        for update
+    </select>
     <select id="queryByUserNameAccurately" resultType="org.apache.dolphinscheduler.dao.entity.User">
         select
         <include refid="baseSqlV2">

@@ -32,6 +32,8 @@ public interface UserDao extends IDao<User> {
 
     User queryByUserNameAccurately(String userName);
 
+    User selectByIdForUpdate(int userId);
+
     User queryUserByNamePassword(String userName, String password);
 
     IPage<User> queryUserPaging(Page<User> page, String userName);

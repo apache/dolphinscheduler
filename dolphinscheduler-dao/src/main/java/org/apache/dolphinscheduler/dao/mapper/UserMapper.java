@@ -37,6 +37,11 @@ public interface UserMapper extends BaseMapper<User> {
     User selectById(int id);
 
     /**
+     * Select a user while locking its row for the current transaction.
+     */
+    User selectByIdForUpdate(@Param("userId") int userId);
+
+    /**
      * delete by id
      */
     int deleteById(int id);

@@ -51,6 +51,11 @@ public class UserDaoImpl extends BaseDao<User, UserMapper> implements UserDao {
     }
 
     @Override
+    public User selectByIdForUpdate(int userId) {
+        return mybatisMapper.selectByIdForUpdate(userId);
+    }
+
+    @Override
     public User queryUserByNamePassword(String userName, String password) {
         return mybatisMapper.queryUserByNamePassword(userName, password);
     }

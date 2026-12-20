@@ -22,6 +22,7 @@ import org.apache.dolphinscheduler.api.service.SessionService;
 import org.apache.dolphinscheduler.dao.entity.Session;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.SessionDao;
+import org.apache.dolphinscheduler.dao.repository.UserDao;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -49,6 +50,9 @@ public class SessionServiceImpl extends BaseServiceImpl implements SessionServic
     @Autowired
     private ApiConfig apiConfig;
 
+    @Autowired
+    private UserDao userDao;
+
     @Override
     public Session getSession(String sessionId) {
         if (StringUtils.isBlank(sessionId)) {
@@ -60,6 +64,8 @@ public class SessionServiceImpl extends BaseServiceImpl implements SessionServic
     @Override
     @Transactional
     public Session createSessionIfAbsent(User user) {
+        // Serialize session creation for this user across API server instances.
+        userDao.selectByIdForUpdate(user.getId());
         Session session;
         List<Session> sessionList = sessionDao.queryByUserId(user.getId());
         // todo: this can be remove after the old session data is cleared

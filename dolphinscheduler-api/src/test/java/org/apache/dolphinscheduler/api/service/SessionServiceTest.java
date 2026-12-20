@@ -24,6 +24,7 @@ import org.apache.dolphinscheduler.common.utils.DateUtils;
 import org.apache.dolphinscheduler.dao.entity.Session;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.SessionDao;
+import org.apache.dolphinscheduler.dao.repository.UserDao;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -50,6 +52,9 @@ public class SessionServiceTest {
 
     @Mock
     private SessionDao sessionDao;
+
+    @Mock
+    private UserDao userDao;
 
     @Spy
     private ApiConfig apiConfig = new ApiConfig();
@@ -135,6 +140,19 @@ public class SessionServiceTest {
         Mockito.verify(sessionDao).updateById(session);
         Mockito.verify(sessionDao, Mockito.never()).deleteById(Mockito.anyString());
         Mockito.verify(sessionDao, Mockito.never()).insert(Mockito.any(Session.class));
+    }
+
+    @Test
+    public void testCreateSessionIfAbsentLocksUserBeforeQueryingSessions() {
+        User user = new User();
+        user.setId(1);
+        Mockito.when(sessionDao.queryByUserId(1)).thenReturn(new ArrayList<>());
+
+        sessionService.createSessionIfAbsent(user);
+
+        InOrder inOrder = Mockito.inOrder(userDao, sessionDao);
+        inOrder.verify(userDao).selectByIdForUpdate(1);
+        inOrder.verify(sessionDao).queryByUserId(1);
     }
 
     @Test

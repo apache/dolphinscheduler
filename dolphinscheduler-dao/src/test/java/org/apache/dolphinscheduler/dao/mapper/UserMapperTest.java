@@ -32,10 +32,20 @@ import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -44,6 +54,9 @@ public class UserMapperTest extends BaseDaoTest {
 
     @Autowired
     private UserMapper userMapper;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private AlertGroupMapper alertGroupMapper;
@@ -81,6 +94,68 @@ public class UserMapperTest extends BaseDaoTest {
         user.setQueue("queue");
         userMapper.insert(user);
         return user;
+    }
+
+    @Test
+    public void testSelectByIdForUpdate() {
+        User insertedUser = insertOne();
+
+        User selectedUser = userMapper.selectByIdForUpdate(insertedUser.getId());
+
+        Assertions.assertNotNull(selectedUser);
+        Assertions.assertEquals(insertedUser.getId(), selectedUser.getId());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void testSelectByIdForUpdateSerializesTransactions() throws Exception {
+        User insertedUser = insertOne();
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        transactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        CountDownLatch firstTransactionLocked = new CountDownLatch(1);
+        CountDownLatch releaseFirstTransaction = new CountDownLatch(1);
+        CountDownLatch secondTransactionStarted = new CountDownLatch(1);
+        CountDownLatch secondTransactionLocked = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> firstTransaction = executor.submit(() -> transactionTemplate.execute(status -> {
+                userMapper.selectByIdForUpdate(insertedUser.getId());
+                firstTransactionLocked.countDown();
+                await(releaseFirstTransaction);
+                return null;
+            }));
+            Assertions.assertTrue(firstTransactionLocked.await(5, TimeUnit.SECONDS));
+
+            Future<?> secondTransaction = executor.submit(() -> transactionTemplate.execute(status -> {
+                secondTransactionStarted.countDown();
+                userMapper.selectByIdForUpdate(insertedUser.getId());
+                secondTransactionLocked.countDown();
+                return null;
+            }));
+            Assertions.assertTrue(secondTransactionStarted.await(5, TimeUnit.SECONDS));
+            Assertions.assertFalse(secondTransactionLocked.await(200, TimeUnit.MILLISECONDS));
+
+            releaseFirstTransaction.countDown();
+            Assertions.assertTrue(secondTransactionLocked.await(5, TimeUnit.SECONDS));
+            firstTransaction.get(5, TimeUnit.SECONDS);
+            secondTransaction.get(5, TimeUnit.SECONDS);
+        } finally {
+            releaseFirstTransaction.countDown();
+            executor.shutdown();
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+            }
+            userMapper.deleteById(insertedUser.getId());
+        }
+    }
+
+    private void await(CountDownLatch latch) {
+        try {
+            Assertions.assertTrue(latch.await(5, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
     }
 
     private User insertOneUser(Tenant tenant) {
