@@ -105,6 +105,16 @@ public class AccessTokenServiceTest {
     }
 
     @Test
+    public void testQueryOwnAccessTokensWithUserIdOutsideIntegerCache() {
+        // Integer instances outside -128..127 are not cached, so the ids are equal but not the same object
+        User user = this.getLoginUser();
+        user.setUserType(UserType.GENERAL_USER);
+        user.setId(Integer.valueOf(1000));
+        when(this.accessTokenDao.queryAccessTokenByUser(Mockito.anyInt())).thenReturn(Lists.newArrayList());
+        assertDoesNotThrow(() -> accessTokenService.queryAccessTokenByUser(user, Integer.valueOf(1000)));
+    }
+
+    @Test
     public void testCreateToken() {
         User user = getLoginUser();
 

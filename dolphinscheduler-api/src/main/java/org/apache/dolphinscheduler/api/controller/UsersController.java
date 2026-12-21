@@ -36,11 +36,9 @@ import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.UserSimpleInfoVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -111,7 +109,6 @@ public class UsersController extends BaseController {
                                                 @RequestParam("pageSize") Integer pageSize,
                                                 @RequestParam(value = "searchVal", required = false) String searchVal) {
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
         PageInfo<User> pageInfo = usersService.queryUserList(loginUser, searchVal, pageNo, pageSize);
         return Result.success(pageInfo);
     }
@@ -294,10 +291,6 @@ public class UsersController extends BaseController {
                                      @RequestParam(value = "userPassword") String userPassword,
                                      @RequestParam(value = "repeatPassword") String repeatPassword,
                                      @RequestParam(value = "email") String email) throws Exception {
-        userName = ParameterUtils.handleEscapes(userName);
-        userPassword = ParameterUtils.handleEscapes(userPassword);
-        repeatPassword = ParameterUtils.handleEscapes(repeatPassword);
-        email = ParameterUtils.handleEscapes(email);
         usersService.verifyUserName(userName);
         return Result.success(usersService.registerUser(userName, userPassword, repeatPassword, email));
     }
@@ -311,7 +304,6 @@ public class UsersController extends BaseController {
     @ApiException(UPDATE_USER_ERROR)
     public Result<User> activateUser(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
                                      @RequestParam(value = "userName") String userName) {
-        userName = ParameterUtils.handleEscapes(userName);
         return Result.success(usersService.activateUser(loginUser, userName));
     }
 
@@ -321,8 +313,6 @@ public class UsersController extends BaseController {
     @ApiException(UPDATE_USER_ERROR)
     public Result<Map<String, Object>> batchActivateUser(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
                                                          @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "User names to activate") @RequestBody List<String> userNames) {
-        List<String> formatUserNames =
-                userNames.stream().map(ParameterUtils::handleEscapes).collect(Collectors.toList());
-        return Result.success(usersService.batchActivateUser(loginUser, formatUserNames));
+        return Result.success(usersService.batchActivateUser(loginUser, userNames));
     }
 }
