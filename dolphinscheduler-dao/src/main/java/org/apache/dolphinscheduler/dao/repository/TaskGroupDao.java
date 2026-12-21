@@ -59,4 +59,19 @@ public interface TaskGroupDao extends IDao<TaskGroup> {
      * @return true if release successfully, false otherwise.
      */
     boolean releaseTaskGroupSlot(Integer taskGroupId);
+
+    /**
+     * Amend the TaskGroup useSize from the counted value to the actual one.
+     *
+     * <p>The amendment only applies when the TaskGroup version is still {@code expectVersion}. Every
+     * slot acquire, release and amendment bumps that version, so a slot that is acquired or released
+     * between counting the queue and writing the result makes the amendment lose and the caller
+     * leaves the row untouched instead of writing a stale count. The next round then recounts.
+     *
+     * @param taskGroupId taskGroupId which shouldn't be null
+     * @param expectVersion the version the caller read the TaskGroup with
+     * @param newUseSize the useSize the caller counted
+     * @return true if the useSize was amended, false if the row changed concurrently
+     */
+    boolean amendTaskGroupUseSize(Integer taskGroupId, int expectVersion, int newUseSize);
 }

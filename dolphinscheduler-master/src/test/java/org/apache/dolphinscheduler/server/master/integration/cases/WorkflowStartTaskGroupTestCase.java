@@ -204,8 +204,10 @@ public class WorkflowStartTaskGroupTestCase extends AbstractMasterIntegrationTes
                 .build();
         Assertions.assertThat(taskGroupQueueDao.insert(slotHolderQueue)).isEqualTo(1);
 
-        taskGroup.setUseSize(taskGroup.getGroupSize());
-        Assertions.assertThat(taskGroupDao.updateById(taskGroup)).isTrue();
+        // useSize is only written by the slot statements, so fill the group the same way a task does.
+        for (int slot = 0; slot < taskGroup.getGroupSize(); slot++) {
+            Assertions.assertThat(taskGroupDao.acquireTaskGroupSlot(taskGroup.getId())).isTrue();
+        }
     }
 
 }
