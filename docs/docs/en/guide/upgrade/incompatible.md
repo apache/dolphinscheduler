@@ -65,6 +65,8 @@ This document records the incompatible updates between each version. You need to
 
 ## 3.5.0
 
+* List searches such as project and workflow definition searches now match `%`, `_` and `\` literally in `searchVal`. For example, `a_b` no longer matches `axb`. Pass the search text without SQL escaping. ([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
+* Removed `ParameterUtils.handleEscapes(String)` from `dolphinscheduler-task-api`. Plugins that used it must remove those calls and rebuild. ([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * **Datasource management is now restricted to system administrators**: ordinary users lose access to datasource creation, global listing, details and sensitive configuration, modification, connection testing and deletion. Historical creator status and personal grants do not preserve these management capabilities. Ordinary users can still use project resource selectors with `projectCode` and project `VIEW` to query granted datasources, and configure or execute tasks within their project operation permissions.
 * Project metadata updates and deletion are restricted to system administrators and project creators. Updating project metadata preserves the original owner; `DEVELOP` does not grant these project-lifecycle operations.
 * Project operation permissions are `VIEW`, `DEVELOP`, `EXECUTE` and `MANAGE_MEMBERS`. Development includes definition publishing; execution includes schedule management. Workflow version switching requires the workflow and schedule to be offline. Global resource-name verification is administrator-only.
@@ -103,6 +105,8 @@ This document records the incompatible updates between each version. You need to
 * SQL task-result alert content is size-limited: by default at most 30 rows are kept, string field values longer than 100 characters are truncated with an ellipsis, and the serialized content is bounded to 60000 UTF-8 bytes (below the 65535-byte capacity of the MySQL TEXT column); rows beyond the budget are represented by an omission marker. These defaults are tunable via `sql.task.alert.max.rows`, `sql.task.alert.max.row.value.length` and `sql.task.alert.max.content.bytes` in `common.properties` (worker restart required). ([#18549](https://github.com/apache/dolphinscheduler/pull/18549))
 
 * API now registers its identity and serves metadata RPC on `api.rpc-port` (default `12346`). Open this internal port between API instances and override it if the port is already in use. The API HTTP port is unchanged. Master/Worker/DB monitoring URLs redirect to the new cluster overview; the DB menu entry is removed.
+
+* Switch now escapes double quotes in string parameter values automatically. If you added backslashes solely to escape double quotes for Switch, use the original text after upgrading (for example, enter `ACME "Books"` instead of `ACME \"Books\"` in the parameter value field). Keep backslashes that are part of the data and any escaping required by JSON. ([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
 
 ### Project authorization model
 
