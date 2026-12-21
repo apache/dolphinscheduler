@@ -227,7 +227,7 @@ export function useTable() {
               h(
                 NPopconfirm,
                 {
-                  disabled: !IS_ADMIN,
+                  disabled: !canManage,
                   onPositiveClick: () => {
                     handleDelete(row)
                   }
@@ -246,7 +246,7 @@ export function useTable() {
                               type: 'error',
                               size: 'small',
                               class: 'delete',
-                              disabled: !IS_ADMIN
+                              disabled: !canManage
                             },
                             {
                               icon: () =>
@@ -316,7 +316,6 @@ export function useTable() {
   }
 
   return {
-    IS_ADMIN,
     variables,
     getTableData,
     createColumns

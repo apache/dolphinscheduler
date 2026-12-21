@@ -22,7 +22,7 @@ export default {
     save_permissions: 'Save permissions',
     revoke_member: 'Revoke all permissions',
     explicit_permissions:
-      'Project administrators can edit this project, manage members and perform all three operations.',
+      'Project administrators can edit or delete this project, manage members and perform all three operations.',
     permissions: {
       VIEW: 'View',
       DEVELOP: 'Develop and publish',

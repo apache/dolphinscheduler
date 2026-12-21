@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.test.cases;
 
+import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.test.core.DolphinScheduler;
 import org.apache.dolphinscheduler.api.test.entity.HttpResponse;
 import org.apache.dolphinscheduler.api.test.entity.LoginResponseData;
@@ -148,8 +149,7 @@ public class ProjectAPITest {
         HttpResponse queryUnauthorizedProjectResponse =
                 projectPage.queryUnauthorizedProject(loginUser, loginUser.getId());
         Assertions.assertTrue(queryUnauthorizedProjectResponse.getBody().getSuccess());
-        // System administrators can access a project without an explicit membership.
-        Assertions.assertTrue(queryUnauthorizedProjectResponse.getBody().getData().toString().contains("project-new"));
+        Assertions.assertTrue(((List<?>) queryUnauthorizedProjectResponse.getBody().getData()).isEmpty());
     }
 
     @Test
@@ -157,7 +157,7 @@ public class ProjectAPITest {
     public void testQueryAuthorizedProject() {
         HttpResponse queryAuthorizedProjectResponse = projectPage.queryAuthorizedProject(loginUser, loginUser.getId());
         Assertions.assertTrue(queryAuthorizedProjectResponse.getBody().getSuccess());
-        Assertions.assertTrue(((List<?>) queryAuthorizedProjectResponse.getBody().getData()).isEmpty());
+        Assertions.assertTrue(queryAuthorizedProjectResponse.getBody().getData().toString().contains("project-new"));
     }
 
     @Test
@@ -179,7 +179,8 @@ public class ProjectAPITest {
         HttpResponse queryAuthorizedUserResponse = projectPage.queryAuthorizedUser(loginUser, code);
         List<LinkedHashMap> users = (List<LinkedHashMap>) queryAuthorizedUserResponse.getBody().getData();
         Assertions.assertTrue(queryAuthorizedUserResponse.getBody().getSuccess());
-        Assertions.assertTrue(users.isEmpty());
+        Assertions.assertEquals(1, users.size());
+        Assertions.assertEquals(loginUser.getId(), users.get(0).get("id"));
     }
 
     @Test
@@ -203,23 +204,12 @@ public class ProjectAPITest {
 
     @Test
     @Order(13)
-    public void testExplicitGrantUpdatesProjectAndMemberLists() {
+    public void testLegacyGrantCannotDemoteProjectCreator() {
         List<LinkedHashMap> projects = (List<LinkedHashMap>) projectPage.queryAllProjectList(loginUser)
                 .getBody().getData();
         Long code = (Long) projects.get(0).get("code");
-        Assertions.assertTrue(projectPage.grantProjectByCode(loginUser.getId(), code).getBody().getSuccess());
-
-        HttpResponse unauthorized = projectPage.queryUnauthorizedProject(loginUser, loginUser.getId());
-        Assertions.assertTrue(unauthorized.getBody().getSuccess());
-        Assertions.assertTrue(((List<?>) unauthorized.getBody().getData()).isEmpty());
-        HttpResponse authorized = projectPage.queryAuthorizedProject(loginUser, loginUser.getId());
-        Assertions.assertTrue(authorized.getBody().getSuccess());
-        Assertions.assertTrue(authorized.getBody().getData().toString().contains("project-new"));
-        HttpResponse members = projectPage.queryAuthorizedUser(loginUser, code);
-        Assertions.assertTrue(members.getBody().getSuccess());
-        List<LinkedHashMap> users = (List<LinkedHashMap>) members.getBody().getData();
-        Assertions.assertEquals(1, users.size());
-        Assertions.assertEquals(loginUser.getId(), users.get(0).get("id"));
+        HttpResponse response = projectPage.grantProjectByCode(loginUser.getId(), code);
+        Assertions.assertEquals(Status.PROJECT_ADMIN_REQUIRES_MEMBER_API.getCode(), response.getBody().getCode());
     }
 
     @Test

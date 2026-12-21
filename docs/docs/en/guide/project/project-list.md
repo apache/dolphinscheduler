@@ -19,7 +19,7 @@ The project screen lists projects visible through `VIEW` (all projects for syste
 
 ## Create Project
 
-Only system administrators can create or delete projects.
+Any signed-in user can create a project and receives `ADMIN` on that project.
 
 - Click `Project Management` to enter the project management page, click the `Create Project` button, enter the project name, project description, and click `Submit` to create a new project.
 
@@ -27,7 +27,7 @@ Only system administrators can create or delete projects.
 
 ## Project Member Permissions and Resource Grants
 
-System administrators and project administrators (`ADMIN`) can edit project details and use **Member Permissions** to appoint or remove project administrators and manage other permissions. Only system administrators can use **Resource Authorization** to grant or revoke shared resources.
+System administrators and project administrators (`ADMIN`) can edit or delete the project and use **Member Permissions** to appoint or remove project administrators and manage other permissions. Only system administrators can use **Resource Authorization** to grant or revoke shared resources.
 
 Worker groups are one of the seven supported resource types. The default `default` group also requires an explicit project grant. Workflow operations require the corresponding user project permission and, when resources are used, the project's resource grants. See [Security (Authorization System)](../security/security.md#granted-permissions) for the full rules, execution checks and revocation boundaries.
 

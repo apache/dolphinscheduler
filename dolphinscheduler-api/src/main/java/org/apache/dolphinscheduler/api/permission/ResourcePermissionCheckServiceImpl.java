@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.api.permission;
 
 import static java.util.stream.Collectors.toSet;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.PROJECT_CREATE;
 
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -147,7 +146,8 @@ public class ResourcePermissionCheckServiceImpl
 
         @Override
         public boolean permissionCheck(int userId, String permissionKey, Logger logger) {
-            return !PROJECT_CREATE.equals(permissionKey);
+            // all users can create projects
+            return true;
         }
 
         @Override

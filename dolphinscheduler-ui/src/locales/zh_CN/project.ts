@@ -22,7 +22,7 @@ export default {
     save_permissions: '保存权限',
     revoke_member: '撤销全部权限',
     explicit_permissions:
-      '项目管理员可以修改项目信息、管理成员，并拥有以上三项操作权限。',
+      '项目管理员可以编辑或删除项目、管理成员，并拥有以上三项操作权限。',
     permissions: {
       VIEW: '查看',
       DEVELOP: '开发与发布',

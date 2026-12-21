@@ -111,7 +111,7 @@ public class ProjectServiceTest {
     private String userName = "ProjectServiceTest";
 
     @Test
-    public void testNonAdministratorCannotCreateProject() {
+    public void testDeniedProjectCreationWritesNothing() {
         Result result = projectService.createProject(getLoginUser(), projectName, "description");
         Assertions.assertEquals(Status.USER_NO_OPERATION_PERM.getCode(), result.getCode());
         Mockito.verifyNoInteractions(projectDao, projectUserPermissionDao);
@@ -139,10 +139,23 @@ public class ProjectServiceTest {
 
         // success
         Mockito.when(projectDao.insert(Mockito.any(Project.class))).thenReturn(1);
+        Mockito.when(projectUserPermissionDao.insert(any(ProjectUserPermission.class))).thenReturn(1);
         result = projectService.createProject(loginUser, "test", "test");
         logger.info(result.toString());
         Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-        Mockito.verifyNoInteractions(projectUserDao, projectUserPermissionDao);
+        Project created = (Project) result.getData();
+        Mockito.verify(projectUserPermissionDao)
+                .insert(Mockito.argThat(grant -> grant.getPermission() == ProjectPermission.ADMIN
+                        && grant.getUserId().equals(loginUser.getId())
+                        && grant.getProjectCode().equals(created.getCode())));
+        Mockito.verifyNoMoreInteractions(projectUserPermissionDao);
+        Mockito.verifyNoInteractions(projectUserDao);
+
+        Mockito.when(projectDao.queryByName(projectName)).thenReturn(null);
+        Mockito.when(projectUserPermissionDao.insert(any(ProjectUserPermission.class))).thenReturn(0);
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> projectService.createProject(loginUser, projectName, "desc"));
+        Assertions.assertEquals(Status.CREATE_PROJECT_ERROR.getCode(), error.getCode());
     }
 
     @Test
@@ -281,8 +294,11 @@ public class ProjectServiceTest {
     public void testDeleteProject() {
         User loginUser = getLoginUser();
         Project project = getProject();
-        Mockito.when(projectDao.queryByCode(1L)).thenReturn(project);
         loginUser.setUserType(UserType.ADMIN_USER);
+        Mockito.when(projectAuthorizationService.requirePermission(loginUser, 11L, ProjectPermission.ADMIN))
+                .thenThrow(new ServiceException(Status.PROJECT_NOT_EXIST));
+        Mockito.when(projectAuthorizationService.requirePermission(loginUser, 1L, ProjectPermission.ADMIN))
+                .thenReturn(project);
         ServiceException missing = Assertions.assertThrows(ServiceException.class,
                 () -> projectService.deleteProject(loginUser, 11L));
         Assertions.assertEquals(Status.PROJECT_NOT_EXIST.getCode(), missing.getCode());
@@ -305,7 +321,6 @@ public class ProjectServiceTest {
     @Test
     public void testCreatorCannotRenameOrDeleteWithoutPermission() {
         User creator = getLoginUser();
-        Mockito.when(projectDao.queryByCode(1L)).thenReturn(getProject());
         Mockito.when(projectAuthorizationService.requirePermission(creator, 1L, ProjectPermission.ADMIN))
                 .thenThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM));
 

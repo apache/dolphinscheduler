@@ -100,18 +100,18 @@ The following rules apply to project authorization introduced in 3.5.0. Authoriz
 
 ### User permissions within a project
 
-| Permission |                                                        Operations                                                        |
-|------------|--------------------------------------------------------------------------------------------------------------------------|
-| `VIEW`     | View projects, definitions, instances, logs and authorized project resource selectors                                    |
-| `DEVELOP`  | Create, edit, delete, import, copy definitions, switch versions, and take workflow/task definitions online or offline    |
-| `EXECUTE`  | Manually run, backfill, rerun, recover, pause or stop instances, and create, update, enable, disable or delete schedules |
-| `ADMIN`    | Includes all three permissions above. Edit project details and manage members, including other project administrators.   |
+| Permission |                                                          Operations                                                          |
+|------------|------------------------------------------------------------------------------------------------------------------------------|
+| `VIEW`     | View projects, definitions, instances, logs and authorized project resource selectors                                        |
+| `DEVELOP`  | Create, edit, delete, import, copy definitions, switch versions, and take workflow/task definitions online or offline        |
+| `EXECUTE`  | Manually run, backfill, rerun, recover, pause or stop instances, and create, update, enable, disable or delete schedules     |
+| `ADMIN`    | Includes all three permissions above. Edit or delete the project and manage members, including other project administrators. |
 
 `VIEW`, `DEVELOP` and `EXECUTE` are independent. For example, a developer needs `VIEW` to find the project in the UI. A member with only `ADMIN` already has all three permissions in that project.
 
 Taking a workflow definition offline also requires `EXECUTE` when it disables an online schedule. Deleting a workflow definition also requires `EXECUTE` when it deletes an associated offline schedule. When no schedule is changed, these definition operations require only `DEVELOP`. The dependency checks inside workflow deletion and task removal use the authorization for the enclosing operation. A standalone lineage query requires `VIEW`.
 
-Only system administrators can create or delete projects. Delete workflow definitions before deleting a project. System administrators and project administrators can edit its name and description. The recorded creator has no special access. Creating a project adds no explicit member grants.
+Any signed-in user can create a project. Creation grants the creator a single explicit `ADMIN` permission on that project. The creator field confers no additional access. System administrators and project administrators can edit or delete the project. Delete its workflow definitions first.
 
 System administrators pass project operation permission checks. However, when saving, taking definitions online or executing workflows, the project must still hold the required resource grants.
 
@@ -187,7 +187,7 @@ Global existence checks for datasource names, tenants, environments, namespaces 
 
 In **Project Management → Member Permissions**, system administrators and project administrators can grant or revoke any project permission, including `ADMIN`, for themselves or others. Saving replaces the member's explicit grants. An empty set revokes all of them. Selecting `ADMIN` checks and disables the three included permissions. Clearing `ADMIN` restores the explicit selections. If no project administrators remain, a system administrator can appoint one.
 
-The project list reflects effective access. The authorization queries report explicit grants. `/projects/authed-project` and `/projects/unauth-project` check whether the target user has an explicit `VIEW` or `ADMIN` grant within the caller's scope. `/projects/authed-user` lists members with any explicit permission. A system administrator can therefore access a newly created project even when its member list is empty.
+The project list reflects effective access. The authorization queries report explicit grants. `/projects/authed-project` and `/projects/unauth-project` check whether the target user has an explicit `VIEW` or `ADMIN` grant within the caller's scope. `/projects/authed-user` lists members with any explicit permission. A system administrator can still access a project after all explicit grants are revoked.
 
 Upgrades retain legacy authorization tables and data without automatic migration or fallback. Administrators must reassign project member permissions and project resource grants, including default resources that are used. See the [incompatible changes](../upgrade/incompatible.md#350).
 

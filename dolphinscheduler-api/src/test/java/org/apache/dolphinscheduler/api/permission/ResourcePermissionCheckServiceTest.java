@@ -95,7 +95,7 @@ public class ResourcePermissionCheckServiceTest {
         Mockito.when(userDao.queryById(user.getId())).thenReturn(user);
         Assertions.assertTrue(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.PROJECTS,
                 user.getId(), ApiFuncIdentificationConstant.PROJECT, logger));
-        Assertions.assertFalse(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.PROJECTS,
+        Assertions.assertTrue(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.PROJECTS,
                 user.getId(), ApiFuncIdentificationConstant.PROJECT_CREATE, logger));
         User admin = getAdminUser();
         Mockito.when(userDao.queryById(admin.getId())).thenReturn(admin);

@@ -141,15 +141,33 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     }
 
     @Test
-    public void systemAdminCanCreateAndDeleteWithoutCreatorGrants() {
-        Result<?> result = projectService.createProject(user, "admin-created", "description");
+    public void projectCreatorReceivesOnlyAdminAndLosesAccessAfterRevocation() {
+        User creator = new User();
+        creator.setUserName("project-creator");
+        creator.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(creator);
+        Result<?> result = projectService.createProject(creator, "member-created", "description");
         Assertions.assertTrue(result.isSuccess());
         Project project = (Project) result.getData();
-        Assertions.assertEquals(user.getId(), project.getUserId());
-        Assertions.assertTrue(projectAuthorizationService.queryMemberPermissions(user, project.getCode(), user.getId())
-                .isEmpty());
-        Assertions.assertTrue(projectService.deleteProject(user, project.getCode()).isSuccess());
-        Assertions.assertNull(projectMapper.queryByCode(project.getCode()));
+        long code = project.getCode();
+        Assertions.assertEquals(creator.getId(), project.getUserId());
+        Assertions.assertEquals(Collections.singleton(ProjectPermission.ADMIN),
+                projectAuthorizationService.queryMemberPermissions(creator, code, creator.getId()));
+        Assertions.assertThrows(ServiceException.class, () -> projectService.deleteProject(creator, PROJECT_CODE));
+
+        User successor = new User();
+        successor.setUserName("project-successor");
+        successor.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(successor);
+        projectAuthorizationService.replaceMemberPermissions(creator, code, successor.getId(),
+                Collections.singleton(ProjectPermission.ADMIN));
+        projectAuthorizationService.replaceMemberPermissions(successor, code, creator.getId(), Collections.emptySet());
+        Assertions.assertThrows(ServiceException.class, () -> projectService.update(creator, code, "changed", ""));
+        Assertions.assertThrows(ServiceException.class, () -> projectService.deleteProject(creator, code));
+        Assertions.assertThrows(ServiceException.class,
+                () -> projectAuthorizationService.requirePermission(creator, code, ProjectPermission.VIEW));
+        Assertions.assertTrue(projectService.deleteProject(successor, code).isSuccess());
+        Assertions.assertNull(projectMapper.queryByCode(code));
     }
 
     @Test
@@ -197,9 +215,6 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         Assertions.assertTrue(projectService.update(manager, PROJECT_CODE, "renamed", "desc").isSuccess());
         Assertions.assertEquals(Collections.singleton(ProjectPermission.ADMIN),
                 projectAuthorizationService.queryMemberPermissions(manager, PROJECT_CODE, manager.getId()));
-        Assertions.assertEquals(Status.USER_NO_OPERATION_PERM.getCode(),
-                projectService.createProject(manager, "another-project", "").getCode());
-        Assertions.assertThrows(ServiceException.class, () -> projectService.deleteProject(manager, PROJECT_CODE));
         Assertions.assertThrows(ServiceException.class, () -> projectResourceAuthorizationService.revokeResource(
                 manager, PROJECT_CODE, ProjectResourceType.WORKER_GROUP, "default"));
 

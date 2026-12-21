@@ -129,6 +129,14 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
                 .build();
 
         if (projectDao.insert(project) > 0) {
+            ProjectUserPermission grant = new ProjectUserPermission();
+            grant.setProjectCode(project.getCode());
+            grant.setUserId(loginUser.getId());
+            grant.setPermission(ProjectPermission.ADMIN);
+            grant.setCreateTime(now);
+            if (projectUserPermissionDao.insert(grant) != 1) {
+                throw new ServiceException(Status.CREATE_PROJECT_ERROR);
+            }
             log.info("Project is created and id is :{}", project.getId());
             result.setData(project);
             putMsg(result, Status.SUCCESS);
@@ -287,13 +295,8 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
     @Transactional
     public Result deleteProject(User loginUser, Long projectCode) {
         Result result = new Result();
-        if (!isAdmin(loginUser)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, loginUser.getUserName(), projectCode);
-        }
-        Project project = projectDao.queryByCode(projectCode);
-        if (project == null) {
-            throw new ServiceException(Status.PROJECT_NOT_EXIST);
-        }
+        Project project =
+                projectAuthorizationService.requirePermission(loginUser, projectCode, ProjectPermission.ADMIN);
 
         List<WorkflowDefinition> workflowDefinitionList =
                 workflowDefinitionDao.queryAllDefinitionList(project.getCode());
