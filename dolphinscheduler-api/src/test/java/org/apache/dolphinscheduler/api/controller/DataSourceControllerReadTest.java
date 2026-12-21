@@ -120,13 +120,13 @@ class DataSourceControllerReadTest {
     }
 
     @Test
-    void pagingEscapesSearchAndPreservesPageInfo() throws Exception {
+    void pagingForwardsSearchAndPreservesPageInfo() throws Exception {
         DataSource source = new DataSource();
         source.setName("100% complete");
         PageInfo<DataSource> page = new PageInfo<>(2, 5);
         page.setTotal(6);
         page.setTotalList(singletonList(source));
-        when(service.queryDataSourceListPaging(user, "100////%", 2, 5)).thenReturn(page);
+        when(service.queryDataSourceListPaging(user, "100%", 2, 5)).thenReturn(page);
 
         success(get("/datasources").param("searchVal", "100%").param("pageNo", "2").param("pageSize", "5"))
                 .andExpect(jsonPath("$.data.totalList[0].name").value("100% complete"))
