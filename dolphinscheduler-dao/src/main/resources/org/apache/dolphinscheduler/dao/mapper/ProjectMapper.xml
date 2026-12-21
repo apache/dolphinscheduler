@@ -135,8 +135,9 @@
     <select id="queryProjectAuthorizationLevelsPaging" resultType="org.apache.dolphinscheduler.dao.entity.Project">
         <include refid="projectAuthorizationLevels"/>
         <if test="searchName != null and searchName != ''">
-            and (p.name like concat('%', #{searchName}, '%')
-                or p.description like concat('%', #{searchName}, '%'))
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchName)" />
+            and (p.name like #{searchPattern} ESCAPE '!'
+                or p.description like #{searchPattern} ESCAPE '!')
         </if>
         order by p.id desc
     </select>
@@ -181,8 +182,9 @@
     <select id="queryVisibleProjectListPaging" resultType="org.apache.dolphinscheduler.dao.entity.Project">
         <include refid="visibleProjectSelect"/>
         <if test="searchName != null and searchName != ''">
-            and (p.name like concat('%', #{searchName}, '%')
-                or p.description like concat('%', #{searchName}, '%'))
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchName)" />
+            and (p.name like #{searchPattern} ESCAPE '!'
+                or p.description like #{searchPattern} ESCAPE '!')
         </if>
         order by p.id desc
     </select>

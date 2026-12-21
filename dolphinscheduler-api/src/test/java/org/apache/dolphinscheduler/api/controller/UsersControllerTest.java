@@ -129,7 +129,7 @@ public class UsersControllerTest extends AbstractControllerTest {
         PageInfo<User> page = new PageInfo<>(2, 10);
         page.setTotal(11);
         page.setTotalList(Collections.singletonList(listed));
-        doReturn(page).when(usersService).queryUserList(user, "user////%", 2, 10);
+        doReturn(page).when(usersService).queryUserList(user, "user%", 2, 10);
 
         mockMvc.perform(get("/users/list-paging")
                 .header(SESSION_ID, sessionId)
@@ -413,6 +413,18 @@ public class UsersControllerTest extends AbstractControllerTest {
     }
 
     @Test
+    @Transactional
+    public void testRegisterUserPreservesPassword() throws Exception {
+        String userName = "user_literal";
+        String password = "pass%word|123";
+        mockMvc.perform(registerUserRequest(userName, password))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+
+        Assertions.assertNotNull(usersService.queryUser(userName, password));
+    }
+
+    @Test
     public void testRegisterUserWithExistingUserName() throws Exception {
         doThrow(new ServiceException(Status.USER_NAME_EXIST)).when(usersService).verifyUserName("user_test");
 
@@ -432,11 +444,15 @@ public class UsersControllerTest extends AbstractControllerTest {
     }
 
     private MockHttpServletRequestBuilder registerUserRequest(String userName) {
+        return registerUserRequest(userName, "123456qwe?");
+    }
+
+    private MockHttpServletRequestBuilder registerUserRequest(String userName, String password) {
         return post("/users/register")
                 .header(SESSION_ID, sessionId)
                 .param("userName", userName)
-                .param("userPassword", "123456qwe?")
-                .param("repeatPassword", "123456qwe?")
+                .param("userPassword", password)
+                .param("repeatPassword", password)
                 .param("email", "12343534@qq.com");
     }
 

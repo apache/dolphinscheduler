@@ -75,8 +75,9 @@
             AND user_id = #{userId}
         </if>
         <if test=" searchVal != null and searchVal != ''">
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchVal)" />
             AND (
-                name like concat('%', #{searchVal}, '%') OR description like concat('%', #{searchVal}, '%')
+                name like #{searchPattern} ESCAPE '!' OR description like #{searchPattern} ESCAPE '!'
                 )
         </if>
         order by
