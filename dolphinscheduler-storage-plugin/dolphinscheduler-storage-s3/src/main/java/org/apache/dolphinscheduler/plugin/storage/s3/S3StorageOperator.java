@@ -278,10 +278,8 @@ public class S3StorageOperator extends AbstractStorageOperator implements Closea
 
     @Override
     public StorageEntity getStorageEntity(String resourceAbsolutePath) {
-        resourceAbsolutePath = transformAbsolutePathToS3Key(resourceAbsolutePath);
-
-        S3Object object = s3Client.getObject(bucketName, resourceAbsolutePath);
-        return transformS3ObjectToStorageEntity(object);
+        String s3Key = transformAbsolutePathToS3Key(resourceAbsolutePath);
+        return transformS3ObjectToStorageEntity(s3Key, s3Client.getObjectMetadata(bucketName, s3Key));
     }
 
     private List<StorageEntity> listStorageEntityRecursively(String resourceAbsolutePath) {
@@ -310,9 +308,7 @@ public class S3StorageOperator extends AbstractStorageOperator implements Closea
         return storageEntityList;
     }
 
-    private StorageEntity transformS3ObjectToStorageEntity(S3Object object) {
-
-        String s3Key = object.getKey();
+    private StorageEntity transformS3ObjectToStorageEntity(String s3Key, ObjectMetadata metadata) {
         String absolutePath = transformS3KeyToAbsolutePath(s3Key);
 
         ResourceMetadata resourceMetaData = getResourceMetaData(absolutePath);
@@ -322,10 +318,10 @@ public class S3StorageOperator extends AbstractStorageOperator implements Closea
         entity.setFullName(absolutePath);
         entity.setDirectory(resourceMetaData.isDirectory());
         entity.setType(resourceMetaData.getResourceType());
-        entity.setSize(object.getObjectMetadata().getContentLength());
+        entity.setSize(metadata.getContentLength());
         entity.setRelativePath(resourceMetaData.getResourceRelativePath());
-        entity.setCreateTime(object.getObjectMetadata().getLastModified());
-        entity.setUpdateTime(object.getObjectMetadata().getLastModified());
+        entity.setCreateTime(metadata.getLastModified());
+        entity.setUpdateTime(metadata.getLastModified());
         return entity;
     }
 

@@ -31,6 +31,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
+
 import java.util.Arrays;
 import java.util.Collections;
 
@@ -43,15 +45,36 @@ import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSClientBuilder;
 import com.aliyun.oss.model.DeleteObjectsRequest;
 import com.aliyun.oss.model.DeleteObjectsResult;
+import com.aliyun.oss.model.GetObjectRequest;
 import com.aliyun.oss.model.ListObjectsV2Request;
 import com.aliyun.oss.model.ListObjectsV2Result;
 import com.aliyun.oss.model.OSSObjectSummary;
+import com.aliyun.oss.model.ObjectMetadata;
 
 class OssStorageOperatorTest {
 
     private static final String BUCKET = "test-bucket";
 
     private static final String DIRECTORY = "dolphinscheduler/default/resources/dir1";
+
+    @Test
+    void repeatedLookupsShouldNotOpenObjectStreams() {
+        OSS client = mockOssClient();
+        OssStorageOperator operator = createStorageOperator(client);
+        String key = DIRECTORY + "/job.sql";
+        ObjectMetadata metadata = new ObjectMetadata();
+        metadata.setContentLength(42L);
+        when(client.getObjectMetadata(BUCKET, key)).thenReturn(metadata);
+
+        for (int i = 0; i < 2; i++) {
+            StorageEntity file = operator.getStorageEntity(key);
+            assertEquals("dir1/job.sql", file.getRelativePath());
+            assertEquals(42L, file.getSize());
+        }
+        verify(client, times(2)).getObjectMetadata(BUCKET, key);
+        verify(client, never()).getObject(any(GetObjectRequest.class));
+        verify(client, never()).getObject(BUCKET, key);
+    }
 
     @Test
     void deleteDirectoryRecursivelyRemovesEveryObjectUnderThePrefix() {
