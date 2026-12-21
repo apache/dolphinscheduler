@@ -407,6 +407,16 @@ public class PythonGateway {
         return tenantService.createTenantIfNotExists(tenantCode, desc);
     }
 
+    /**
+     * @deprecated Use {@link #createTenant(String, String)}. Older Python SDKs pass {@code queueName}
+     *             on every workflow submission, even for existing tenants. The argument is ignored.
+     *             Remove this overload once no supported Python SDK calls it.
+     */
+    @Deprecated
+    public Tenant createTenant(String tenantCode, String desc, String queueName) {
+        return createTenant(tenantCode, desc);
+    }
+
     public Tenant queryTenantByCode(String tenantCode) {
         return tenantService.queryByTenantCode(tenantCode);
     }
@@ -428,6 +438,22 @@ public class PythonGateway {
                            String tenantCode,
                            int state) throws IOException {
         return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, state);
+    }
+
+    /**
+     * @deprecated Use {@link #createUser(String, String, String, String, String, int)}. Older Python SDKs
+     *             pass {@code queue} on every workflow submission, even for existing users. The argument is ignored.
+     *             Remove this overload once no supported Python SDK calls it.
+     */
+    @Deprecated
+    public User createUser(String userName,
+                           String userPassword,
+                           String email,
+                           String phone,
+                           String tenantCode,
+                           String queue,
+                           int state) throws IOException {
+        return createUser(userName, userPassword, email, phone, tenantCode, state);
     }
 
     public User queryUser(int id) {
