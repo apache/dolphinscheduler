@@ -99,7 +99,7 @@ export function useSql(model: { [field: string]: any }): IJsonItem[] {
         placeholder: t('project.node.resources_tips'),
         keyField: 'fullName',
         labelField: 'name',
-        disabledField: 'disable',
+        checkStrategy: 'child',
         filterable: true,
         showPath: true
       },
