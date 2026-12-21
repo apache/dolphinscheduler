@@ -196,6 +196,23 @@ class TaskResourcePermissionCheckerTest {
     }
 
     @Test
+    void revokedNamespaceGrantCannotBeUsed() {
+        task.setTaskType("K8S");
+        task.setTaskParams("{\"namespace\":\"{\\\"name\\\":\\\"jobs\\\",\\\"cluster\\\":\\\"production\\\"}\"}");
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers"))
+                .thenReturn(true);
+        K8sNamespace namespace = new K8sNamespace();
+        namespace.setNamespace("jobs");
+        namespace.setClusterName("production");
+        Mockito.when(namespaceDao.queryByProject(100L)).thenReturn(Collections.singletonList(namespace));
+        checker.checkPermission(100L, Collections.singletonList(task));
+
+        Mockito.when(namespaceDao.queryByProject(100L)).thenReturn(Collections.emptyList());
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+    }
+
+    @Test
     void namespaceWithoutClusterCannotUseSameNamedGrant() {
         task.setTaskType("K8S");
         task.setTaskParams("{\"namespace\":\"{\\\"name\\\":\\\"jobs\\\"}\"}");

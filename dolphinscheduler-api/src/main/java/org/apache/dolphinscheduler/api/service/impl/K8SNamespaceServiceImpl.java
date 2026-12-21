@@ -81,10 +81,7 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
      */
     @Override
     public PageInfo<K8sNamespace> queryListPaging(User loginUser, String searchVal, Integer pageNo, Integer pageSize) {
-        if (!isAdmin(loginUser)) {
-            log.warn("Only admin can query namespace list, current login user name:{}.", loginUser.getUserName());
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
+        requireAdmin(loginUser);
 
         Page<K8sNamespace> page = new Page<>(pageNo, pageSize);
 
@@ -106,9 +103,7 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
      */
     @Override
     public K8sNamespace registerK8sNamespace(User loginUser, String namespace, Long clusterCode) {
-        if (isNotAdmin(loginUser)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
+        requireAdmin(loginUser);
 
         if (StringUtils.isEmpty(namespace)) {
             log.warn("Parameter namespace is empty.");
@@ -167,9 +162,7 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
      */
     @Override
     public void verifyNamespaceK8s(User loginUser, String namespace, Long clusterCode) {
-        if (!isAdmin(loginUser)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
+        requireAdmin(loginUser);
         if (StringUtils.isEmpty(namespace)) {
             log.warn("Parameter namespace is empty.");
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, Constants.NAMESPACE);
@@ -195,9 +188,7 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
     @Override
     @Transactional
     public void deleteNamespaceById(User loginUser, int id) {
-        if (isNotAdmin(loginUser)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
+        requireAdmin(loginUser);
 
         K8sNamespace k8sNamespaceObj = k8sNamespaceDao.queryById(id);
         if (k8sNamespaceObj == null) {
@@ -227,6 +218,12 @@ public class K8SNamespaceServiceImpl extends BaseServiceImpl implements K8sNames
     public List<K8sNamespace> queryNamespaceAvailable(User loginUser, long projectCode) {
         projectAuthorizationService.requirePermission(loginUser, projectCode, ProjectPermission.VIEW);
         return k8sNamespaceDao.queryByProject(projectCode);
+    }
+
+    private void requireAdmin(User loginUser) {
+        if (isNotAdmin(loginUser)) {
+            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
+        }
     }
 
 }

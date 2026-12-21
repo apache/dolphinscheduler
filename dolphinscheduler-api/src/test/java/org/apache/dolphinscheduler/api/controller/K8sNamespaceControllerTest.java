@@ -29,7 +29,11 @@ import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
+import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.User;
+import org.apache.dolphinscheduler.dao.repository.ProjectDao;
+
+import java.util.Date;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -50,6 +54,9 @@ public class K8sNamespaceControllerTest extends AbstractControllerTest {
 
     @Autowired
     private K8sNamespaceController controller;
+
+    @Autowired
+    private ProjectDao projectDao;
 
     @Test
     void queryNamespaceListPaging() throws Exception {
@@ -99,6 +106,52 @@ public class K8sNamespaceControllerTest extends AbstractControllerTest {
                 .param("clusterCode", "0"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PERM.getCode()));
+        mvc.perform(post("/k8s-namespace")
+                .accept(MediaType.APPLICATION_JSON)
+                .requestAttr(Constants.SESSION_USER, ordinaryUser)
+                .param("namespace", "denied")
+                .param("clusterCode", "0"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PERM.getCode()));
+        mvc.perform(post("/k8s-namespace/delete")
+                .accept(MediaType.APPLICATION_JSON)
+                .requestAttr(Constants.SESSION_USER, ordinaryUser)
+                .param("id", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PERM.getCode()));
+    }
+
+    @Test
+    void availableListRequiresProjectView() throws Exception {
+        long projectCode = 18953001L;
+        Project project = new Project();
+        project.setCode(projectCode);
+        project.setName("k8s-namespace-auth");
+        project.setUserId(1);
+        project.setCreateTime(new Date());
+        project.setUpdateTime(new Date());
+        projectDao.insert(project);
+
+        mockMvc.perform(get("/k8s-namespace/available-list")
+                .header(SESSION_ID, sessionId)
+                .param("projectCode", String.valueOf(projectCode)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+
+        User ordinaryUser = new User();
+        ordinaryUser.setId(2);
+        ordinaryUser.setUserName("ordinary");
+        ordinaryUser.setUserType(UserType.GENERAL_USER);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new ApiExceptionHandler()).build();
+        mvc.perform(get("/k8s-namespace/available-list")
+                .accept(MediaType.APPLICATION_JSON)
+                .requestAttr(Constants.SESSION_USER, ordinaryUser)
+                .param("projectCode", String.valueOf(projectCode)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PROJECT_PERM.getCode()));
+
+        projectDao.deleteById(project.getId());
     }
 
     @Test
