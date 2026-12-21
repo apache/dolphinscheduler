@@ -81,6 +81,13 @@ export function queryTaskListInTaskGroupQueueById(params: ListReq): any {
   })
 }
 
+export function queryTaskGroupQueueFilterOptions(): any {
+  return axios({
+    url: '/task-group/queue-filter-options',
+    method: 'get'
+  })
+}
+
 export function modifyTaskGroupQueuePriority(
   data: TaskGroupQueuePriorityUpdateReq
 ): any {

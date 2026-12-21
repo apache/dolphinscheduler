@@ -36,6 +36,8 @@ import org.apache.dolphinscheduler.dao.entity.TaskGroup;
 import org.apache.dolphinscheduler.dao.entity.TaskGroupQueue;
 import org.apache.dolphinscheduler.dao.entity.User;
 
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -244,6 +246,14 @@ public class TaskGroupController extends BaseController {
                 pageNo,
                 pageSize);
         return Result.success(pageInfo);
+    }
+
+    @Operation(summary = "queryTaskGroupsInVisibleQueues", description = "QUERY_TASK_GROUPS_IN_VISIBLE_QUEUES_NOTES")
+    @GetMapping(value = "/queue-filter-options")
+    @ResponseStatus(HttpStatus.OK)
+    @ApiException(QUERY_TASK_GROUP_LIST_ERROR)
+    public Result<List<TaskGroup>> queryTaskGroupsInVisibleQueues(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
+        return Result.success(taskGroupQueueService.queryTaskGroupsInVisibleQueues(loginUser));
     }
 
 }

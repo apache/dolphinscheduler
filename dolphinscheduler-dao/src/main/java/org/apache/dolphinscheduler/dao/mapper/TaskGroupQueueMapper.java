@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.dao.mapper;
 
 import org.apache.dolphinscheduler.dao.entity.Project;
+import org.apache.dolphinscheduler.dao.entity.TaskGroup;
 import org.apache.dolphinscheduler.dao.entity.TaskGroupQueue;
 
 import org.apache.ibatis.annotations.Param;
@@ -100,6 +101,11 @@ public interface TaskGroupQueueMapper extends BaseMapper<TaskGroupQueue> {
                                                                  @Param("status") Integer status,
                                                                  @Param("groupId") int groupId,
                                                                  @Param("projects") List<Project> projects);
+
+    /**
+     * Distinct task groups that appear in queues belonging to the given projects.
+     */
+    List<TaskGroup> queryTaskGroupsInVisibleProjects(@Param("projects") List<Project> projects);
 
     void deleteByTaskInstanceIds(@Param("taskInstanceIds") List<Integer> taskInstanceIds);
 

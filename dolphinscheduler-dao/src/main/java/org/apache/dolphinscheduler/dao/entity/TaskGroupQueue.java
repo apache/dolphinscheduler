@@ -55,6 +55,9 @@ public class TaskGroupQueue implements Serializable {
     @TableField(exist = false)
     private String workflowInstanceName;
 
+    @TableField(exist = false)
+    private String taskGroupName;
+
     private int groupId;
 
     private Integer workflowInstanceId;
