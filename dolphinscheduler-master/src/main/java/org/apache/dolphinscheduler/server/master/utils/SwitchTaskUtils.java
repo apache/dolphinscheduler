@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.server.master.utils;
 
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
@@ -84,7 +85,7 @@ public class SwitchTaskUtils {
             if (ParameterUtils.isNumber(property) || ParameterUtils.isBoolean(property)) {
                 value = "" + ParameterUtils.getParameterValue(property);
             } else {
-                value = "\"" + ParameterUtils.getParameterValue(property) + "\"";
+                value = JSONUtils.toJsonString(String.valueOf(ParameterUtils.getParameterValue(property)));
             }
             log.info("paramName:{}，paramValue:{}", paramName, value);
             content = content.replace("${" + paramName + "}", value);

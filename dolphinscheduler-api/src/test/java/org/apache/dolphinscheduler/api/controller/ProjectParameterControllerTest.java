@@ -132,7 +132,7 @@ public class ProjectParameterControllerTest {
         pageInfo.setTotal(11);
         pageInfo.setTotalList(Collections.singletonList(projectParameter));
         Mockito.when(
-                projectParameterService.queryProjectParameterListPaging(loginUser, 1L, 10, 2, "key////%", dataType))
+                projectParameterService.queryProjectParameterListPaging(loginUser, 1L, 10, 2, "key%", dataType))
                 .thenReturn(pageInfo);
 
         mockMvc.perform(get(REQUEST_PATH)
