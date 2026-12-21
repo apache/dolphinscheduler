@@ -79,8 +79,8 @@ class ProjectAuthorizationServiceTest {
     }
 
     @Test
-    void projectOperationPermissionsAreTheFourIndependentCapabilities() {
-        Assertions.assertArrayEquals(new String[]{"VIEW", "DEVELOP", "EXECUTE", "MANAGE_MEMBERS"},
+    void projectOperationPermissionsIncludeProjectAdmin() {
+        Assertions.assertArrayEquals(new String[]{"VIEW", "DEVELOP", "EXECUTE", "ADMIN"},
                 Arrays.stream(ProjectPermission.values()).map(Enum::name).toArray(String[]::new));
     }
 
@@ -131,7 +131,7 @@ class ProjectAuthorizationServiceTest {
         Mockito.when(projectDao.queryByCode(100L)).thenReturn(Project.builder().code(100L).build());
 
         Assertions.assertDoesNotThrow(
-                () -> authorizationService.requirePermission(user, 100L, ProjectPermission.MANAGE_MEMBERS));
+                () -> authorizationService.requirePermission(user, 100L, ProjectPermission.ADMIN));
         Assertions.assertThrows(ServiceException.class,
                 () -> authorizationService.requireResourceUse(user, 100L, ProjectPermission.DEVELOP,
                         ProjectResourceType.DATASOURCE, "42"));
@@ -151,7 +151,7 @@ class ProjectAuthorizationServiceTest {
     @Test
     void projectMemberAdministratorCanReplacePermissionsInOwnProject() {
         Mockito.when(projectDao.queryByCode(100L)).thenReturn(Project.builder().code(100L).build());
-        Mockito.when(userPermissionDao.hasPermission(100L, 1, ProjectPermission.MANAGE_MEMBERS)).thenReturn(true);
+        Mockito.when(userPermissionDao.hasPermission(100L, 1, ProjectPermission.ADMIN)).thenReturn(true);
         Mockito.when(userDao.queryById(2)).thenReturn(new User());
 
         authorizationService.replaceMemberPermissions(user, 100L, 2,
@@ -211,7 +211,7 @@ class ProjectAuthorizationServiceTest {
         Assertions.assertThrows(ServiceException.class,
                 () -> authorizationService.queryMemberPermissions(user, 100L, 2));
         Mockito.verify(userPermissionDao, Mockito.never()).queryByProjectAndUser(Mockito.anyLong(), Mockito.anyInt());
-        Mockito.when(userPermissionDao.hasPermission(100L, 1, ProjectPermission.MANAGE_MEMBERS)).thenReturn(true);
+        Mockito.when(userPermissionDao.hasPermission(100L, 1, ProjectPermission.ADMIN)).thenReturn(true);
         Mockito.when(userDao.queryById(2)).thenReturn(new User());
         ProjectUserPermission grant = new ProjectUserPermission();
         grant.setPermission(ProjectPermission.VIEW);
@@ -246,7 +246,7 @@ class ProjectAuthorizationServiceTest {
     @Test
     void memberCandidatesExposeOnlyTheUserDirectoryFields() {
         Mockito.when(projectDao.queryByCode(100L)).thenReturn(Project.builder().code(100L).build());
-        Mockito.when(userPermissionDao.hasPermission(100L, 1, ProjectPermission.MANAGE_MEMBERS)).thenReturn(true);
+        Mockito.when(userPermissionDao.hasPermission(100L, 1, ProjectPermission.ADMIN)).thenReturn(true);
         User candidate = new User();
         candidate.setId(2);
         candidate.setUserName("candidate");

@@ -99,12 +99,12 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
     public Result createProject(User loginUser, String name, String desc) {
         Result result = new Result();
 
-        checkDesc(result, desc);
-        if (result.getCode() != Status.SUCCESS.getCode()) {
-            return result;
-        }
         if (!canOperatorPermissions(loginUser, null, AuthorizationType.PROJECTS, PROJECT_CREATE)) {
             putMsg(result, Status.USER_NO_OPERATION_PERM);
+            return result;
+        }
+        checkDesc(result, desc);
+        if (result.getCode() != Status.SUCCESS.getCode()) {
             return result;
         }
 
@@ -129,14 +129,6 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
                 .build();
 
         if (projectDao.insert(project) > 0) {
-            for (ProjectPermission permission : ProjectPermission.values()) {
-                ProjectUserPermission grant = new ProjectUserPermission();
-                grant.setProjectCode(project.getCode());
-                grant.setUserId(loginUser.getId());
-                grant.setPermission(permission);
-                grant.setCreateTime(now);
-                projectUserPermissionDao.insert(grant);
-            }
             log.info("Project is created and id is :{}", project.getId());
             result.setData(project);
             putMsg(result, Status.SUCCESS);
@@ -244,9 +236,10 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
                         .collect(Collectors.groupingBy(ProjectUserPermission::getProjectCode,
                                 Collectors.mapping(ProjectUserPermission::getPermission, Collectors.toSet())));
         for (Project project : projectList) {
-            project.setPermissions(loginUser.getUserType() == UserType.ADMIN_USER
+            Set<ProjectPermission> grants = permissions.getOrDefault(project.getCode(), Collections.emptySet());
+            project.setPermissions(isAdmin(loginUser) || grants.contains(ProjectPermission.ADMIN)
                     ? EnumSet.allOf(ProjectPermission.class)
-                    : permissions.getOrDefault(project.getCode(), Collections.emptySet()));
+                    : grants);
             project.setUserName(userMap.get(project.getUserId()));
             project.setDefCount(projectWorkflowDefinitionCountMap.getOrDefault(project.getCode(), 0));
         }
@@ -294,9 +287,13 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
     @Transactional
     public Result deleteProject(User loginUser, Long projectCode) {
         Result result = new Result();
+        if (!isAdmin(loginUser)) {
+            throw new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, loginUser.getUserName(), projectCode);
+        }
         Project project = projectDao.queryByCode(projectCode);
-
-        checkProjectOwnerOrAdministrator(loginUser, project);
+        if (project == null) {
+            throw new ServiceException(Status.PROJECT_NOT_EXIST);
+        }
 
         List<WorkflowDefinition> workflowDefinitionList =
                 workflowDefinitionDao.queryAllDefinitionList(project.getCode());
@@ -342,8 +339,8 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
             return result;
         }
 
-        Project project = projectDao.queryByCode(projectCode);
-        checkProjectOwnerOrAdministrator(loginUser, project);
+        Project project =
+                projectAuthorizationService.requirePermission(loginUser, projectCode, ProjectPermission.ADMIN);
         Project tempProject = projectDao.queryByName(projectName);
         if (tempProject != null && tempProject.getCode() != project.getCode()) {
             putMsg(result, Status.PROJECT_ALREADY_EXISTS, projectName);
@@ -368,17 +365,6 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
             putMsg(result, Status.UPDATE_PROJECT_ERROR);
         }
         return result;
-    }
-
-    private void checkProjectOwnerOrAdministrator(User loginUser, Project project) {
-        if (project == null) {
-            throw new ServiceException(Status.PROJECT_NOT_EXIST);
-        }
-        if (loginUser.getUserType() != UserType.ADMIN_USER
-                && !Objects.equals(loginUser.getId(), project.getUserId())) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, loginUser.getUserName(),
-                    project.getCode());
-        }
     }
 
     /**

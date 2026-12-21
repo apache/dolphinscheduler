@@ -147,6 +147,7 @@ export function useTable() {
         key: 'actions',
         ...COLUMN_WIDTH_CONFIG['operation'](4),
         render(row: any) {
+          const canManage = IS_ADMIN || row.permissions?.includes('ADMIN')
           return h(NSpace, null, {
             default: () => [
               h(
@@ -161,7 +162,7 @@ export function useTable() {
                         type: 'info',
                         size: 'small',
                         class: 'edit',
-                        disabled: !IS_ADMIN && row.userId !== userInfo.id,
+                        disabled: !canManage,
                         onClick: () => {
                           handleEdit(row)
                         }
@@ -174,7 +175,7 @@ export function useTable() {
                   default: () => t('project.list.edit')
                 }
               ),
-              (IS_ADMIN || row.permissions?.includes('MANAGE_MEMBERS')) &&
+              canManage &&
                 h(
                   NTooltip,
                   {},
@@ -226,7 +227,7 @@ export function useTable() {
               h(
                 NPopconfirm,
                 {
-                  disabled: !IS_ADMIN && row.userId !== userInfo.id,
+                  disabled: !IS_ADMIN,
                   onPositiveClick: () => {
                     handleDelete(row)
                   }
@@ -245,7 +246,7 @@ export function useTable() {
                               type: 'error',
                               size: 'small',
                               class: 'delete',
-                              disabled: !IS_ADMIN && row.userId !== userInfo.id
+                              disabled: !IS_ADMIN
                             },
                             {
                               icon: () =>
@@ -315,6 +316,7 @@ export function useTable() {
   }
 
   return {
+    IS_ADMIN,
     variables,
     getTableData,
     createColumns

@@ -13,11 +13,13 @@ This page describes details regarding Project screen in Apache DolphinScheduler.
 
 ## Project List
 
-The project screen lists projects visible through `VIEW` (all projects for system administrators), along with details like name, owner, workflow definition, process instance, create and update time. This page also facilitates operations like create, edit, and delete project.
+The project screen lists projects visible through `VIEW` (all projects for system administrators), along with details like name, creator, workflow definition, process instance, create and update time. This page also facilitates operations like create, edit, and delete project.
 
 ![project-list](../../../../img/new_ui/dev/project/project-list.png)
 
 ## Create Project
+
+Only system administrators can create or delete projects.
 
 - Click `Project Management` to enter the project management page, click the `Create Project` button, enter the project name, project description, and click `Submit` to create a new project.
 
@@ -25,7 +27,7 @@ The project screen lists projects visible through `VIEW` (all projects for syste
 
 ## Project Member Permissions and Resource Grants
 
-In Project Management, use member permissions to assign users' project operations and resource authorization to grant shared resources to the project. System administrators or users with `MANAGE_MEMBERS` can manage member permissions; only system administrators can grant or revoke project resources.
+System administrators and project administrators (`ADMIN`) can edit project details and use **Member Permissions** to appoint or remove project administrators and manage other permissions. Only system administrators can use **Resource Authorization** to grant or revoke shared resources.
 
 Worker groups are one of the seven supported resource types. The default `default` group also requires an explicit project grant. Workflow operations require the corresponding user project permission and, when resources are used, the project's resource grants. See [Security (Authorization System)](../security/security.md#granted-permissions) for the full rules, execution checks and revocation boundaries.
 

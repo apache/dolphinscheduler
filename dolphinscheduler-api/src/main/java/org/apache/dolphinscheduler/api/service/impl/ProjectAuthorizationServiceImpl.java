@@ -70,14 +70,14 @@ public class ProjectAuthorizationServiceImpl implements ProjectAuthorizationServ
 
     @Override
     public List<UserSimpleInfoVO> queryAssignableMembers(User loginUser, long projectCode) {
-        requirePermission(loginUser, projectCode, ProjectPermission.MANAGE_MEMBERS);
+        requirePermission(loginUser, projectCode, ProjectPermission.ADMIN);
         return userDao.queryAll().stream().map(UserSimpleInfoVO::new).collect(Collectors.toList());
     }
 
     @Override
     public Set<ProjectPermission> queryMemberPermissions(User loginUser, long projectCode, int userId) {
         requirePermission(loginUser, projectCode,
-                loginUser.getId() == userId ? ProjectPermission.VIEW : ProjectPermission.MANAGE_MEMBERS);
+                loginUser.getId() == userId ? ProjectPermission.VIEW : ProjectPermission.ADMIN);
         requireUser(userId);
         Set<ProjectPermission> permissions = EnumSet.noneOf(ProjectPermission.class);
         userPermissionDao.queryByProjectAndUser(projectCode, userId)
@@ -89,7 +89,7 @@ public class ProjectAuthorizationServiceImpl implements ProjectAuthorizationServ
     @Override
     public void replaceMemberPermissions(User loginUser, long projectCode, int userId,
                                          Set<ProjectPermission> permissions) {
-        requirePermission(loginUser, projectCode, ProjectPermission.MANAGE_MEMBERS);
+        requirePermission(loginUser, projectCode, ProjectPermission.ADMIN);
         requireUser(userId);
         if (permissions == null || permissions.stream().anyMatch(java.util.Objects::isNull)) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "permissions");

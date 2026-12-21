@@ -100,20 +100,18 @@ The following rules apply to project authorization introduced in 3.5.0. Authoriz
 
 ### User permissions within a project
 
-|    Permission    |                                                        Operations                                                        |
-|------------------|--------------------------------------------------------------------------------------------------------------------------|
-| `VIEW`           | View projects, definitions, instances, logs and authorized project resource selectors                                    |
-| `DEVELOP`        | Create, edit, delete, import, copy definitions, switch versions, and take workflow/task definitions online or offline    |
-| `EXECUTE`        | Manually run, backfill, rerun, recover, pause or stop instances, and create, update, enable, disable or delete schedules |
-| `MANAGE_MEMBERS` | Assign or revoke the above permissions within the project                                                                |
+| Permission |                                                        Operations                                                        |
+|------------|--------------------------------------------------------------------------------------------------------------------------|
+| `VIEW`     | View projects, definitions, instances, logs and authorized project resource selectors                                    |
+| `DEVELOP`  | Create, edit, delete, import, copy definitions, switch versions, and take workflow/task definitions online or offline    |
+| `EXECUTE`  | Manually run, backfill, rerun, recover, pause or stop instances, and create, update, enable, disable or delete schedules |
+| `ADMIN`    | Includes all three permissions above. Edit project details and manage members, including other project administrators.   |
 
-Permissions are independent. For example, `DEVELOP` does not include `EXECUTE`. Granting an operation permission does not automatically add `VIEW`; using the project through the UI generally also requires an explicit `VIEW` grant.
+`VIEW`, `DEVELOP` and `EXECUTE` are independent. For example, a developer needs `VIEW` to find the project in the UI. A member with only `ADMIN` already has all three permissions in that project.
 
 Taking a workflow definition offline also requires `EXECUTE` when it disables an online schedule. Deleting a workflow definition also requires `EXECUTE` when it deletes an associated offline schedule. When no schedule is changed, these definition operations require only `DEVELOP`. The dependency checks inside workflow deletion and task removal use the authorization for the enclosing operation. A standalone lineage query requires `VIEW`.
 
-These four capabilities are operation permissions assigned directly to project members, not separate roles. This change does not introduce role entities or custom role management.
-
-A project creator receives all four explicit permissions at project creation, and these can subsequently be revoked. Ordinary users cannot bypass project operation checks through creator status, legacy authorization records or resource ownership. **Project metadata updates and project deletion are separate lifecycle operations restricted to system administrators or the recorded project creator**, subject to business constraints such as whether the project can be deleted. Neither `DEVELOP` nor `MANAGE_MEMBERS` grants these operations. Revoking a creator's member permissions does not change the recorded creator, and editing project metadata does not transfer ownership.
+Only system administrators can create or delete projects. Delete workflow definitions before deleting a project. System administrators and project administrators can edit its name and description. The recorded creator has no special access. Creating a project adds no explicit member grants.
 
 System administrators pass project operation permission checks. However, when saving, taking definitions online or executing workflows, the project must still hold the required resource grants.
 
@@ -121,7 +119,7 @@ System administrators pass project operation permission checks. However, when sa
 
 System administrators can grant projects access to seven resource types: datasources, worker groups, tenants, environments, alert groups, Kubernetes namespaces and task groups. Grants belong to the project and are used by members within their operation permissions; individual resource grants for each member are not required.
 
-Resource-use grants **do not grant permission to modify, delete or re-grant resources**. `MANAGE_MEMBERS` only manages member operation permissions within the current project. It cannot grant or revoke project resources or promote a user to system administrator. Only system administrators can grant or revoke project resources or query global resource catalogs without project context.
+Resource-use grants **do not grant permission to modify, delete or re-grant resources**. Project `ADMIN` does not grant system administrator privileges. Only system administrators can grant or revoke project resources or query global resource catalogs without project context.
 
 Project resource selectors require `projectCode` and filter results by the user's `VIEW` permission and the project's resource grants. Datasource selections omit connection parameters; environment selections omit environment configuration. Resource files are outside these seven types and retain their existing authorization mechanism.
 
@@ -177,7 +175,7 @@ Deleting a resource removes all project use grants for that resource in the same
 
 ### When revocation takes effect
 
-- After a user's project operation permission is revoked, subsequent requests requiring it are rejected. Permissions are revoked independently: revoking only `VIEW` does not revoke other operation permissions. Revoking `VIEW` removes access through project lists, batch task queries and other project views. The creator's separate lifecycle permissions are described above.
+- Subsequent requests use the current grants. Removing `ADMIN` leaves any separately granted permissions in effect. Removing explicit `VIEW` hides a project from lists and batch queries only when the user also lacks `ADMIN` and is not a system administrator.
 - After a project resource grant is revoked, subsequent saves, taking definitions online, manual starts, backfills, reruns and recoveries, as well as schedule creation, updates and enabling, check the current grants. In the example above, after P loses access to R, B cannot manually start a workflow using R even if B still has `EXECUTE`.
 - **Revocation does not retroactively stop running or queued instances, disable existing schedules, or recheck these project authorizations on subsequent background triggers of existing schedules or automatic retries.** Revoking permission alone therefore does not ensure existing workloads stop. Disable schedules separately to stop future scheduled triggers, and request instance stops separately to stop existing instances; these actions still require their corresponding permissions.
 
@@ -187,7 +185,7 @@ Global existence checks for datasource names, tenants, environments, namespaces 
 
 ### Configuration and upgrades
 
-In Project Management, system administrators or users with `MANAGE_MEMBERS` use the member-permissions action to select and save permissions for a member. Saving replaces that member's permission set in the current project; an empty set revokes all member permissions. System administrators use resource authorization to select a resource type and resource, then grant or revoke project access. Member managers can assign all four project permissions to themselves or other users, including `MANAGE_MEMBERS`, so choose trusted member managers with that scope in mind.
+Under **Member Permissions**, system administrators and project administrators can grant or revoke any project permission, including `ADMIN`, for themselves or others. Saving replaces the member's explicit grants. An empty set revokes all of them. Selecting `ADMIN` checks and disables the three included permissions. Clearing `ADMIN` restores the explicit selections. If no project administrators remain, a system administrator can appoint one.
 
 Upgrades retain legacy authorization tables and data without automatic migration or fallback. Administrators must reassign project member permissions and project resource grants, including default resources that are used. See the [incompatible changes](../upgrade/incompatible.md#350).
 

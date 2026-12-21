@@ -114,6 +114,9 @@
             <property name="alias" value="p"/>
         </include>
         , case
+            when exists (select 1 from t_ds_project_user_permission target
+                where target.project_code = p.code and target.user_id = #{targetUserId}
+                    and target.permission = 'ADMIN') then 7
             when (select count(*) from t_ds_project_user_permission target
                 where target.project_code = p.code and target.user_id = #{targetUserId}
                     and target.permission in ('VIEW', 'DEVELOP', 'EXECUTE')) = 3 then 7
@@ -128,7 +131,7 @@
             and exists (select 1 from t_ds_project_user_permission operator_permission
                 where operator_permission.project_code = p.code
                     and operator_permission.user_id = #{operatorUserId}
-                    and operator_permission.permission = 'MANAGE_MEMBERS')
+                    and operator_permission.permission = 'ADMIN')
         </if>
     </sql>
 
@@ -155,7 +158,7 @@
                 select 1 from t_ds_project_user_permission permission
                 where permission.project_code = p.code
                     and permission.user_id = #{userId}
-                    and permission.permission = 'VIEW'
+                    and permission.permission in ('VIEW', 'ADMIN')
             )
         </if>
     </sql>
@@ -173,7 +176,10 @@
                 ${allPermissions} as perm
             </when>
             <otherwise>
-                ${readPermission} as perm
+                case when exists (select 1 from t_ds_project_user_permission member_grant
+                    where member_grant.project_code = p.code and member_grant.user_id = #{userId}
+                        and member_grant.permission = 'ADMIN')
+                    then ${allPermissions} else ${readPermission} end as perm
             </otherwise>
         </choose>
         <include refid="visibleProjectFrom"/>

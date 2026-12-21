@@ -37,7 +37,7 @@ const list = defineComponent({
   name: 'list',
   setup() {
     const { t } = useI18n()
-    const { variables, getTableData, createColumns } = useTable()
+    const { IS_ADMIN, variables, getTableData, createColumns } = useTable()
 
     const requestData = () => {
       getTableData({
@@ -95,6 +95,7 @@ const list = defineComponent({
     })
 
     return {
+      IS_ADMIN,
       t,
       ...toRefs(variables),
       requestData,
@@ -114,14 +115,16 @@ const list = defineComponent({
       <NSpace vertical>
         <Card>
           <NSpace justify='space-between'>
-            <NButton
-              size='small'
-              onClick={this.handleModalChange}
-              type='primary'
-              class='btn-create-project'
-            >
-              {t('project.list.create_project')}
-            </NButton>
+            {this.IS_ADMIN && (
+              <NButton
+                size='small'
+                onClick={this.handleModalChange}
+                type='primary'
+                class='btn-create-project'
+              >
+                {t('project.list.create_project')}
+              </NButton>
+            )}
             <NSpace>
               <Search
                 v-model:value={this.searchVal}
