@@ -480,6 +480,7 @@ export default {
     no_resources_tips: '请删除所有未授权或已删除资源',
     useless_resources_tips: '未授权或已删除资源',
     custom_parameters: '自定义参数',
+    copy_success: '复制成功',
     copy_failed: '该浏览器不支持自动复制',
     prop_tips: 'prop(必填)',
     prop_repeat: 'prop中有重复',
@@ -573,6 +574,7 @@ export default {
     body_not_contains: '内容不包含',
     http_parameters_position: '参数位置',
     target_task_name: '目标任务名',
+    target_task_name_tips: '请输入目标任务名',
     datasource_type: '数据源类型',
     datasource_instances: '数据源实例',
     sql_type: 'SQL类型',
@@ -975,6 +977,7 @@ export default {
     logic: '逻辑节点',
     di: '数据集成',
     ml: '机器学习',
+    dq: '数据质量',
     other: '其他'
   },
   parameter: {

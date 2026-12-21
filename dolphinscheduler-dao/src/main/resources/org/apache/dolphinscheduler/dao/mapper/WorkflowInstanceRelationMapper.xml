@@ -38,6 +38,7 @@
         <include refid="baseSql"/>
         from t_ds_relation_workflow_instance
         where workflow_instance_id = #{subWorkflowInstanceId}
+        order by id desc limit 1
     </select>
     <select id="querySubIdListByParentId" resultType="java.lang.Integer">
         select workflow_instance_id

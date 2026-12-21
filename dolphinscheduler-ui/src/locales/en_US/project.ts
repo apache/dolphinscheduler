@@ -298,6 +298,7 @@ export default {
     task_code: 'Task Code',
     task_type: 'Task Type',
     create_task: 'Create Task',
+    workflow_name: 'Workflow Name',
     workflow_instance: 'Workflow Instance',
     workflow_name_tips: 'Please select workflow name',
     workflow_state: 'Workflow State',
@@ -591,6 +592,7 @@ export default {
     body_not_contains: 'Content does not contain',
     http_parameters_position: 'Http Parameters Position',
     target_task_name: 'Target Task Name',
+    target_task_name_tips: 'Please enter target task name',
     datasource_type: 'Datasource types',
     datasource_instances: 'Datasource instances',
     sql_type: 'SQL Type',
@@ -1011,6 +1013,7 @@ export default {
     logic: 'Logic',
     di: 'Data Integration',
     ml: 'Machine Learning',
+    dq: 'Data Quality',
     other: 'Other'
   },
   parameter: {
