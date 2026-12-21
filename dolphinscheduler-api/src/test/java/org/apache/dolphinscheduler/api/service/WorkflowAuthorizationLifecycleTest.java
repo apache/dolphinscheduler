@@ -106,6 +106,8 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     @Autowired
     private UserMapper userMapper;
     @Autowired
+    private UsersService usersService;
+    @Autowired
     private ProjectService projectService;
     @Autowired
     private ProjectMapper projectMapper;
@@ -148,6 +150,31 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
                 .isEmpty());
         Assertions.assertTrue(projectService.deleteProject(user, project.getCode()).isSuccess());
         Assertions.assertNull(projectMapper.queryByCode(project.getCode()));
+    }
+
+    @Test
+    public void legacyProjectGrantsCannotDemoteProjectAdmins() {
+        User manager = new User();
+        manager.setUserName("legacy-grant-target");
+        manager.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(manager);
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, manager.getId(),
+                Collections.singleton(ProjectPermission.ADMIN));
+        String projectId = String.valueOf(projectMapper.queryByCode(PROJECT_CODE).getId());
+
+        ServiceException denied = Assertions.assertThrows(ServiceException.class,
+                () -> usersService.grantProject(user, manager.getId(), projectId));
+        Assertions.assertEquals(Status.PROJECT_ADMIN_REQUIRES_MEMBER_API.getCode(), denied.getCode());
+        Assertions.assertThrows(ServiceException.class,
+                () -> usersService.grantProjectWithReadPerm(user, manager.getId(), projectId));
+        Assertions.assertThrows(ServiceException.class,
+                () -> usersService.revokeProjectById(user, manager.getId(), projectId));
+        Assertions.assertThrows(ServiceException.class,
+                () -> usersService.grantProjectByCode(user, manager.getId(), PROJECT_CODE));
+        Assertions.assertThrows(ServiceException.class,
+                () -> usersService.revokeProject(user, manager.getId(), PROJECT_CODE));
+        Assertions.assertEquals(Collections.singleton(ProjectPermission.ADMIN),
+                projectAuthorizationService.queryMemberPermissions(user, PROJECT_CODE, manager.getId()));
     }
 
     @Test

@@ -21,13 +21,6 @@ interface ListReq {
   searchVal?: string
 }
 
-interface ListIdReq {
-  userId?: number
-  pageNo: number
-  pageSize: number
-  searchVal?: string
-}
-
 interface ProjectsReq {
   description?: string
   projectName: string
@@ -61,4 +54,4 @@ interface ProjectRes {
   start: number
 }
 
-export { ListReq, ListIdReq, ProjectsReq, UserIdReq, ProjectRes, ProjectList }
+export { ListReq, ProjectsReq, UserIdReq, ProjectRes, ProjectList }

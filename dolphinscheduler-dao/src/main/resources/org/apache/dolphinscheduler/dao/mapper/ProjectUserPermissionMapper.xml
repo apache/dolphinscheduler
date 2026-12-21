@@ -42,6 +42,9 @@
         select <include refid="baseSql"/>
         from t_ds_project_user_permission
         where project_code = #{projectCode} and user_id = #{userId}
+        <if test="forUpdate">
+            for update
+        </if>
     </select>
 
     <delete id="revokeAllPermissions">

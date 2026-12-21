@@ -220,7 +220,7 @@ public class ProjectController extends BaseController {
      *
      * @param loginUser login user
      * @param userId    user id
-     * @return the projects which user have no permission to see
+     * @return projects without an explicit VIEW or ADMIN grant for the target user
      */
     @Operation(summary = "queryUnauthorizedProject", description = "QUERY_UNAUTHORIZED_PROJECT_NOTES")
     @Parameters({
@@ -239,7 +239,7 @@ public class ProjectController extends BaseController {
      *
      * @param loginUser login user
      * @param userId    user id
-     * @return projects which the user have permission to see, Except for items created by this user
+     * @return projects with an explicit VIEW or ADMIN grant for the target user
      */
     @Operation(summary = "queryAuthorizedProject", description = "QUERY_AUTHORIZED_PROJECT_NOTES")
     @Parameters({
@@ -277,7 +277,7 @@ public class ProjectController extends BaseController {
      *
      * @param loginUser   login user
      * @param projectCode project code
-     * @return users        who have permission for the specified project
+     * @return users with at least one explicit permission in the project
      */
     @Operation(summary = "queryAuthorizedUser", description = "QUERY_AUTHORIZED_USER_NOTES")
     @Parameters({

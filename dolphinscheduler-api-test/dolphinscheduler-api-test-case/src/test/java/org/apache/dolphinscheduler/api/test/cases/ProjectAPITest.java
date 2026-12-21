@@ -148,8 +148,8 @@ public class ProjectAPITest {
         HttpResponse queryUnauthorizedProjectResponse =
                 projectPage.queryUnauthorizedProject(loginUser, loginUser.getId());
         Assertions.assertTrue(queryUnauthorizedProjectResponse.getBody().getSuccess());
-        // Project creators receive all project permissions when the project is created.
-        Assertions.assertFalse(queryUnauthorizedProjectResponse.getBody().getData().toString().contains("project-new"));
+        // System administrators can access a project without an explicit membership.
+        Assertions.assertTrue(queryUnauthorizedProjectResponse.getBody().getData().toString().contains("project-new"));
     }
 
     @Test
@@ -157,8 +157,7 @@ public class ProjectAPITest {
     public void testQueryAuthorizedProject() {
         HttpResponse queryAuthorizedProjectResponse = projectPage.queryAuthorizedProject(loginUser, loginUser.getId());
         Assertions.assertTrue(queryAuthorizedProjectResponse.getBody().getSuccess());
-        // The authorized list includes projects for which the creator received permissions.
-        Assertions.assertTrue(queryAuthorizedProjectResponse.getBody().getData().toString().contains("project-new"));
+        Assertions.assertTrue(((List<?>) queryAuthorizedProjectResponse.getBody().getData()).isEmpty());
     }
 
     @Test
@@ -167,8 +166,6 @@ public class ProjectAPITest {
         HttpResponse queryProjectWithAuthorizedLevelResponse =
                 projectPage.queryProjectWithAuthorizedLevel(loginUser, loginUser.getId());
         Assertions.assertTrue(queryProjectWithAuthorizedLevelResponse.getBody().getSuccess());
-        // queryProjectWithAuthorizedLevel api returns a joint-set of projects both created by and authorized to the
-        // user
         Assertions.assertTrue(
                 queryProjectWithAuthorizedLevelResponse.getBody().getData().toString().contains("project-new"));
     }
@@ -182,9 +179,7 @@ public class ProjectAPITest {
         HttpResponse queryAuthorizedUserResponse = projectPage.queryAuthorizedUser(loginUser, code);
         List<LinkedHashMap> users = (List<LinkedHashMap>) queryAuthorizedUserResponse.getBody().getData();
         Assertions.assertTrue(queryAuthorizedUserResponse.getBody().getSuccess());
-        // The creator is an authorized member even before other users are added.
-        Assertions.assertEquals(1, users.size());
-        Assertions.assertEquals(loginUser.getId(), users.get(0).get("id"));
+        Assertions.assertTrue(users.isEmpty());
     }
 
     @Test
@@ -193,8 +188,6 @@ public class ProjectAPITest {
         HttpResponse queryProjectCreatedAndAuthorizedByUserResponse =
                 projectPage.queryProjectCreatedAndAuthorizedByUser(loginUser);
         Assertions.assertTrue(queryProjectCreatedAndAuthorizedByUserResponse.getBody().getSuccess());
-        // queryProjectCreatedAndAuthorizedByUser api returns a joint-set of projects both created by and authorized to
-        // the user
         Assertions.assertTrue(
                 queryProjectCreatedAndAuthorizedByUserResponse.getBody().getData().toString().contains("project-new"));
     }
@@ -210,6 +203,27 @@ public class ProjectAPITest {
 
     @Test
     @Order(13)
+    public void testExplicitGrantUpdatesProjectAndMemberLists() {
+        List<LinkedHashMap> projects = (List<LinkedHashMap>) projectPage.queryAllProjectList(loginUser)
+                .getBody().getData();
+        Long code = (Long) projects.get(0).get("code");
+        Assertions.assertTrue(projectPage.grantProjectByCode(loginUser.getId(), code).getBody().getSuccess());
+
+        HttpResponse unauthorized = projectPage.queryUnauthorizedProject(loginUser, loginUser.getId());
+        Assertions.assertTrue(unauthorized.getBody().getSuccess());
+        Assertions.assertTrue(((List<?>) unauthorized.getBody().getData()).isEmpty());
+        HttpResponse authorized = projectPage.queryAuthorizedProject(loginUser, loginUser.getId());
+        Assertions.assertTrue(authorized.getBody().getSuccess());
+        Assertions.assertTrue(authorized.getBody().getData().toString().contains("project-new"));
+        HttpResponse members = projectPage.queryAuthorizedUser(loginUser, code);
+        Assertions.assertTrue(members.getBody().getSuccess());
+        List<LinkedHashMap> users = (List<LinkedHashMap>) members.getBody().getData();
+        Assertions.assertEquals(1, users.size());
+        Assertions.assertEquals(loginUser.getId(), users.get(0).get("id"));
+    }
+
+    @Test
+    @Order(14)
     public void testDeleteProject() {
         HttpResponse queryAllProjectListResponse = projectPage.queryAllProjectList(loginUser);
         List<LinkedHashMap> projects = (List<LinkedHashMap>) queryAllProjectListResponse.getBody().getData();

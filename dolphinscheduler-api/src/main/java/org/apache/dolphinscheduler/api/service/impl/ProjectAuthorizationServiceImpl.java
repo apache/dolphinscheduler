@@ -89,6 +89,18 @@ public class ProjectAuthorizationServiceImpl implements ProjectAuthorizationServ
     @Override
     public void replaceMemberPermissions(User loginUser, long projectCode, int userId,
                                          Set<ProjectPermission> permissions) {
+        replaceMemberPermissions(loginUser, projectCode, userId, permissions, false);
+    }
+
+    @Transactional
+    @Override
+    public void replaceLegacyMemberPermissions(User loginUser, long projectCode, int userId,
+                                               Set<ProjectPermission> permissions) {
+        replaceMemberPermissions(loginUser, projectCode, userId, permissions, true);
+    }
+
+    private void replaceMemberPermissions(User loginUser, long projectCode, int userId,
+                                          Set<ProjectPermission> permissions, boolean legacy) {
         requirePermission(loginUser, projectCode, ProjectPermission.ADMIN);
         requireUser(userId);
         if (permissions == null || permissions.stream().anyMatch(java.util.Objects::isNull)) {
@@ -99,8 +111,14 @@ public class ProjectAuthorizationServiceImpl implements ProjectAuthorizationServ
             throw new ServiceException(Status.PROJECT_NOT_EXIST);
         }
         Set<ProjectPermission> previousPermissions = EnumSet.noneOf(ProjectPermission.class);
-        userPermissionDao.queryByProjectAndUser(projectCode, userId)
+        // Read the current grants after acquiring the project lock, even in a repeatable-read transaction.
+        userPermissionDao.queryByProjectAndUserForUpdate(projectCode, userId)
                 .forEach(grant -> previousPermissions.add(grant.getPermission()));
+        if (legacy && (previousPermissions.contains(ProjectPermission.ADMIN)
+                || permissions.contains(ProjectPermission.ADMIN))) {
+            throw new ServiceException(Status.PROJECT_ADMIN_REQUIRES_MEMBER_API, String.valueOf(projectCode),
+                    String.valueOf(userId));
+        }
         userPermissionDao.revokeAllPermissions(projectCode, userId);
         Date now = new Date();
         for (ProjectPermission permission : permissions) {

@@ -65,10 +65,6 @@ export default {
     confirm: 'Confirm',
     cancel: 'Cancel',
     delete_confirm: 'Delete?',
-    authorize_level: 'Authorize Level',
-    no_permission: 'No Permission',
-    read_permission: 'Read Permission',
-    all_permission: 'All Permission',
     assign_worker_group: 'Worker Group',
     total_items: 'Total Item is'
   },

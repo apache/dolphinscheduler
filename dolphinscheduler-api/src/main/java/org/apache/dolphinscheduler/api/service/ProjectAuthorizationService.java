@@ -34,6 +34,9 @@ public interface ProjectAuthorizationService {
 
     void replaceMemberPermissions(User loginUser, long projectCode, int userId, Set<ProjectPermission> permissions);
 
+    void replaceLegacyMemberPermissions(User loginUser, long projectCode, int userId,
+                                        Set<ProjectPermission> permissions);
+
     Project requirePermission(User user, long projectCode, ProjectPermission permission);
 
     void requireResourceUse(User user, long projectCode, ProjectPermission permission,

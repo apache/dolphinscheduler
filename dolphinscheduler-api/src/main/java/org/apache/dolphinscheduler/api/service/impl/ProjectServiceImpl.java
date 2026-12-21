@@ -384,7 +384,7 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      *
      * @param loginUser login user
      * @param userId    user id
-     * @return the projects which user have not permission to see
+     * @return projects without an explicit VIEW or ADMIN grant for the target user
      */
     @Override
     public Result queryUnauthorizedProject(User loginUser, Integer userId) {
@@ -398,7 +398,7 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      *
      * @param loginUser login user
      * @param userId    user id
-     * @return projects which the user have permission to see, Except for items created by this user
+     * @return projects with an explicit VIEW or ADMIN grant for the target user
      */
     @Override
     public Result queryAuthorizedProject(User loginUser, Integer userId) {
@@ -415,7 +415,7 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      *
      * @param loginUser   login user
      * @param projectCode project code
-     * @return users        who have permission for the specified project
+     * @return users with at least one explicit permission in the project
      */
     @Override
     public Result queryAuthorizedUser(User loginUser, Long projectCode) {

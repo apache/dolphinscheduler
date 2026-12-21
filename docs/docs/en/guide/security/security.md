@@ -185,7 +185,9 @@ Global existence checks for datasource names, tenants, environments, namespaces 
 
 ### Configuration and upgrades
 
-Under **Member Permissions**, system administrators and project administrators can grant or revoke any project permission, including `ADMIN`, for themselves or others. Saving replaces the member's explicit grants. An empty set revokes all of them. Selecting `ADMIN` checks and disables the three included permissions. Clearing `ADMIN` restores the explicit selections. If no project administrators remain, a system administrator can appoint one.
+In **Project Management → Member Permissions**, system administrators and project administrators can grant or revoke any project permission, including `ADMIN`, for themselves or others. Saving replaces the member's explicit grants. An empty set revokes all of them. Selecting `ADMIN` checks and disables the three included permissions. Clearing `ADMIN` restores the explicit selections. If no project administrators remain, a system administrator can appoint one.
+
+The project list reflects effective access. The authorization queries report explicit grants. `/projects/authed-project` and `/projects/unauth-project` check whether the target user has an explicit `VIEW` or `ADMIN` grant within the caller's scope. `/projects/authed-user` lists members with any explicit permission. A system administrator can therefore access a newly created project even when its member list is empty.
 
 Upgrades retain legacy authorization tables and data without automatic migration or fallback. Administrators must reassign project member permissions and project resource grants, including default resources that are used. See the [incompatible changes](../upgrade/incompatible.md#350).
 
