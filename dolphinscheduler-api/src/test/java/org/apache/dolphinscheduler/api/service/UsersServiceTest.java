@@ -40,7 +40,6 @@ import org.apache.dolphinscheduler.dao.entity.AlertGroup;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.dao.mapper.K8sNamespaceUserMapper;
 import org.apache.dolphinscheduler.dao.repository.AccessTokenDao;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 import org.apache.dolphinscheduler.dao.repository.DataSourceUserDao;
@@ -106,9 +105,6 @@ public class UsersServiceTest {
 
     @Mock
     private DataSourceUserDao datasourceUserDao;
-
-    @Mock
-    private K8sNamespaceUserMapper k8sNamespaceUserMapper;
 
     @Mock
     private ProjectDao projectDao;

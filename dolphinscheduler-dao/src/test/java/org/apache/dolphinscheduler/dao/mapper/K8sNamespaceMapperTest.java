@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.dao.mapper;
 
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
+import org.apache.dolphinscheduler.dao.entity.Cluster;
 import org.apache.dolphinscheduler.dao.entity.K8sNamespace;
 import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
@@ -42,6 +43,9 @@ public class K8sNamespaceMapperTest extends BaseDaoTest {
 
     @Autowired
     ProjectResourceAuthorizationDao resourceAuthorizationDao;
+
+    @Autowired
+    ClusterMapper clusterMapper;
 
     /**
      * insert
@@ -73,8 +77,11 @@ public class K8sNamespaceMapperTest extends BaseDaoTest {
 
     public void clearTestData() {
         k8sNamespaceMapper.selectList(null).stream().forEach(nanespace -> {
+            resourceAuthorizationDao.revokeByResource(ProjectResourceType.K8S_NAMESPACE, nanespace.getId().toString());
             k8sNamespaceMapper.deleteById(nanespace.getId());
         });
+        clusterMapper.deleteByCode(100L);
+        clusterMapper.deleteByCode(200L);
     }
 
     /**
@@ -155,6 +162,8 @@ public class K8sNamespaceMapperTest extends BaseDaoTest {
 
     @Test
     public void testProjectNamespaceVisibilityUsesExactGrantAndRevocation() {
+        insertCluster(100L, "development");
+        insertCluster(200L, "production");
         K8sNamespace namespace = insertOne();
         K8sNamespace otherCluster = new K8sNamespace();
         otherCluster.setCode(1000L);
@@ -172,10 +181,23 @@ public class K8sNamespaceMapperTest extends BaseDaoTest {
         List<K8sNamespace> visible = k8sNamespaceMapper.queryByProject(100L);
         Assertions.assertEquals(1, visible.size());
         Assertions.assertEquals(namespace.getId(), visible.get(0).getId());
+        Assertions.assertEquals(namespace.getNamespace(), visible.get(0).getNamespace());
+        Assertions.assertEquals("development", visible.get(0).getClusterName());
         Assertions.assertTrue(k8sNamespaceMapper.queryByProject(200L).isEmpty());
         resourceAuthorizationDao.revokeAuthorization(100L, ProjectResourceType.K8S_NAMESPACE,
                 namespace.getId().toString());
         Assertions.assertTrue(k8sNamespaceMapper.queryByProject(100L).isEmpty());
+    }
+
+    private void insertCluster(Long code, String name) {
+        Cluster cluster = new Cluster();
+        cluster.setName(name);
+        cluster.setCode(code);
+        cluster.setOperator(1);
+        cluster.setConfig("{}");
+        cluster.setCreateTime(new Date());
+        cluster.setUpdateTime(new Date());
+        clusterMapper.insert(cluster);
     }
 
 }
