@@ -18,16 +18,20 @@
 package org.apache.dolphinscheduler.api.python;
 
 import org.apache.dolphinscheduler.api.service.ResourcesService;
+import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
+import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
+import org.apache.dolphinscheduler.spi.enums.DbType;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Map;
 
@@ -59,6 +63,22 @@ public class PythonGatewayTest {
 
     @Mock
     private ResourcesService resourcesService;
+
+    @Mock
+    private DataSourceDao dataSourceDao;
+
+    @Test
+    void datasourceLookupRequiresAnUnambiguousNameAndOptionalType() {
+        DataSource mysql = new DataSource();
+        mysql.setType(DbType.MYSQL);
+        DataSource postgres = new DataSource();
+        postgres.setType(DbType.POSTGRESQL);
+        Mockito.when(dataSourceDao.queryDataSourceByName("example")).thenReturn(Arrays.asList(mysql, postgres));
+
+        Assertions.assertSame(mysql, pythonGateway.getDatasource("example", "mysql"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> pythonGateway.getDatasource("example", null));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> pythonGateway.getDatasource("example", "oracle"));
+    }
 
     @Test
     public void testGetCodeAndVersion() {

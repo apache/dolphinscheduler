@@ -172,12 +172,12 @@ class ProjectResourceQueryServiceTest {
     @Test
     void databaseMetadataRequiresProjectResourceGrantForAdministrator() {
         User user = user(UserType.ADMIN_USER);
-        when(dataSourceDao.queryById(1)).thenReturn(new DataSource());
         doThrow(new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION)).when(authorization)
                 .requireResourceUse(user, 100L, ProjectPermission.VIEW, ProjectResourceType.DATASOURCE, "1");
         assertThrows(ServiceException.class, () -> dataSourceService.getDatabases(user, 1, 100L));
         assertThrows(ServiceException.class, () -> dataSourceService.getTables(user, 1, "db", 100L));
         assertThrows(ServiceException.class, () -> dataSourceService.getTableColumns(user, 1, "db", "table", 100L));
+        verifyNoInteractions(dataSourceDao);
         verify(authorization, times(3)).requireResourceUse(user, 100L, ProjectPermission.VIEW,
                 ProjectResourceType.DATASOURCE, "1");
     }
