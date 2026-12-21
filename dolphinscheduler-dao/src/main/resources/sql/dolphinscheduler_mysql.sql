@@ -1425,3 +1425,14 @@ CREATE TABLE t_ds_project_resource_authorization (
     CONSTRAINT uk_project_resource_authorization UNIQUE (project_code, resource_type, resource_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 CREATE INDEX idx_resource_authorization_project ON t_ds_project_resource_authorization (resource_type, resource_key, project_code);
+
+DROP TABLE IF EXISTS t_ds_resource_admin;
+-- Resource administrators are independent of project permissions and project use grants.
+CREATE TABLE t_ds_resource_admin (
+    resource_type VARCHAR(32) NOT NULL,
+    resource_id INT NOT NULL,
+    user_id INT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (resource_type, resource_id, user_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+CREATE INDEX idx_resource_admin_user ON t_ds_resource_admin (user_id, resource_type, resource_id);

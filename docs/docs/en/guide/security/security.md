@@ -130,7 +130,17 @@ System administrators pass project operation permission checks. However, when sa
 
 System administrators can grant projects access to seven resource types: datasources, worker groups, tenants, environments, alert groups, Kubernetes namespaces and task groups. Grants belong to the project and are used by members within their operation permissions; individual resource grants for each member are not required.
 
-Resource-use grants **do not grant permission to modify, delete or re-grant resources**. `MANAGE_MEMBERS` only manages member operation permissions within the current project. It cannot grant or revoke project resources or promote a user to system administrator. Only system administrators can grant or revoke project resources or query global resource catalogs without project context.
+A project use grant allows members to use the resource within their project permissions. It gives no right to change, delete or share the resource. Managing project members also gives no such right. Only system administrators can browse the global resource catalogs.
+
+For data sources, alert groups and task groups, the creator receives an explicit administrator grant on the new resource. System administrators and administrators of that resource can appoint or remove its administrators and grant or revoke project use. The resource grant gives no access to project membership, workflows or credentials. Existing configuration and creation checks still apply.
+
+|                  Resource administration API                   |           Action            |
+|----------------------------------------------------------------|-----------------------------|
+| `GET /resource-admins/{resourceType}/{resourceId}`             | List administrator user IDs |
+| `PUT /resource-admins/{resourceType}/{resourceId}/{userId}`    | Appoint an administrator    |
+| `DELETE /resource-admins/{resourceType}/{resourceId}/{userId}` | Revoke an appointment       |
+
+Use `DATASOURCE`, `ALERT_GROUP` or `TASK_GROUP` as the resource type. Removing a creator's grant removes their delegated rights. System administrators can always appoint a replacement. Granting a project use of a resource does not require membership in that project. Listing the project's grants still requires `VIEW`.
 
 Project resource selectors require `projectCode` and filter results by the user's `VIEW` permission and the project's resource grants. Datasource selections omit connection parameters; environment selections omit environment configuration. Resource files are outside these seven types and retain their existing authorization mechanism.
 
@@ -180,9 +190,9 @@ Workflow copying, within or across projects, copies definitions and tasks withou
 
 Deleting a workflow instance or a definition that cascades to instances requires `DEVELOP` in every affected instance project, including cross-project subworkflow instances. All instances must be terminal. Deletion checks project ownership against the recorded definition version log. If that log is missing, deletion uses the instance's persisted project for authorization and checks ownership against the current definition if it exists. The entire instance tree must pass the permission, state and ownership checks before deletion begins.
 
-Deleting a user removes that user's explicit permissions from all projects in the same transaction.
+Deleting a user removes their explicit project permissions and resource administrator grants in the same transaction.
 
-Deleting a resource removes all project use grants for that resource in the same transaction. Worker groups use their names as grant keys; renaming is rejected while tasks, schedules or environments reference the old name. An allowed rename revokes old-name grants; an administrator must explicitly grant the new name.
+Deleting a resource removes its administrator grants and all project use grants in the same transaction. Worker groups use their names as grant keys; renaming is rejected while tasks, schedules or environments reference the old name. An allowed rename revokes old-name grants; an administrator must explicitly grant the new name.
 
 ### When revocation takes effect
 

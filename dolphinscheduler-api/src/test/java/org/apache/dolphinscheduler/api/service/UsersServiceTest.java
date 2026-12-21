@@ -47,6 +47,7 @@ import org.apache.dolphinscheduler.dao.repository.DataSourceUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
+import org.apache.dolphinscheduler.dao.repository.ResourceAdminDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 
@@ -95,6 +96,8 @@ public class UsersServiceTest {
     @Mock
     private ProjectUserDao projectUserDao;
 
+    @Mock
+    private ResourceAdminDao resourceAdminDao;
     @Mock
     private ProjectUserPermissionDao projectUserPermissionDao;
 
@@ -386,6 +389,7 @@ public class UsersServiceTest {
         Mockito.when(projectDao.queryProjectCreatedByUser(1)).thenReturn(null);
         assertDoesNotThrow(() -> usersService.deleteUserById(loginUser, 1));
         Mockito.verify(projectUserPermissionDao).revokeAllPermissionsByUserId(1);
+        Mockito.verify(resourceAdminDao).revokeByUser(1);
     }
 
     @Test

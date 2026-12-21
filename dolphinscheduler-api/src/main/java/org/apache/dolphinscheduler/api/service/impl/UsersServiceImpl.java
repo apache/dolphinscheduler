@@ -39,6 +39,7 @@ import org.apache.dolphinscheduler.dao.repository.AccessTokenDao;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
+import org.apache.dolphinscheduler.dao.repository.ResourceAdminDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 
@@ -88,6 +89,9 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
 
     @Autowired
     private ProjectDao projectDao;
+
+    @Autowired
+    private ResourceAdminDao resourceAdminDao;
 
     @Autowired
     private ProjectUserPermissionDao projectUserPermissionDao;
@@ -443,6 +447,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             log.error("User delete error, userId:{}.", id);
             throw new ServiceException(Status.DELETE_USER_BY_ID_ERROR);
         }
+        resourceAdminDao.revokeByUser(id);
         log.info("User is deleted and id is :{}.", id);
     }
 

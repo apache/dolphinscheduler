@@ -38,5 +38,15 @@ CREATE TABLE t_ds_project_resource_authorization (
 );
 CREATE INDEX idx_resource_authorization_project ON t_ds_project_resource_authorization (resource_type, resource_key, project_code);
 
+-- Resource administrators are independent of project permissions and project use grants.
+CREATE TABLE t_ds_resource_admin (
+    resource_type VARCHAR(32) NOT NULL,
+    resource_id INT NOT NULL,
+    user_id INT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (resource_type, resource_id, user_id)
+);
+CREATE INDEX idx_resource_admin_user ON t_ds_resource_admin (user_id, resource_type, resource_id);
+
 -- Preserve complete project authorization audit details.
 ALTER TABLE t_ds_audit_log ALTER COLUMN detail TYPE varchar(2048);

@@ -78,6 +78,8 @@ public class AlertGroupServiceTest {
     private AlertGroupServiceImpl alertGroupService;
 
     @Mock
+    private ResourceAdminService resourceAdminService;
+    @Mock
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     @Mock
@@ -165,7 +167,10 @@ public class AlertGroupServiceTest {
     @Test
     public void testCreateAlertgroup() {
 
-        when(alertGroupDao.insert(any(AlertGroup.class))).thenReturn(2);
+        when(alertGroupDao.insert(any(AlertGroup.class))).thenAnswer(call -> {
+            call.getArgument(0, AlertGroup.class).setId(4);
+            return 1;
+        });
         User user = new User();
         user.setId(0);
         // no operate
@@ -184,6 +189,7 @@ public class AlertGroupServiceTest {
         assertThrowsServiceException(Status.DESCRIPTION_TOO_LONG_ERROR,
                 () -> alertGroupService.createAlertGroup(user, groupName, tooLongDescription, null));
         AlertGroup alertGroup = alertGroupService.createAlertGroup(user, groupName, groupName, null);
+        Mockito.verify(resourceAdminService).assignCreator(user, ProjectResourceType.ALERT_GROUP, 4);
         assertNotNull(alertGroup);
 
         when(alertGroupDao.insert(any(AlertGroup.class))).thenReturn(-1);
@@ -287,6 +293,7 @@ public class AlertGroupServiceTest {
         when(alertGroupDao.queryById(4)).thenReturn(getEntity());
         assertDoesNotThrow(() -> alertGroupService.deleteAlertGroupById(user, 4));
         Mockito.verify(resourceAuthorizationDao).revokeByResource(ProjectResourceType.ALERT_GROUP, "4");
+        Mockito.verify(resourceAdminService).removeAll(ProjectResourceType.ALERT_GROUP, 4);
     }
 
     @Test

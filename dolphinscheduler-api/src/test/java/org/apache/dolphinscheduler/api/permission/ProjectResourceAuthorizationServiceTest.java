@@ -21,6 +21,7 @@ import org.apache.dolphinscheduler.api.audit.ProjectAuthorizationAuditLogger;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
+import org.apache.dolphinscheduler.api.service.ResourceAdminService;
 import org.apache.dolphinscheduler.api.service.WorkerGroupService;
 import org.apache.dolphinscheduler.api.service.impl.ProjectResourceAuthorizationServiceImpl;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -65,6 +66,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class ProjectResourceAuthorizationServiceTest {
 
+    @Mock
+    private ResourceAdminService resourceAdminService;
     @Mock
     private ProjectDao projectDao;
     @Mock
@@ -147,6 +150,8 @@ class ProjectResourceAuthorizationServiceTest {
 
     @Test
     void projectMemberAdministratorCannotGrantOrRevokeResources() {
+        Mockito.doThrow(new ServiceException(Status.USER_NO_OPERATION_PERM)).when(resourceAdminService)
+                .requireAdministrator(admin, ProjectResourceType.DATASOURCE, 42);
         admin.setUserType(UserType.GENERAL_USER);
         Assertions.assertThrows(ServiceException.class,
                 () -> service.grantResource(admin, 100L, ProjectResourceType.DATASOURCE, "42"));

@@ -21,6 +21,7 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ExecutorService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
+import org.apache.dolphinscheduler.api.service.ResourceAdminService;
 import org.apache.dolphinscheduler.api.service.TaskGroupQueueService;
 import org.apache.dolphinscheduler.api.service.TaskGroupService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
@@ -53,6 +54,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 @Service
 @Slf4j
 public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupService {
+
+    @Autowired
+    private ResourceAdminService resourceAdminService;
 
     @Autowired
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
@@ -106,6 +110,7 @@ public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupSe
             log.error("Create task group error, taskGroupName:{}.", taskGroup.getName());
             throw new ServiceException(Status.CREATE_TASK_GROUP_ERROR);
         }
+        resourceAdminService.assignCreator(loginUser, ProjectResourceType.TASK_GROUP, taskGroup.getId());
         log.info("Create task group complete, taskGroupName:{}.", taskGroup.getName());
         return taskGroup;
     }
@@ -259,8 +264,10 @@ public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupSe
                 .collect(Collectors.toList());
         taskGroupQueueService.deleteByTaskGroupIds(taskGroupIds);
         taskGroupMapper.deleteBatchIds(taskGroupIds);
-        taskGroupIds.forEach(id -> resourceAuthorizationDao.revokeByResource(ProjectResourceType.TASK_GROUP,
-                id.toString()));
+        taskGroupIds.forEach(id -> {
+            resourceAdminService.removeAll(ProjectResourceType.TASK_GROUP, id);
+            resourceAuthorizationDao.revokeByResource(ProjectResourceType.TASK_GROUP, id.toString());
+        });
     }
 
     private void requireAdministrator(User loginUser) {

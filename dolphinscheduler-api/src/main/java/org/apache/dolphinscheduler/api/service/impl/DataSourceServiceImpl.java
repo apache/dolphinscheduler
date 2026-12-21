@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.DataSourceService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
+import org.apache.dolphinscheduler.api.service.ResourceAdminService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
@@ -74,6 +75,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 public class DataSourceServiceImpl extends BaseServiceImpl implements DataSourceService {
 
     @Autowired
+    private ResourceAdminService resourceAdminService;
+
+    @Autowired
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     @Autowired
@@ -92,6 +96,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
     private static final String COLUMN_NAME = "COLUMN_NAME";
 
     @Override
+    @Transactional
     public DataSource createDataSource(User loginUser, BaseDataSourceParamDTO datasourceParam) {
         DataSourceUtils.checkDatasourceParam(datasourceParam);
         if (!canOperatorPermissions(loginUser, null, AuthorizationType.DATASOURCE,
@@ -120,11 +125,14 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         dataSource.setCreateTime(now);
         dataSource.setUpdateTime(now);
         try {
-            dataSourceDao.insert(dataSource);
-            return dataSource;
+            if (dataSourceDao.insert(dataSource) != 1) {
+                throw new ServiceException(Status.CREATE_DATASOURCE_ERROR);
+            }
         } catch (DuplicateKeyException ex) {
             throw new ServiceException(Status.DATASOURCE_EXIST);
         }
+        resourceAdminService.assignCreator(loginUser, ProjectResourceType.DATASOURCE, dataSource.getId());
+        return dataSource;
     }
 
     @Override
@@ -324,6 +332,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         }
 
         dataSourceDao.deleteById(datasourceId);
+        resourceAdminService.removeAll(ProjectResourceType.DATASOURCE, datasourceId);
         resourceAuthorizationDao.revokeByResource(ProjectResourceType.DATASOURCE, Integer.toString(datasourceId));
         datasourceUserDao.deleteByDatasourceId(datasourceId);
     }

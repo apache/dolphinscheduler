@@ -63,6 +63,8 @@ public class TaskGroupServiceTest {
     private TaskGroupServiceImpl taskGroupService;
 
     @Mock
+    private ResourceAdminService resourceAdminService;
+    @Mock
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     @Mock
@@ -151,10 +153,14 @@ public class TaskGroupServiceTest {
         TaskGroup taskGroup = getTaskGroup();
         Mockito.when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TASK_GROUP,
                 loginUser.getId(), ApiFuncIdentificationConstant.TASK_GROUP_CREATE, serviceLogger)).thenReturn(true);
-        Mockito.when(taskGroupMapper.insert(Mockito.any(TaskGroup.class))).thenReturn(1);
+        Mockito.when(taskGroupMapper.insert(Mockito.any(TaskGroup.class))).thenAnswer(call -> {
+            call.getArgument(0, TaskGroup.class).setId(42);
+            return 1;
+        });
         Mockito.when(taskGroupMapper.queryByName(loginUser.getId(), taskGroupName)).thenReturn(null);
         Mockito.when(projectDao.queryByCode(taskGroup.getProjectCode())).thenReturn(getProject());
         TaskGroup created = taskGroupService.createTaskGroup(loginUser, 0L, taskGroupName, taskGroupDesc, 100);
+        Mockito.verify(resourceAdminService).assignCreator(loginUser, ProjectResourceType.TASK_GROUP, 42);
         Assertions.assertNotNull(created);
         Assertions.assertEquals(taskGroupName, created.getName());
     }
@@ -196,6 +202,7 @@ public class TaskGroupServiceTest {
         taskGroupService.deleteTaskGroupByProjectCode(100L);
 
         Mockito.verify(resourceAuthorizationDao).revokeByResource(ProjectResourceType.TASK_GROUP, "42");
+        Mockito.verify(resourceAdminService).removeAll(ProjectResourceType.TASK_GROUP, 42);
     }
 
     @Test
