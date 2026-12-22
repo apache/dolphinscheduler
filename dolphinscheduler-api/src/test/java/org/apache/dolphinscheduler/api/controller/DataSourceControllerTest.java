@@ -27,8 +27,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
+import org.apache.dolphinscheduler.plugin.datasource.api.plugin.DataSourcePluginManager;
 
 import java.util.HashMap;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -47,6 +49,17 @@ import org.springframework.util.MultiValueMap;
 public class DataSourceControllerTest extends AbstractControllerTest {
 
     private static final Logger logger = LoggerFactory.getLogger(DataSourceControllerTest.class);
+
+    @Test
+    public void sqlTypesMatchRegisteredProcessors() throws Exception {
+        MvcResult response = mockMvc.perform(get("/datasources/sql/types").header("sessionId", sessionId))
+                .andExpect(status().isOk()).andReturn();
+        Result result = JSONUtils.parseObject(response.getResponse().getContentAsString(), Result.class);
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(
+                DataSourcePluginManager.getSqlDataSourceTypes().stream().map(Enum::name).collect(Collectors.toList()),
+                result.getData());
+    }
 
     @BeforeEach
     public void initSetUp() {

@@ -57,6 +57,10 @@ export function getKerberosStartupState(): any {
   })
 }
 
+export function querySqlDataSourceTypes(): Promise<string[]> {
+  return axios({ url: '/datasources/sql/types', method: 'get' })
+}
+
 export function queryDataSourceList(params: TypeReq): any {
   return axios({
     url: '/datasources/list',

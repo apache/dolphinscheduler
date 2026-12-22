@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { querySqlDataSourceTypes } from '@/service/modules/data-source'
 import { reactive } from 'vue'
 import * as Fields from '../fields/index'
 import type { IJsonItem, INodeData } from '../types'
@@ -68,7 +69,9 @@ export function useSql({
       ...Fields.useFailed(),
       Fields.useDelayTime(model),
       ...Fields.useTimeoutAlarm(model),
-      ...Fields.useDatasource(model, projectCode),
+      ...Fields.useDatasource(model, projectCode, {
+        loadTypes: querySqlDataSourceTypes
+      }),
       ...Fields.useSqlType(model, projectCode),
       ...Fields.useSql(model),
       Fields.usePreTasks()
