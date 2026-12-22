@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.api.python;
 
 import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
+import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.ExecutorService;
 import org.apache.dolphinscheduler.api.service.ResourcesService;
 import org.apache.dolphinscheduler.api.service.SchedulerService;
@@ -37,6 +38,7 @@ import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ScheduleDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
@@ -64,6 +66,8 @@ public class PythonGatewayTest {
     @Mock
     private TaskResourcePermissionChecker taskResourcePermissionChecker;
     @Mock
+    private TaskSubWorkflowPermissionChecker taskSubWorkflowPermissionChecker;
+    @Mock
     private SchedulerService schedulerService;
     @Mock
     private ScheduleDao scheduleDao;
@@ -79,6 +83,8 @@ public class PythonGatewayTest {
 
     @Mock
     private TaskDefinitionDao taskDefinitionDao;
+    @Mock
+    private TaskDefinitionLogDao taskDefinitionLogDao;
 
     @Mock
     private ResourcesService resourcesService;
@@ -124,7 +130,7 @@ public class PythonGatewayTest {
                 null, 0, "[]", "[]", "{}", WorkflowExecutionTypeEnum.PARALLEL)).thenReturn(workflow);
         pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", null, false,
                 "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL");
-        Mockito.verifyNoInteractions(taskResourcePermissionChecker, schedulerService);
+        Mockito.verifyNoInteractions(taskResourcePermissionChecker, taskSubWorkflowPermissionChecker, schedulerService);
         Schedule schedule = new Schedule();
         schedule.setId(7);
         Mockito.when(

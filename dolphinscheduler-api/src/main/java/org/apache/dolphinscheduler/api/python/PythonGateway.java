@@ -23,6 +23,7 @@ import org.apache.dolphinscheduler.api.dto.workflow.WorkflowTriggerRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
+import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.EnvironmentService;
 import org.apache.dolphinscheduler.api.service.ExecutorService;
 import org.apache.dolphinscheduler.api.service.ProjectService;
@@ -44,10 +45,12 @@ import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WarningType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.common.utils.CodeGenerateUtils;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
@@ -55,8 +58,10 @@ import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ScheduleDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
+import org.apache.dolphinscheduler.plugin.task.api.utils.TaskTypeUtils;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import py4j.GatewayServer;
@@ -107,6 +112,9 @@ public class PythonGateway {
     private TaskResourcePermissionChecker taskResourcePermissionChecker;
 
     @Autowired
+    private TaskSubWorkflowPermissionChecker taskSubWorkflowPermissionChecker;
+
+    @Autowired
     private ExecutorService executorService;
 
     @Autowired
@@ -126,6 +134,9 @@ public class PythonGateway {
 
     @Autowired
     private TaskDefinitionDao taskDefinitionDao;
+
+    @Autowired
+    private TaskDefinitionLogDao taskDefinitionLogDao;
 
     @Autowired
     private SchedulerService schedulerService;
@@ -274,6 +285,18 @@ public class PythonGateway {
         if (schedule != null) {
             taskResourcePermissionChecker.checkExecutionSettings(projectCode, workerGroup, DEFAULT_ENVIRONMENT_CODE,
                     tenantCode, warningGroupId);
+            // Only submitted subworkflow nodes inherit execution settings. The saved DAG may be different.
+            List<TaskDefinitionLog> subWorkflowTasks = JSONUtils.toList(taskDefinitionJson, TaskDefinitionLog.class)
+                    .stream()
+                    .filter(task -> TaskTypeUtils.isSubWorkflowTask(task.getTaskType()))
+                    .collect(Collectors.toList());
+            if (onlineSchedule) {
+                taskSubWorkflowPermissionChecker.checkExecutionPermission(user, subWorkflowTasks, workflowDefinition,
+                        workerGroup, DEFAULT_ENVIRONMENT_CODE, tenantCode, warningGroupId);
+            } else {
+                taskSubWorkflowPermissionChecker.checkResourcePermission(user, subWorkflowTasks, workflowDefinition,
+                        workerGroup, DEFAULT_ENVIRONMENT_CODE, tenantCode, warningGroupId);
+            }
         }
         WorkflowExecutionTypeEnum executionTypeEnum = WorkflowExecutionTypeEnum.valueOf(executionType);
         long workflowDefinitionCode;
@@ -396,6 +419,10 @@ public class PythonGateway {
 
         taskResourcePermissionChecker.checkExecutionSettings(project.getCode(), workerGroup, null,
                 tenantCode, warningGroupId);
+        List<TaskDefinitionLog> tasks = taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(
+                workflowDefinition.getCode(), workflowDefinition.getVersion());
+        taskSubWorkflowPermissionChecker.checkExecutionPermission(user, tasks, workflowDefinition,
+                workerGroup, null, tenantCode, warningGroupId);
         // make sure workflow online
         workflowDefinitionService.onlineWorkflowDefinition(user, project.getCode(), workflowDefinition.getCode());
 

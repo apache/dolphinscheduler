@@ -85,10 +85,12 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
 
     private static final long PROJECT_CODE = 8877201L;
+    private static final long CHILD_PROJECT_CODE = 8877202L;
     private static final long WORKFLOW_CODE = 8877211L;
     private static final long CHILD_WORKFLOW_CODE = 8877212L;
     private static final long SHELL_TASK_CODE = 8877221L;
     private static final long DEPENDENT_TASK_CODE = 8877222L;
+    private static final long SUB_WORKFLOW_TASK_CODE = 8877223L;
 
     @Autowired
     private WorkflowDefinitionService workflowDefinitionService;
@@ -133,21 +135,25 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
 
     @BeforeEach
     public void createProject() {
+        createProject(PROJECT_CODE, "authorization-lifecycle");
+    }
+
+    private void createProject(long projectCode, String name) {
         Project project = new Project();
-        project.setCode(PROJECT_CODE);
-        project.setName("authorization-lifecycle");
+        project.setCode(projectCode);
+        project.setName(name);
         project.setUserId(user.getId());
         project.setCreateTime(new Date());
         projectMapper.insert(project);
-        projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.WORKER_GROUP,
+        projectResourceAuthorizationService.grantResource(user, projectCode, ProjectResourceType.WORKER_GROUP,
                 "default");
     }
 
-    @Test
-    public void rejectedGatewayScheduleUpdatePreservesOnlineWorkflowAndSchedule() {
-        WorkflowDefinition workflow = createWorkflow(WORKFLOW_CODE, 1);
-        workflow.setReleaseState(ReleaseState.ONLINE);
-        workflowDefinitionMapper.updateById(workflow);
+    @ParameterizedTest
+    @CsvSource({"false,true", "true,false", "true,true"})
+    public void rejectedGatewayScheduleUpdatePreservesOnlineWorkflowAndSchedule(boolean missingChildGrant,
+                                                                                boolean onlineSchedule) {
+        WorkflowDefinition workflow = createWorkflow(PROJECT_CODE, WORKFLOW_CODE, 1, ReleaseState.ONLINE);
         Date now = new Date();
         Schedule schedule = Schedule.builder()
                 .workflowDefinitionCode(WORKFLOW_CODE)
@@ -162,32 +168,43 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
                 .updateTime(now)
                 .build();
         scheduleMapper.insert(schedule);
-        String taskJson = JSONUtils.toJsonString(Collections.singletonList(shellTask()));
-        String relationJson = JSONUtils.toJsonString(Collections.singletonList(rootTaskRelation(SHELL_TASK_CODE)));
-        Tenant tenant = new Tenant("ungranted", "Not granted to this project");
+        Tenant tenant = new Tenant("schedule-tenant", "Execution tenant");
         tenantMapper.insert(tenant);
+        // The submitted DAG introduces a new cross-project subworkflow when testing the child grant.
+        TaskDefinitionLog task = missingChildGrant ? subWorkflowWithoutTenantGrant(tenant) : shellTask();
+        String taskJson = JSONUtils.toJsonString(Collections.singletonList(task));
+        String relationJson = JSONUtils.toJsonString(Collections.singletonList(rootTaskRelation(task.getCode())));
 
         ServiceException error = Assertions.assertThrows(ServiceException.class,
                 () -> pythonGateway.createOrUpdateWorkflow(user.getUserName(), "authorization-lifecycle",
-                        workflow.getName(), "changed", "[]", "{}", true, "NONE", 0, 0, "default", 1,
+                        workflow.getName(), "changed", "[]", "{}", onlineSchedule, "NONE", 0, 0, "default", 1,
                         relationJson, taskJson, "{}", "PARALLEL", tenant.getTenantCode()));
 
         Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), error.getCode());
         WorkflowDefinition unchanged = workflowDefinitionMapper.queryByCode(WORKFLOW_CODE);
-        Assertions.assertEquals(1, unchanged.getVersion());
-        Assertions.assertEquals(ReleaseState.ONLINE, unchanged.getReleaseState());
-        Assertions.assertEquals(ReleaseState.ONLINE, scheduleMapper.selectById(schedule.getId()).getReleaseState());
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(1, unchanged.getVersion()),
+                () -> Assertions.assertEquals(ReleaseState.ONLINE, unchanged.getReleaseState()),
+                () -> Assertions.assertEquals(ReleaseState.ONLINE,
+                        scheduleMapper.selectById(schedule.getId()).getReleaseState()));
     }
 
-    @Test
-    public void rejectedGatewayStartLeavesWorkflowOffline() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void rejectedGatewayStartLeavesWorkflowOffline(boolean missingChildGrant) {
         WorkflowDefinition workflow = createWorkflow(WORKFLOW_CODE, 1);
-        taskDefinitionLogMapper.insert(shellTask());
-        workflowTaskRelationMapper.insert(rootTaskRelation(SHELL_TASK_CODE));
+        Tenant tenant = new Tenant("manual-tenant", "Execution tenant");
+        if (missingChildGrant) {
+            tenantMapper.insert(tenant);
+        }
+        TaskDefinitionLog task = missingChildGrant ? subWorkflowWithoutTenantGrant(tenant) : shellTask();
+        taskDefinitionLogMapper.insert(task);
+        workflowTaskRelationMapper.insert(rootTaskRelation(task.getCode()));
+        workflowTaskRelationLogMapper.insert(rootTaskRelation(task.getCode()));
 
         ServiceException error = Assertions.assertThrows(ServiceException.class,
                 () -> pythonGateway.execWorkflowInstance(user.getUserName(), "authorization-lifecycle",
-                        workflow.getName(), "default", "NONE", 0, "missing-tenant"));
+                        workflow.getName(), "default", "NONE", 0, tenant.getTenantCode()));
 
         Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), error.getCode());
         Assertions.assertEquals(ReleaseState.OFFLINE,
@@ -422,6 +439,15 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         }
     }
 
+    private TaskDefinitionLog subWorkflowWithoutTenantGrant(Tenant tenant) {
+        projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
+                tenant.getId().toString());
+        createProject(CHILD_PROJECT_CODE, "child-project");
+        createWorkflow(CHILD_PROJECT_CODE, CHILD_WORKFLOW_CODE, 1, ReleaseState.ONLINE);
+        return historicalTask(SUB_WORKFLOW_TASK_CODE, "SUB_WORKFLOW",
+                "{\"workflowDefinitionCode\":" + CHILD_WORKFLOW_CODE + "}");
+    }
+
     private TaskDefinitionLog shellTask() {
         return historicalTask(SHELL_TASK_CODE, "SHELL",
                 "{\"localParams\":[],\"resourceList\":[],\"rawScript\":\"echo test\"}");
@@ -470,13 +496,17 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     }
 
     private WorkflowDefinition createWorkflow(long code, int version) {
+        return createWorkflow(PROJECT_CODE, code, version, ReleaseState.OFFLINE);
+    }
+
+    private WorkflowDefinition createWorkflow(long projectCode, long code, int version, ReleaseState releaseState) {
         WorkflowDefinition workflow = new WorkflowDefinition();
         workflow.setCode(code);
-        workflow.setProjectCode(PROJECT_CODE);
+        workflow.setProjectCode(projectCode);
         workflow.setVersion(version);
         workflow.setName("lifecycle-" + code);
         workflow.setUserId(user.getId());
-        workflow.setReleaseState(ReleaseState.OFFLINE);
+        workflow.setReleaseState(releaseState);
         workflow.setFlag(Flag.YES);
         workflow.setGlobalParams("[]");
         workflow.setCreateTime(new Date());
