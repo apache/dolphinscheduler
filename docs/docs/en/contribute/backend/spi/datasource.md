@@ -33,3 +33,11 @@ Keep the existing DataSourceProcessor service registration. To opt in, extend
 must implement that contract. Never store task state on the shared processor.
 The task owns the statements, result sets and connection. An executor must
 support cancellation during execution and result fetching.
+
+### Operation logs
+
+Hive JDBC 2.3.9 and Kyuubi JDBC 1.7.0 fetch incremental operation logs while
+a statement runs. The server must enable operation logging. Server long polling
+can delay a batch. Each reader checks every 250 ms and drains at most ten
+100-line batches after execution. Cancellation stops the reader. A log-fetch
+failure does not change the SQL result.

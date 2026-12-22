@@ -24,6 +24,8 @@ import org.apache.dolphinscheduler.plugin.datasource.api.datasource.AbstractSqlD
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.DataSourceProcessor;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.JdbcDriverConnectionProvider;
+import org.apache.dolphinscheduler.plugin.datasource.api.datasource.OperationLogSqlExecutor;
+import org.apache.dolphinscheduler.plugin.datasource.api.datasource.SqlExecutor;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.dolphinscheduler.spi.datasource.BaseConnectionParam;
 import org.apache.dolphinscheduler.spi.datasource.ConnectionParam;
@@ -33,9 +35,11 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kyuubi.jdbc.hive.JdbcConnectionParams;
 import org.apache.kyuubi.jdbc.hive.JdbcUriParseException;
+import org.apache.kyuubi.jdbc.hive.KyuubiStatement;
 import org.apache.kyuubi.jdbc.hive.Utils;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -143,6 +147,17 @@ public class KyuubiDataSourceProcessor extends AbstractSqlDataSourceProcessor {
     @Override
     public String getValidationQuery() {
         return DataSourceConstants.KYUUBI_VALIDATION_QUERY;
+    }
+
+    @Override
+    public SqlExecutor createSqlExecutor() {
+        return new OperationLogSqlExecutor() {
+
+            @Override
+            protected List<String> fetchLogs(PreparedStatement statement, int limit) throws SQLException {
+                return ((KyuubiStatement) statement).getQueryLog(true, limit);
+            }
+        };
     }
 
     @Override
