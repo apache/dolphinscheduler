@@ -178,7 +178,8 @@
             and workflow_instance_id = #{workflowInstanceId}
         </if>
         <if test="searchVal != null and searchVal != ''">
-            and name like concat('%', #{searchVal}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchVal)" />
+            and name like #{searchPattern} ESCAPE '!'
         </if>
         <if test="taskName != null and taskName != ''">
             and name = #{taskName}
@@ -218,7 +219,8 @@
             and start_time <![CDATA[ <=]]> #{endTime}
         </if>
         <if test="searchVal != null and searchVal != ''">
-            and name like concat('%', #{searchVal}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchVal)" />
+            and name like #{searchPattern} ESCAPE '!'
         </if>
         <if test="taskName != null and taskName != ''">
             and name=#{taskName}

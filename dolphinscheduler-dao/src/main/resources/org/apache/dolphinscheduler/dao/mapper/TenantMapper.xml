@@ -53,7 +53,8 @@
         FROM t_ds_tenant t
         WHERE 1=1
         <if test="searchVal != null and searchVal != ''">
-            and t.tenant_code like concat('%', #{searchVal}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchVal)" />
+            and t.tenant_code like #{searchPattern} ESCAPE '!'
         </if>
         <if test="ids != null and ids.size() > 0">
             and t.id in

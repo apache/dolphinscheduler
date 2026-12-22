@@ -54,7 +54,8 @@
         left join t_ds_tenant t on u.tenant_id=t.id
         where 1=1
         <if test="userName!=null and userName != ''">
-            and u.user_name like concat ('%', #{userName}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(userName)" />
+            and u.user_name like #{searchPattern} ESCAPE '!'
         </if>
         order by u.update_time desc
     </select>
