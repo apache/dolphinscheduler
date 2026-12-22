@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -134,26 +135,29 @@ public class TaskParameterPermissionCheckerTest {
         Mockito.verify(resourceAuthorizationDao).queryByProjectAndType(100L, ProjectResourceType.DATASOURCE);
     }
 
-    @Test
-    void filesUseTargetProjectGrantsAndCollisionsAreLocalToOneTask() {
+    @ParameterizedTest
+    @ValueSource(strings = {"SHELL", "DMS", "MLFLOW"})
+    void filesUseTargetProjectGrantsAndCollisionsAreLocalToOneTask(String taskType) {
         Tenant a = grantedTenant("a", "job.sh");
         Tenant b = grantedTenant("b", "shared.sh");
         Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Arrays.asList(a, b));
-        TaskDefinition task = shellWithFiles("/a/resources/job.sh", "/b/resources/shared.sh");
+        TaskDefinition task = taskWithFiles(taskType, "/a/resources/job.sh", "/b/resources/shared.sh");
         task.setProjectCode(100L);
         checker.checkPermission(100L, Collections.singletonList(task));
         Assertions.assertThrows(ServiceException.class,
                 () -> checker.checkPermission(200L, Collections.singletonList(task)));
         Mockito.when(storageOperator.getResourceMetaData("/b/resources/job.sh"))
                 .thenReturn(ResourceMetadata.builder().resourceRelativePath("job.sh").build());
-        TaskDefinition conflict = shellWithFiles("/a/resources/job.sh", "/b/resources/job.sh");
-        Assertions.assertThrows(ServiceException.class,
+        TaskDefinition conflict = taskWithFiles(taskType, "/a/resources/job.sh", "/b/resources/job.sh");
+        ServiceException collision = Assertions.assertThrows(ServiceException.class,
                 () -> checker.checkPermission(100L, Collections.singletonList(conflict)));
+        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), collision.getCode());
         checker.checkPermission(100L,
-                Arrays.asList(task, shellWithFiles("/b/resources/job.sh", "/b/resources/job.sh")));
+                Arrays.asList(task, taskWithFiles(taskType, "/b/resources/job.sh", "/b/resources/job.sh")));
         Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.singletonList(a));
-        Assertions.assertThrows(ServiceException.class,
+        ServiceException revoked = Assertions.assertThrows(ServiceException.class,
                 () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), revoked.getCode());
     }
 
     @ParameterizedTest
@@ -167,7 +171,7 @@ public class TaskParameterPermissionCheckerTest {
         Tenant a = grantedTenant("a", first);
         Tenant b = grantedTenant("b", second);
         Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Arrays.asList(a, b));
-        TaskDefinition task = shellWithFiles("/a/resources/" + first, "/b/resources/" + second);
+        TaskDefinition task = taskWithFiles("SHELL", "/a/resources/" + first, "/b/resources/" + second);
 
         ServiceException exception = Assertions.assertThrows(ServiceException.class,
                 () -> checker.checkPermission(100L, Collections.singletonList(task)));
@@ -179,7 +183,7 @@ public class TaskParameterPermissionCheckerTest {
         Tenant a = grantedTenant("a", "lib/job");
         Tenant b = grantedTenant("b", "lib/jobs/config.json");
         Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Arrays.asList(a, b));
-        TaskDefinition task = shellWithFiles("/a/resources/lib/job", "/b/resources/lib/jobs/config.json");
+        TaskDefinition task = taskWithFiles("SHELL", "/a/resources/lib/job", "/b/resources/lib/jobs/config.json");
 
         checker.checkPermission(100L, Collections.singletonList(task));
     }
@@ -215,10 +219,10 @@ public class TaskParameterPermissionCheckerTest {
         return tenant;
     }
 
-    private TaskDefinition shellWithFiles(String first, String second) {
+    private TaskDefinition taskWithFiles(String taskType, String first, String second) {
         TaskDefinition task = new TaskDefinition();
-        task.setTaskType("SHELL");
-        task.setTaskParams("{\"rawScript\":\"echo test\",\"resourceList\":[{\"resourceName\":\"" + first
+        task.setTaskType(taskType);
+        task.setTaskParams("{\"resourceList\":[{\"resourceName\":\"" + first
                 + "\"},{\"resourceName\":\"" + second + "\"}]}");
         return task;
     }

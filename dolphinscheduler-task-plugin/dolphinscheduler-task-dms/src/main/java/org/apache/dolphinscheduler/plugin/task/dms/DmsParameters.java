@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.plugin.task.dms;
 
+import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters;
 
 import java.util.Date;
@@ -47,6 +48,13 @@ public class DmsParameters extends AbstractParameters {
     private String resourceIdentifier;
     private String replicationTaskArn;
     private String startReplicationTaskType;
+
+    private List<ResourceInfo> resourceList;
+
+    @Override
+    public List<ResourceInfo> getResourceFilesList() {
+        return resourceList;
+    }
 
     @Override
     public boolean checkParameters() {
