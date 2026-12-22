@@ -20,9 +20,12 @@ package org.apache.dolphinscheduler.api.permission;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
+import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
+import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
+import org.apache.dolphinscheduler.spi.enums.DbType;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -41,11 +44,14 @@ public class TaskDatasourcePermissionCheckerTest {
     @Mock
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
+    @Mock
+    private DataSourceDao dataSourceDao;
+
     private TaskDatasourcePermissionChecker checker;
 
     @BeforeEach
     public void setUp() {
-        checker = new TaskDatasourcePermissionChecker(resourceAuthorizationDao);
+        checker = new TaskDatasourcePermissionChecker(resourceAuthorizationDao, dataSourceDao);
     }
 
     @Test
@@ -120,6 +126,36 @@ public class TaskDatasourcePermissionCheckerTest {
         Assertions.assertDoesNotThrow(
                 () -> checker.checkPermission(100L, Arrays.asList(remoteShellTask(42), remoteShellTask(43))));
         Mockito.verify(resourceAuthorizationDao).queryByProjectAndType(100L, ProjectResourceType.DATASOURCE);
+    }
+
+    @Test
+    void sqlChecksAuthorizationBeforeReadingTheDatasource() {
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(sqlTask("MYSQL"))));
+        Mockito.verifyNoInteractions(dataSourceDao);
+    }
+
+    @Test
+    void sqlRequiresMatchingRegisteredType() {
+        Mockito.when(resourceAuthorizationDao.queryByProjectAndType(100L, ProjectResourceType.DATASOURCE))
+                .thenReturn(Collections.singletonList(datasourceGrant(42)));
+        DataSource source = new DataSource();
+        source.setId(42);
+        source.setType(DbType.MYSQL);
+        Mockito.when(dataSourceDao.queryByIds(Collections.singleton(42))).thenReturn(Collections.singletonList(source));
+        checker.checkPermission(100L, Collections.singletonList(sqlTask("MYSQL")));
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Arrays.asList(sqlTask("MYSQL"), sqlTask("HIVE"))));
+        source.setType(DbType.SSH);
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(sqlTask("SSH"))));
+    }
+
+    private TaskDefinition sqlTask(String type) {
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType("SQL");
+        task.setTaskParams("{\"type\":\"" + type + "\",\"datasource\":42,\"sql\":\"select 1\"}");
+        return task;
     }
 
     private ProjectResourceAuthorization datasourceGrant(int datasourceId) {

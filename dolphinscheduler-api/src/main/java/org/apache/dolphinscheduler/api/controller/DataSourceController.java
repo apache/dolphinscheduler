@@ -42,6 +42,7 @@ import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
+import org.apache.dolphinscheduler.plugin.datasource.api.plugin.DataSourcePluginManager;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.CommonUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.DataSourceUtils;
 import org.apache.dolphinscheduler.spi.datasource.ConnectionParam;
@@ -49,6 +50,7 @@ import org.apache.dolphinscheduler.spi.enums.DbType;
 import org.apache.dolphinscheduler.spi.params.base.ParamsOptions;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -297,6 +299,12 @@ public class DataSourceController extends BaseController {
                                                 @RequestParam(value = "name") String name) {
         dataSourceService.verifyDataSourceName(loginUser, name);
         return Result.success(true);
+    }
+
+    @GetMapping("/sql/types")
+    public Result<List<String>> sqlTypes() {
+        return success(DataSourcePluginManager.getSqlDataSourceTypes().stream()
+                .map(Enum::name).collect(Collectors.toList()));
     }
 
     @Operation(summary = "getKerberosStartupState", description = "GET_KERBEROS_STARTUP_STATE")

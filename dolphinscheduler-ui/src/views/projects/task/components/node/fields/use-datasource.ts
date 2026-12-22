@@ -26,6 +26,7 @@ export function useDatasource(
   model: { [field: string]: any },
   projectCode: number,
   params: {
+    loadTypes?: () => Promise<string[]>
     supportedDatasourceType?: string[]
     typeField?: string
     sourceField?: string
@@ -172,6 +173,11 @@ export function useDatasource(
   ]
 
   const getDatasourceTypes = async () => {
+    if (params.loadTypes) {
+      const types = await params.loadTypes()
+      options.value = types.map((value) => ({ label: value, value }))
+      return
+    }
     options.value = datasourceTypes
       .filter((item) => {
         if (item.disabled) {
@@ -185,12 +191,22 @@ export function useDatasource(
       .map((item) => ({ label: item.code, value: item.code }))
   }
 
+  let request = 0
+  const isSupported = (type: string) =>
+    options.value.some((option) => option.value === type)
+
   const refreshOptions = async () => {
+    const current = ++request
+    if (params.loadTypes && !isSupported(model.type)) {
+      datasourceOptions.value = []
+      return
+    }
     const parameters = {
       projectCode,
       type: model[params.typeField || 'type']
     } as TypeReq
     const res = await queryDataSourceList(parameters)
+    if (current !== request) return
     datasourceOptions.value = res.map((item: any) => ({
       label: item.name,
       value: item.id
@@ -206,12 +222,16 @@ export function useDatasource(
     }
   }
 
-  const onChange = () => {
+  const onChange = async () => {
+    if (params.loadTypes) {
+      await nextTick()
+      model.datasource = null
+    }
     refreshOptions()
   }
 
   onMounted(async () => {
-    getDatasourceTypes()
+    await getDatasourceTypes()
     await nextTick()
     refreshOptions()
   })
@@ -226,6 +246,13 @@ export function useDatasource(
       },
       options: options,
       validate: {
+        ...(params.loadTypes && {
+          validator(unused: unknown, value: string) {
+            if (!isSupported(value)) {
+              return Error(t('project.node.datasource_type'))
+            }
+          }
+        }),
         trigger: ['input', 'blur'],
         required: true
       }
