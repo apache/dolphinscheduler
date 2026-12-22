@@ -17,8 +17,6 @@
 
 package org.apache.dolphinscheduler.e2e.pages.security;
 
-import org.apache.dolphinscheduler.e2e.core.WebDriverWaitFactory;
-import org.apache.dolphinscheduler.e2e.models.users.IUser;
 import org.apache.dolphinscheduler.e2e.pages.common.NavBarPage;
 
 import java.util.List;
@@ -33,7 +31,6 @@ import org.openqa.selenium.remote.RemoteWebDriver;
 import org.openqa.selenium.support.FindBy;
 import org.openqa.selenium.support.FindBys;
 import org.openqa.selenium.support.PageFactory;
-import org.openqa.selenium.support.ui.ExpectedConditions;
 
 @Getter
 public final class UserPage extends NavBarPage implements SecurityPage.Tab {
@@ -57,24 +54,11 @@ public final class UserPage extends NavBarPage implements SecurityPage.Tab {
         super(driver);
     }
 
-    public UserPage create(String user, String password, String email, String phone, String tenant) {
+    public UserPage create(String user, String password, String email, String phone) {
         buttonCreateUser().click();
 
         createUserForm().inputUserName().sendKeys(user);
         createUserForm().inputUserPassword().sendKeys(password);
-
-        createUserForm().btnSelectTenantDropdown().click();
-
-        WebDriverWaitFactory.createWebDriverWait(driver)
-                .until(ExpectedConditions.visibilityOfElementLocated(new By.ByClassName(
-                        "n-base-select-option__content")));
-
-        createUserForm().selectTenant()
-                .stream()
-                .filter(it -> it.getText().contains(tenant))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException(String.format("No %s in tenant dropdown list", tenant)))
-                .click();
 
         createUserForm().inputEmail().sendKeys(email);
         createUserForm().inputPhone().sendKeys(phone);
@@ -83,20 +67,10 @@ public final class UserPage extends NavBarPage implements SecurityPage.Tab {
         return this;
     }
 
-    public UserPage update(IUser user) {
-        return update(
-                user.getUserName(),
-                user.getUserName(),
-                user.getEmail(),
-                user.getPhone(),
-                user.getTenant());
-    }
-
     public UserPage update(String user,
                            String editUser,
                            String editEmail,
-                           String editPhone,
-                           String tenant) {
+                           String editPhone) {
         userList().stream()
                 .filter(it -> it.findElement(By.className("name")).getAttribute("innerHTML").contains(user))
                 .flatMap(it -> it.findElements(By.className("edit")).stream())
@@ -108,19 +82,6 @@ public final class UserPage extends NavBarPage implements SecurityPage.Tab {
         editUserForm().inputUserName().sendKeys(Keys.CONTROL + "a");
         editUserForm().inputUserName().sendKeys(Keys.BACK_SPACE);
         editUserForm().inputUserName().sendKeys(editUser);
-
-        createUserForm().btnSelectTenantDropdown().click();
-
-        WebDriverWaitFactory.createWebDriverWait(driver)
-                .until(ExpectedConditions.visibilityOfElementLocated(new By.ByClassName(
-                        "n-base-select-option__content")));
-
-        createUserForm().selectTenant()
-                .stream()
-                .filter(it -> it.getText().contains(tenant))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException(String.format("No %s in tenant dropdown list", tenant)))
-                .click();
 
         editUserForm().inputEmail().sendKeys(Keys.CONTROL + "a");
         editUserForm().inputEmail().sendKeys(Keys.BACK_SPACE);
@@ -168,15 +129,6 @@ public final class UserPage extends NavBarPage implements SecurityPage.Tab {
                 @FindBy(tagName = "input"),
         })
         private WebElement inputUserPassword;
-
-        @FindBys({
-                @FindBy(className = "select-tenant"),
-                @FindBy(className = "n-base-selection"),
-        })
-        private WebElement btnSelectTenantDropdown;
-
-        @FindBy(className = "n-base-select-option__content")
-        private List<WebElement> selectTenant;
 
         @FindBys({
                 @FindBy(className = "input-email"),

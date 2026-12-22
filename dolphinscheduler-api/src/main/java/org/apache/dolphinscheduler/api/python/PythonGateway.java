@@ -22,6 +22,7 @@ import org.apache.dolphinscheduler.api.dto.resources.ResourceComponent;
 import org.apache.dolphinscheduler.api.dto.workflow.WorkflowTriggerRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
+import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
 import org.apache.dolphinscheduler.api.service.EnvironmentService;
 import org.apache.dolphinscheduler.api.service.ExecutorService;
 import org.apache.dolphinscheduler.api.service.ProjectService;
@@ -101,6 +102,9 @@ public class PythonGateway {
 
     @Autowired
     private EnvironmentService environmentService;
+
+    @Autowired
+    private TaskResourcePermissionChecker taskResourcePermissionChecker;
 
     @Autowired
     private ExecutorService executorService;
@@ -267,6 +271,10 @@ public class PythonGateway {
         long projectCode = project.getCode();
 
         WorkflowDefinition workflowDefinition = getWorkflow(user, projectCode, name);
+        if (schedule != null) {
+            taskResourcePermissionChecker.checkExecutionSettings(projectCode, workerGroup, DEFAULT_ENVIRONMENT_CODE,
+                    tenantCode, warningGroupId);
+        }
         WorkflowExecutionTypeEnum executionTypeEnum = WorkflowExecutionTypeEnum.valueOf(executionType);
         long workflowDefinitionCode;
         // create or update workflow
@@ -386,6 +394,8 @@ public class PythonGateway {
         WorkflowDefinition workflowDefinition =
                 workflowDefinitionDao.queryByDefineName(project.getCode(), workflowName);
 
+        taskResourcePermissionChecker.checkExecutionSettings(project.getCode(), workerGroup, null,
+                tenantCode, warningGroupId);
         // make sure workflow online
         workflowDefinitionService.onlineWorkflowDefinition(user, project.getCode(), workflowDefinition.getCode());
 
@@ -395,6 +405,8 @@ public class PythonGateway {
                 .workflowDefinitionCode(workflowDefinition.getCode())
                 .workerGroup(workerGroup)
                 .tenantCode(tenantCode)
+                .failureStrategy(DEFAULT_FAILURE_STRATEGY)
+                .workflowInstancePriority(DEFAULT_PRIORITY)
                 .warningType(WarningType.of(warningType))
                 .warningGroupId(warningGroupId)
                 .execType(CommandType.START_PROCESS)

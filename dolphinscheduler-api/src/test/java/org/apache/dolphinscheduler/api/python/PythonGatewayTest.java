@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.python;
 
+import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
 import org.apache.dolphinscheduler.api.service.ExecutorService;
 import org.apache.dolphinscheduler.api.service.ResourcesService;
 import org.apache.dolphinscheduler.api.service.SchedulerService;
@@ -60,6 +61,8 @@ public class PythonGatewayTest {
     @InjectMocks
     private PythonGateway pythonGateway;
 
+    @Mock
+    private TaskResourcePermissionChecker taskResourcePermissionChecker;
     @Mock
     private SchedulerService schedulerService;
     @Mock
@@ -121,7 +124,7 @@ public class PythonGatewayTest {
                 null, 0, "[]", "[]", "{}", WorkflowExecutionTypeEnum.PARALLEL)).thenReturn(workflow);
         pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", null, false,
                 "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL");
-        Mockito.verifyNoInteractions(schedulerService);
+        Mockito.verifyNoInteractions(taskResourcePermissionChecker, schedulerService);
         Schedule schedule = new Schedule();
         schedule.setId(7);
         Mockito.when(
@@ -130,6 +133,8 @@ public class PythonGatewayTest {
                 .thenReturn(schedule);
         pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", "{}", false,
                 "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL", "first");
+        Mockito.verify(taskResourcePermissionChecker).checkExecutionSettings(project.getCode(), "default", -1L, "first",
+                0);
         Mockito.when(scheduleDao.queryByWorkflowDefinitionCode(workflow.getCode())).thenReturn(schedule);
         pythonGateway.createOrUpdateWorkflow("alice", "project", "daily", "", "[]", "{}", false,
                 "NONE", 0, 0, "default", 0, "[]", "[]", "{}", "PARALLEL", "second");
@@ -149,9 +154,13 @@ public class PythonGatewayTest {
         Assertions.assertThrows(IllegalArgumentException.class,
                 () -> pythonGateway.execWorkflowInstance("alice", "project", "daily", "default", "NONE", 0, ""));
         Mockito.verifyNoInteractions(workflowDefinitionService, executorService);
-        pythonGateway.execWorkflowInstance("alice", "project", "daily", "default", "NONE", 0, "execution");
+        pythonGateway.execWorkflowInstance("alice", "project", "daily", "workers", "NONE", 3, "execution");
+        Mockito.verify(taskResourcePermissionChecker).checkExecutionSettings(project.getCode(), "workers", null,
+                "execution", 3);
         Mockito.verify(executorService).triggerWorkflowDefinition(
-                Mockito.argThat(request -> "execution".equals(request.getTenantCode())));
+                Mockito.argThat(request -> "execution".equals(request.getTenantCode())
+                        && request.getFailureStrategy() == FailureStrategy.CONTINUE
+                        && request.getWorkflowInstancePriority() == Priority.MEDIUM));
     }
 
     @Test

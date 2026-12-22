@@ -35,7 +35,6 @@ import org.apache.dolphinscheduler.e2e.pages.resource.ResourcePage;
 import org.apache.dolphinscheduler.e2e.pages.security.EnvironmentPage;
 import org.apache.dolphinscheduler.e2e.pages.security.SecurityPage;
 import org.apache.dolphinscheduler.e2e.pages.security.TenantPage;
-import org.apache.dolphinscheduler.e2e.pages.security.UserPage;
 
 import java.util.Date;
 
@@ -59,12 +58,8 @@ public class PythonTaskE2ETest extends BaseWorkflowE2ETest {
                 .goToNav(SecurityPage.class)
                 .goToTab(TenantPage.class);
 
-        if (tenantPage.tenants().stream().noneMatch(tenant -> tenant.tenantCode().equals(adminUser.getTenant()))) {
-            tenantPage
-                    .create(adminUser.getTenant())
-                    .goToNav(SecurityPage.class)
-                    .goToTab(UserPage.class)
-                    .update(adminUser);
+        if (tenantPage.tenants().stream().noneMatch(tenant -> tenant.tenantCode().equals(executionTenant))) {
+            tenantPage.create(executionTenant);
         }
         tenantPage
                 .goToNav(SecurityPage.class)
@@ -77,7 +72,7 @@ public class PythonTaskE2ETest extends BaseWorkflowE2ETest {
         tenantPage
                 .goToNav(ProjectPage.class)
                 .createProjectUntilSuccess(projectName)
-                .assignResource(projectName, "Tenant", adminUser.getTenant())
+                .assignResource(projectName, "Tenant", executionTenant)
                 .assignResource(projectName, "Environment", pythonEnvironment.getEnvironmentName());
     }
 
