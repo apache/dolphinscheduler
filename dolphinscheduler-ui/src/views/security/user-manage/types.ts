@@ -28,7 +28,6 @@ interface IRecord {
   id: number
   userName: string
   userType: TUserType
-  queueName: string
   email: string
   phone: string
   state: 0 | 1

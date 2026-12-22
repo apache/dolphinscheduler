@@ -33,11 +33,6 @@ public class OidcUserConfig {
     private boolean autoCreate = false;
 
     /**
-     * Default queue for auto-created users
-     */
-    private String defaultQueue = "default";
-
-    /**
      * Groups that map to an administrator role
      */
     private List<String> adminGroupMapping;

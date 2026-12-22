@@ -113,8 +113,6 @@ public class UsersServiceTest {
     @Mock
     private SessionService sessionService;
 
-    private String queueName = "UsersServiceTestQueue";
-
     private static final Logger serviceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
 
     @Test
@@ -143,7 +141,7 @@ public class UsersServiceTest {
         final String phoneInitial = phone;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameInvalid, passwordInitial, emailInitial, tenantId,
-                        phoneInitial, queueName, state));
+                        phoneInitial, state));
 
         // password error
         userName = "userTest0001";
@@ -152,7 +150,7 @@ public class UsersServiceTest {
         final String passwordInvalid = userPassword;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordInvalid, emailInitial, tenantId,
-                        phoneInitial, queueName, state));
+                        phoneInitial, state));
 
         // email error
         userPassword = "userTest0001";
@@ -161,7 +159,7 @@ public class UsersServiceTest {
         final String emailInvalid = email;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailInvalid, tenantId, phoneInitial,
-                        queueName, state));
+                        state));
 
         // phone error
         email = "122222@qq.com";
@@ -170,11 +168,11 @@ public class UsersServiceTest {
         final String phoneInvalid = phone;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneInvalid,
-                        queueName, state));
+                        state));
 
         final String phoneOk = "13456432345";
         User created =
-                usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, 1, phoneOk, queueName, state);
+                usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, 1, phoneOk, state);
         Assertions.assertEquals(-1, created.getTenantId());
     }
 
@@ -289,7 +287,6 @@ public class UsersServiceTest {
                         "3443@qq.com",
                         1,
                         "13457864543",
-                        "queue",
                         1,
                         "Asia/Shanghai"));
 
@@ -303,23 +300,22 @@ public class UsersServiceTest {
                 "32222s@qq.com",
                 1,
                 "13457864543",
-                "queue",
                 1,
                 "Asia/Shanghai"));
 
-        // non-admin should not modify queue
+        // A legacy tenantId is ignored when a user edits their own profile.
         when(userDao.queryById(2)).thenReturn(getNonAdminUser());
         User user = userDao.queryById(2);
-        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, () -> usersService.updateUser(user,
+        assertDoesNotThrow(() -> usersService.updateUser(user,
                 2,
                 userName,
                 userPassword,
                 "abc@qq.com",
-                null,
+                1,
                 "13457864543",
-                "offline",
                 1,
                 "Asia/Shanghai"));
+        Assertions.assertEquals(2, user.getTenantId());
     }
 
     @Test
@@ -690,17 +686,16 @@ public class UsersServiceTest {
         int stat = 1;
 
         // User exists
-        when(userDao.existUser(userName)).thenReturn(true);
         when(userDao.queryById(getUser().getId())).thenReturn(getUser());
         when(userDao.queryDetailsById(getUser().getId())).thenReturn(getUser());
         when(userDao.queryByUserNameAccurately(userName)).thenReturn(getUser());
         when(userDao.updateById(any())).thenReturn(true);
-        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queueName, stat);
+        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, stat);
         Assertions.assertEquals(getUser(), user);
 
         // User not exists
-        Mockito.when(userDao.existUser(userName)).thenReturn(false);
-        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queueName, stat);
+        when(userDao.queryByUserNameAccurately(userName)).thenReturn(null);
+        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, stat);
         Assertions.assertNotNull(user);
     }
 
@@ -770,7 +765,6 @@ public class UsersServiceTest {
         user.setUserName("userTest0001");
         user.setUserPassword("userTest0001");
         user.setTenantId(2);
-        user.setQueue("queue");
         return user;
     }
 

@@ -77,11 +77,6 @@ export function useColumns(onCallback: Function) {
         ...COLUMN_WIDTH_CONFIG['type']
       },
       {
-        title: t('security.user.queue'),
-        key: 'queue',
-        width: 120
-      },
-      {
         title: t('security.user.email'),
         key: 'email',
         ...COLUMN_WIDTH_CONFIG['name']

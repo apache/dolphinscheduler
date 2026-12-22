@@ -101,7 +101,7 @@ export function usePassword() {
       state.saving = true
 
       const resetPasswordReq = {
-        ...pick(record, ['id', 'userName', 'email', 'queue', 'phone', 'state']),
+        ...pick(record, ['id', 'userName', 'email', 'phone', 'state']),
         userPassword: state.formData.userPassword
       } as IdReq & UserReq
 

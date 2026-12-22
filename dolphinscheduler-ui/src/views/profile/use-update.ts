@@ -36,8 +36,7 @@ export function useUpdate(state: any) {
         userName: state.profileForm.username,
         email: state.profileForm.email,
         phone: state.profileForm.phone,
-        state: userInfo.state,
-        queue: userInfo.queue
+        state: userInfo.state
       })
       state.saving = false
     } catch (err) {

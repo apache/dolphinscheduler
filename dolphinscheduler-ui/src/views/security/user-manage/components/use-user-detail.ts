@@ -14,25 +14,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { onMounted, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { pick } from 'lodash'
-import { queryList } from '@/service/modules/queues'
 import { verifyUserName, createUser, updateUser } from '@/service/modules/users'
-import { useUserStore } from '@/store/user/user'
-import type { IRecord, UserReq, UserInfoRes } from '../types'
+import type { IRecord, UserReq } from '../types'
 
 export function useUserDetail() {
   const { t } = useI18n()
-  const userStore = useUserStore()
-  const userInfo = userStore.getUserInfo as UserInfoRes
-  const IS_ADMIN = userInfo.userType === 'ADMIN_USER'
 
   const initialValues = {
     userName: '',
     userPassword: '',
     email: '',
-    queue: '',
     phone: '',
     state: 1
   } as UserReq
@@ -43,8 +37,7 @@ export function useUserDetail() {
     formRef: ref(),
     formData: { ...initialValues },
     saving: false,
-    loading: false,
-    queues: [] as { label: string; value: string }[]
+    loading: false
   })
 
   const formRules = {
@@ -99,17 +92,6 @@ export function useUserDetail() {
     }
   }
 
-  const getQueues = async () => {
-    const result = await queryList()
-    state.queues = result.map((queue: { queueName: string; id: string }) => ({
-      label: queue.queueName,
-      value: queue.queueName
-    }))
-    if (state.queues.length) {
-      initialValues.queue = state.queues[0].value
-      state.formData.queue = state.queues[0].value
-    }
-  }
   const onReset = () => {
     state.formData = { ...initialValues }
   }
@@ -135,17 +117,11 @@ export function useUserDetail() {
   }
   const onSetValues = (record: IRecord) => {
     state.formData = {
-      ...pick(record, ['userName', 'email', 'queue', 'phone', 'state']),
+      ...pick(record, ['userName', 'email', 'phone', 'state']),
       userPassword: ''
     } as UserReq
     PREV_NAME = state.formData.userName
   }
 
-  onMounted(async () => {
-    if (IS_ADMIN) {
-      getQueues()
-    }
-  })
-
-  return { state, formRules, IS_ADMIN, onReset, onSave, onSetValues }
+  return { state, formRules, onReset, onSave, onSetValues }
 }

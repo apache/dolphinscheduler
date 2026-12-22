@@ -32,10 +32,10 @@ public interface UsersService {
      * create user, only system admin have permission
      */
     User createUser(User loginUser, String userName, String userPassword, String email,
-                    int tenantId, String phone, String queue, int state) throws Exception;
+                    int tenantId, String phone, int state) throws Exception;
 
     User createUser(String userName, String userPassword, String email,
-                    int tenantId, String phone, String queue, int state);
+                    int tenantId, String phone, int state);
 
     /***
      * create User for ldap login
@@ -91,7 +91,6 @@ public interface UsersService {
                     String email,
                     Integer tenantId,
                     String phone,
-                    String queue,
                     int state,
                     String timeZone) throws IOException;
 
@@ -146,7 +145,7 @@ public interface UsersService {
     void verifyUserName(String userName);
 
     /**
-     * registry user, default state is 0, no phone, no queue
+     * registry user, default state is 0, no phone
      */
     User registerUser(String userName, String userPassword, String repeatPassword, String email);
 
@@ -168,6 +167,5 @@ public interface UsersService {
      * ONLY for python gateway server, and should not use this in web ui function
      */
     User createUserIfNotExists(String userName, String userPassword, String email, String phone, String tenantCode,
-                               String queue,
                                int state) throws IOException;
 }

@@ -25,7 +25,6 @@ import static org.apache.dolphinscheduler.common.constants.Constants.TENANT_FULL
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
-import org.apache.dolphinscheduler.api.service.QueueService;
 import org.apache.dolphinscheduler.api.service.TenantService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.RegexUtils;
@@ -34,7 +33,6 @@ import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
-import org.apache.dolphinscheduler.dao.entity.Queue;
 import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -80,9 +78,6 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
     @Autowired
     private ScheduleDao scheduleDao;
 
-    @Autowired
-    private QueueService queueService;
-
     /**
      * Check the tenant new object valid or not
      *
@@ -103,8 +98,8 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
     /**
      * Check tenant update object valid or not
      *
-     * @param existsTenant The exists queue object
-     * @param updateTenant The queue object want to update
+     * @param existsTenant The existing tenant
+     * @param updateTenant The updated tenant
      */
     private void updateTenantValid(Tenant existsTenant, Tenant updateTenant) throws ServiceException {
         // Check the exists tenant
@@ -130,7 +125,6 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
      *
      * @param loginUser login user
      * @param tenantCode tenant code
-     * @param queueId queue id
      * @param desc description
      * @return create result code
      */
@@ -138,7 +132,6 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
     @Transactional(rollbackFor = Exception.class)
     public Tenant createTenant(User loginUser,
                                String tenantCode,
-                               int queueId,
                                String desc) {
         if (!canOperatorPermissions(loginUser, null, AuthorizationType.TENANT, TENANT_CREATE)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
@@ -146,7 +139,7 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
         if (checkDescriptionLength(desc)) {
             throw new ServiceException(Status.DESCRIPTION_TOO_LONG_ERROR);
         }
-        Tenant tenant = new Tenant(tenantCode, desc, queueId);
+        Tenant tenant = new Tenant(tenantCode, desc);
         createTenantValid(tenant);
         tenantDao.insert(tenant);
 
@@ -181,7 +174,6 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
      * @param loginUser login user
      * @param id tenant id
      * @param tenantCode tenant code
-     * @param queueId queue id
      * @param desc description
      * @return update result code
      * @throws Exception exception
@@ -190,7 +182,6 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
     public void updateTenant(User loginUser,
                              int id,
                              String tenantCode,
-                             int queueId,
                              String desc) throws Exception {
 
         if (!canOperatorPermissions(loginUser, null, AuthorizationType.TENANT, TENANT_UPDATE)) {
@@ -199,7 +190,7 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
         if (checkDescriptionLength(desc)) {
             throw new ServiceException(Status.DESCRIPTION_TOO_LONG_ERROR);
         }
-        Tenant updateTenant = new Tenant(id, tenantCode, desc, queueId);
+        Tenant updateTenant = new Tenant(id, tenantCode, desc);
         Tenant existsTenant = tenantDao.queryDetailById(id);
         updateTenantValid(existsTenant, updateTenant);
 
@@ -320,17 +311,14 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
      *
      * @param tenantCode tenant code
      * @param desc The description of tenant object
-     * @param queue The value of queue which current tenant belong
-     * @param queueName The name of queue which current tenant belong
      * @return Tenant object
      */
     @Override
-    public Tenant createTenantIfNotExists(String tenantCode, String desc, String queue, String queueName) {
+    public Tenant createTenantIfNotExists(String tenantCode, String desc) {
         if (checkTenantExists(tenantCode)) {
             return tenantDao.queryByCode(tenantCode).orElse(null);
         }
-        Queue queueObj = queueService.createQueueIfNotExists(queue, queueName);
-        Tenant tenant = new Tenant(tenantCode, desc, queueObj.getId());
+        Tenant tenant = new Tenant(tenantCode, desc);
         createTenantValid(tenant);
         tenantDao.insert(tenant);
         return tenant;

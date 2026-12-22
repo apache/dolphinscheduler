@@ -72,11 +72,6 @@ export function useTable() {
         ...COLUMN_WIDTH_CONFIG['note']
       },
       {
-        title: t('security.tenant.queue_name'),
-        key: 'queueName',
-        ...COLUMN_WIDTH_CONFIG['name']
-      },
-      {
         title: t('security.tenant.create_time'),
         key: 'createTime',
         ...COLUMN_WIDTH_CONFIG['time']

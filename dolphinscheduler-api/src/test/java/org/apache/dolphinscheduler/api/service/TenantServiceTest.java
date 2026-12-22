@@ -34,7 +34,6 @@ import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
-import org.apache.dolphinscheduler.dao.entity.Queue;
 import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -82,9 +81,6 @@ public class TenantServiceTest {
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     @Mock
-    private QueueService queueService;
-
-    @Mock
     private TenantDao tenantDao;
 
     @Mock
@@ -98,8 +94,6 @@ public class TenantServiceTest {
 
     private static final String tenantCode = "hayden";
     private static final String tenantDesc = "This is the tenant desc";
-    private static final String queue = "queue";
-    private static final String queueName = "queue_name";
 
     @Test
     public void testCreateTenant() {
@@ -113,24 +107,24 @@ public class TenantServiceTest {
         // check exist
         String emptyTenantCode = "";
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
-                () -> tenantService.createTenant(loginUser, emptyTenantCode, 1, tenantDesc));
+                () -> tenantService.createTenant(loginUser, emptyTenantCode, tenantDesc));
 
         // check tenant code too long
         String longStr =
                 "this_is_a_very_long_string_this_is_a_very_long_string_this_is_a_very_long_string_this_is_a_very_long_string";
         assertThrowsServiceException(Status.TENANT_FULL_NAME_TOO_LONG_ERROR,
-                () -> tenantService.createTenant(loginUser, longStr, 1, tenantDesc));
+                () -> tenantService.createTenant(loginUser, longStr, tenantDesc));
 
         // check tenant code invalid
         assertThrowsServiceException(Status.CHECK_OS_TENANT_CODE_ERROR,
-                () -> tenantService.createTenant(getLoginUser(), "%!1111", 1, tenantDesc));
+                () -> tenantService.createTenant(getLoginUser(), "%!1111", tenantDesc));
 
         // check exist
         assertThrowsServiceException(Status.OS_TENANT_CODE_EXIST,
-                () -> tenantService.createTenant(loginUser, tenantCode, 1, tenantDesc));
+                () -> tenantService.createTenant(loginUser, tenantCode, tenantDesc));
 
         // success
-        assertDoesNotThrow(() -> tenantService.createTenant(loginUser, "test", 1, tenantDesc));
+        assertDoesNotThrow(() -> tenantService.createTenant(loginUser, "test", tenantDesc));
     }
 
     @Test
@@ -174,13 +168,13 @@ public class TenantServiceTest {
 
         // update not exists tenant
         assertThrowsServiceException(Status.TENANT_NOT_EXIST,
-                () -> tenantService.updateTenant(getLoginUser(), 912222, tenantCode, 1, tenantDesc));
+                () -> tenantService.updateTenant(getLoginUser(), 912222, tenantCode, tenantDesc));
 
         // success
-        assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, 1, tenantDesc));
+        assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, tenantDesc));
 
         // success update with same tenant code
-        assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, 1, tenantDesc));
+        assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, tenantDesc));
     }
 
     @Test
@@ -234,16 +228,14 @@ public class TenantServiceTest {
         // Tenant exists
         when(tenantDao.existTenant(tenantCode)).thenReturn(true);
         when(tenantDao.queryByCode(tenantCode)).thenReturn(Optional.of(getTenant()));
-        tenant = tenantService.createTenantIfNotExists(tenantCode, tenantDesc, queue, queueName);
+        tenant = tenantService.createTenantIfNotExists(tenantCode, tenantDesc);
         Assertions.assertEquals(getTenant(), tenant);
 
         // Tenant not exists
         when(tenantDao.existTenant(tenantCode)).thenReturn(false);
-        when(queueService.createQueueIfNotExists(queue, queueName)).thenReturn(getQueue());
-        tenant = tenantService.createTenantIfNotExists(tenantCode, tenantDesc, queue, queueName);
+        tenant = tenantService.createTenantIfNotExists(tenantCode, tenantDesc);
         Assertions.assertEquals(tenantCode, tenant.getTenantCode());
         Assertions.assertEquals(tenantDesc, tenant.getDescription());
-        Assertions.assertEquals(getQueue().getId(), tenant.getQueueId());
     }
 
     /**
@@ -293,12 +285,6 @@ public class TenantServiceTest {
         Schedule schedule = new Schedule();
         schedules.add(schedule);
         return schedules;
-    }
-
-    private Queue getQueue() {
-        Queue queue = new Queue();
-        queue.setId(1);
-        return queue;
     }
 
 }
