@@ -29,9 +29,6 @@ import static org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants.DB_US
 import static org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants.MAP_COLUMN_HIVE;
 import static org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants.MAP_COLUMN_JAVA;
 import static org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants.QUERY;
-import static org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants.QUERY_CONDITION;
-import static org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants.QUERY_WHERE;
-import static org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants.QUERY_WITHOUT_CONDITION;
 import static org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants.TABLE;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
@@ -101,11 +98,10 @@ public class OracleSourceGenerator implements ISourceGenerator {
                 oracleSourceSb.append(SPACE).append(QUERY)
                         .append(SPACE).append(DOUBLE_QUOTES).append(srcQuery);
 
-                if (srcQuery.toLowerCase().contains(QUERY_WHERE)) {
-                    oracleSourceSb.append(SPACE).append(QUERY_CONDITION).append(DOUBLE_QUOTES);
-                } else {
-                    oracleSourceSb.append(SPACE).append(QUERY_WITHOUT_CONDITION).append(DOUBLE_QUOTES);
-                }
+                oracleSourceSb
+                        .append(SPACE)
+                        .append(QueryConditions.conditionFor(srcQuery, false))
+                        .append(DOUBLE_QUOTES);
             }
             // sqoop hive map column
             buildColumnMapToHIve(oracleSourceSb, sourceOracleParameter);
