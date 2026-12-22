@@ -21,6 +21,7 @@ import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowServic
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.dto.resources.CreateDirectoryDto;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -31,6 +32,7 @@ import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
 import java.util.Locale;
 import java.util.Optional;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -133,4 +135,20 @@ class CreateDirectoryDtoValidatorTest {
                 () -> createDirectoryDtoValidator.validate(createDirectoryDto));
     }
 
+    @Test
+    void reportsMissingTenantForResourceOwner() {
+        String path = BASE_DIRECTORY + "/default/resources/demo";
+        CreateDirectoryDto directory = CreateDirectoryDto.builder()
+                .loginUser(loginUser)
+                .directoryAbsolutePath(path)
+                .build();
+        when(storageOperator.getResourceMetaData(path)).thenReturn(ResourceMetadata.builder()
+                .resourceAbsolutePath(path).resourceBaseDirectory(BASE_DIRECTORY).tenant("default").build());
+        when(tenantDao.queryOptionalById(1)).thenReturn(Optional.empty());
+
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> createDirectoryDtoValidator.validate(directory));
+        Assertions.assertEquals(10017, error.getCode());
+        Assertions.assertEquals("tenant [1] not exists", error.getMessage());
+    }
 }

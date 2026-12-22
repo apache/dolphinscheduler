@@ -22,6 +22,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import org.apache.dolphinscheduler.api.dto.resources.CreateDirectoryDto;
 import org.apache.dolphinscheduler.api.dto.resources.CreateDirectoryRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.validator.ITransformer;
 import org.apache.dolphinscheduler.common.utils.FileUtils;
@@ -66,7 +67,7 @@ public class CreateDirectoryRequestTransformer implements ITransformer<CreateDir
 
     private String getDirectoryAbsolutePath(CreateDirectoryRequest createDirectoryRequest) {
         String tenantCode = tenantDao.queryOptionalById(createDirectoryRequest.getLoginUser().getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.CURRENT_LOGIN_USER_TENANT_NOT_EXIST))
+                .orElseThrow(() -> new ServiceException(TenantStatus.CURRENT_LOGIN_USER_TENANT_NOT_EXIST))
                 .getTenantCode();
         String userResRootPath = storageOperator.getStorageBaseDirectory(tenantCode, createDirectoryRequest.getType());
         String parentDirectoryName = createDirectoryRequest.getParentAbsoluteDirectory();

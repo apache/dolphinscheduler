@@ -26,6 +26,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
 import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TenantServiceImpl;
@@ -46,6 +48,7 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 
 import org.apache.commons.collections4.CollectionUtils;
 
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -116,15 +119,15 @@ public class TenantServiceTest {
         // check tenant code too long
         String longStr =
                 "this_is_a_very_long_string_this_is_a_very_long_string_this_is_a_very_long_string_this_is_a_very_long_string";
-        assertThrowsServiceException(Status.TENANT_FULL_NAME_TOO_LONG_ERROR,
+        assertThrowsServiceException(TenantStatus.TENANT_FULL_NAME_TOO_LONG_ERROR,
                 () -> tenantService.createTenant(loginUser, longStr, tenantDesc));
 
         // check tenant code invalid
-        assertThrowsServiceException(Status.CHECK_OS_TENANT_CODE_ERROR,
+        assertThrowsServiceException(TenantStatus.CHECK_OS_TENANT_CODE_ERROR,
                 () -> tenantService.createTenant(getLoginUser(), "%!1111", tenantDesc));
 
         // check exist
-        assertThrowsServiceException(Status.OS_TENANT_CODE_EXIST,
+        assertThrowsServiceException(TenantStatus.OS_TENANT_CODE_EXIST,
                 () -> tenantService.createTenant(loginUser, tenantCode, tenantDesc));
 
         // success
@@ -136,7 +139,7 @@ public class TenantServiceTest {
         when(tenantDao.existTenant(tenantCode)).thenReturn(true);
 
         // tenantCode exist
-        assertThrowsServiceException(Status.OS_TENANT_CODE_EXIST,
+        assertThrowsServiceException(TenantStatus.OS_TENANT_CODE_EXIST,
                 () -> tenantService.verifyTenantCode(getLoginUser(), getTenant().getTenantCode()));
 
         // success
@@ -171,11 +174,16 @@ public class TenantServiceTest {
         when(tenantDao.updateById(any())).thenReturn(true);
 
         // update not exists tenant
-        assertThrowsServiceException(Status.TENANT_NOT_EXIST,
+        assertThrowsServiceException(TenantStatus.TENANT_NOT_EXIST,
                 () -> tenantService.updateTenant(getLoginUser(), 912222, tenantCode, tenantDesc));
 
         // success
         assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, tenantDesc));
+
+        when(tenantDao.updateById(any())).thenReturn(false);
+        assertThrowsServiceException(Status.UPDATE_TENANT_ERROR,
+                () -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, tenantDesc));
+        when(tenantDao.updateById(any())).thenReturn(true);
 
         // success update with same tenant code
         assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, tenantDesc));
@@ -195,27 +203,33 @@ public class TenantServiceTest {
         when(userDao.queryUserListByTenant(3)).thenReturn(getUserList());
 
         // TENANT_NOT_EXIST
-        assertThrowsServiceException(Status.TENANT_NOT_EXIST, () -> tenantService.deleteTenantById(getLoginUser(), 12));
+        assertThrowsServiceException(TenantStatus.TENANT_NOT_EXIST,
+                () -> tenantService.deleteTenantById(getLoginUser(), 12));
 
         // DELETE_TENANT_BY_ID_FAIL
-        assertThrowsServiceException(Status.DELETE_TENANT_BY_ID_FAIL,
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
                 () -> tenantService.deleteTenantById(getLoginUser(), 1));
+        Assertions.assertEquals(10142, error.getCode());
+        Assertions.assertEquals(MessageFormat.format(TenantStatus.DELETE_TENANT_BY_ID_FAIL.getMsg(), 1),
+                error.getMessage());
 
         // DELETE_TENANT_BY_ID_FAIL_DEFINES
         when(workflowInstanceDao.queryByTenantCodeAndStatus(any(), any())).thenReturn(Collections.emptyList());
         when(tenantDao.queryDetailById(2)).thenReturn(getTenant(2));
-        assertThrowsServiceException(Status.DELETE_TENANT_BY_ID_FAIL_DEFINES,
+        assertThrowsServiceException(TenantStatus.DELETE_TENANT_BY_ID_FAIL_DEFINES,
                 () -> tenantService.deleteTenantById(getLoginUser(), 2));
 
         // DELETE_TENANT_BY_ID_FAIL_USERS
         when(tenantDao.queryDetailById(3)).thenReturn(getTenant(3));
         when(scheduleDao.queryScheduleListByTenant(tenantCode)).thenReturn(Collections.emptyList());
-        assertThrowsServiceException(Status.DELETE_TENANT_BY_ID_FAIL_USERS,
+        assertThrowsServiceException(TenantStatus.DELETE_TENANT_BY_ID_FAIL_USERS,
                 () -> tenantService.deleteTenantById(getLoginUser(), 3));
 
         // success
         when(tenantDao.queryDetailById(4)).thenReturn(getTenant(4));
-        when(tenantDao.deleteById(4)).thenReturn(true);
+        when(tenantDao.deleteById(4)).thenReturn(false, true);
+        assertThrowsServiceException(Status.DELETE_TENANT_BY_ID_ERROR,
+                () -> tenantService.deleteTenantById(getLoginUser(), 4));
         assertDoesNotThrow(() -> tenantService.deleteTenantById(getLoginUser(), 4));
         Mockito.verify(resourceAuthorizationDao).revokeByResource(ProjectResourceType.TENANT, "4");
     }
@@ -224,7 +238,7 @@ public class TenantServiceTest {
     public void testVerifyTenantCode() {
         when(tenantDao.existTenant(tenantCode)).thenReturn(true);
         // tenantCode exist
-        assertThrowsServiceException(Status.OS_TENANT_CODE_EXIST,
+        assertThrowsServiceException(TenantStatus.OS_TENANT_CODE_EXIST,
                 () -> tenantService.verifyTenantCode(getLoginUser(), getTenant().getTenantCode()));
         // success
         assertDoesNotThrow(

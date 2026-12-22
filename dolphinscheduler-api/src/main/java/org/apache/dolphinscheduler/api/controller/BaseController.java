@@ -22,6 +22,7 @@ import static org.apache.dolphinscheduler.common.constants.Constants.HTTP_HEADER
 import static org.apache.dolphinscheduler.common.constants.Constants.HTTP_X_FORWARDED_FOR;
 import static org.apache.dolphinscheduler.common.constants.Constants.HTTP_X_REAL_IP;
 
+import org.apache.dolphinscheduler.api.enums.ApiStatus;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.utils.Result;
@@ -184,7 +185,7 @@ public class BaseController {
      * @param status status
      * @param statusParams status parameters
      */
-    protected void putMsg(Result result, Status status, Object... statusParams) {
+    protected void putMsg(Result result, ApiStatus status, Object... statusParams) {
         result.setCode(status.getCode());
 
         if (statusParams != null && statusParams.length > 0) {

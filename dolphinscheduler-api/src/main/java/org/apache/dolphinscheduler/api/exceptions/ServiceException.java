@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.exceptions;
 
+import org.apache.dolphinscheduler.api.enums.ApiStatus;
 import org.apache.dolphinscheduler.api.enums.Status;
 
 import java.text.MessageFormat;
@@ -32,11 +33,11 @@ public class ServiceException extends RuntimeException {
         this(Status.INTERNAL_SERVER_ERROR_ARGS);
     }
 
-    public ServiceException(Status status) {
+    public ServiceException(ApiStatus status) {
         this(status.getCode(), status.getMsg());
     }
 
-    public ServiceException(Status status, Object... formatter) {
+    public ServiceException(ApiStatus status, Object... formatter) {
         this(status.getCode(), MessageFormat.format(status.getMsg(), formatter));
     }
 

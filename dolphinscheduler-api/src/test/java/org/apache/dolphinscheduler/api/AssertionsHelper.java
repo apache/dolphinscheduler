@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api;
 
+import org.apache.dolphinscheduler.api.enums.ApiStatus;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 
@@ -32,7 +33,7 @@ public class AssertionsHelper extends Assertions {
         Assertions.assertEquals(message, exception.getMessage());
     }
 
-    public static void assertThrowsServiceException(Status status, Executable executable) {
+    public static void assertThrowsServiceException(ApiStatus status, Executable executable) {
         ServiceException exception = Assertions.assertThrows(ServiceException.class, executable);
         Assertions.assertEquals(status.getCode(), exception.getCode());
     }

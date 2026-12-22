@@ -23,6 +23,7 @@ import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationCon
 import static org.apache.dolphinscheduler.common.constants.Constants.TENANT_FULL_NAME_MAX_LENGTH;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.service.TenantService;
@@ -91,11 +92,11 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
         if (StringUtils.isEmpty(tenant.getTenantCode())) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, tenant.getTenantCode());
         } else if (StringUtils.length(tenant.getTenantCode()) > TENANT_FULL_NAME_MAX_LENGTH) {
-            throw new ServiceException(Status.TENANT_FULL_NAME_TOO_LONG_ERROR);
+            throw new ServiceException(TenantStatus.TENANT_FULL_NAME_TOO_LONG_ERROR);
         } else if (!RegexUtils.isValidLinuxUserName(tenant.getTenantCode())) {
-            throw new ServiceException(Status.CHECK_OS_TENANT_CODE_ERROR);
+            throw new ServiceException(TenantStatus.CHECK_OS_TENANT_CODE_ERROR);
         } else if (checkTenantExists(tenant.getTenantCode())) {
-            throw new ServiceException(Status.OS_TENANT_CODE_EXIST, tenant.getTenantCode());
+            throw new ServiceException(TenantStatus.OS_TENANT_CODE_EXIST, tenant.getTenantCode());
         }
     }
 
@@ -109,18 +110,18 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
         // Check the exists tenant
         if (Objects.isNull(existsTenant)) {
             log.error("Tenant does not exist.");
-            throw new ServiceException(Status.TENANT_NOT_EXIST);
+            throw new ServiceException(TenantStatus.TENANT_NOT_EXIST);
         }
         // Check the update tenant parameters
         else if (StringUtils.isEmpty(updateTenant.getTenantCode())) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, updateTenant.getTenantCode());
         } else if (StringUtils.length(updateTenant.getTenantCode()) > TENANT_FULL_NAME_MAX_LENGTH) {
-            throw new ServiceException(Status.TENANT_FULL_NAME_TOO_LONG_ERROR);
+            throw new ServiceException(TenantStatus.TENANT_FULL_NAME_TOO_LONG_ERROR);
         } else if (!RegexUtils.isValidLinuxUserName(updateTenant.getTenantCode())) {
-            throw new ServiceException(Status.CHECK_OS_TENANT_CODE_ERROR);
+            throw new ServiceException(TenantStatus.CHECK_OS_TENANT_CODE_ERROR);
         } else if (!Objects.equals(existsTenant.getTenantCode(), updateTenant.getTenantCode())
                 && checkTenantExists(updateTenant.getTenantCode())) {
-            throw new ServiceException(Status.OS_TENANT_CODE_EXIST, updateTenant.getTenantCode());
+            throw new ServiceException(TenantStatus.OS_TENANT_CODE_EXIST, updateTenant.getTenantCode());
         }
     }
 
@@ -222,22 +223,22 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
 
         Tenant tenant = tenantDao.queryDetailById(id);
         if (Objects.isNull(tenant)) {
-            throw new ServiceException(Status.TENANT_NOT_EXIST);
+            throw new ServiceException(TenantStatus.TENANT_NOT_EXIST);
         }
 
         List<WorkflowInstanceSummaryDto> workflowInstances = getWorkflowInstancesByTenant(tenant);
         if (CollectionUtils.isNotEmpty(workflowInstances)) {
-            throw new ServiceException(Status.DELETE_TENANT_BY_ID_FAIL, workflowInstances.size());
+            throw new ServiceException(TenantStatus.DELETE_TENANT_BY_ID_FAIL, workflowInstances.size());
         }
 
         List<Schedule> schedules = scheduleDao.queryScheduleListByTenant(tenant.getTenantCode());
         if (CollectionUtils.isNotEmpty(schedules)) {
-            throw new ServiceException(Status.DELETE_TENANT_BY_ID_FAIL_DEFINES, schedules.size());
+            throw new ServiceException(TenantStatus.DELETE_TENANT_BY_ID_FAIL_DEFINES, schedules.size());
         }
 
         List<User> userList = userDao.queryUserListByTenant(tenant.getId());
         if (CollectionUtils.isNotEmpty(userList)) {
-            throw new ServiceException(Status.DELETE_TENANT_BY_ID_FAIL_USERS, userList.size());
+            throw new ServiceException(TenantStatus.DELETE_TENANT_BY_ID_FAIL_USERS, userList.size());
         }
 
         if (!tenantDao.deleteById(id)) {
@@ -289,7 +290,7 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
         if (checkTenantExists(tenantCode)) {
-            throw new ServiceException(Status.OS_TENANT_CODE_EXIST, tenantCode);
+            throw new ServiceException(TenantStatus.OS_TENANT_CODE_EXIST, tenantCode);
         }
     }
 

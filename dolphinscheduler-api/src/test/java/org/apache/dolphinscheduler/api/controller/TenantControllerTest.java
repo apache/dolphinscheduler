@@ -26,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.common.utils.PropertyUtils;
@@ -38,6 +39,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -58,6 +60,7 @@ public class TenantControllerTest extends AbstractControllerTest {
         MvcResult mvcResult = mockMvc.perform(post("/tenants")
                 .header(SESSION_ID, sessionId)
                 .params(paramsMap))
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.queueId").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data.queueName").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data.queue").doesNotHaveJsonPath())
@@ -105,7 +108,7 @@ public class TenantControllerTest extends AbstractControllerTest {
                 .andReturn();
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.TENANT_NOT_EXIST.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(TenantStatus.TENANT_NOT_EXIST.getCode(), result.getCode().intValue());
         logger.info(mvcResult.getResponse().getContentAsString());
 
     }
@@ -128,22 +131,26 @@ public class TenantControllerTest extends AbstractControllerTest {
 
     }
 
-    // @Test
-    public void testVerifyTenantCodeExists() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("tenantCode", "hayden");
+    @Test
+    @Transactional
+    void testVerifyTenantCodeExists() throws Exception {
+        String tenantCode = "duplicatetenant";
+        mockMvc.perform(post("/tenants").header(SESSION_ID, sessionId)
+                .param("tenantCode", tenantCode))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(0));
 
-        MvcResult mvcResult = mockMvc.perform(get("/tenants/verify-code")
-                .header(SESSION_ID, sessionId)
-                .params(paramsMap))
+        mockMvc.perform(post("/tenants").header(SESSION_ID, sessionId).header("language", "en_US")
+                .param("tenantCode", tenantCode))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(10009))
+                .andExpect(jsonPath("$.msg").value("os tenant code duplicatetenant already exists"));
+
+        mockMvc.perform(get("/tenants/verify-code").header(SESSION_ID, sessionId).header("language", "zh_CN")
+                .param("tenantCode", tenantCode))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.OS_TENANT_CODE_EXIST.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
-
+                .andExpect(jsonPath("$.code").value(10009))
+                .andExpect(jsonPath("$.msg").value("操作系统租户[duplicatetenant]已存在"));
     }
 
     @Test
@@ -173,7 +180,7 @@ public class TenantControllerTest extends AbstractControllerTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andReturn();
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.TENANT_NOT_EXIST.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(TenantStatus.TENANT_NOT_EXIST.getCode(), result.getCode().intValue());
         logger.info(mvcResult.getResponse().getContentAsString());
     }
 }
