@@ -22,9 +22,10 @@ import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.utils.DateUtils;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.common.utils.PropertyUtils;
+import org.apache.dolphinscheduler.plugin.datasource.api.datasource.SqlDataSourceProcessor;
+import org.apache.dolphinscheduler.plugin.datasource.api.datasource.SqlExecutor;
 import org.apache.dolphinscheduler.plugin.datasource.api.plugin.DataSourceClientProvider;
 import org.apache.dolphinscheduler.plugin.datasource.api.plugin.DataSourcePluginManager;
-import org.apache.dolphinscheduler.plugin.datasource.api.utils.DataSourceUtils;
 import org.apache.dolphinscheduler.plugin.task.api.AbstractTask;
 import org.apache.dolphinscheduler.plugin.task.api.SQLTaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.TaskCallBack;
@@ -32,12 +33,14 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
+import org.apache.dolphinscheduler.plugin.task.api.enums.ResourceType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.SqlType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskTimeoutStrategy;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskAlertInfo;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.SqlParameters;
+import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.DataSourceParameters;
 import org.apache.dolphinscheduler.plugin.task.api.resource.ResourceContext;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 import org.apache.dolphinscheduler.spi.datasource.BaseConnectionParam;
@@ -54,7 +57,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -127,14 +129,13 @@ public class SqlTask extends AbstractTask {
 
     private final DbType dbType;
 
-    private Connection sessionConnection;
-    private Statement sessionStatement;
+    private volatile SqlExecutor activeExecutor;
+    private volatile boolean cancelled;
 
     public SqlTask(TaskExecutionContext taskRequest) {
         super(taskRequest);
         this.taskExecutionContext = taskRequest;
         this.sqlParameters = JSONUtils.parseObject(taskExecutionContext.getTaskParams(), SqlParameters.class);
-        log.info("Initialize sql task parameter {}", JSONUtils.toPrettyJsonString(sqlParameters));
         if (sqlParameters == null || !sqlParameters.checkParameters()) {
             throw new TaskException("sql task params is not valid");
         }
@@ -144,7 +145,9 @@ public class SqlTask extends AbstractTask {
 
         sqlTaskExecutionContext =
                 sqlParameters.generateExtendedContext(taskExecutionContext.getResourceParametersHelper());
-        dbType = DbType.valueOf(sqlParameters.getType());
+        DataSourceParameters source = (DataSourceParameters) taskRequest.getResourceParametersHelper()
+                .getResourceParameters(ResourceType.DATASOURCE, sqlParameters.getDatasource());
+        dbType = source.getType();
     }
 
     @Override
@@ -154,26 +157,19 @@ public class SqlTask extends AbstractTask {
 
     @Override
     public void handle(TaskCallBack taskCallBack) throws TaskException {
-        log.info("Full sql parameters: {}", sqlParameters);
-        log.info(
-                "sql type : {}, datasource : {}, sql : {} , localParams : {},showType : {},connParams : {},varPool : {} ,query max result limit  {}",
-                sqlParameters.getType(),
-                sqlParameters.getDatasource(),
-                sqlParameters.getSql(),
-                sqlParameters.getLocalParams(),
-                sqlParameters.getShowType(),
-                sqlParameters.getConnParams(),
-                sqlParameters.getVarPool(),
-                sqlParameters.getLimit());
         try {
-
+            checkCancelled();
+            if (dbType == null || !dbType.name().equals(sqlParameters.getType())) {
+                throw new TaskException(
+                        "SQL datasource type mismatch: expected " + sqlParameters.getType() + ", found " + dbType);
+            }
+            SqlDataSourceProcessor processor = DataSourcePluginManager.getSqlDataSourceProcessor(dbType);
             ensureSqlContent();
 
             // get datasource
-            baseConnectionParam = (BaseConnectionParam) DataSourceUtils.buildConnectionParams(dbType,
+            baseConnectionParam = (BaseConnectionParam) processor.createConnectionParams(
                     sqlTaskExecutionContext.getConnectionParams());
-            List<String> subSqls = DataSourcePluginManager.getDataSourceProcessor(dbType)
-                    .splitAndRemoveComment(sqlParameters.getSql());
+            List<String> subSqls = processor.splitAndRemoveComment(sqlParameters.getSql());
 
             // ready to execute SQL and parameter entity Map
             List<SqlBinds> mainStatementSqlBinds = subSqls
@@ -195,14 +191,20 @@ public class SqlTask extends AbstractTask {
             // execute sql task
             executeFuncAndSql(mainStatementSqlBinds, preStatementSqlBinds, postStatementSqlBinds);
 
-            setExitStatusCode(TaskConstants.EXIT_CODE_SUCCESS);
+            synchronized (this) {
+                if (!cancelled) {
+                    setExitStatusCode(TaskConstants.EXIT_CODE_SUCCESS);
+                }
+            }
 
         } catch (Exception e) {
-            if (exitStatusCode == TaskConstants.EXIT_CODE_KILL) {
-                log.info("sql task has been killed");
-                return;
+            synchronized (this) {
+                if (cancelled) {
+                    log.info("sql task has been killed");
+                    return;
+                }
+                setExitStatusCode(TaskConstants.EXIT_CODE_FAILURE);
             }
-            setExitStatusCode(TaskConstants.EXIT_CODE_FAILURE);
             log.error("sql task error", e);
             throw new TaskException("Execute sql task failed", e);
         }
@@ -210,13 +212,24 @@ public class SqlTask extends AbstractTask {
 
     @Override
     public void cancel() throws TaskException {
-        try {
-            if (sessionStatement != null) {
-                sessionStatement.cancel();
+        SqlExecutor executor;
+        synchronized (this) {
+            cancelled = true;
+            setExitStatusCode(TaskConstants.EXIT_CODE_KILL);
+            executor = activeExecutor;
+        }
+        if (executor != null) {
+            try {
+                executor.cancel();
+            } catch (SQLException e) {
+                throw new TaskException("Cancel sql task failed", e);
             }
-            exitStatusCode = TaskConstants.EXIT_CODE_KILL;
-        } catch (Exception e) {
-            throw new TaskException("Cancel sql task failed", e);
+        }
+    }
+
+    private void checkCancelled() {
+        if (cancelled) {
+            throw new TaskException("SQL task cancelled");
         }
     }
 
@@ -230,11 +243,12 @@ public class SqlTask extends AbstractTask {
     public void executeFuncAndSql(List<SqlBinds> mainStatementsBinds,
                                   List<SqlBinds> preStatementsBinds,
                                   List<SqlBinds> postStatementsBinds) throws Exception {
+        checkCancelled();
         try (
-                Connection connection =
-                        DataSourceClientProvider.getAdHocConnection(DbType.valueOf(sqlParameters.getType()),
-                                baseConnectionParam)) {
-            sessionConnection = connection;
+                Connection connection = DataSourceClientProvider.getAdHocConnection(dbType, baseConnectionParam);
+                SqlExecutor executor = DataSourcePluginManager.getSqlDataSourceProcessor(dbType).createSqlExecutor()) {
+            activeExecutor = executor;
+            checkCancelled();
             // pre execute
             executeUpdate(connection, preStatementsBinds, "pre");
 
@@ -250,16 +264,17 @@ public class SqlTask extends AbstractTask {
                 result = setNonQuerySqlReturn(updateResult, sqlParameters.getLocalParams());
             }
             // deal out params
+            checkCancelled();
             sqlParameters.dealOutParam(result);
 
             // post execute
             executeUpdate(connection, postStatementsBinds, "post");
 
             // set varPool
+            checkCancelled();
             taskExecutionContext.setVarPool(sqlParameters.getVarPool());
-        } catch (Exception e) {
-            log.error("execute sql error: {}", e.getMessage());
-            throw e;
+        } finally {
+            activeExecutor = null;
         }
     }
 
@@ -305,7 +320,8 @@ public class SqlTask extends AbstractTask {
             int displayRows = sqlParameters.getDisplayRows() > 0 ? sqlParameters.getDisplayRows()
                     : TaskConstants.DEFAULT_DISPLAY_ROWS;
             log.info("display the first {} rows of sql result as follows:", displayRows);
-            while (resultSet.next()) {
+            while (!cancelled && resultSet.next()) {
+                checkCancelled();
                 ObjectNode mapOfColValues = JSONUtils.createObjectNode();
                 for (int i = 1; i <= num; i++) {
                     mapOfColValues.set(columnLabels[i - 1], JSONUtils.toJsonNode(resultSet.getObject(i)));
@@ -319,6 +335,7 @@ public class SqlTask extends AbstractTask {
                     resultJSONArray.size());
         }
 
+        checkCancelled();
         String result;
         ArrayNode alertArray = resultJSONArray;
         if (resultJSONArray.isEmpty()) {
@@ -483,8 +500,11 @@ public class SqlTask extends AbstractTask {
     private String executeQuery(Connection connection, SqlBinds sqlBinds, String handlerType) throws Exception {
         try (PreparedStatement statement = prepareStatementAndBind(connection, sqlBinds)) {
             log.info("{} statement execute query, for sql: {}", handlerType, sqlBinds.getSql());
-            ResultSet resultSet = statement.executeQuery();
-            return resultProcess(resultSet);
+            checkCancelled();
+            try (ResultSet resultSet = activeExecutor.executeQuery(statement)) {
+                checkCancelled();
+                return resultProcess(resultSet);
+            }
         }
     }
 
@@ -493,7 +513,8 @@ public class SqlTask extends AbstractTask {
         int result = 0;
         for (SqlBinds sqlBind : statementsBinds) {
             try (PreparedStatement tmpStatement = prepareStatementAndBind(connection, sqlBind)) {
-                result = tmpStatement.executeUpdate();
+                checkCancelled();
+                result = activeExecutor.executeUpdate(tmpStatement);
                 log.info("{} statement execute update result: {}, for sql: {}", handlerType, result,
                         sqlBind.getSql());
             }
@@ -514,8 +535,10 @@ public class SqlTask extends AbstractTask {
         // todo: we need control the timeout at master side.
         boolean timeoutFlag = taskExecutionContext.getTaskTimeoutStrategy() == TaskTimeoutStrategy.FAILED
                 || taskExecutionContext.getTaskTimeoutStrategy() == TaskTimeoutStrategy.WARNFAILED;
+        checkCancelled();
+        PreparedStatement stmt = null;
         try {
-            PreparedStatement stmt = connection.prepareStatement(sqlBinds.getSql());
+            stmt = connection.prepareStatement(sqlBinds.getSql());
             if (timeoutFlag) {
                 stmt.setQueryTimeout(taskExecutionContext.getTaskTimeout());
             }
@@ -529,9 +552,15 @@ public class SqlTask extends AbstractTask {
             }
             log.info("prepare statement replace sql : {}, sql parameters : {}", sqlBinds.getSql(),
                     sqlBinds.getParamsMap());
-            sessionStatement = stmt;
             return stmt;
         } catch (Exception exception) {
+            if (stmt != null) {
+                try {
+                    stmt.close();
+                } catch (SQLException closeFailure) {
+                    exception.addSuppressed(closeFailure);
+                }
+            }
             throw new TaskException("SQL task prepareStatementAndBind error", exception);
         }
     }

@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.enums.ResourceType;
+import org.apache.dolphinscheduler.plugin.task.api.enums.TaskTimeoutStrategy;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.SqlParameters;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.DataSourceParameters;
@@ -40,6 +41,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -123,6 +126,64 @@ class SqlTaskIT {
         task("insert into " + table + " values (1); insert into " + table + " values (2), (3)").handle(null);
         Assertions.assertEquals("2", context.getVarPool().get(0).getValue());
         Assertions.assertEquals(6, scalar("sum(n)"));
+    }
+
+    @Test
+    void cancelledBeforeExecutionCannotWrite() throws Exception {
+        params.setSqlType(1);
+        SqlTask task = task("insert into " + table + " values (1)");
+        task.cancel();
+        task.handle(null);
+        Assertions.assertEquals(TaskConstants.EXIT_CODE_KILL, task.getExitStatusCode());
+        Assertions.assertEquals(0, scalar("count(*)"));
+    }
+
+    @Test
+    void cancellationInterruptsBlockedStatementAndSkipsPost() throws Exception {
+        params.setPostStatements(Collections.singletonList("insert into " + table + " values (1)"));
+        SqlTask task = task("select pg_sleep(30) as " + table);
+        CompletableFuture<Void> run = CompletableFuture.runAsync(() -> task.handle(null));
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            try (Statement statement = connection.createStatement()) {
+                while (true) {
+                    try (
+                            ResultSet rows = statement
+                                    .executeQuery("select 1 from pg_stat_activity where pid <> pg_backend_pid() "
+                                            + "and state = 'active' and query like '%" + table + "%'")) {
+                        if (rows.next()) {
+                            break;
+                        }
+                    }
+                    Assertions.assertTrue(System.nanoTime() < deadline, "query did not start");
+                    Thread.sleep(50);
+                }
+            }
+        } finally {
+            task.cancel();
+        }
+        run.get(5, TimeUnit.SECONDS);
+        Assertions.assertEquals(TaskConstants.EXIT_CODE_KILL, task.getExitStatusCode());
+        Assertions.assertEquals(0, scalar("count(*)"));
+    }
+
+    @Test
+    void timeoutSkipsPost() throws Exception {
+        context.setTaskTimeoutStrategy(TaskTimeoutStrategy.FAILED);
+        context.setTaskTimeout(1);
+        params.setPostStatements(Collections.singletonList("insert into " + table + " values (1)"));
+        SqlTask task = task("select pg_sleep(10)");
+        Assertions.assertThrows(TaskException.class, () -> task.handle(null));
+        Assertions.assertEquals(TaskConstants.EXIT_CODE_FAILURE, task.getExitStatusCode());
+        Assertions.assertEquals(0, scalar("count(*)"));
+    }
+
+    @Test
+    void mismatchedTypeFailsBeforeExecution() throws Exception {
+        params.setType("MYSQL");
+        SqlTask task = task("select 1");
+        TaskException failure = Assertions.assertThrows(TaskException.class, () -> task.handle(null));
+        Assertions.assertTrue(failure.getCause().getMessage().contains("mismatch"));
     }
 
     @Test
