@@ -37,6 +37,7 @@ export function useResources(
     fullName: string
     dirctory: boolean
     disable: boolean
+    tenantCode?: string
     children?: ResourceOption[]
   }
 
@@ -48,6 +49,11 @@ export function useResources(
   const source = ref('Hello')
   const { copy, isSupported } = useClipboard({ source })
 
+  const setTenantCode = (option: ResourceOption, tenantCode: string) => {
+    option.tenantCode = tenantCode
+    option.children?.forEach((child) => setTenantCode(child, tenantCode))
+  }
+
   const getResources = async () => {
     if (resourcesLoading.value) return
     resourcesLoading.value = true
@@ -57,6 +63,7 @@ export function useResources(
       fullName: ''
     })
     utils.removeUselessChildren(res)
+    res.forEach((root: ResourceOption) => setTenantCode(root, root.name))
     resourcesOptions.value = res || []
     resourcesLoading.value = false
   }
@@ -175,7 +182,7 @@ export function useResources(
             }
           },
           {
-            default: () => option.currentDir,
+            default: () => `[${option.tenantCode}] ${option.currentDir}`,
             avatar: () =>
               h(
                 NButton,
