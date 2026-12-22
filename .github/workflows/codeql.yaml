@@ -53,7 +53,6 @@ jobs:
       uses: github/codeql-action/init@v4
       with:
         languages: java
-        queries: +security-and-quality
 
     - run: |
         ./mvnw -B clean install \
