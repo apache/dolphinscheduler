@@ -41,6 +41,7 @@ import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.google.common.collect.Lists;
@@ -172,6 +173,16 @@ public class JdbcRegistryDataManager
         checkNotNull(key);
         checkNotNull(dataType);
 
+        try {
+            insertOrUpdateJdbcRegistryData(clientId, key, value, dataType);
+        } catch (DuplicateKeyException duplicateKeyException) {
+            // Another server inserted the key after we selected it, retry in a new transaction to update it.
+            log.info("The key: {} was inserted concurrently, retry to update it", key);
+            insertOrUpdateJdbcRegistryData(clientId, key, value, dataType);
+        }
+    }
+
+    private void insertOrUpdateJdbcRegistryData(Long clientId, String key, String value, DataType dataType) {
         final Optional<JdbcRegistryDataDTO> jdbcRegistryDataOptional = jdbcRegistryDataRepository.selectByKey(key);
 
         jdbcRegistryTransactionTemplate.execute(status -> {
