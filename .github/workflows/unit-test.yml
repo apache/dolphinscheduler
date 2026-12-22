@@ -166,6 +166,16 @@ jobs:
             -Dsurefire.reportFormat=plain \
             -Dsurefire.redirectTestOutputToFile=false
 
+      - name: SQL task PostgreSQL regression tests
+        if: matrix.module == 'dolphinscheduler-task-plugin'
+        run: |
+          docker run -d --name sql-task-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD="$SQL_TEST_PASSWORD" postgres:16-alpine
+          trap 'docker rm -f sql-task-db' EXIT
+          timeout 60 bash -c 'until docker exec sql-task-db pg_isready -h localhost -U postgres; do sleep 1; done'
+          ./mvnw -B -pl :dolphinscheduler-task-sql -Dtest=SqlTaskIT -Dspotless.skip=true -Djacoco.skip=true test
+        env:
+          SQL_TEST_PASSWORD: sql_task_test
+
       - name: Upload surefire reports
         uses: actions/upload-artifact@v6
         if: always()
