@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.plugin.datasource.kyuubi.param;
 
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.SqlExecutor;
+import org.apache.dolphinscheduler.spi.datasource.BaseConnectionParam;
 
 import org.apache.kyuubi.jdbc.hive.KyuubiPreparedStatement;
 
@@ -38,11 +39,37 @@ class KyuubiSqlSessionIT {
     private final KyuubiDataSourceProcessor processor = new KyuubiDataSourceProcessor();
 
     @Test
+    void sessionOverrideIsLocal() throws Exception {
+        String url = System.getProperty("kyuubi.test.url");
+        Assertions.assertNotNull(url, "Supply -Dkyuubi.test.url for a dedicated test server");
+        for (String field : new String[]{"jdbcUrl", "rawJdbcUrl"}) {
+            String json = "{\"user\":\"test\",\"" + field + "\":\"" + url + "\"}";
+            String before = setting(json, null);
+            Assertions.assertNotEquals("spark.sql.shuffle.partitions=8", before);
+            Assertions.assertEquals("spark.sql.shuffle.partitions=8", setting(json, "spark.sql.shuffle.partitions=8"));
+            Assertions.assertEquals(before, setting(json, null));
+        }
+    }
+
+    private String setting(String json, String override) throws Exception {
+        BaseConnectionParam params = processor.createSqlConnectionParams(json, override);
+        try (
+                Connection connection = processor.getConnection(params);
+                SqlExecutor executor = processor.createSqlExecutor();
+                PreparedStatement statement = connection.prepareStatement("set spark.sql.shuffle.partitions");
+                ResultSet rows = executor.executeQuery(statement)) {
+            Assertions.assertTrue(rows.next());
+            return rows.getMetaData().getColumnCount() == 1 ? rows.getString(1)
+                    : rows.getString(1) + "=" + rows.getString(2);
+        }
+    }
+
+    @Test
     void readsOperationLogsBeforeJdbcReturns() throws Exception {
         String url = System.getProperty("kyuubi.test.url");
         String json = "{\"user\":\"test\",\"jdbcUrl\":\"" + url + "\"}";
         try (
-                Connection connection = processor.getConnection(processor.createConnectionParams(json));
+                Connection connection = processor.getConnection(processor.createSqlConnectionParams(json, null));
                 SqlExecutor executor = processor.createSqlExecutor();
                 PreparedStatement statement = connection.prepareStatement(
                         "select reflect('java.lang.Thread','sleep',cast(8000 as bigint))")) {

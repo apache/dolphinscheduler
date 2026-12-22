@@ -128,4 +128,24 @@ public class HiveDataSourceProcessorTest {
             Locale.setDefault(previous);
         }
     }
+
+    @Test
+    void taskSettingIsValidatedAndDoesNotChangeTheNextConnection() {
+        HiveDataSourceProcessor processor = new HiveDataSourceProcessor();
+        String url = "jdbc:hive2://localhost:10000/default";
+        String json = "{\"jdbcUrl\":\"" + url + "\"}";
+        String setting = "hive.exec.compress.output=true";
+        Assertions.assertEquals(url + "?" + setting,
+                processor.getJdbcUrl(processor.createSqlConnectionParams(json, setting)));
+        Assertions.assertEquals(url, processor.getJdbcUrl(processor.createSqlConnectionParams(json, null)));
+        for (String invalid : new String[]{"password=secret", "hive.exec.compress.output=",
+                "hive.exec.compress.output=invalid", setting + ";user=other"}) {
+            IllegalArgumentException failure = Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> processor.createSqlConnectionParams(json, invalid));
+            Assertions.assertFalse(failure.getMessage().contains(invalid));
+        }
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> processor.createSqlConnectionParams("{\"jdbcUrl\":\"" + url + "?" + setting + "\"}", setting));
+
+    }
 }

@@ -124,6 +124,15 @@ public class TaskDatasourcePermissionChecker {
             if (!source.getType().name().equals(task.getType())) {
                 throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "SQL datasource type mismatch");
             }
+            String setting = task.getSqlSessionSetting();
+            if (setting != null && !setting.isEmpty()) {
+                try {
+                    DataSourcePluginManager.getSqlDataSourceProcessor(source.getType())
+                            .createSqlConnectionParams(source.getConnectionParams(), setting);
+                } catch (IllegalArgumentException e) {
+                    throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "SQL session setting");
+                }
+            }
         }
     }
 }

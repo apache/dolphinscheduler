@@ -24,7 +24,11 @@ import type { IJsonItem, IResource } from '../types'
 
 export function useSql(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
-  const hiveSpan = computed(() => (model.type === 'HIVE' ? 24 : 0))
+  const sessionSettingExample = computed(() => {
+    if (model.type === 'HIVE') return 'hive.exec.compress.output=true'
+    if (model.type === 'KYUUBI') return 'spark.sql.shuffle.partitions=8'
+    return ''
+  })
   const taskStore = useTaskNodeStore()
   const sqlResourceOptions = ref<IResource[]>([])
 
@@ -52,13 +56,14 @@ export function useSql(model: { [field: string]: any }): IJsonItem[] {
   return [
     {
       type: 'input',
-      field: 'connParams',
+      field: 'sqlSessionSetting',
       name: t('project.node.sql_parameter'),
       props: {
-        placeholder:
-          t('project.node.format_tips') + ' key1=value1;key2=value2...'
+        get placeholder() {
+          return sessionSettingExample.value
+        }
       },
-      span: hiveSpan
+      span: computed(() => (sessionSettingExample.value ? 24 : 0))
     },
     {
       type: 'radio',

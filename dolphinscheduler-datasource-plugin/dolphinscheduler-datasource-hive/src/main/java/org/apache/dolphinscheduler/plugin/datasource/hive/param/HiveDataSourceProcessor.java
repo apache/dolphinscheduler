@@ -138,6 +138,24 @@ public class HiveDataSourceProcessor extends AbstractSqlDataSourceProcessor {
     }
 
     @Override
+    public BaseConnectionParam createSqlConnectionParams(String connectionJson, String setting) {
+        HiveConnectionParam params = (HiveConnectionParam) createConnectionParams(connectionJson);
+        if (setting == null || setting.isEmpty()) {
+            return params;
+        }
+        String url = getJdbcUrl(params);
+        if (!setting.matches("hive[.]exec[.]compress[.]output=(true|false)") || url.contains("?") || url.contains("#")
+                || url.toLowerCase(java.util.Locale.ROOT).contains("hive.exec.compress.output=")) {
+            throw new IllegalArgumentException("Invalid or conflicting SQL session setting");
+        }
+        // The effective URL already includes the datasource's session properties.
+        params.setPrincipal(null);
+        params.setOther(null);
+        params.setJdbcUrl(url + "?" + setting);
+        return params;
+    }
+
+    @Override
     public String getJdbcUrl(ConnectionParam connectionParam) {
         HiveConnectionParam hiveConnectionParam = (HiveConnectionParam) connectionParam;
 

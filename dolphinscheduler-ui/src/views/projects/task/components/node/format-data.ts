@@ -207,6 +207,13 @@ export function formatParams(data: INodeData): {
     taskParams.datasource = data.datasource
     taskParams.sql = data.sql
     taskParams.sqlSource = data.sqlSource
+    if (data.connParams) taskParams.connParams = data.connParams
+    if (
+      ['HIVE', 'KYUUBI'].includes(data.type || '') &&
+      data.sqlSessionSetting
+    ) {
+      taskParams.sqlSessionSetting = data.sqlSessionSetting
+    }
     taskParams.sqlResource = data.sqlResource
     taskParams.sqlType = data.sqlType
     taskParams.preStatements = data.preStatements

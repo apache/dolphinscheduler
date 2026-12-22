@@ -91,6 +91,9 @@ public class SqlParameters extends AbstractParameters {
      * SQL connection parameters
      */
     private String connParams;
+
+    // Deliberately separate from legacy connParams, which was never applied.
+    private String sqlSessionSetting;
     private List<String> preStatements;
     private List<String> postStatements;
 
@@ -192,7 +195,6 @@ public class SqlParameters extends AbstractParameters {
                 + ", displayRows=" + displayRows
                 + ", limit=" + limit
                 + ", showType='" + showType + '\''
-                + ", connParams='" + connParams + '\''
                 + ", groupId='" + groupId + '\''
                 + ", title='" + title + '\''
                 + ", preStatements=" + preStatements

@@ -167,8 +167,8 @@ public class SqlTask extends AbstractTask {
             ensureSqlContent();
 
             // get datasource
-            baseConnectionParam = (BaseConnectionParam) processor.createConnectionParams(
-                    sqlTaskExecutionContext.getConnectionParams());
+            baseConnectionParam = processor.createSqlConnectionParams(
+                    sqlTaskExecutionContext.getConnectionParams(), sqlParameters.getSqlSessionSetting());
             List<String> subSqls = processor.splitAndRemoveComment(sqlParameters.getSql());
 
             // ready to execute SQL and parameter entity Map

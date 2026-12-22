@@ -225,6 +225,7 @@ export function useDatasource(
   const onChange = async () => {
     if (params.loadTypes) {
       await nextTick()
+      if (model.sqlSessionSetting) model.sqlSessionSetting = undefined
       model.datasource = null
     }
     refreshOptions()

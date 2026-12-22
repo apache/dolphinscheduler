@@ -370,4 +370,25 @@ public class KyuubiDataSourceProcessorTest {
         return dto;
     }
 
+    @Test
+    void taskSettingIsValidatedAndDoesNotChangeTheNextConnection() {
+        KyuubiDataSourceProcessor processor = new KyuubiDataSourceProcessor();
+        String url = "jdbc:kyuubi://localhost:10000/default";
+        String json = "{\"jdbcUrl\":\"" + url + "\"}";
+        String setting = "spark.sql.shuffle.partitions=8";
+        Assertions.assertEquals(url + "?" + setting,
+                processor.getJdbcUrl(processor.createSqlConnectionParams(json, setting)));
+        Assertions.assertEquals(url, processor.getJdbcUrl(processor.createSqlConnectionParams(json, null)));
+        for (String invalid : new String[]{"password=secret", "spark.sql.shuffle.partitions=",
+                "spark.sql.shuffle.partitions=invalid", setting + ";user=other"}) {
+            IllegalArgumentException failure = Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> processor.createSqlConnectionParams(json, invalid));
+            Assertions.assertFalse(failure.getMessage().contains(invalid));
+        }
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> processor.createSqlConnectionParams("{\"jdbcUrl\":\"" + url + "?" + setting + "\"}", setting));
+        String raw = "{\"rawJdbcUrl\":\"" + url + ";auth=noSasl\"}";
+        Assertions.assertEquals(url + ";auth=noSasl?" + setting,
+                processor.getJdbcUrl(processor.createSqlConnectionParams(raw, setting)));
+    }
 }

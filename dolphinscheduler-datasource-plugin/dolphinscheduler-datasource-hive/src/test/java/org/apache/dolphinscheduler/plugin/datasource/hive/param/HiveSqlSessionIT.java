@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.plugin.datasource.hive.param;
 
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.SqlExecutor;
+import org.apache.dolphinscheduler.spi.datasource.BaseConnectionParam;
 
 import org.apache.hive.jdbc.HivePreparedStatement;
 
@@ -38,11 +39,37 @@ class HiveSqlSessionIT {
     private final HiveDataSourceProcessor processor = new HiveDataSourceProcessor();
 
     @Test
+    void sessionOverrideIsLocal() throws Exception {
+        String url = System.getProperty("hive.test.url");
+        Assertions.assertNotNull(url, "Supply -Dhive.test.url for a dedicated test server");
+        for (String field : new String[]{"jdbcUrl"}) {
+            String json = "{\"user\":\"test\",\"" + field + "\":\"" + url + "\"}";
+            String before = setting(json, null);
+            Assertions.assertNotEquals("hive.exec.compress.output=true", before);
+            Assertions.assertEquals("hive.exec.compress.output=true", setting(json, "hive.exec.compress.output=true"));
+            Assertions.assertEquals(before, setting(json, null));
+        }
+    }
+
+    private String setting(String json, String override) throws Exception {
+        BaseConnectionParam params = processor.createSqlConnectionParams(json, override);
+        try (
+                Connection connection = processor.getConnection(params);
+                SqlExecutor executor = processor.createSqlExecutor();
+                PreparedStatement statement = connection.prepareStatement("set hive.exec.compress.output");
+                ResultSet rows = executor.executeQuery(statement)) {
+            Assertions.assertTrue(rows.next());
+            return rows.getMetaData().getColumnCount() == 1 ? rows.getString(1)
+                    : rows.getString(1) + "=" + rows.getString(2);
+        }
+    }
+
+    @Test
     void readsOperationLogsBeforeJdbcReturns() throws Exception {
         String url = System.getProperty("hive.test.url");
         String json = "{\"user\":\"test\",\"jdbcUrl\":\"" + url + "\"}";
         try (
-                Connection connection = processor.getConnection(processor.createConnectionParams(json));
+                Connection connection = processor.getConnection(processor.createSqlConnectionParams(json, null));
                 SqlExecutor executor = processor.createSqlExecutor();
                 PreparedStatement statement = connection.prepareStatement(
                         "select reflect('java.lang.Thread','sleep',cast(8000 as bigint))")) {

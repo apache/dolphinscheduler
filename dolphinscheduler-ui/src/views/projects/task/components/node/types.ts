@@ -398,6 +398,7 @@ interface ITaskParams {
     failedNode?: number[]
   }
   connParams?: string
+  sqlSessionSetting?: string
   targetJobName?: string
   cluster?: string
   namespace?: string

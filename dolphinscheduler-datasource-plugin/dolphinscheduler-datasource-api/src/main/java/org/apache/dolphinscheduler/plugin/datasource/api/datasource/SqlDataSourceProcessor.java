@@ -17,8 +17,18 @@
 
 package org.apache.dolphinscheduler.plugin.datasource.api.datasource;
 
+import org.apache.dolphinscheduler.spi.datasource.BaseConnectionParam;
+
 /** Opt-in capability. Processors are shared, executors belong to one task attempt. */
 public interface SqlDataSourceProcessor extends DataSourceProcessor {
 
     SqlExecutor createSqlExecutor();
+
+    /** Parse a private copy for one attempt. Never apply legacy connParams. */
+    default BaseConnectionParam createSqlConnectionParams(String connectionJson, String setting) {
+        if (setting != null && !setting.isEmpty()) {
+            throw new IllegalArgumentException("Unsupported SQL session setting");
+        }
+        return (BaseConnectionParam) createConnectionParams(connectionJson);
+    }
 }

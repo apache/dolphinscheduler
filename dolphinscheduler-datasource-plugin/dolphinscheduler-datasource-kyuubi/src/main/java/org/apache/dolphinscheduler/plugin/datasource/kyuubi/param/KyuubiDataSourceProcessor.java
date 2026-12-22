@@ -161,6 +161,25 @@ public class KyuubiDataSourceProcessor extends AbstractSqlDataSourceProcessor {
     }
 
     @Override
+    public BaseConnectionParam createSqlConnectionParams(String connectionJson, String setting) {
+        KyuubiConnectionParam params = (KyuubiConnectionParam) createConnectionParams(connectionJson);
+        if (setting == null || setting.isEmpty()) {
+            return params;
+        }
+        String url = getJdbcUrl(params);
+        if (!setting.matches("spark[.]sql[.]shuffle[.]partitions=([1-9][0-9]{0,2}|1000)") || url.contains("?")
+                || url.contains("#")
+                || url.toLowerCase(java.util.Locale.ROOT).contains("spark.sql.shuffle.partitions=")) {
+            throw new IllegalArgumentException("Invalid or conflicting SQL session setting");
+        }
+        // The effective URL already includes the datasource's session properties.
+        params.setRawJdbcUrl(null);
+        params.setOther(null);
+        params.setJdbcUrl(url + "?" + setting);
+        return params;
+    }
+
+    @Override
     public String getJdbcUrl(ConnectionParam connectionParam) {
         KyuubiConnectionParam kyuubiConnectionParam = (KyuubiConnectionParam) connectionParam;
         if (StringUtils.isNotBlank(kyuubiConnectionParam.getRawJdbcUrl())) {

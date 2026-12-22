@@ -146,6 +146,12 @@ public class TaskDatasourcePermissionCheckerTest {
         checker.checkPermission(100L, Collections.singletonList(sqlTask("MYSQL")));
         Assertions.assertThrows(ServiceException.class,
                 () -> checker.checkPermission(100L, Arrays.asList(sqlTask("MYSQL"), sqlTask("HIVE"))));
+        TaskDefinition invalid = sqlTask("MYSQL");
+        invalid.setTaskParams(
+                "{\"type\":\"MYSQL\",\"datasource\":42,\"sql\":\"select 1\",\"sqlSessionSetting\":\"password=secret\"}");
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(invalid)));
+        Assertions.assertFalse(error.getMessage().contains("secret"));
         source.setType(DbType.SSH);
         Assertions.assertThrows(ServiceException.class,
                 () -> checker.checkPermission(100L, Collections.singletonList(sqlTask("SSH"))));
