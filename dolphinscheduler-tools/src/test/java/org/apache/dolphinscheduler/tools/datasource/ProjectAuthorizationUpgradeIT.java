@@ -75,6 +75,8 @@ class ProjectAuthorizationUpgradeIT {
             Assertions.assertEquals(0,
                     jdbc.queryForObject("select count(*) from t_ds_project_resource_authorization", Integer.class));
 
+            Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from t_ds_queue", Integer.class));
+            verifyNoQueueColumns(jdbc);
             verifyAuditDetails(jdbc);
             jdbc.execute(dbType == DbType.MYSQL
                     ? "alter table t_ds_audit_log modify column detail varchar(100), modify column model_name varchar(100)"
@@ -83,15 +85,16 @@ class ProjectAuthorizationUpgradeIT {
             jdbc.execute("drop table t_ds_project_user_permission");
             jdbc.execute("drop table t_ds_project_resource_authorization");
             jdbc.update("update t_ds_version set version = '3.4.3'");
-            if (dbType == DbType.POSTGRE_SQL) {
-                // Reproduce the PostgreSQL 3.2.0 default tenant and a non-1 default queue id.
-                jdbc.update("update t_ds_queue set id = 42, queue_name = 'Default Queue' where queue = 'default'");
-                jdbc.update("update t_ds_tenant set queue_id = 0 where id = -1");
-            }
+            jdbc.update("insert into t_ds_queue (id, queue_name, queue) values (42, 'Legacy Queue', 'legacy')");
+            jdbc.execute("alter table t_ds_tenant add column queue_id int");
+            jdbc.execute("alter table t_ds_user add column queue varchar(64)");
+            // Older PostgreSQL installations can have an unmatched default tenant queue ID.
+            jdbc.update("update t_ds_tenant set queue_id = ?", dbType == DbType.POSTGRE_SQL ? 0 : 42);
+            jdbc.update("update t_ds_user set queue = 'legacy'");
             List<Map<String, Object>> legacyQueues = jdbc.queryForList(
                     "select id, queue, queue_name from t_ds_queue order by id");
-            List<Map<String, Object>> legacyTenantQueues = jdbc.queryForList(
-                    "select id, queue_id from t_ds_tenant order by id");
+            List<Map<String, Object>> tenants = jdbc.queryForList("select id, tenant_code from t_ds_tenant");
+            List<Map<String, Object>> users = jdbc.queryForList("select id, user_name, tenant_id from t_ds_user");
             jdbc.update(
                     "insert into t_ds_relation_project_user (id, user_id, project_id, perm) values (900, 100, 200, 7)");
             jdbc.update(
@@ -122,8 +125,9 @@ class ProjectAuthorizationUpgradeIT {
                 Assertions.assertEquals("3.5.0", jdbc.queryForObject("select version from t_ds_version", String.class));
                 Assertions.assertEquals(legacyQueues, jdbc.queryForList(
                         "select id, queue, queue_name from t_ds_queue order by id"));
-                Assertions.assertEquals(legacyTenantQueues, jdbc.queryForList(
-                        "select id, queue_id from t_ds_tenant order by id"));
+                verifyNoQueueColumns(jdbc);
+                Assertions.assertEquals(tenants, jdbc.queryForList("select id, tenant_code from t_ds_tenant"));
+                Assertions.assertEquals(users, jdbc.queryForList("select id, user_name, tenant_id from t_ds_user"));
                 Assertions.assertEquals(0,
                         jdbc.queryForObject("select count(*) from t_ds_project_user_permission", Integer.class));
                 Assertions.assertEquals(0,
@@ -194,6 +198,12 @@ class ProjectAuthorizationUpgradeIT {
                 Mockito.verify(upgradeDao, Mockito.never()).upgradeDolphinScheduler("3.4.3_schema");
             }
         }
+    }
+
+    private void verifyNoQueueColumns(JdbcTemplate jdbc) {
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from information_schema.columns where "
+                + "(table_name = 't_ds_tenant' and column_name = 'queue_id') "
+                + "or (table_name = 't_ds_user' and column_name = 'queue')", Integer.class));
     }
 
     private void verifyAuditDetails(JdbcTemplate jdbc) {

@@ -138,9 +138,6 @@ public final class TenantPage extends NavBarPage implements SecurityPage.Tab {
         })
         private WebElement inputTenantCode;
 
-        @FindBy(className = "select-queue")
-        private WebElement selectQueue;
-
         @FindBys({
                 @FindBy(className = "input-description"),
                 @FindBy(tagName = "textarea"),

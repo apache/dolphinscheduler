@@ -44,12 +44,6 @@ public interface UserDao extends IDao<User> {
 
     User queryUserByToken(String token, Date now);
 
-    List<User> queryUserListByQueue(String queueName);
-
-    Boolean existUser(String queue);
-
-    Integer updateUserQueue(String oldQueue, String newQueue);
-
     List<User> queryAuthedUserListByProjectId(int projectId);
 
     List<User> queryEnabledUsers();
