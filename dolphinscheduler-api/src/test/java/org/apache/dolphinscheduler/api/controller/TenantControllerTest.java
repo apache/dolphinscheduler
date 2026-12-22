@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -52,12 +53,14 @@ public class TenantControllerTest extends AbstractControllerTest {
 
         MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
         paramsMap.add("tenantCode", "hayden");
-        paramsMap.add("queueId", "1");
         paramsMap.add("description", "tenant description");
 
         MvcResult mvcResult = mockMvc.perform(post("/tenants")
                 .header(SESSION_ID, sessionId)
                 .params(paramsMap))
+                .andExpect(jsonPath("$.data.queueId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.queueName").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.queue").doesNotHaveJsonPath())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andReturn();
 
@@ -92,7 +95,6 @@ public class TenantControllerTest extends AbstractControllerTest {
         MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
         paramsMap.add("id", "9");
         paramsMap.add("tenantCode", "cxc_te");
-        paramsMap.add("queueId", "1");
         paramsMap.add("description", "tenant description");
 
         MvcResult mvcResult = mockMvc.perform(put("/tenants/{id}", 9)

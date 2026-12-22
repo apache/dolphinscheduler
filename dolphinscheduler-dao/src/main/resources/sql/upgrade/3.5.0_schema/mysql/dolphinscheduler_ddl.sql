@@ -41,3 +41,7 @@ CREATE INDEX idx_resource_authorization_project ON t_ds_project_resource_authori
 
 -- Preserve complete project authorization audit details.
 ALTER TABLE t_ds_audit_log MODIFY COLUMN detail varchar(2048) DEFAULT NULL, MODIFY COLUMN model_name varchar(255) DEFAULT NULL;
+
+-- Keep the legacy t_ds_queue table and its data on upgrade.
+ALTER TABLE t_ds_tenant DROP COLUMN queue_id;
+ALTER TABLE t_ds_user DROP COLUMN queue;

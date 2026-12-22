@@ -16,8 +16,6 @@
  */
 
 import { reactive, ref, SetupContext } from 'vue'
-import { useAsyncState } from '@vueuse/core'
-import { queryList } from '@/service/modules/queues'
 import {
   verifyTenantCode,
   createTenant,
@@ -35,9 +33,7 @@ export function useModalData(
     model: {
       id: ref<number>(-1),
       tenantCode: ref(''),
-      description: ref(''),
-      queueId: ref<number | null>(null),
-      generalOptions: []
+      description: ref('')
     },
     saving: false,
     rules: {
@@ -51,31 +47,9 @@ export function useModalData(
             return new Error(t('security.tenant.tenant_code_invalid_tips'))
           }
         }
-      },
-      queueId: {
-        required: true
       }
     }
   })
-
-  const getListData = (status: number) => {
-    const { state } = useAsyncState(
-      queryList().then((res: any) => {
-        variables.model.generalOptions = res.map((item: any) => {
-          return {
-            label: item.queueName,
-            value: item.id
-          }
-        })
-        if (status === 0) {
-          variables.model.queueId = res[0].id
-        }
-      }),
-      {}
-    )
-
-    return state
-  }
 
   const handleValidate = async (statusRef: number) => {
     await variables.tenantFormRef.validate()
@@ -96,14 +70,12 @@ export function useModalData(
       (unused: any) => {
         const data = {
           tenantCode: variables.model.tenantCode,
-          queueId: variables.model.queueId as number,
           description: variables.model.description
         }
         createTenant(data).then(
           (unused: any) => {
             variables.model.tenantCode = ''
             variables.model.description = ''
-            variables.model.queueId = null
             ctx.emit('confirmModal', props.showModalRef)
           },
           (unused: any) => {
@@ -117,7 +89,6 @@ export function useModalData(
   const updateTenantModal = () => {
     const data = {
       tenantCode: variables.model.tenantCode,
-      queueId: variables.model.queueId,
       description: variables.model.description,
       id: variables.model.id
     }
@@ -128,7 +99,6 @@ export function useModalData(
 
   return {
     variables,
-    getListData,
     handleValidate
   }
 }
