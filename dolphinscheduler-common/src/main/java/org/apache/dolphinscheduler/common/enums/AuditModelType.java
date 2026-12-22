@@ -46,6 +46,7 @@ public enum AuditModelType {
     ALARM_GROUP("AlarmGroup", SECURITY),
     ALARM_INSTANCE("AlarmInstance", SECURITY),
     WORKER_GROUP("WorkerGroup", SECURITY),
+    // Historical audit records still use this model name.
     YARN_QUEUE("YarnQueue", SECURITY),
     ENVIRONMENT("Environment", SECURITY),
     CLUSTER("Cluster", SECURITY),

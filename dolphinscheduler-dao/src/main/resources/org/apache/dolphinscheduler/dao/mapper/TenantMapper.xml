@@ -19,34 +19,24 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
 <mapper namespace="org.apache.dolphinscheduler.dao.mapper.TenantMapper">
     <sql id="baseSql">
-        id, tenant_code, description, queue_id, create_time, update_time
+        id, tenant_code, description, create_time, update_time
     </sql>
     <sql id="baseSqlV2">
-        ${alias}.id, ${alias}.tenant_code, ${alias}.description, ${alias}.queue_id, ${alias}.create_time, ${alias}.update_time
+        ${alias}.id, ${alias}.tenant_code, ${alias}.description, ${alias}.create_time, ${alias}.update_time
     </sql>
     <select id="queryById" resultType="org.apache.dolphinscheduler.dao.entity.Tenant">
         SELECT
         <include refid="baseSqlV2">
             <property name="alias" value="t"/>
         </include>
-        ,
-        q.queue_name,q.queue
-        FROM t_ds_tenant t,t_ds_queue q
-        WHERE t.queue_id = q.id
-        and t.id = #{tenantId}
+        FROM t_ds_tenant t
+        WHERE t.id = #{tenantId}
     </select>
     <select id="queryByTenantCode" resultType="org.apache.dolphinscheduler.dao.entity.Tenant">
         select
         <include refid="baseSql"/>
         from t_ds_tenant
         where tenant_code = #{tenantCode}
-    </select>
-
-    <select id="queryTenantListByQueueId" resultType="org.apache.dolphinscheduler.dao.entity.Tenant">
-        select
-        <include refid="baseSql"/>
-        from t_ds_tenant
-        where queue_id = #{queueId}
     </select>
 
     <select id="queryAll" resultType="org.apache.dolphinscheduler.dao.entity.Tenant">
@@ -60,11 +50,11 @@
         <include refid="baseSqlV2">
             <property name="alias" value="t"/>
         </include>
-        , q.queue_name
-        FROM t_ds_tenant t,t_ds_queue q
-        WHERE t.queue_id = q.id
+        FROM t_ds_tenant t
+        WHERE 1=1
         <if test="searchVal != null and searchVal != ''">
-            and t.tenant_code like concat('%', #{searchVal}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchVal)" />
+            and t.tenant_code like #{searchPattern} ESCAPE '!'
         </if>
         <if test="ids != null and ids.size() > 0">
             and t.id in
@@ -80,9 +70,8 @@
         <include refid="baseSqlV2">
             <property name="alias" value="t"/>
         </include>
-        , q.queue_name
-        FROM t_ds_tenant t,t_ds_queue q
-        WHERE 1=1 and t.queue_id = q.id
+        FROM t_ds_tenant t
+        WHERE 1=1
         <if test="ids != null and ids.size() > 0">
             and t.id in
             <foreach collection="ids" item="i" open="(" close=")" separator=",">

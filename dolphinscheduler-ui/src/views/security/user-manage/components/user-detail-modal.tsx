@@ -145,16 +145,6 @@ export const UserModal = defineComponent({
               />
             </NFormItem>
           )}
-          {this.IS_ADMIN && (
-            <NFormItem label={t('security.user.queue')} path='queue'>
-              <NSelect
-                class='select-queue'
-                options={this.queues}
-                v-model:value={this.formData.queue}
-                placeholder={t('security.user.queue_tips')}
-              />
-            </NFormItem>
-          )}
           <NFormItem label={t('security.user.email')} path='email'>
             <NInput
               allowInput={this.trim}
