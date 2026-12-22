@@ -17,7 +17,6 @@
 
 package org.apache.dolphinscheduler.plugin.registry.jdbc.server;
 
-import org.apache.dolphinscheduler.common.thread.ThreadUtils;
 import org.apache.dolphinscheduler.plugin.registry.jdbc.JdbcRegistryProperties;
 import org.apache.dolphinscheduler.plugin.registry.jdbc.LockUtils;
 import org.apache.dolphinscheduler.plugin.registry.jdbc.model.DTO.JdbcRegistryLockDTO;
@@ -51,8 +50,14 @@ public class JdbcRegistryLockManager implements IJdbcRegistryLockManager {
         this.jdbcRegistryLockRepository = jdbcRegistryLockRepository;
     }
 
+    /**
+     * The timed acquisition retries at least this many times within its timeout, so a lock released shortly after a
+     * failed attempt can still be taken before the deadline even when the timeout is shorter than the heartbeat.
+     */
+    private static final int MIN_RETRIES_WITHIN_TIMEOUT = 10;
+
     @Override
-    public void acquireJdbcRegistryLock(Long clientId, String lockKey) {
+    public void acquireJdbcRegistryLock(Long clientId, String lockKey) throws InterruptedException {
         String lockOwner = LockUtils.getLockOwner();
         while (true) {
             if (tryReenterLock(lockKey, lockOwner)) {
@@ -77,8 +82,13 @@ public class JdbcRegistryLockManager implements IJdbcRegistryLockManager {
                 // The lock is already exist, wait it release.
             }
             log.debug("{} acquire the lock {} failed try again", lockOwner, lockKey);
-            // acquire failed, wait and try again
-            ThreadUtils.sleep(jdbcRegistryProperties.getHeartbeatRefreshInterval().toMillis());
+            // acquire failed, wait and try again; an interrupt ends the acquisition instead of retrying
+            try {
+                Thread.sleep(jdbcRegistryProperties.getHeartbeatRefreshInterval().toMillis());
+            } catch (InterruptedException interruptedException) {
+                Thread.currentThread().interrupt();
+                throw interruptedException;
+            }
         }
     }
 
@@ -94,6 +104,8 @@ public class JdbcRegistryLockManager implements IJdbcRegistryLockManager {
     @Override
     public boolean acquireJdbcRegistryLock(Long clientId, String lockKey, long timeout) {
         String lockOwner = LockUtils.getLockOwner();
+        long retryIntervalMillis = Math.max(1L, Math.min(
+                jdbcRegistryProperties.getHeartbeatRefreshInterval().toMillis(), timeout / MIN_RETRIES_WITHIN_TIMEOUT));
         long start = System.currentTimeMillis();
         while (System.currentTimeMillis() - start <= timeout) {
             if (tryReenterLock(lockKey, lockOwner)) {
@@ -118,13 +130,18 @@ public class JdbcRegistryLockManager implements IJdbcRegistryLockManager {
                 // The lock is already exist, wait it release.
             }
             log.debug("{} acquire the lock {} failed try again", lockOwner, lockKey);
-            // acquire failed, wait (never beyond the timeout) and try again
+            // acquire failed, wait (never beyond the timeout) and try again; an interrupt gives up
             long remainingMillis = timeout - (System.currentTimeMillis() - start);
             if (remainingMillis <= 0) {
                 break;
             }
-            ThreadUtils.sleep(
-                    Math.min(jdbcRegistryProperties.getHeartbeatRefreshInterval().toMillis(), remainingMillis));
+            try {
+                Thread.sleep(Math.min(retryIntervalMillis, remainingMillis));
+            } catch (InterruptedException interruptedException) {
+                Thread.currentThread().interrupt();
+                log.debug("{} stop acquiring the lock {}: interrupted", lockOwner, lockKey);
+                return false;
+            }
         }
         return false;
     }
