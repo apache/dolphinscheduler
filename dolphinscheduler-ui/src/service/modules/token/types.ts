@@ -37,8 +37,6 @@ interface UpdateTokenReq extends TokenReq {
   createTime?: string
   email?: string
   phone?: string
-  queue?: string
-  queueName?: string
   state?: number
   tenantCode?: string
   tenantId?: number
