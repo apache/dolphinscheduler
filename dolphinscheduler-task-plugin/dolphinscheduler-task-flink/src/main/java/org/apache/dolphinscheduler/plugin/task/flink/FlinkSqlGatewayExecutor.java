@@ -294,24 +294,95 @@ public class FlinkSqlGatewayExecutor {
 
     /**
      * Whether one statement would turn {@code table.dml-sync} off (or reset it to the default
-     * {@code false}): an explicit SET to false, a RESET of that key, or an unscoped RESET/RESET
-     * ALL that wipes every dynamic config including this one. Case/whitespace-insensitive.
+     * {@code false}). Covers every SET form Flink's {@code SetOperationParseStrategy} accepts —
+     * the key quoted ({@code SET 'table.dml-sync' = 'false'}) or bare ({@code SET
+     * table.dml-sync=false}), the value quoted, unquoted or double-quoted, with an optional
+     * trailing line comment — plus RESET of that key and the unscoped RESET/RESET ALL that wipe
+     * every dynamic config including this one (review round 2, comment 1). The key match is
+     * exact: a different config whose name merely contains "table.dml-sync" is not touched.
+     * Case/whitespace-insensitive.
      */
     static boolean disablesDmlSync(String sql) {
         if (sql == null) {
             return false;
         }
-        String normalized = sql.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+        // Strip leading comment lines / blank lines first (the production caller does this
+        // before invoking, but do not rely on it), then strip one trailing line comment before
+        // normalizing, so the value token is not polluted by "-- ..." (a value like
+        // 'false' -- comment must still be recognized as false).
+        String stripped = stripLeadingCommentsAndBlanks(sql).trim();
+        // Calcite accepts block comments before the statement keyword, so "/* c */ SET ...=false"
+        // is a live statement — peel leading block comments (possibly several) before matching.
+        while (stripped.startsWith("/*")) {
+            int end = stripped.indexOf("*/");
+            if (end < 0) {
+                return false; // unterminated comment: not a recognizable SET/RESET
+            }
+            stripped = stripped.substring(end + 2).trim();
+        }
+        int commentAt = findTrailingLineComment(stripped);
+        if (commentAt >= 0) {
+            stripped = stripped.substring(0, commentAt).trim();
+        }
+        String normalized = stripped.replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
         if (normalized.endsWith(";")) {
             normalized = normalized.substring(0, normalized.length() - 1).trim();
         }
-        if (normalized.matches("SET \\S*TABLE\\.DML-SYNC\\S* ?= ?'(FALSE|OFF)'")) {
-            return true;
+        // The key forms Flink accepts: 'table.dml-sync' (quoted string literal) and
+        // table.dml-sync (bare identifier). Match the key exactly — nothing before or after
+        // inside the quotes/backticks/identifier — so other configs are never touched.
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^SET (?:'TABLE\\.DML-SYNC'|TABLE\\.DML-SYNC) ?= ?(.+)$").matcher(normalized);
+        if (m.matches()) {
+            String value = m.group(1).trim();
+            value = stripValueQuotes(value);
+            return value.equals("FALSE") || value.equals("OFF");
         }
         if (normalized.equals("RESET 'TABLE.DML-SYNC'") || normalized.equals("RESET TABLE.DML-SYNC")) {
             return true;
         }
         return normalized.equals("RESET") || normalized.equals("RESET ALL");
+    }
+
+    /**
+     * The index of a trailing {@code --} line comment that is outside any string literal, or -1.
+     */
+    private static int findTrailingLineComment(String sql) {
+        boolean inString = false;
+        for (int i = 0; i < sql.length(); i++) {
+            char c = sql.charAt(i);
+            if (inString) {
+                if (c == '\\' && i + 1 < sql.length()) {
+                    i++;
+                } else if (c == '\'') {
+                    if (i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
+                        i++;
+                    } else {
+                        inString = false;
+                    }
+                }
+            } else if (c == '\'') {
+                inString = true;
+            } else if (c == '-' && i + 1 < sql.length() && sql.charAt(i + 1) == '-') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Strips one layer of surrounding quotes from a SET value: single-quoted, double-quoted or
+     * bare are all accepted value forms in Flink SET statements.
+     */
+    private static String stripValueQuotes(String value) {
+        if (value.length() >= 2) {
+            char first = value.charAt(0);
+            char last = value.charAt(value.length() - 1);
+            if ((first == '\'' && last == '\'') || (first == '"' && last == '"')) {
+                return value.substring(1, value.length() - 1).trim();
+            }
+        }
+        return value;
     }
 
     private void executeAndInterpret(String sql, String tag) throws Exception {
@@ -323,7 +394,7 @@ public class FlinkSqlGatewayExecutor {
             return;
         }
         boolean hasResultSet = statement.execute(sql);
-        SubmitOutcome outcome = readOutcome(hasResultSet);
+        SubmitOutcome outcome = readOutcome(hasResultSet, isJobControlStatement(sql));
         if (outcome == SubmitOutcome.FAILURE) {
             throw new TaskException("Flink job failed after submission, tag=" + tag);
         }
@@ -346,9 +417,20 @@ public class FlinkSqlGatewayExecutor {
             throw new TaskException("Flink sql gateway operation finished with status " + status
                     + ", tag=" + tag + getRestOperationErrorDetail(operationHandle));
         }
-        FlinkSqlGatewayRestClient.ResultPages results = restClient.fetchAllResults(restSessionHandle, operationHandle);
+        FlinkSqlGatewayRestClient.ResultPages results = restClient.fetchJobOutcome(restSessionHandle, operationHandle,
+                Math.max(parameters.getMaxPrintRows(), 0));
+        // Print the retained sample rows the same way the JDBC path does (review round 2,
+        // comment 8 — "apply maxPrintRows consistently across both transports").
+        if (results.getRows() != null && !results.getRows().isEmpty()) {
+            int printed = 0;
+            for (List<String> row : results.getRows()) {
+                printed++;
+                log.info("query result row {}: {}", printed, row);
+            }
+        }
         String jobId = extractJobId(results.getColumns(), results.getRows());
-        SubmitOutcome outcome = interpretRestResult(results.getColumns(), results.getRows());
+        SubmitOutcome outcome = interpretRestResult(results.getColumns(), results.getRows(),
+                isJobControlStatement(sql));
         if (outcome == SubmitOutcome.JOB_SUBMITTED) {
             // A lone job-id column is an acceptance receipt: confirm the job reached a terminal
             // state before reporting success (review comment 1, second layer).
@@ -446,7 +528,22 @@ public class FlinkSqlGatewayExecutor {
      * statement without result columns reached its terminal state.
      */
     static SubmitOutcome interpretRestResult(List<String> columns, List<List<String>> rows) {
+        return interpretRestResult(columns, rows, false);
+    }
+
+    /**
+     * As {@link #interpretRestResult(List, List)}, with the caller's knowledge of whether the
+     * statement was a job-control statement (an INSERT/submit). Only job-control statements can
+     * produce job-status results: an ordinary query whose columns merely look like
+     * {@code job_id}/{@code status} (e.g. {@code SELECT 'order-123' AS job_id, 'FAILED' AS
+     * status}) is returned as a plain successful query (review round 2, comment 4).
+     */
+    static SubmitOutcome interpretRestResult(List<String> columns, List<List<String>> rows,
+                                             boolean jobControlStatement) {
         if (columns == null || columns.isEmpty()) {
+            return SubmitOutcome.SUCCESS;
+        }
+        if (!jobControlStatement) {
             return SubmitOutcome.SUCCESS;
         }
         int statusIndex = columnIndex(columns, "status");
@@ -463,15 +560,27 @@ public class FlinkSqlGatewayExecutor {
                 }
             }
         }
-        // A column merely named "status" is only a job-status column when it accompanies a job-id
-        // column (the gateway's job listing shape) and its values look like Flink job statuses.
-        // An ordinary query such as SELECT 'ACTIVE' AS status — or SELECT 'FAILED' AS status,
-        // whose single value happens to fall in the status domain — must not be misread as a job
-        // status sequence (review comment 5).
-        boolean statusColumnIsJobStatus = statusIndex > 0 && jobIdIndex > 0 && statuses.stream().allMatch(
+        boolean statusColumnIsJobStatus = statusIndex > 0 && statuses.stream().allMatch(
                 FlinkSqlGatewayExecutor::isKnownJobStatusValue);
         boolean jobIdOnly = jobId != null && !statusColumnIsJobStatus && columns.size() == 1;
         return interpretSubmitResult(true, jobIdOnly, statusColumnIsJobStatus, statuses);
+    }
+
+    /**
+     * Whether the statement is job-control (an INSERT/INSERT OVERWRITE/CREATE TABLE AS/EXECUTE
+     * STATEMENT SET submit): only such statements can produce job-id/job-status results. An
+     * ordinary SELECT whose columns merely look like {@code job_id}/{@code status} is never a
+     * job-status result (review round 2, comment 4).
+     */
+    static boolean isJobControlStatement(String sql) {
+        if (sql == null) {
+            return false;
+        }
+        String normalized = stripLeadingCommentsAndBlanks(sql).replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT);
+        return normalized.startsWith("INSERT ")
+                || normalized.startsWith("EXECUTE STATEMENT SET")
+                || normalized.startsWith("CREATE TABLE ") && normalized.contains(" AS SELECT");
     }
 
     /**
@@ -526,6 +635,17 @@ public class FlinkSqlGatewayExecutor {
                 resolvePlaceholderParams(parameters.getFlinkJdbcUrl()), parameters.toJdbcProperties());
         String sessionHandle = client.openSession();
         log.info("Opened gateway REST v1 session: {}", sessionHandle);
+        // Select the JDBC URL's catalog/database the way the JDBC driver does — with USE
+        // statements — because the open-session request body has no such fields (review round 2,
+        // comment 2). Verified on a live gateway: USE CATALOG then SHOW CURRENT CATALOG reflects it.
+        // After each USE the effective context is read back and compared — a silently failed
+        // selection must abort before user SQL runs in the wrong context.
+        selectSessionContext(client, sessionHandle, "catalog",
+                "USE CATALOG `" + client.getCatalog() + "`",
+                "SHOW CURRENT CATALOG", client.getCatalog());
+        selectSessionContext(client, sessionHandle, "database",
+                "USE `" + client.getDatabase() + "`",
+                "SHOW CURRENT DATABASE", client.getDatabase());
         synchronized (lock) {
             if (killed) {
                 closeRestSessionQuietly(client, sessionHandle);
@@ -533,6 +653,74 @@ public class FlinkSqlGatewayExecutor {
             }
             restClient = client;
             restSessionHandle = sessionHandle;
+        }
+    }
+
+    /**
+     * Runs one session-context selection statement and then verifies the effective context by
+     * reading it back ({@code SHOW CURRENT CATALOG}/{@code DATABASE}) — the gateway must confirm
+     * the selection before user SQL runs (review round 2, comment 2). A null target, a failed
+     * statement, or a read-back mismatch aborts with the gateway's message.
+     */
+    private void selectSessionContext(FlinkSqlGatewayRestClient client, String sessionHandle, String what,
+                                      String statement, String verifyStatement, String expected) throws Exception {
+        if (expected == null) {
+            return;
+        }
+        String operationHandle = client.executeStatement(sessionHandle, statement);
+        String status = client.getOperationStatus(sessionHandle, operationHandle);
+        if (!"FINISHED".equals(status)) {
+            throw new TaskException("Failed to select session " + what + " (" + statement
+                    + "): gateway operation finished with status " + status
+                    + getRestOperationErrorDetailOf(client, sessionHandle, operationHandle));
+        }
+        String effective = readSingleValue(client, sessionHandle, verifyStatement);
+        String mismatch = verifySessionContext(what, expected, effective);
+        if (mismatch != null) {
+            throw new TaskException(mismatch);
+        }
+        log.info("Session {} selected and verified: {}", what, effective);
+    }
+
+    /**
+     * Compares the requested session context with what the gateway reports after the USE
+     * statement. Returns the failure message, or null when the context took effect (review
+     * round 2, comment 2 — "verify the effective session context before executing user SQL").
+     */
+    static String verifySessionContext(String what, String expected, String effective) {
+        if (expected != null && expected.trim().equalsIgnoreCase(effective == null ? "" : effective.trim())) {
+            return null;
+        }
+        return "Session " + what + " selection did not take effect: requested '"
+                + expected + "' but gateway reports '" + effective + "'";
+    }
+
+    /**
+     * Runs a single-value query and returns the first column of the first row, or null.
+     */
+    private String readSingleValue(FlinkSqlGatewayRestClient client, String sessionHandle,
+                                   String query) throws Exception {
+        String operationHandle = client.executeStatement(sessionHandle, query);
+        String status = client.getOperationStatus(sessionHandle, operationHandle);
+        if (!"FINISHED".equals(status)) {
+            throw new TaskException("Failed to read session context (" + query + "): status " + status);
+        }
+        FlinkSqlGatewayRestClient.ResultPages results =
+                client.fetchJobOutcome(sessionHandle, operationHandle, 1);
+        if (results.getRows() == null || results.getRows().isEmpty()
+                || results.getRows().get(0).isEmpty()) {
+            return null;
+        }
+        return results.getRows().get(0).get(0);
+    }
+
+    private String getRestOperationErrorDetailOf(FlinkSqlGatewayRestClient client, String sessionHandle,
+                                                 String operationHandle) {
+        try {
+            String detail = client.getOperationError(sessionHandle, operationHandle);
+            return detail == null || detail.isEmpty() ? "" : " detail: " + detail;
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -583,7 +771,8 @@ public class FlinkSqlGatewayExecutor {
         }
     }
 
-    private SubmitOutcome readOutcome(boolean hasResultSet) throws SQLException, Exception {
+    private SubmitOutcome readOutcome(boolean hasResultSet,
+                                      boolean jobControlStatement) throws SQLException, Exception {
         if (!hasResultSet) {
             int updateCount = statement.getUpdateCount();
             log.info("updateCount={}", updateCount);
@@ -591,6 +780,11 @@ public class FlinkSqlGatewayExecutor {
         }
         try (ResultSet rs = statement.getResultSet()) {
             if (rs == null) {
+                return SubmitOutcome.SUCCESS;
+            }
+            // An ordinary query whose columns merely look like job_id/status is a plain success
+            // (review round 2, comment 4) — only job-control statements produce job results.
+            if (!jobControlStatement) {
                 return SubmitOutcome.SUCCESS;
             }
             ResultSetMetaData meta = rs.getMetaData();
@@ -613,9 +807,7 @@ public class FlinkSqlGatewayExecutor {
                     log.info("query result row {}", row);
                 }
             }
-            // Same rule as the REST path: a status column is a job-status column only when it
-            // accompanies a job-id column and its values look like Flink job statuses.
-            boolean statusColumnIsJobStatus = statusIndex > 0 && jobIdIndex > 0 && statuses.stream().allMatch(
+            boolean statusColumnIsJobStatus = statusIndex > 0 && statuses.stream().allMatch(
                     FlinkSqlGatewayExecutor::isKnownJobStatusValue);
             boolean jobIdOnly = jobId != null && !statusColumnIsJobStatus && meta.getColumnCount() == 1;
             SubmitOutcome outcome = interpretSubmitResult(true, jobIdOnly, statusColumnIsJobStatus, statuses);
@@ -642,7 +834,7 @@ public class FlinkSqlGatewayExecutor {
         return -1;
     }
 
-    private static int columnIndex(List<String> labels, String... names) {
+    static int columnIndex(List<String> labels, String... names) {
         for (int i = 0; i < labels.size(); i++) {
             String label = labels.get(i);
             if (label == null) {
@@ -665,6 +857,7 @@ public class FlinkSqlGatewayExecutor {
             return parts;
         }
         StringBuilder current = new StringBuilder();
+        boolean statementSetMode = false;
         int i = 0;
         while (i < script.length()) {
             if (script.startsWith("--", i)) {
@@ -710,17 +903,68 @@ public class FlinkSqlGatewayExecutor {
                 }
                 continue;
             }
+            // A statement-set block must be submitted as one statement: inside
+            // EXECUTE STATEMENT SET BEGIN ... END the semicolons separate the member
+            // INSERTs, not statements (review round 2, comment 5). This check MUST precede
+            // the separator check, otherwise member-INSERT semicolons split the block.
+            if (statementSetMode) {
+                if (script.startsWith(sep, i)) {
+                    // a separator inside the block is part of the statement
+                    current.append(sep);
+                    i += sep.length();
+                    continue;
+                }
+                current.append(script.charAt(i));
+                i++;
+                if (endsWithStatementSetEnd(current)) {
+                    // consume the trailing separator of the block, if any
+                    int j = i;
+                    while (j < script.length() && Character.isWhitespace(script.charAt(j))) {
+                        j++;
+                    }
+                    if (script.startsWith(sep, j)) {
+                        i = j + sep.length();
+                    }
+                    parts.add(current.toString());
+                    current.setLength(0);
+                    statementSetMode = false;
+                }
+                continue;
+            }
             if (script.startsWith(sep, i)) {
                 parts.add(current.toString());
                 current.setLength(0);
                 i += sep.length();
                 continue;
             }
+            if (opensStatementSet(script, i)) {
+                statementSetMode = true;
+            }
             current.append(script.charAt(i));
             i++;
         }
         parts.add(current.toString());
         return parts;
+    }
+
+    /**
+     * Whether a Flink statement-set block starts at {@code i}:
+     * {@code EXECUTE STATEMENT SET [name] BEGIN} (case-insensitive, comments allowed before).
+     */
+    static boolean opensStatementSet(String script, int i) {
+        String head = script.substring(i).toUpperCase(Locale.ROOT);
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^EXECUTE STATEMENT SET(\\s+\\S+)?\\s+BEGIN\\b").matcher(head);
+        return m.find();
+    }
+
+    /**
+     * Whether the accumulated statement closes the statement-set block with a standalone
+     * {@code END} (possibly followed by whitespace only).
+     */
+    static boolean endsWithStatementSetEnd(CharSequence statement) {
+        String tail = statement.toString().trim().toUpperCase(Locale.ROOT);
+        return tail.endsWith("END");
     }
 
     /**

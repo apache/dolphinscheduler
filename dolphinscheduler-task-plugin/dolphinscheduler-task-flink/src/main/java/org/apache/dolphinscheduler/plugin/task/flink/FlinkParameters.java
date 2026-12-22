@@ -177,9 +177,8 @@ public class FlinkParameters extends AbstractParameters {
         if (StringUtils.isBlank(flinkJdbcUrl)) {
             return false;
         }
-        if (initScriptType == SqlSourceType.FILE && isEmpty(initScriptResourceList)) {
-            return false;
-        }
+        // The initialization script is optional: a task with only a JDBC URL and a main script is
+        // valid (review round 2, comment 6 — the UI also defaults to FILE with an empty list).
         if (rawScriptType == SqlSourceType.FILE) {
             return !isEmpty(resourceList);
         }

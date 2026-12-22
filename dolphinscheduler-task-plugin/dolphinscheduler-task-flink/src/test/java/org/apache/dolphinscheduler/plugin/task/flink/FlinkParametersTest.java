@@ -86,6 +86,22 @@ public class FlinkParametersTest {
     }
 
     @Test
+    public void checkParametersShouldPassWithMainScriptAndNoInitFields() {
+        // A Gateway task with only a JDBC URL and a main script is valid: the initialization
+        // script is optional in both backend and UI (review round 2, comment 6).
+        FlinkParameters parameters = new FlinkParameters();
+        parameters.setSqlSubmitType(FlinkSqlSubmitType.SQL_GATEWAY);
+        parameters.setProgramType(ProgramType.SQL);
+        parameters.setFlinkJdbcUrl("jdbc:flink://localhost:8083");
+        // initScriptType stays at its default (FILE) with an empty resource list — exactly
+        // what the UI produces when the user never touches the initialization fields.
+        parameters.setRawScriptType(org.apache.dolphinscheduler.plugin.task.api.enums.SqlSourceType.SCRIPT);
+        parameters.setRawScript("INSERT INTO db.t SELECT * FROM db.s");
+        Assertions.assertTrue(parameters.checkParameters());
+        Assertions.assertEquals(0, parameters.getResourceFilesList().size());
+    }
+
+    @Test
     public void getResourceFilesListShouldReturnGatewayScriptFilesOnly() {
         FlinkParameters parameters = gatewayFileParameters();
         Assertions.assertEquals(2, parameters.getResourceFilesList().size());

@@ -213,7 +213,9 @@ export function useFlinkSqlGatewayFields(model: { [field: string]: any }): {
       },
       useResources(
         initResourcesSpan,
-        computed(() => model.initScriptType === FILE && gatewaySpan.value > 0),
+        // The initialization script is optional: a task with only a main script is valid
+        // (review round 2, comment 6).
+        false,
         computed(() => (model.initScriptType === FILE ? 1 : -1)),
         'initScriptResourceList'
       )

@@ -17,6 +17,8 @@
 
 package org.apache.dolphinscheduler.plugin.task.flink;
 
+import static org.apache.dolphinscheduler.plugin.task.flink.FlinkSqlGatewayExecutor.columnIndex;
+
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 
 import org.apache.commons.lang3.StringUtils;
@@ -28,6 +30,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 
 import lombok.Getter;
@@ -163,14 +166,15 @@ class FlinkSqlGatewayRestClient {
         return parseJdbcUrl(jdbcUrl).getBaseUrl();
     }
 
+    /**
+     * Opens a REST session carrying only the fields the gateway's {@code OpenSessionRequestBody}
+     * actually defines ({@code sessionName} + {@code properties}). The JDBC URL's catalog/database
+     * are NOT sent here — the gateway ignores unknown top-level fields (review round 2, comment
+     * 2); the caller selects them with {@code USE CATALOG}/{@code USE} statements after opening,
+     * mirroring the JDBC driver's {@code FlinkConnection}.
+     */
     String openSession() throws IOException {
         ObjectNode body = MAPPER.createObjectNode();
-        if (catalog != null) {
-            body.put("catalog", catalog);
-        }
-        if (database != null) {
-            body.put("database", database);
-        }
         if (sessionProperties != null && !sessionProperties.isEmpty()) {
             ObjectNode properties = body.putObject("properties");
             for (String name : sessionProperties.stringPropertyNames()) {
@@ -183,6 +187,16 @@ class FlinkSqlGatewayRestClient {
             throw new IOException("Gateway open session response has no sessionHandle: " + response);
         }
         return sessionHandle;
+    }
+
+    /** The session catalog parsed from the JDBC URL path (may be null). */
+    String getCatalog() {
+        return catalog;
+    }
+
+    /** The session database parsed from the JDBC URL path (may be null). */
+    String getDatabase() {
+        return database;
     }
 
     String executeStatement(String sessionHandle, String sql) throws IOException {
@@ -204,32 +218,70 @@ class FlinkSqlGatewayRestClient {
     }
 
     /**
-     * Best-effort error detail of a terminal operation (FLIP-293 operation status payload carries
-     * an {@code exception} object with {@code rootCause} / {@code message} on failure). Returns an
-     * empty string when the gateway provides none.
+     * Best-effort error detail of a failed terminal operation. The gateway stores the underlying
+     * exception on the operation and surfaces it through the result-fetch endpoint (review round
+     * 2, comment 7 — the plain {@code GET .../operations/{o}} detail endpoint is not exposed);
+     * a fetch on an ERROR operation answers with the stored exception chain. Verified on a live
+     * gateway: a syntax error surfaces as {@code Caused by: ...SqlParserException: SQL parse
+     * failed...}. Returns the deepest {@code Caused by} cause (the actual diagnostic), falling
+     * back to the first error line; empty when none; never throws.
      */
-    String getOperationError(String sessionHandle, String operationHandle) throws IOException {
-        JsonNode response = request("GET",
-                "/v1/sessions/" + sessionHandle + "/operations/" + operationHandle, null,
-                SHORT_CALL_READ_TIMEOUT_MILLIS);
-        JsonNode exception = response.path("exception");
-        if (exception.isMissingNode() || exception.isNull()) {
+    String getOperationError(String sessionHandle, String operationHandle) {
+        try {
+            // The gateway answers a result fetch on an ERROR operation with HTTP 500 and the
+            // stored exception chain in the error body (verified live) — read the body even on
+            // error status instead of letting request() discard it.
+            JsonNode response = requestIncludingErrorBody("GET",
+                    "/v1/sessions/" + sessionHandle + "/operations/" + operationHandle + "/result/0",
+                    SHORT_CALL_READ_TIMEOUT_MILLIS);
+            JsonNode errors = response.path("errors");
+            if (!errors.isArray() || errors.size() == 0) {
+                return "";
+            }
+            // The real gateway splits the response: errors[0] is a generic banner and the
+            // exception chain (with the "Caused by" entries) lives in a later element — scan
+            // all of them and keep the one carrying the chain (verified against a live gateway).
+            String text = null;
+            for (JsonNode error : errors) {
+                String candidate = error.asText("");
+                if (candidate.contains("Caused by:")) {
+                    text = candidate;
+                    break;
+                }
+            }
+            if (text == null) {
+                text = errors.get(0).asText("");
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("Caused by: ([^\\r\\n]+)").matcher(text);
+            String last = null;
+            while (m.find()) {
+                last = m.group(1);
+            }
+            if (last != null) {
+                return last.trim();
+            }
+            return text.length() > 500 ? text.substring(0, 500) : text;
+        } catch (IOException e) {
+            log.warn("Fetch gateway operation error detail failed (ignored): {}", e.getMessage());
             return "";
         }
-        String rootCause = exception.path("rootCause").asText(null);
-        String message = exception.path("message").asText(null);
-        if (rootCause != null && !rootCause.isEmpty()) {
-            return rootCause + (message == null || message.isEmpty() ? "" : " - " + message);
-        }
-        return message == null ? "" : message;
     }
 
-    ResultPages fetchAllResults(String sessionHandle, String operationHandle) throws IOException {
+    /**
+     * Fetches result pages incrementally. Only the columns, the job-id/job-status values needed
+     * for outcome interpretation and up to {@code maxPrintRows} sample rows are retained — a
+     * large batch SELECT no longer buffers the whole result in worker memory (review round 2,
+     * comment 8). The EOS fetch blocks server-side until the operation reaches a terminal state.
+     */
+    ResultPages fetchJobOutcome(String sessionHandle, String operationHandle, int maxPrintRows) throws IOException {
         String uri = "/v1/sessions/" + sessionHandle + "/operations/" + operationHandle + "/result/0?fetchType=EOS";
         List<String> columns = null;
-        List<List<String>> rows = new ArrayList<>();
+        List<List<String>> sampleRows = new ArrayList<>();
+        int jobIdIndex = -1;
+        int statusIndex = -1;
+        int printed = 0;
         while (uri != null) {
-            // The EOS fetch blocks server-side until the operation reaches a terminal state.
             JsonNode response = request("GET", uri, null, 0);
             JsonNode results = response.path("results");
             if (columns == null && results.has("columns")) {
@@ -237,13 +289,25 @@ class FlinkSqlGatewayRestClient {
                 for (JsonNode column : results.path("columns")) {
                     columns.add(column.path("name").asText());
                 }
+                jobIdIndex = columnIndex(columns, "job id", "job_id", "jobid") - 1;
+                statusIndex = columnIndex(columns, "status") - 1;
             }
             for (JsonNode row : results.path("data")) {
                 List<String> fields = new ArrayList<>();
                 for (JsonNode field : row.path("fields")) {
                     fields.add(field.isNull() ? null : field.asText());
                 }
-                rows.add(fields);
+                boolean keep = (jobIdIndex >= 0 && jobIdIndex < fields.size()
+                        && StringUtils.isNotBlank(fields.get(jobIdIndex)))
+                        || (statusIndex >= 0 && statusIndex < fields.size()
+                                && isJobStatusValue(fields.get(statusIndex)));
+                if (!keep && maxPrintRows > 0 && printed < maxPrintRows) {
+                    keep = true;
+                    printed++;
+                }
+                if (keep) {
+                    sampleRows.add(fields);
+                }
             }
             if ("EOS".equals(response.path("resultType").asText())) {
                 break;
@@ -251,7 +315,30 @@ class FlinkSqlGatewayRestClient {
             String nextResultUri = response.path("nextResultUri").asText(null);
             uri = StringUtils.isBlank(nextResultUri) ? null : nextResultUri;
         }
-        return new ResultPages(columns == null ? new ArrayList<>() : columns, rows);
+        return new ResultPages(columns == null ? new ArrayList<>() : columns, sampleRows);
+    }
+
+    private static boolean isJobStatusValue(String value) {
+        if (value == null) {
+            return false;
+        }
+        switch (value.trim().toUpperCase(Locale.ROOT)) {
+            case "FINISHED":
+            case "RUNNING":
+            case "FAILED":
+            case "CANCELED":
+            case "CANCELLED":
+            case "ERROR":
+            case "TIMEOUT":
+            case "CLOSED":
+            case "SUBMITTED":
+            case "PENDING":
+            case "RESTARTING":
+            case "NOT_FINISHED":
+                return true;
+            default:
+                return false;
+        }
     }
 
     void cancelOperation(String sessionHandle, String operationHandle) throws IOException {
@@ -287,6 +374,33 @@ class FlinkSqlGatewayRestClient {
         return text.isEmpty() ? MAPPER.createObjectNode() : MAPPER.readTree(text);
     }
 
+    /**
+     * Like {@link #request}, but an error status is returned as a parsed body instead of an
+     * exception — the gateway carries the stored operation exception in the error body of a
+     * result fetch on a failed operation (HTTP 500, verified live).
+     */
+    private JsonNode requestIncludingErrorBody(String method, String uri, int readTimeoutMillis) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(gatewayUrl + uri).openConnection();
+        connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+        connection.setReadTimeout(readTimeoutMillis);
+        connection.setRequestMethod(method);
+        connection.setRequestProperty("Content-Type", "application/json");
+        int code = connection.getResponseCode();
+        InputStream in = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
+        String text = in == null ? "" : readAll(in);
+        if (text.isEmpty()) {
+            return MAPPER.createObjectNode();
+        }
+        try {
+            return MAPPER.readTree(text);
+        } catch (IOException e) {
+            // non-JSON error body: surface it as a synthetic errors element
+            ObjectNode synthetic = MAPPER.createObjectNode();
+            synthetic.putArray("errors").add(text);
+            return synthetic;
+        }
+    }
+
     private static String readAll(InputStream in) throws IOException {
         StringBuilder builder = new StringBuilder();
         byte[] buffer = new byte[4096];
@@ -311,6 +425,14 @@ class FlinkSqlGatewayRestClient {
         ResultPages(List<String> columns, List<List<String>> rows) {
             this.columns = columns;
             this.rows = rows;
+        }
+
+        List<String> getColumns() {
+            return columns;
+        }
+
+        List<List<String>> getRows() {
+            return rows;
         }
     }
 }
