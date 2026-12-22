@@ -23,3 +23,13 @@ In additional, the `DataSourceChannelFactory` extends from `PrioritySPI`, this m
 #### **Future plan**
 
 Support data sources such as kafka, http, files, sparkSQL, FlinkSQL, etc.
+
+## SQL task support
+
+Keep the existing DataSourceProcessor service registration. To opt in, extend
+`AbstractSqlDataSourceProcessor` for ordinary JDBC execution, or implement
+`SqlDataSourceProcessor` and return a fresh `SqlExecutor` from each
+`createSqlExecutor()` call. The instance returned by the processor's `create()`
+must implement that contract. Never store task state on the shared processor.
+The task owns the statements, result sets and connection. An executor must
+support cancellation during execution and result fetching.

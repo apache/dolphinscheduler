@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.plugin.datasource.api.plugin;
 import static java.lang.String.format;
 
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.DataSourceProcessor;
+import org.apache.dolphinscheduler.plugin.datasource.api.datasource.SqlDataSourceProcessor;
 import org.apache.dolphinscheduler.spi.datasource.DataSourceChannel;
 import org.apache.dolphinscheduler.spi.datasource.DataSourceChannelFactory;
 import org.apache.dolphinscheduler.spi.enums.DbType;
@@ -27,9 +28,12 @@ import org.apache.dolphinscheduler.spi.plugin.PrioritySPIFactory;
 
 import org.apache.commons.collections4.MapUtils;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +55,26 @@ public class DataSourcePluginManager {
 
     public static DataSourceProcessor getDataSourceProcessor(@NonNull DbType dbType) {
         return dataSourceProcessorMap.get(dbType.getName());
+    }
+
+    public static boolean supportsSqlTask(DbType type) {
+        return type != null && getDataSourceProcessor(type) instanceof SqlDataSourceProcessor;
+    }
+
+    public static SqlDataSourceProcessor getSqlDataSourceProcessor(DbType type) {
+        DataSourceProcessor processor = type == null ? null : getDataSourceProcessor(type);
+        if (processor == null) {
+            throw new IllegalArgumentException("Datasource processor not registered for " + type);
+        }
+        if (!(processor instanceof SqlDataSourceProcessor)) {
+            throw new IllegalArgumentException("Datasource " + type + " does not support SQL tasks");
+        }
+        return (SqlDataSourceProcessor) processor;
+    }
+
+    public static List<DbType> getSqlDataSourceTypes() {
+        return Arrays.stream(DbType.values()).filter(DataSourcePluginManager::supportsSqlTask)
+                .collect(Collectors.toList());
     }
 
     public static void loadDataSourcePlugin() {

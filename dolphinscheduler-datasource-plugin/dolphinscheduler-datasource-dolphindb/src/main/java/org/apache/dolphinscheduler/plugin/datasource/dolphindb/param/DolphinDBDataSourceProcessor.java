@@ -20,7 +20,7 @@ package org.apache.dolphinscheduler.plugin.datasource.dolphindb.param;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.constants.DataSourceConstants;
-import org.apache.dolphinscheduler.plugin.datasource.api.datasource.AbstractDataSourceProcessor;
+import org.apache.dolphinscheduler.plugin.datasource.api.datasource.AbstractSqlDataSourceProcessor;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.DataSourceProcessor;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.JdbcDriverConnectionProvider;
@@ -39,7 +39,7 @@ import java.util.Map;
 import com.google.auto.service.AutoService;
 
 @AutoService(DataSourceProcessor.class)
-public class DolphinDBDataSourceProcessor extends AbstractDataSourceProcessor {
+public class DolphinDBDataSourceProcessor extends AbstractSqlDataSourceProcessor {
 
     @Override
     public void checkDatasourceParam(BaseDataSourceParamDTO baseDataSourceParamDTO) {
