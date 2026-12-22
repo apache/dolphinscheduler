@@ -62,7 +62,8 @@ public class TaskTimeoutLifecycleEventHandler extends AbstractTaskLifecycleEvent
         }
 
         final WorkflowInstance workflowInstance = workflowExecution.getWorkflowInstance();
-        final boolean shouldSendAlert = workflowInstance.getWarningGroupId() != null;
+        final Integer warningGroupId = workflowInstance.getWarningGroupId();
+        final boolean shouldSendAlert = warningGroupId != null && warningGroupId > 0;
 
         switch (timeoutNotifyStrategy) {
             case WARN:
@@ -70,7 +71,8 @@ public class TaskTimeoutLifecycleEventHandler extends AbstractTaskLifecycleEvent
                 if (shouldSendAlert) {
                     doTaskTimeoutAlert(taskExecution);
                 } else {
-                    log.info("Skipped sending timeout alert for task {} because warningGroupId is null.", taskName);
+                    log.info("Skipped sending timeout alert for task {} because warningGroupId is unset ({}).",
+                            taskName, warningGroupId);
                 }
                 break;
             case FAILED:
@@ -85,8 +87,10 @@ public class TaskTimeoutLifecycleEventHandler extends AbstractTaskLifecycleEvent
                 if (shouldSendAlert) {
                     doTaskTimeoutAlert(taskExecution);
                 } else {
-                    log.info("Skipped sending timeout alert for task {} because warningGroupId is null.", taskName);
+                    log.info("Skipped sending timeout alert for task {} because warningGroupId is unset ({}).",
+                            taskName, warningGroupId);
                 }
+                break;
             default:
                 log.warn("The task {} TimeoutStrategy is invalided.", taskName);
                 break;

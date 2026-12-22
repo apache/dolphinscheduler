@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -41,6 +42,7 @@ import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.UserType;
+import org.apache.dolphinscheduler.common.enums.WarningType;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
@@ -62,6 +64,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
@@ -252,6 +256,52 @@ public class SchedulerAlertGroupAuthorizationTest {
                 .andExpect(jsonPath("$.code").value(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode()));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = WarningType.class, names = {"FAILURE", "SUCCESS", "ALL"})
+    void enabledNotificationsRequirePositiveAuthorizedAlertGroupAcrossAllScheduleEndpoints(WarningType warningType) throws Exception {
+        when(scheduleDao.queryByWorkflowDefinitionCode(WORKFLOW_CODE)).thenReturn(null);
+        mockMvc.perform(createRequest(null, warningType))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+        mockMvc.perform(createRequest("0", warningType))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+
+        when(scheduleDao.queryById(SCHEDULE_ID)).thenReturn(offlineSchedule());
+        mockMvc.perform(updateByIdRequest(null, warningType))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+        mockMvc.perform(updateByIdRequest("0", warningType))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+
+        when(scheduleDao.queryByWorkflowDefinitionCode(WORKFLOW_CODE)).thenReturn(offlineSchedule());
+        mockMvc.perform(updateByCodeRequest(null, warningType))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+        mockMvc.perform(updateByCodeRequest("0", warningType))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+
+        verify(scheduleDao, never()).insert(any(Schedule.class));
+        verify(scheduleDao, never()).updateById(any(Schedule.class));
+
+        // Positive authorized group succeeds
+        when(resourceAuthorizationDao.isAuthorized(PROJECT_CODE, ProjectResourceType.ALERT_GROUP, "5"))
+                .thenReturn(true);
+        when(scheduleDao.queryByWorkflowDefinitionCode(WORKFLOW_CODE)).thenReturn(null);
+        mockMvc.perform(createRequest("5", warningType))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+        mockMvc.perform(updateByIdRequest("5", warningType))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+        when(scheduleDao.queryByWorkflowDefinitionCode(WORKFLOW_CODE)).thenReturn(offlineSchedule());
+        mockMvc.perform(updateByCodeRequest("5", warningType))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+    }
+
     private Schedule offlineSchedule() {
         Schedule schedule = new Schedule();
         schedule.setId(SCHEDULE_ID);
@@ -261,10 +311,17 @@ public class SchedulerAlertGroupAuthorizationTest {
     }
 
     private MockHttpServletRequestBuilder createRequest(String warningGroupId) {
+        return createRequest(warningGroupId, null);
+    }
+
+    private MockHttpServletRequestBuilder createRequest(String warningGroupId, WarningType warningType) {
         MockHttpServletRequestBuilder builder = post("/projects/{projectCode}/schedules", PROJECT_CODE)
                 .requestAttr(Constants.SESSION_USER, loginUser)
                 .param("workflowDefinitionCode", String.valueOf(WORKFLOW_CODE))
                 .param("schedule", SCHEDULE_JSON);
+        if (warningType != null) {
+            builder.param("warningType", warningType.name());
+        }
         if (warningGroupId != null) {
             builder.param("warningGroupId", warningGroupId);
         }
@@ -272,9 +329,16 @@ public class SchedulerAlertGroupAuthorizationTest {
     }
 
     private MockHttpServletRequestBuilder updateByIdRequest(String warningGroupId) {
+        return updateByIdRequest(warningGroupId, null);
+    }
+
+    private MockHttpServletRequestBuilder updateByIdRequest(String warningGroupId, WarningType warningType) {
         MockHttpServletRequestBuilder builder = put("/projects/{projectCode}/schedules/{id}", PROJECT_CODE, SCHEDULE_ID)
                 .requestAttr(Constants.SESSION_USER, loginUser)
                 .param("schedule", SCHEDULE_JSON);
+        if (warningType != null) {
+            builder.param("warningType", warningType.name());
+        }
         if (warningGroupId != null) {
             builder.param("warningGroupId", warningGroupId);
         }
@@ -282,10 +346,17 @@ public class SchedulerAlertGroupAuthorizationTest {
     }
 
     private MockHttpServletRequestBuilder updateByCodeRequest(String warningGroupId) {
+        return updateByCodeRequest(warningGroupId, null);
+    }
+
+    private MockHttpServletRequestBuilder updateByCodeRequest(String warningGroupId, WarningType warningType) {
         MockHttpServletRequestBuilder builder =
                 put("/projects/{projectCode}/schedules/update/{code}", PROJECT_CODE, WORKFLOW_CODE)
                         .requestAttr(Constants.SESSION_USER, loginUser)
                         .param("schedule", SCHEDULE_JSON);
+        if (warningType != null) {
+            builder.param("warningType", warningType.name());
+        }
         if (warningGroupId != null) {
             builder.param("warningGroupId", warningGroupId);
         }
