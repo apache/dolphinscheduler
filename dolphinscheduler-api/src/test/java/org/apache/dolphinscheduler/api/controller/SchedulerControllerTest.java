@@ -299,4 +299,68 @@ public class SchedulerControllerTest extends AbstractControllerTest {
         Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
         logger.info(mvcResult.getResponse().getContentAsString());
     }
+
+    @Test
+    public void testCreateScheduleDefaultsOmittedWarningGroupIdToZero() throws Exception {
+        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
+        paramsMap.add("workflowDefinitionCode", "40");
+        paramsMap.add("schedule",
+                "{'startTime':'2019-12-16 00:00:00','endTime':'2019-12-17 00:00:00','crontab':'0 0 6 * * ? *'}");
+
+        Mockito.when(schedulerService.insertSchedule(isA(User.class), eq(123L), eq(40L),
+                isA(String.class), eq(WarningType.NONE), eq(0), eq(FailureStrategy.CONTINUE),
+                eq(Priority.MEDIUM), eq("default"), eq("default"), eq(-1L))).thenReturn(scheduleObj);
+
+        mockMvc.perform(post("/projects/{projectCode}/schedules/", 123)
+                .header(SESSION_ID, sessionId)
+                .params(paramsMap))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+
+        Mockito.verify(schedulerService).insertSchedule(isA(User.class), eq(123L), eq(40L),
+                isA(String.class), eq(WarningType.NONE), eq(0), eq(FailureStrategy.CONTINUE),
+                eq(Priority.MEDIUM), eq("default"), eq("default"), eq(-1L));
+    }
+
+    @Test
+    public void testUpdateScheduleDefaultsOmittedWarningGroupIdToZero() throws Exception {
+        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
+        paramsMap.add("schedule",
+                "{'startTime':'2019-12-16 00:00:00','endTime':'2019-12-17 00:00:00','crontab':'0 0 7 * * ? *'}");
+
+        Mockito.when(schedulerService.updateSchedule(isA(User.class), eq(123L), eq(37),
+                isA(String.class), eq(WarningType.NONE), eq(0), eq(FailureStrategy.END),
+                eq(Priority.MEDIUM), eq("default"), eq("default"), eq(-1L))).thenReturn(scheduleObj);
+
+        mockMvc.perform(put("/projects/{projectCode}/schedules/{id}", 123, 37)
+                .header(SESSION_ID, sessionId)
+                .params(paramsMap))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+
+        Mockito.verify(schedulerService).updateSchedule(isA(User.class), eq(123L), eq(37),
+                isA(String.class), eq(WarningType.NONE), eq(0), eq(FailureStrategy.END),
+                eq(Priority.MEDIUM), eq("default"), eq("default"), eq(-1L));
+    }
+
+    @Test
+    public void testUpdateScheduleByWorkflowDefinitionCodeDefaultsOmittedWarningGroupIdToZero() throws Exception {
+        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
+        paramsMap.add("schedule",
+                "{'startTime':'2019-12-16 00:00:00','endTime':'2019-12-17 00:00:00','crontab':'0 0 7 * * ? *'}");
+
+        Mockito.when(schedulerService.updateScheduleByWorkflowDefinitionCode(isA(User.class), eq(123L), eq(40L),
+                isA(String.class), eq(WarningType.NONE), eq(0), eq(FailureStrategy.END),
+                isNull(), eq("default"), eq("default"), eq(-1L))).thenReturn(scheduleObj);
+
+        mockMvc.perform(put("/projects/{projectCode}/schedules/update/{code}", 123, 40)
+                .header(SESSION_ID, sessionId)
+                .params(paramsMap))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+
+        Mockito.verify(schedulerService).updateScheduleByWorkflowDefinitionCode(isA(User.class), eq(123L), eq(40L),
+                isA(String.class), eq(WarningType.NONE), eq(0), eq(FailureStrategy.END),
+                isNull(), eq("default"), eq("default"), eq(-1L));
+    }
 }
