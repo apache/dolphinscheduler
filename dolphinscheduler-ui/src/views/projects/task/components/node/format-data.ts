@@ -28,6 +28,10 @@ import type {
 import { ref } from 'vue'
 import * as proto from 'protobufjs'
 
+function resolveSqlSource(data: INodeData) {
+  return data.sqlSource || (!data.sql && data.sqlResource ? 'FILE' : 'SCRIPT')
+}
+
 export function formatParams(data: INodeData): {
   workflowDefinitionCode: string
   upstreamCodes: string
@@ -205,9 +209,10 @@ export function formatParams(data: INodeData): {
   if (data.taskType === 'SQL') {
     taskParams.type = data.type
     taskParams.datasource = data.datasource
-    taskParams.sql = data.sql
-    taskParams.sqlSource = data.sqlSource
-    taskParams.sqlResource = data.sqlResource
+    taskParams.sqlSource = resolveSqlSource(data)
+    taskParams.sql = taskParams.sqlSource === 'SCRIPT' ? data.sql : ''
+    taskParams.sqlResource =
+      taskParams.sqlSource === 'FILE' ? data.sqlResource : ''
     taskParams.sqlType = data.sqlType
     taskParams.preStatements = data.preStatements
     taskParams.postStatements = data.postStatements
@@ -556,6 +561,9 @@ export function formatModel(data: ITaskData) {
     localParams: data.taskParams?.localParams || []
   } as INodeData
 
+  if (data.taskType === 'SQL') {
+    params.sqlSource = resolveSqlSource(params)
+  }
   if (data.timeoutNotifyStrategy === 'WARNFAILED') {
     params.timeoutNotifyStrategy = ['WARN', 'FAILED']
   }

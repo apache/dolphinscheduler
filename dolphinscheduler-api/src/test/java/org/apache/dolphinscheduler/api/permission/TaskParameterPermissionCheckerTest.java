@@ -209,6 +209,17 @@ public class TaskParameterPermissionCheckerTest {
                 () -> checker.checkPermission(100L, Collections.singletonList(task)));
     }
 
+    @Test
+    void sqlSourceDeterminesWhetherToCheckFileGrants() {
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType("SQL");
+        task.setTaskParams("{\"sqlSource\":\"SCRIPT\",\"sql\":\"select 1\",\"sqlResource\":\"/b/resources/job.sql\"}");
+        checker.checkPermission(100L, Collections.singletonList(task));
+        task.setTaskParams("{\"sqlSource\":\"FILE\",\"sql\":\"select 1\",\"sqlResource\":\"/b/resources/job.sql\"}");
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+    }
+
     private Tenant grantedTenant(String code, String file) {
         Tenant tenant = new Tenant();
         tenant.setTenantCode(code);

@@ -23,6 +23,7 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.enums.ResourceType;
+import org.apache.dolphinscheduler.plugin.task.api.enums.SqlSourceType;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.DataSourceParameters;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.ResourceParametersHelper;
@@ -103,7 +104,7 @@ public class SqlParametersTest {
         sqlParameters.dealOutParam(sqlResult);
         Assertions.assertNotNull(sqlParameters.getVarPool().get(0));
 
-        // The SQL task only reads the resource when inline SQL is absent.
+        // Legacy tasks without sqlSource prefer inline SQL.
         sqlParameters.setSqlResource("/sql/demo.sql");
         Assertions.assertTrue(sqlParameters.getResourceFilesList().isEmpty());
         sqlParameters.setSql(null);
@@ -173,6 +174,26 @@ public class SqlParametersTest {
         Assertions.assertTrue(exception.getMessage().contains("LONG"));
         Assertions.assertNotNull(exception.getCause());
         Assertions.assertTrue(parameters.getVarPool().isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "FILE, select 1, /sql/demo.sql, true, 1",
+            "SCRIPT, select 1, /sql/demo.sql, true, 0",
+            "FILE, select 1, , false, 0",
+            "SCRIPT, , /sql/demo.sql, false, 0"
+    })
+    void selectedSourceControlsValidationAndDownloads(SqlSourceType source, String script, String resource,
+                                                      boolean valid, int fileCount) {
+        SqlParameters parameters = new SqlParameters();
+        parameters.setType(type);
+        parameters.setDatasource(datasource);
+        parameters.setSqlSource(source);
+        parameters.setSql(script);
+        parameters.setSqlResource(resource);
+
+        Assertions.assertEquals(valid, parameters.checkParameters());
+        Assertions.assertEquals(fileCount, parameters.getResourceFilesList().size());
     }
 
     @Test

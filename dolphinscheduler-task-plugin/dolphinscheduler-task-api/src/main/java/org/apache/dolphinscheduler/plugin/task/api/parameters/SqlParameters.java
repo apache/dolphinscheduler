@@ -104,16 +104,18 @@ public class SqlParameters extends AbstractParameters {
         if (datasource == 0 || StringUtils.isEmpty(type)) {
             return false;
         }
-        if (StringUtils.isNotEmpty(sql)) {
-            return true;
-        }
-        return StringUtils.isNotEmpty(sqlResource);
+        return StringUtils.isNotEmpty(usesSqlFile() ? sqlResource : sql);
+    }
+
+    public boolean usesSqlFile() {
+        // Tasks saved before sqlSource was introduced prefer inline SQL.
+        return sqlSource == SqlSourceType.FILE || (sqlSource == null && StringUtils.isEmpty(sql));
     }
 
     @Override
     public List<ResourceInfo> getResourceFilesList() {
         List<ResourceInfo> resourceFiles = new ArrayList<>();
-        if (StringUtils.isEmpty(sql) && StringUtils.isNotEmpty(sqlResource)) {
+        if (usesSqlFile() && StringUtils.isNotEmpty(sqlResource)) {
             ResourceInfo resourceInfo = new ResourceInfo();
             resourceInfo.setResourceName(sqlResource);
             resourceFiles.add(resourceInfo);

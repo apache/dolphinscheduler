@@ -64,6 +64,7 @@
 ## 3.5.0
 
 * 资源文件权限改由项目租户授权决定。升级前检查共享租户下的脚本和项目成员的 DEVELOP 权限，并为工作流引用的所有文件所属租户授权。文件无需搬迁。同一任务中的不同文件不能有相同的相对路径。 文件选择接口 /resources/list 和 /resources/query-by-type 必须传 projectCode，结果按租户分组。/resources/roots 按租户返回当前用户的文件权限 permissions。仅有 DEVELOP 权限时可新建和上传文件，浏览文件需要 VIEW 权限。多租户上传需传完整 currentDir，/resources/base-dir 返回存储根目录。Python Gateway 的 getResourcesFileInfo 需在 fullName 前传 userName。 ([#18926](https://github.com/apache/dolphinscheduler/issues/18926))
+* 升级前请检查同时包含 `sql` 和 `sqlResource` 的 SQL 任务。指定 `sqlSource=FILE` 时，即使保留了旧脚本，任务也会执行所选文件。指定 `SCRIPT` 时必须填写脚本。未指定 `sqlSource` 的旧任务仍优先执行脚本，脚本为空时才读取文件。
 
 * 项目、工作流定义等列表的 `searchVal` 参数现在按字面量匹配 `%`、`_` 和 `\`。例如，搜索 `a_b` 不再匹配 `axb`。请直接传入搜索内容，无需进行 SQL 转义。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * `dolphinscheduler-task-api` 已移除 `ParameterUtils.handleEscapes(String)`。调用过该方法的插件需移除相关调用并重新编译。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))

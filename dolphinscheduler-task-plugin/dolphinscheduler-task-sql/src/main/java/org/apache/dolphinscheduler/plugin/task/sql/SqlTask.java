@@ -560,10 +560,7 @@ public class SqlTask extends AbstractTask {
     }
 
     private void ensureSqlContent() {
-        if (StringUtils.isNotEmpty(sqlParameters.getSql())) {
-            return;
-        }
-        if (StringUtils.isEmpty(sqlParameters.getSqlResource())) {
+        if (!sqlParameters.usesSqlFile()) {
             return;
         }
         String resourcePathInStorage = sqlParameters.getSqlResource();
