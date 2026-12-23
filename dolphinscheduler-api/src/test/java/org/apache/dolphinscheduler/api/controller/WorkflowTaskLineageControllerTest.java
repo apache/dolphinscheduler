@@ -72,7 +72,7 @@ public class WorkflowTaskLineageControllerTest {
     @Test
     public void testQueryWorkFlowLineageByName() {
         long projectCode = 1L;
-        String searchVal = "test";
+        String searchVal = "test%_|";
         Mockito.when(workFlowLineageService.queryWorkFlowLineageByName(user, projectCode, searchVal))
                 .thenReturn(Collections.emptyList());
         assertDoesNotThrow(() -> workflowLineageController.queryWorkFlowLineageByName(user, projectCode, searchVal));

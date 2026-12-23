@@ -24,7 +24,6 @@ import org.apache.dolphinscheduler.api.service.SessionService;
 import org.apache.dolphinscheduler.api.service.UsersService;
 import org.apache.dolphinscheduler.api.utils.CheckUtils;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.UserSimpleInfoVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.constants.SystemConstants;
@@ -105,7 +104,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      * @param email        email
      * @param tenantId     tenant id
      * @param phone        phone
-     * @param queue        queue
      * @return create result code
      * @throws Exception exception
      */
@@ -117,7 +115,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                            String email,
                            int tenantId,
                            String phone,
-                           String queue,
                            int state) throws Exception {
         if (!isAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
@@ -134,7 +131,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.TENANT_NOT_EXIST);
         }
 
-        User user = createUser(userName, userPassword, email, tenantId, phone, queue, state);
+        User user = createUser(userName, userPassword, email, tenantId, phone, state);
         log.info("User is created and id is {}.", user.getId());
         return user;
     }
@@ -146,7 +143,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                            String email,
                            int tenantId,
                            String phone,
-                           String queue,
                            int state) {
         User user = new User();
         Date now = new Date();
@@ -161,10 +157,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         user.setUserType(UserType.GENERAL_USER);
         user.setCreateTime(now);
         user.setUpdateTime(now);
-        if (StringUtils.isEmpty(queue)) {
-            queue = "";
-        }
-        user.setQueue(queue);
 
         // save user
         userDao.insert(user);
@@ -187,7 +179,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         user.setCreateTime(now);
         user.setUpdateTime(now);
         user.setTenantId(-1);
-        user.setQueue("");
         user.setState(Flag.YES.getCode());
 
         // save user
@@ -281,14 +272,11 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      * @return user list page
      */
     @Override
-    public Result<Object> queryUserList(User loginUser, String searchVal, Integer pageNo, Integer pageSize) {
-        Result<Object> result = new Result<>();
-
+    public PageInfo<User> queryUserList(User loginUser, String searchVal, Integer pageNo, Integer pageSize) {
         if (!isAdmin(loginUser)) {
             log.warn("User does not have permission for this feature, userId:{}, userName:{}.", loginUser.getId(),
                     loginUser.getUserName());
-            putMsg(result, Status.USER_NO_OPERATION_PERM);
-            return result;
+            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
         Page<User> page = new Page<>(pageNo, pageSize);
@@ -298,10 +286,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         PageInfo<User> pageInfo = new PageInfo<>(pageNo, pageSize);
         pageInfo.setTotal((int) scheduleList.getTotal());
         pageInfo.setTotalList(scheduleList.getRecords());
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-
-        return result;
+        return pageInfo;
     }
 
     @Override
@@ -329,7 +314,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                            String email,
                            Integer tenantId,
                            String phone,
-                           String queue,
                            int state,
                            String timeZone) {
 
@@ -341,14 +325,8 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.USER_NOT_EXIST, userId);
         }
 
-        // non-admin should not modify tenantId and queue
-        if (!isAdmin(loginUser)) {
-            if (tenantId != null && user.getTenantId() != tenantId) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
-            if (StringUtils.isNotEmpty(queue) && !StringUtils.equals(queue, user.getQueue())) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
+        if (!isAdmin(loginUser) && tenantId != null && user.getTenantId() != tenantId) {
+            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
         if (StringUtils.isNotEmpty(userName) && !StringUtils.equals(userName, user.getUserName())) {
@@ -396,7 +374,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         }
 
         user.setPhone(phone);
-        user.setQueue(queue);
         user.setState(state);
         user.setUpdateTime(new Date());
         user.setTenantId(tenantId);
@@ -680,23 +657,19 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
     }
 
     /**
-     * verify user name exists
+     * Verify that the user name is available.
      *
      * @param userName user name
-     * @return true if user name not exists, otherwise return false
+     * @throws ServiceException if the user name is empty or already exists
      */
     @Override
-    public Result<Object> verifyUserName(String userName) {
-
-        Result<Object> result = new Result<>();
-        User user = userDao.queryByUserNameAccurately(userName);
-        if (user != null) {
-            putMsg(result, Status.USER_NAME_EXIST);
-        } else {
-            putMsg(result, Status.SUCCESS);
+    public void verifyUserName(String userName) {
+        if (StringUtils.isEmpty(userName)) {
+            throw new ServiceException(Status.USER_NAME_NULL);
         }
-
-        return result;
+        if (userDao.queryByUserNameAccurately(userName) != null) {
+            throw new ServiceException(Status.USER_NAME_EXIST);
+        }
     }
 
     /**
@@ -731,7 +704,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
     }
 
     /**
-     * registry user, default state is 0, default tenant_id is 1, no phone, no queue
+     * registry user, default state is 0, default tenant_id is 1, no phone
      *
      * @param userName       user name
      * @param userPassword   user password
@@ -752,7 +725,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
         if (!userPassword.equals(repeatPassword)) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "two passwords are not same");
         }
-        return createUser(userName, userPassword, email, -1, "", "", Flag.NO.ordinal());
+        return createUser(userName, userPassword, email, -1, "", Flag.NO.ordinal());
     }
 
     /**
@@ -841,7 +814,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      * @param email        user email
      * @param phone        user phone
      * @param tenantCode   tenant code
-     * @param queue        queue
      * @param state        state
      * @return create result code
      */
@@ -852,16 +824,15 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                                       String email,
                                       String phone,
                                       String tenantCode,
-                                      String queue,
                                       int state) {
         User user = userDao.queryByUserNameAccurately(userName);
         if (Objects.isNull(user)) {
             Tenant tenant = tenantDao.queryByCode(tenantCode).orElse(null);
-            user = createUser(userName, userPassword, email, tenant.getId(), phone, queue, state);
+            user = createUser(userName, userPassword, email, tenant.getId(), phone, state);
             return user;
         }
 
-        updateUser(user, user.getId(), userName, userPassword, email, user.getTenantId(), phone, queue, state, null);
+        updateUser(user, user.getId(), userName, userPassword, email, user.getTenantId(), phone, state, null);
         user = userDao.queryDetailsById(user.getId());
         return user;
     }

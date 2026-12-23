@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.server.master.utils;
 
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
@@ -26,19 +27,13 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import javax.script.ScriptException;
-
 import lombok.extern.slf4j.Slf4j;
 
 import com.google.common.collect.Maps;
 
-import delight.nashornsandbox.NashornSandbox;
-import delight.nashornsandbox.NashornSandboxes;
-
 @Slf4j
 public class SwitchTaskUtils {
 
-    private static final NashornSandbox sandbox;
     private static final String rgex = "['\"]*\\$\\{(.*?)\\}['\"]*";
     public static final String NASHORN_POLYFILL_ARRAY_PROTOTYPE_INCLUDES =
             "if (!Array.prototype.includes) {" +
@@ -65,23 +60,9 @@ public class SwitchTaskUtils {
                     "   });" +
                     "}";
 
-    static {
-        sandbox = NashornSandboxes.create();
-        try {
-            sandbox.eval(NASHORN_POLYFILL_ARRAY_PROTOTYPE_INCLUDES);
-        } catch (ScriptException e) {
-            log.error("failed to load Nashorn polyfill", e);
-        }
-    }
-
-    public static boolean evaluate(String expression) throws ScriptException {
-        Object result = sandbox.eval(expression);
-        return Boolean.TRUE.equals(result);
-    }
-
     public static String generateContentWithTaskParams(String condition, Map<String, Property> globalParams,
                                                        Map<String, Property> varParams) {
-        String content = condition.replaceAll("'", "\"");
+        String content = condition;
         if (MapUtils.isEmpty(globalParams) && MapUtils.isEmpty(varParams)) {
             return content;
         }
@@ -104,7 +85,7 @@ public class SwitchTaskUtils {
             if (ParameterUtils.isNumber(property) || ParameterUtils.isBoolean(property)) {
                 value = "" + ParameterUtils.getParameterValue(property);
             } else {
-                value = "\"" + ParameterUtils.getParameterValue(property) + "\"";
+                value = JSONUtils.toJsonString(String.valueOf(ParameterUtils.getParameterValue(property)));
             }
             log.info("paramName:{}，paramValue:{}", paramName, value);
             content = content.replace("${" + paramName + "}", value);

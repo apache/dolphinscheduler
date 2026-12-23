@@ -164,7 +164,6 @@ security:
       user: # Settings for auto-provisioning OIDC users
         auto-create: false # Create a DS user if not found? Default: false
         default-tenant-code: "default" # Tenant code for auto-created users
-        default-queue: "default" # Queue for auto-created users (if needed by permissions)
         admin-group-mapping: # Groups that map to an administrator role
           - dolphinscheduler-admins
 
@@ -191,6 +190,10 @@ master:
   logic-task-config:
 #   The number of threads used to execute logic task.
     task-executor-thread-count: 10
+    switch-sandbox:
+      # CPU time and approximate memory allocation per Switch expression.
+      max-cpu-time: 1s
+      max-memory: 32MB
   # master heartbeat interval
   max-heartbeat-interval: 10s
   kill-application-when-task-failover: true

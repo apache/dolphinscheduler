@@ -17,17 +17,9 @@
 
 package org.apache.dolphinscheduler.dao.repository;
 
-import org.apache.dolphinscheduler.dao.entity.Queue;
+import org.apache.dolphinscheduler.dao.entity.ProjectPreference;
 
-import java.util.List;
+public interface ProjectPreferenceDao extends IDao<ProjectPreference> {
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
-
-public interface QueueDao extends IDao<Queue> {
-
-    IPage<Queue> queryQueuePaging(IPage<Queue> page, List<Integer> ids, String searchVal);
-
-    boolean existQueue(String queue, String queueName);
-
-    Queue queryQueueName(String queue, String queueName);
+    ProjectPreference queryByProjectCode(long projectCode);
 }

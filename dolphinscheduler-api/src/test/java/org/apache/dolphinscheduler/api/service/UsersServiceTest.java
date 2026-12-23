@@ -22,6 +22,7 @@ import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServi
 import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.USER_MANAGER;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -30,7 +31,6 @@ import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService
 import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.UsersServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.UserSimpleInfoVO;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -61,6 +61,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -118,8 +119,6 @@ public class UsersServiceTest {
     @Mock
     private SessionService sessionService;
 
-    private String queueName = "UsersServiceTestQueue";
-
     private static final Logger serviceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
 
     @Test
@@ -148,7 +147,7 @@ public class UsersServiceTest {
         final String phoneInitial = phone;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameInvalid, passwordInitial, emailInitial, tenantId,
-                        phoneInitial, queueName, state));
+                        phoneInitial, state));
 
         // password error
         userName = "userTest0001";
@@ -157,7 +156,7 @@ public class UsersServiceTest {
         final String passwordInvalid = userPassword;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordInvalid, emailInitial, tenantId,
-                        phoneInitial, queueName, state));
+                        phoneInitial, state));
 
         // email error
         userPassword = "userTest0001";
@@ -166,7 +165,7 @@ public class UsersServiceTest {
         final String emailInvalid = email;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailInvalid, tenantId, phoneInitial,
-                        queueName, state));
+                        state));
 
         // phone error
         email = "122222@qq.com";
@@ -175,19 +174,19 @@ public class UsersServiceTest {
         final String phoneInvalid = phone;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneInvalid,
-                        queueName, state));
+                        state));
 
         // tenantId not exists
         phone = "13456432345";
         final String phoneOk = phone;
         assertThrowsServiceException(Status.TENANT_NOT_EXIST,
-                () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneOk, queueName,
+                () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneOk,
                         state));
 
         // success
         Mockito.when(tenantDao.queryDetailById(1)).thenReturn(getTenant());
         User created =
-                usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, 1, phoneOk, queueName, state);
+                usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, 1, phoneOk, state);
         Assertions.assertNotNull(created);
     }
 
@@ -263,21 +262,29 @@ public class UsersServiceTest {
 
     @Test
     public void testQueryUserListPage() {
-        User user = new User();
-        IPage<User> page = new Page<>(1, 10);
-        page.setRecords(getUserList());
-        when(userDao.queryUserPaging(any(Page.class), eq("userTest"))).thenReturn(page);
+        List<User> records = getUserList();
+        IPage<User> page = new Page<>(2, 10, 11);
+        page.setRecords(records);
+        when(userDao.queryUserPaging(any(Page.class), eq("userTest"))).thenAnswer(invocation -> {
+            Page<User> requestedPage = invocation.getArgument(0);
+            Assertions.assertEquals(2L, requestedPage.getCurrent());
+            Assertions.assertEquals(10L, requestedPage.getSize());
+            return page;
+        });
 
-        // no operate
-        Result result = usersService.queryUserList(user, "userTest", 1, 10);
-        Assertions.assertEquals(Status.USER_NO_OPERATION_PERM.getCode(), (int) result.getCode());
+        PageInfo<User> pageInfo = usersService.queryUserList(getUser(), "userTest", 2, 10);
+        Assertions.assertEquals(records, pageInfo.getTotalList());
+        Assertions.assertEquals(11, pageInfo.getTotal());
+        Assertions.assertEquals(2, pageInfo.getCurrentPage());
+        Assertions.assertEquals(10, pageInfo.getPageSize());
+        Assertions.assertEquals(2, pageInfo.getTotalPage());
+    }
 
-        // success
-        user.setUserType(UserType.ADMIN_USER);
-        result = usersService.queryUserList(user, "userTest", 1, 10);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
-        PageInfo<User> pageInfo = (PageInfo<User>) result.getData();
-        Assertions.assertFalse(pageInfo.getTotalList().isEmpty());
+    @Test
+    public void testQueryUserListPageWithoutPermission() {
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> usersService.queryUserList(getGeneralUser(), "userTest", 1, 10));
+        verifyNoInteractions(userDao);
     }
 
     @Test
@@ -294,7 +301,6 @@ public class UsersServiceTest {
                         "3443@qq.com",
                         1,
                         "13457864543",
-                        "queue",
                         1,
                         "Asia/Shanghai"));
 
@@ -308,11 +314,10 @@ public class UsersServiceTest {
                 "32222s@qq.com",
                 1,
                 "13457864543",
-                "queue",
                 1,
                 "Asia/Shanghai"));
 
-        // non-admin should not modify tenantId and queue
+        // non-admin should not modify tenantId
         when(userDao.queryById(2)).thenReturn(getNonAdminUser());
         User user = userDao.queryById(2);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, () -> usersService.updateUser(user,
@@ -320,9 +325,8 @@ public class UsersServiceTest {
                 userName,
                 userPassword,
                 "abc@qq.com",
-                null,
+                1,
                 "13457864543",
-                "offline",
                 1,
                 "Asia/Shanghai"));
     }
@@ -558,13 +562,22 @@ public class UsersServiceTest {
 
     @Test
     public void testVerifyUserName() {
-        // not exist user
-        Result result = usersService.verifyUserName("admin89899");
-        Assertions.assertEquals(Status.SUCCESS.getMsg(), result.getMsg());
-        // exist user
+        when(userDao.queryByUserNameAccurately("available")).thenReturn(null);
+        assertDoesNotThrow(() -> usersService.verifyUserName("available"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    public void testVerifyEmptyUserName(String userName) {
+        assertThrowsServiceException(Status.USER_NAME_NULL, () -> usersService.verifyUserName(userName));
+        verifyNoInteractions(userDao);
+    }
+
+    @Test
+    public void testVerifyExistingUserName() {
         when(userDao.queryByUserNameAccurately("userTest0001")).thenReturn(getUser());
-        result = usersService.verifyUserName("userTest0001");
-        Assertions.assertEquals(Status.USER_NAME_EXIST.getMsg(), result.getMsg());
+        assertThrowsServiceException(Status.USER_NAME_EXIST,
+                () -> usersService.verifyUserName("userTest0001"));
     }
 
     @Test
@@ -687,19 +700,17 @@ public class UsersServiceTest {
         int stat = 1;
 
         // User exists
-        when(userDao.existUser(userName)).thenReturn(true);
         when(userDao.queryById(getUser().getId())).thenReturn(getUser());
         when(userDao.queryDetailsById(getUser().getId())).thenReturn(getUser());
         when(userDao.queryByUserNameAccurately(userName)).thenReturn(getUser());
         when(userDao.updateById(any())).thenReturn(true);
-        when(tenantDao.queryByCode(tenantCode)).thenReturn(Optional.of(getTenant()));
-        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queueName, stat);
+        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, stat);
         Assertions.assertEquals(getUser(), user);
 
         // User not exists
-        Mockito.when(userDao.existUser(userName)).thenReturn(false);
+        when(userDao.queryByUserNameAccurately(userName)).thenReturn(null);
         Mockito.when(tenantDao.queryByCode(tenantCode)).thenReturn(Optional.of(getTenant()));
-        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queueName, stat);
+        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, stat);
         Assertions.assertNotNull(user);
     }
 
@@ -769,7 +780,6 @@ public class UsersServiceTest {
         user.setUserName("userTest0001");
         user.setUserPassword("userTest0001");
         user.setTenantId(2);
-        user.setQueue("queue");
         return user;
     }
 

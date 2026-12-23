@@ -36,7 +36,6 @@ import org.apache.dolphinscheduler.api.vo.AlertPluginInstanceVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.AlertPluginInstance;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.util.List;
 
@@ -208,8 +207,8 @@ public class AlertPluginInstanceController extends BaseController {
     })
     @GetMapping(value = "/verify-name")
     @ResponseStatus(HttpStatus.OK)
-    public Result verifyGroupName(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                  @RequestParam(value = "alertInstanceName") String alertInstanceName) {
+    public Result<Void> verifyGroupName(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                        @RequestParam(value = "alertInstanceName") String alertInstanceName) {
 
         boolean exist = alertPluginInstanceService.checkExistPluginInstanceName(loginUser, alertInstanceName);
         if (exist) {
@@ -243,7 +242,6 @@ public class AlertPluginInstanceController extends BaseController {
                                                               @RequestParam("pageNo") Integer pageNo,
                                                               @RequestParam("pageSize") Integer pageSize) {
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
         PageInfo<AlertPluginInstanceVO> alertPluginInstanceVOPageInfo =
                 alertPluginInstanceService.listPaging(loginUser, searchVal, pageNo, pageSize);
         return Result.success(alertPluginInstanceVOPageInfo);

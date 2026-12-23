@@ -15,29 +15,27 @@
  * limitations under the License.
  */
 
-package org.apache.dolphinscheduler.api.audit.operator.impl;
+package org.apache.dolphinscheduler.server.master.engine.executor.plugin.switchtask;
 
-import org.apache.dolphinscheduler.api.audit.operator.BaseAuditOperator;
-import org.apache.dolphinscheduler.dao.entity.Queue;
-import org.apache.dolphinscheduler.dao.repository.QueueDao;
+import java.time.Duration;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
+import lombok.Data;
 
-@Service
-public class YarnQueueAuditOperatorImpl extends BaseAuditOperator {
+import org.springframework.util.unit.DataSize;
+import org.springframework.validation.Errors;
 
-    @Autowired
-    private QueueDao queueDao;
+@Data
+public class SwitchSandboxConfig {
 
-    @Override
-    public String getObjectNameFromIdentity(Object identity) {
-        Long objId = toLong(identity);
-        if (objId == -1) {
-            return "";
+    private Duration maxCpuTime = Duration.ofSeconds(1);
+    private DataSize maxMemory = DataSize.ofMegabytes(32);
+
+    public void validate(Errors errors) {
+        if (maxCpuTime.toMillis() <= 0) {
+            errors.rejectValue("logicTaskConfig.switchSandbox.maxCpuTime", null, "must be at least 1ms");
         }
-
-        Queue obj = queueDao.queryById(objId);
-        return obj == null ? "" : obj.getQueueName();
+        if (maxMemory.toBytes() <= 0) {
+            errors.rejectValue("logicTaskConfig.switchSandbox.maxMemory", null, "must be positive");
+        }
     }
 }

@@ -17,38 +17,29 @@
 
 package org.apache.dolphinscheduler.dao.repository.impl;
 
-import org.apache.dolphinscheduler.dao.entity.Queue;
-import org.apache.dolphinscheduler.dao.mapper.QueueMapper;
+import org.apache.dolphinscheduler.dao.entity.ProjectPreference;
+import org.apache.dolphinscheduler.dao.mapper.ProjectPreferenceMapper;
 import org.apache.dolphinscheduler.dao.repository.BaseDao;
-import org.apache.dolphinscheduler.dao.repository.QueueDao;
-
-import java.util.List;
+import org.apache.dolphinscheduler.dao.repository.ProjectPreferenceDao;
 
 import lombok.NonNull;
 
 import org.springframework.stereotype.Repository;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 @Repository
-public class QueueDaoImpl extends BaseDao<Queue, QueueMapper> implements QueueDao {
+public class ProjectPreferenceDaoImpl extends BaseDao<ProjectPreference, ProjectPreferenceMapper>
+        implements
+            ProjectPreferenceDao {
 
-    public QueueDaoImpl(@NonNull QueueMapper queueMapper) {
-        super(queueMapper);
+    public ProjectPreferenceDaoImpl(@NonNull ProjectPreferenceMapper mapper) {
+        super(mapper);
     }
 
     @Override
-    public IPage<Queue> queryQueuePaging(IPage<Queue> page, List<Integer> ids, String searchVal) {
-        return mybatisMapper.queryQueuePaging(page, ids, searchVal);
-    }
-
-    @Override
-    public boolean existQueue(String queue, String queueName) {
-        return Boolean.TRUE.equals(mybatisMapper.existQueue(queue, queueName));
-    }
-
-    @Override
-    public Queue queryQueueName(String queue, String queueName) {
-        return mybatisMapper.queryQueueName(queue, queueName);
+    public ProjectPreference queryByProjectCode(long projectCode) {
+        return mybatisMapper.selectOne(Wrappers.<ProjectPreference>lambdaQuery()
+                .eq(ProjectPreference::getProjectCode, projectCode));
     }
 }

@@ -30,14 +30,12 @@ public interface TenantService {
      *
      * @param loginUser  login user
      * @param tenantCode tenant code
-     * @param queueId    queue id
      * @param desc       description
      * @return create result code
      * @throws Exception exception
      */
     Tenant createTenant(User loginUser,
                         String tenantCode,
-                        int queueId,
                         String desc) throws Exception;
 
     /**
@@ -57,14 +55,12 @@ public interface TenantService {
      * @param loginUser  login user
      * @param id         tennat id
      * @param tenantCode tennat code
-     * @param queueId    queue id
      * @param desc       description
      * @return update result code
      * @throws Exception exception
      */
     void updateTenant(User loginUser,
                       int id, String tenantCode,
-                      int queueId,
                       String desc) throws Exception;
 
     /**
@@ -110,9 +106,7 @@ public interface TenantService {
      *
      * @param tenantCode tenant code
      * @param desc The description of tenant object
-     * @param queue The value of queue which current tenant belong
-     * @param queueName The name of queue which current tenant belong
      * @return Tenant object
      */
-    Tenant createTenantIfNotExists(String tenantCode, String desc, String queue, String queueName);
+    Tenant createTenantIfNotExists(String tenantCode, String desc);
 }

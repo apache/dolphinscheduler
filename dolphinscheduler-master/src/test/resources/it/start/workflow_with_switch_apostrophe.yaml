@@ -15,7 +15,6 @@
 # limitations under the License.
 #
 
-# A(failed) -> B(success) -> D(success)
 project:
   name: MasterIntegrationTest
   code: 1
@@ -26,11 +25,12 @@ project:
   updateTime: 2021-08-12 00:00:00
 
 workflows:
-  - name: workflow_with_one_condition_task_with_one_fake_predecessor_failed
+  - name: workflow_with_switch_apostrophe
     code: 1
     version: 1
     projectCode: 1
-    description: This is a fake workflow with one condition task which has one predecessor failed
+    globalParams: >-
+      [{"prop":"publisher","value":"O'Reilly","direct":"IN","type":"VARCHAR"}]
     releaseState: ONLINE
     createTime: 2024-08-12 00:00:00
     updateTime: 2021-08-12 00:00:00
@@ -38,30 +38,20 @@ workflows:
     executionType: PARALLEL
 
 tasks:
-  - name: A
+  - name: switch_task
     code: 1
     version: 1
     projectCode: 1
     userId: 1
-    taskType: LogicFakeTask
-    taskParams: '{"localParams":null,"varPool":[],"shellScript":"error"}'
+    taskType: SWITCH
+    taskParams: >-
+      {"localParams":[],"rawScript":"","resourceList":[],"switchResult":{"dependTaskList":[{"condition":"${publisher} == \"O'Reilly\"","nextNode":2}],"nextNode":3}}
     workerGroup: default
     createTime: 2024-08-12 00:00:00
     updateTime: 2021-08-12 00:00:00
     taskExecuteType: BATCH
-  - name: B
+  - name: success_branch
     code: 2
-    version: 1
-    projectCode: 1
-    userId: 1
-    taskType: CONDITIONS
-    taskParams: '{"localParams":[],"resourceList":[],"dependence":{"relation":"AND","dependTaskList":[{"relation":"AND","dependItemList":[{"depTaskCode":1,"status":"SUCCESS"}]}]},"conditionResult":{"successNode":[3],"failedNode":[4]}},'
-    workerGroup: default
-    createTime: 2024-08-12 00:00:00
-    updateTime: 2021-08-12 00:00:00
-    taskExecuteType: BATCH
-  - name: C
-    code: 3
     version: 1
     projectCode: 1
     userId: 1
@@ -71,13 +61,13 @@ tasks:
     createTime: 2024-08-12 00:00:00
     updateTime: 2021-08-12 00:00:00
     taskExecuteType: BATCH
-  - name: D
-    code: 4
+  - name: default_branch
+    code: 3
     version: 1
     projectCode: 1
     userId: 1
     taskType: LogicFakeTask
-    taskParams: '{"localParams":null,"varPool":[],"shellScript":"echo failed"}'
+    taskParams: '{"localParams":null,"varPool":[],"shellScript":"echo success"}'
     workerGroup: default
     createTime: 2024-08-12 00:00:00
     updateTime: 2021-08-12 00:00:00
@@ -105,18 +95,9 @@ taskRelations:
   - projectCode: 1
     workflowDefinitionCode: 1
     workflowDefinitionVersion: 1
-    preTaskCode: 2
+    preTaskCode: 1
     preTaskVersion: 1
     postTaskCode: 3
-    postTaskVersion: 1
-    createTime: 2024-08-12 00:00:00
-    updateTime: 2024-08-12 00:00:00
-  - projectCode: 1
-    workflowDefinitionCode: 1
-    workflowDefinitionVersion: 1
-    preTaskCode: 2
-    preTaskVersion: 1
-    postTaskCode: 4
     postTaskVersion: 1
     createTime: 2024-08-12 00:00:00
     updateTime: 2024-08-12 00:00:00

@@ -25,7 +25,6 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.MonitorService;
 import org.apache.dolphinscheduler.api.service.WorkerGroupService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
@@ -230,7 +229,8 @@ public class WorkerGroupServiceImpl extends BaseServiceImpl implements WorkerGro
      * @return worker group list page
      */
     @Override
-    public Result queryAllGroupPaging(User loginUser, Integer pageNo, Integer pageSize, String searchVal) {
+    public PageInfo<WorkerGroupPageDetail> queryAllGroupPaging(User loginUser, Integer pageNo, Integer pageSize,
+                                                               String searchVal) {
         if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
@@ -239,7 +239,6 @@ public class WorkerGroupServiceImpl extends BaseServiceImpl implements WorkerGro
         // list to index
         int toIndex = (pageNo - 1) * pageSize + pageSize;
 
-        Result result = new Result();
         List<WorkerGroupPageDetail> workerGroupPageDetails = getUiWorkerGroupPageDetails();
         List<WorkerGroupPageDetail> resultDataList = new ArrayList<>();
         int total = 0;
@@ -271,9 +270,7 @@ public class WorkerGroupServiceImpl extends BaseServiceImpl implements WorkerGro
         pageInfo.setTotal(total);
         pageInfo.setTotalList(configWorkerGroupPageDetails);
 
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     /**

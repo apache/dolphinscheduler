@@ -17,7 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service;
 
-import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.vo.UserSimpleInfoVO;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -32,10 +32,10 @@ public interface UsersService {
      * create user, only system admin have permission
      */
     User createUser(User loginUser, String userName, String userPassword, String email,
-                    int tenantId, String phone, String queue, int state) throws Exception;
+                    int tenantId, String phone, int state) throws Exception;
 
     User createUser(String userName, String userPassword, String email,
-                    int tenantId, String phone, String queue, int state);
+                    int tenantId, String phone, int state);
 
     /***
      * create User for ldap login
@@ -77,7 +77,7 @@ public interface UsersService {
     /**
      * query user list
      */
-    Result queryUserList(User loginUser, String searchVal, Integer pageNo, Integer pageSize);
+    PageInfo<User> queryUserList(User loginUser, String searchVal, Integer pageNo, Integer pageSize);
 
     /**
      * Update an existing user entity.
@@ -91,7 +91,6 @@ public interface UsersService {
                     String email,
                     Integer tenantId,
                     String phone,
-                    String queue,
                     int state,
                     String timeZone) throws IOException;
 
@@ -141,12 +140,12 @@ public interface UsersService {
     List<UserSimpleInfoVO> queryUserList(User loginUser);
 
     /**
-     * verify user name exists
+     * Verify that the user name is available.
      */
-    Result<Object> verifyUserName(String userName);
+    void verifyUserName(String userName);
 
     /**
-     * registry user, default state is 0, default tenant_id is 1, no phone, no queue
+     * registry user, default state is 0, default tenant_id is 1, no phone
      */
     User registerUser(String userName, String userPassword, String repeatPassword, String email);
 
@@ -168,6 +167,5 @@ public interface UsersService {
      * ONLY for python gateway server, and should not use this in web ui function
      */
     User createUserIfNotExists(String userName, String userPassword, String email, String phone, String tenantCode,
-                               String queue,
                                int state) throws IOException;
 }

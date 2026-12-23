@@ -17,7 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service;
 
-import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkerGroup;
 import org.apache.dolphinscheduler.dao.entity.WorkerGroupPageDetail;
@@ -49,7 +49,8 @@ public interface WorkerGroupService {
      * @param pageSize page size
      * @return worker group list page
      */
-    Result queryAllGroupPaging(User loginUser, Integer pageNo, Integer pageSize, String searchVal);
+    PageInfo<WorkerGroupPageDetail> queryAllGroupPaging(User loginUser, Integer pageNo, Integer pageSize,
+                                                        String searchVal);
 
     /**
      * Query all worker group
