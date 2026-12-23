@@ -27,7 +27,6 @@ import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Environment;
 import org.apache.dolphinscheduler.dao.entity.K8sNamespace;
 import org.apache.dolphinscheduler.dao.entity.Project;
-import org.apache.dolphinscheduler.dao.entity.Queue;
 import org.apache.dolphinscheduler.dao.entity.TaskGroup;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -40,7 +39,6 @@ import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.K8sNamespaceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
-import org.apache.dolphinscheduler.dao.repository.QueueDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 import org.apache.dolphinscheduler.dao.repository.WorkerGroupDao;
@@ -71,7 +69,7 @@ public class ResourcePermissionCheckServiceImpl
 
     private static final Set<AuthorizationType> SHARED_RESOURCE_TYPES = EnumSet.of(
             AuthorizationType.DATASOURCE, AuthorizationType.WORKER_GROUP, AuthorizationType.TENANT,
-            AuthorizationType.QUEUE, AuthorizationType.ENVIRONMENT, AuthorizationType.ALERT_GROUP,
+            AuthorizationType.ENVIRONMENT, AuthorizationType.ALERT_GROUP,
             AuthorizationType.K8S_NAMESPACE, AuthorizationType.TASK_GROUP);
 
     @Autowired
@@ -130,35 +128,6 @@ public class ResourcePermissionCheckServiceImpl
         }
         return (Set<Object>) RESOURCE_LIST_MAP.get(authorizationType).listAuthorizedResourceIds(
                 user.getUserType().equals(UserType.ADMIN_USER) ? 0 : userId, logger);
-    }
-
-    @Component
-    public static class QueueResourcePermissionCheck implements ResourceAcquisitionAndPermissionCheck<Integer> {
-
-        private final QueueDao queueDao;
-
-        public QueueResourcePermissionCheck(QueueDao queueDao) {
-            this.queueDao = queueDao;
-        }
-
-        @Override
-        public List<AuthorizationType> authorizationTypes() {
-            return Collections.singletonList(AuthorizationType.QUEUE);
-        }
-
-        @Override
-        public boolean permissionCheck(int userId, String permissionKey, Logger logger) {
-            return false;
-        }
-
-        @Override
-        public Set<Integer> listAuthorizedResourceIds(int userId, Logger logger) {
-            if (userId != 0) {
-                return Collections.emptySet();
-            }
-            List<Queue> queues = queueDao.queryAll();
-            return queues.stream().map(Queue::getId).collect(toSet());
-        }
     }
 
     @Component
