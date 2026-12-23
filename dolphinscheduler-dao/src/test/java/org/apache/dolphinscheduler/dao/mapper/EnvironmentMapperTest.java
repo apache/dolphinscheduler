@@ -17,8 +17,11 @@
 
 package org.apache.dolphinscheduler.dao.mapper;
 
+import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
 import org.apache.dolphinscheduler.dao.entity.Environment;
+import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
+import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 
 import java.util.Date;
 import java.util.List;
@@ -36,6 +39,9 @@ public class EnvironmentMapperTest extends BaseDaoTest {
 
     @Autowired
     EnvironmentMapper environmentMapper;
+
+    @Autowired
+    ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     /**
      * insert
@@ -161,6 +167,29 @@ public class EnvironmentMapperTest extends BaseDaoTest {
         Environment entity = insertOne();
         int delete = environmentMapper.deleteByCode(entity.getCode());
         Assertions.assertEquals(delete, 1);
+    }
+
+    @Test
+    public void testQueryByProjectReturnsGrantedEnvironmentWithoutConfigUntilRevoked() {
+        Environment environment = insertOne();
+        String resourceKey = environment.getId().toString();
+        Assertions.assertTrue(environmentMapper.queryByProject(100L).isEmpty());
+
+        ProjectResourceAuthorization grant = new ProjectResourceAuthorization();
+        grant.setProjectCode(100L);
+        grant.setResourceType(ProjectResourceType.ENVIRONMENT);
+        grant.setResourceKey(resourceKey);
+        resourceAuthorizationDao.insert(grant);
+
+        List<Environment> granted = environmentMapper.queryByProject(100L);
+        Assertions.assertEquals(1, granted.size());
+        Assertions.assertEquals(environment.getCode(), granted.get(0).getCode());
+        Assertions.assertEquals(environment.getName(), granted.get(0).getName());
+        Assertions.assertNull(granted.get(0).getConfig());
+        Assertions.assertTrue(environmentMapper.queryByProject(200L).isEmpty());
+
+        resourceAuthorizationDao.revokeAuthorization(100L, ProjectResourceType.ENVIRONMENT, resourceKey);
+        Assertions.assertTrue(environmentMapper.queryByProject(100L).isEmpty());
     }
 
     private String getDesc() {

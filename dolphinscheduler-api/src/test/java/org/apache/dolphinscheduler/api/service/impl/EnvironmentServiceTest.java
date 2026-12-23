@@ -19,9 +19,6 @@ package org.apache.dolphinscheduler.api.service.impl;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertDoesNotThrow;
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ENVIRONMENT_CREATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ENVIRONMENT_DELETE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ENVIRONMENT_UPDATE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -30,11 +27,9 @@ import static org.mockito.Mockito.when;
 import org.apache.dolphinscheduler.api.dto.EnvironmentDto;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
-import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.ServiceTestUtil;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -49,9 +44,7 @@ import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import org.assertj.core.util.Lists;
 import org.junit.jupiter.api.Assertions;
@@ -64,8 +57,6 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -74,9 +65,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 public class EnvironmentServiceTest {
-
-    private static final Logger baseServiceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
-    private static final Logger environmentServiceLogger = LoggerFactory.getLogger(EnvironmentServiceImpl.class);
 
     @InjectMocks
     private EnvironmentServiceImpl environmentService;
@@ -96,9 +84,6 @@ public class EnvironmentServiceTest {
     @Mock
     private TaskDefinitionDao taskDefinitionDao;
 
-    @Mock
-    private ResourcePermissionCheckService resourcePermissionCheckService;
-
     public static final String testUserName = "environmentServerTest";
 
     public static final String environmentName = "Env1";
@@ -108,12 +93,9 @@ public class EnvironmentServiceTest {
     @Test
     public void testCreateEnvironment() {
         User loginUser = getGeneralUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ENVIRONMENT,
-                loginUser.getId(), ENVIRONMENT_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ENVIRONMENT, null,
-                0, baseServiceLogger)).thenReturn(true);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, () -> environmentService
                 .createEnvironment(loginUser, environmentName, getConfig(), getDesc(), workerGroups));
+        Mockito.verifyNoInteractions(environmentMapper, relationMapper);
 
         User adminUser = getAdminUser();
         assertThrowsServiceException(Status.ENVIRONMENT_CONFIG_IS_NULL,
@@ -157,12 +139,9 @@ public class EnvironmentServiceTest {
     @Test
     public void testUpdateEnvironmentByCode() {
         final User loginUser = getGeneralUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ENVIRONMENT, loginUser.getId(),
-                ENVIRONMENT_UPDATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ENVIRONMENT, null, 0,
-                baseServiceLogger)).thenReturn(true);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, () -> environmentService
                 .updateEnvironmentByCode(loginUser, 1L, environmentName, getConfig(), getDesc(), workerGroups));
+        Mockito.verifyNoInteractions(environmentMapper, relationMapper);
 
         final User adminUser = getAdminUser();
         assertThrowsServiceException(Status.ENVIRONMENT_CONFIG_IS_NULL, () -> environmentService
@@ -203,15 +182,9 @@ public class EnvironmentServiceTest {
 
     @Test
     public void testQueryAllEnvironmentList() {
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.ENVIRONMENT,
-                1, environmentServiceLogger)).thenReturn(Collections.emptySet());
         List<EnvironmentDto> emptyResult = environmentService.queryAllEnvironmentList(getAdminUser());
         assertEquals(0, emptyResult.size());
 
-        Set<Integer> ids = new HashSet<>();
-        ids.add(1);
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.ENVIRONMENT,
-                1, environmentServiceLogger)).thenReturn(ids);
         when(environmentMapper.queryAllEnvironmentList()).thenReturn(Lists.newArrayList(getEnvironment()));
 
         List<EnvironmentDto> oneResult = environmentService.queryAllEnvironmentList(getAdminUser());
@@ -251,35 +224,10 @@ public class EnvironmentServiceTest {
     }
 
     @Test
-    void pagingWithoutAuthorizedIdsReturnsEmptyPageBeforeQuerying() {
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(
-                AuthorizationType.ENVIRONMENT, 1, environmentServiceLogger)).thenReturn(Collections.emptySet());
-
-        PageInfo<EnvironmentDto> result =
-                environmentService.queryEnvironmentListPaging(getGeneralUser(), 3, 10, environmentName);
-
-        assertEquals(0, result.getTotal());
-        assertEquals(3, result.getCurrentPage());
-        assertEquals(10, result.getPageSize());
-        assertEquals(Collections.emptyList(), result.getTotalList());
+    void pagingRequiresAdministrator() {
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> environmentService.queryEnvironmentListPaging(getGeneralUser(), 1, 10, environmentName));
         Mockito.verifyNoInteractions(environmentMapper, relationMapper);
-    }
-
-    @Test
-    void pagingQueriesOnlyAuthorizedEnvironmentIds() {
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(
-                AuthorizationType.ENVIRONMENT, 1, environmentServiceLogger)).thenReturn(Collections.singleton(1));
-        Page<Environment> page = new Page<>(1, 10, 1);
-        page.setRecords(Collections.singletonList(getEnvironment()));
-        when(environmentMapper.queryEnvironmentListPagingByIds(any(Page.class),
-                Mockito.eq(Collections.singletonList(1)), Mockito.eq(environmentName))).thenReturn(page);
-
-        PageInfo<EnvironmentDto> result =
-                environmentService.queryEnvironmentListPaging(getGeneralUser(), 1, 10, environmentName);
-
-        assertEquals(1, result.getTotal());
-        assertEquals(1, result.getTotalList().get(0).getId());
-        Mockito.verify(environmentMapper, Mockito.never()).queryEnvironmentListPaging(any(), any());
     }
 
     @Test
@@ -375,12 +323,9 @@ public class EnvironmentServiceTest {
     @Test
     public void testDeleteEnvironmentByCode() {
         User generalUser = getGeneralUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ENVIRONMENT,
-                generalUser.getId(), ENVIRONMENT_DELETE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ENVIRONMENT, null,
-                0, baseServiceLogger)).thenReturn(true);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
                 () -> environmentService.deleteEnvironmentByCode(generalUser, 1L));
+        Mockito.verifyNoInteractions(environmentMapper, taskDefinitionDao, resourceAuthorizationDao);
 
         User adminUser = getAdminUser();
         when(taskDefinitionDao.countByEnvironmentCode(1L)).thenReturn(1L);
