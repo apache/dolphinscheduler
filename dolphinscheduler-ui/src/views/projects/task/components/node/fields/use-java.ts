@@ -17,10 +17,12 @@
 import { useI18n } from 'vue-i18n'
 import { useCustomParams, useResources, useJavaTaskMainJar } from '.'
 import type { IJsonItem } from '../types'
+import { useResourceTree } from './use-resources'
 import { useJavaTaskNormalJar } from '@/views/projects/task/components/node/fields/use-java-task-normal-jar'
 
 export function useJava(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
+  const tree = useResourceTree()
   return [
     {
       type: 'select',
@@ -55,9 +57,9 @@ export function useJava(model: { [field: string]: any }): IJsonItem[] {
         placeholder: t('project.node.jvm_args_tips')
       }
     },
-    useJavaTaskMainJar(model),
-    ...useJavaTaskNormalJar(model),
-    useResources(),
+    useJavaTaskMainJar(model, tree),
+    ...useJavaTaskNormalJar(model, tree),
+    useResources(24, false, -1, tree),
     ...useCustomParams({
       model,
       field: 'localParams',

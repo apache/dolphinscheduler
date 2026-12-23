@@ -14,39 +14,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { queryResourceByProgramType } from '@/service/modules/resources'
-import { useResourceProject } from './use-resource-project'
-import utils from '@/utils'
-import type { IJsonItem, ProgramType, IMainJar } from '../types'
+import type { useResourceTree } from './use-resources'
+import type { IJsonItem } from '../types'
 
-export function useJavaTaskMainJar(model: { [field: string]: any }): IJsonItem {
+export function useJavaTaskMainJar(
+  model: { [field: string]: any },
+  tree: ReturnType<typeof useResourceTree>
+): IJsonItem {
   const { t } = useI18n()
-  const mainJarOptions = ref([] as IMainJar[])
-  const projectCode = useResourceProject()
-
   const mainJarSpan = computed(() => (model.runType === 'FAT_JAR' ? 24 : 0))
-  const getMainJars = async (programType: ProgramType) => {
-    const res = await queryResourceByProgramType({
-      projectCode,
-      type: 'FILE',
-      programType
-    })
-    utils.removeUselessChildren(res)
-    mainJarOptions.value = res || []
-  }
-
-  onMounted(() => {
-    getMainJars(model.programType)
-  })
-
-  watch(
-    () => model.programType,
-    (value) => {
-      getMainJars(value)
-    }
-  )
 
   return {
     type: 'tree-select',
@@ -54,6 +32,7 @@ export function useJavaTaskMainJar(model: { [field: string]: any }): IJsonItem {
     name: t('project.node.main_package'),
     span: mainJarSpan,
     props: {
+      ...tree.props,
       checkable: true,
       cascade: true,
       showPath: true,
@@ -71,6 +50,6 @@ export function useJavaTaskMainJar(model: { [field: string]: any }): IJsonItem {
         }
       }
     },
-    options: mainJarOptions
+    options: tree.options
   }
 }
