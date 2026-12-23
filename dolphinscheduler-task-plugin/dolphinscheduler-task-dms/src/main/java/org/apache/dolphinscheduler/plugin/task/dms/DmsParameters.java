@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.plugin.task.dms;
 import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters;
 
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
@@ -53,7 +54,7 @@ public class DmsParameters extends AbstractParameters {
 
     @Override
     public List<ResourceInfo> getResourceFilesList() {
-        return resourceList;
+        return Boolean.TRUE.equals(isRestartTask) ? Collections.emptyList() : resourceList;
     }
 
     @Override

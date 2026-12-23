@@ -462,6 +462,7 @@ interface ITaskParams {
   targetEndpointArn?: string
   replicationInstanceArn?: string
   tableMappings?: string
+  replicationTaskSettings?: string
   replicationTaskArn?: string
   jsonFormat?: boolean
   destinationLocationArn?: string

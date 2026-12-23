@@ -124,6 +124,19 @@ public class DataxParametersTest {
         Assertions.assertTrue(singleJson.checkParameters());
     }
 
+    @Test
+    void datasourceModeSkipsOnlyTheJobDefinition() {
+        DataxParameters parameters = new DataxParameters();
+        List<ResourceInfo> files = resources("/datax/hdfs.keytab", "/datax/job.JSON", "/datax/core-site.xml");
+        parameters.setResourceList(files);
+        parameters.setCustomConfig(0);
+        Assertions.assertEquals(resources("/datax/hdfs.keytab", "/datax/core-site.xml"),
+                parameters.getResourceFilesList());
+
+        parameters.setCustomConfig(1);
+        Assertions.assertEquals(files, parameters.getResourceFilesList());
+    }
+
     private List<ResourceInfo> resources(String... names) {
         List<ResourceInfo> list = new ArrayList<>();
         for (String name : names) {

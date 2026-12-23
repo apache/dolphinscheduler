@@ -220,6 +220,44 @@ public class TaskParameterPermissionCheckerTest {
                 () -> checker.checkPermission(100L, Collections.singletonList(task)));
     }
 
+    @Test
+    void inlineSeaTunnelIgnoresThePreviousConfigFile() {
+        checkModeSwitch("SEATUNNEL", "job.conf",
+                "\"startupScript\":\"seatunnel.sh\",\"useCustom\":false",
+                "\"startupScript\":\"seatunnel.sh\",\"useCustom\":true,\"rawScript\":\"env {}\"");
+    }
+
+    @Test
+    void datasourceDataxIgnoresThePreviousJobFile() {
+        Mockito.when(resourceAuthorizationDao.queryByProjectAndType(100L, ProjectResourceType.DATASOURCE))
+                .thenReturn(Arrays.asList(datasourceGrant(42), datasourceGrant(43)));
+        checkModeSwitch("DATAX", "job.JSON", "\"customConfig\":1",
+                "\"customConfig\":0,\"dataSource\":42,\"dataTarget\":43,\"sql\":\"select 1\",\"targetTable\":\"t\"");
+    }
+
+    @Test
+    void restartingDmsIgnoresThePreviousSettingsFile() {
+        checkModeSwitch("DMS", "settings.json",
+                "\"isRestartTask\":false,\"replicationTaskSettings\":\"file://settings.json\"",
+                "\"isRestartTask\":true,\"replicationTaskArn\":\"arn\",\"replicationTaskSettings\":\"file://settings.json\"");
+    }
+
+    private void checkModeSwitch(String type, String file, String active, String inactive) {
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType(type);
+        String files = ",\"resourceList\":[{\"resourceName\":\"/a/resources/" + file + "\"}]}";
+        task.setTaskParams("{" + active + files);
+        Tenant tenant = grantedTenant("a", file);
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.singletonList(tenant));
+        checker.checkPermission(100L, Collections.singletonList(task));
+
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.emptyList());
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        task.setTaskParams("{" + inactive + files);
+        checker.checkPermission(100L, Collections.singletonList(task));
+    }
+
     private Tenant grantedTenant(String code, String file) {
         Tenant tenant = new Tenant();
         tenant.setTenantCode(code);

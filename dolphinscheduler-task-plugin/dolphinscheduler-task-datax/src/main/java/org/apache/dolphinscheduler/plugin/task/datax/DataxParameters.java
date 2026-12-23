@@ -169,6 +169,13 @@ public class DataxParameters extends AbstractParameters {
 
     @Override
     public List<ResourceInfo> getResourceFilesList() {
+        if (customConfig == Flag.NO.ordinal()) {
+            // A previous custom job may still be attached alongside keytabs or XML files.
+            ResourceInfo job = getJobDefinitionResource();
+            if (job != null) {
+                return resourceList.stream().filter(resource -> resource != job).collect(Collectors.toList());
+            }
+        }
         return resourceList;
     }
 

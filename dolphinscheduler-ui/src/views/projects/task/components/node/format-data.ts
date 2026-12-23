@@ -39,6 +39,7 @@ export function formatParams(data: INodeData): {
 } {
   const rdbmsSourceTypes = ref(['MYSQL', 'ORACLE', 'SQLSERVER', 'HANA'])
   const taskParams: ITaskParams = {}
+  let resources = data.resourceList || []
   if (data.taskType === 'SUB_WORKFLOW') {
     taskParams.workflowDefinitionCode = data.workflowDefinitionCode
   }
@@ -233,7 +234,9 @@ export function formatParams(data: INodeData): {
   if (data.taskType === 'SEATUNNEL') {
     taskParams.startupScript = data.startupScript
     taskParams.useCustom = data.useCustom
-    if (!data.useCustom) {
+    if (data.useCustom) {
+      resources = []
+    } else {
       taskParams.rawScript = ''
     }
     if (data.startupScript?.includes('flink')) {
@@ -274,6 +277,13 @@ export function formatParams(data: INodeData): {
   if (data.taskType === 'DATAX') {
     taskParams.customConfig = data.customConfig ? 1 : 0
     if (taskParams.customConfig === 0) {
+      // Match DataxParameters.getJobDefinitionResource and keep auxiliary files.
+      const jobs = resources.filter((name) =>
+        name.toLowerCase().endsWith('.json')
+      )
+      if (jobs.length === 1) {
+        resources = resources.filter((name) => name !== jobs[0])
+      }
       taskParams.dsType = data.dsType
       taskParams.dataSource = data.dataSource
       taskParams.dtType = data.dtType
@@ -446,7 +456,12 @@ export function formatParams(data: INodeData): {
     taskParams.sourceEndpointArn = data.sourceEndpointArn
     taskParams.targetEndpointArn = data.targetEndpointArn
     taskParams.replicationInstanceArn = data.replicationInstanceArn
-    taskParams.tableMappings = data.tableMappings
+    if (data.isRestartTask) {
+      resources = []
+    } else {
+      taskParams.tableMappings = data.tableMappings
+      taskParams.replicationTaskSettings = data.replicationTaskSettings
+    }
     taskParams.replicationTaskArn = data.replicationTaskArn
   }
 
@@ -515,11 +530,7 @@ export function formatParams(data: INodeData): {
         }),
         initScript: data.initScript,
         rawScript: data.rawScript,
-        resourceList: data.resourceList?.length
-          ? data.resourceList.map((fullName: string) => ({
-              resourceName: `${fullName}`
-            }))
-          : [],
+        resourceList: resources.map((resourceName) => ({ resourceName })),
         ...taskParams
       },
       taskPriority: data.taskPriority,

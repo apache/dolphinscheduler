@@ -16,7 +16,7 @@
  */
 
 import type { IJsonItem } from '../types'
-import { watch, ref } from 'vue'
+import { computed, watch, ref } from 'vue'
 import { useCustomParams, useResources } from '.'
 
 export function useDms(model: { [field: string]: any }): IJsonItem[] {
@@ -120,7 +120,7 @@ export function useDms(model: { [field: string]: any }): IJsonItem[] {
       name: 'replicationTaskArn',
       span: replicationTaskArnSpan
     },
-    useResources(),
+    useResources(computed(() => (model.isRestartTask ? 0 : 24))),
     ...useCustomParams({
       model,
       field: 'localParams',
