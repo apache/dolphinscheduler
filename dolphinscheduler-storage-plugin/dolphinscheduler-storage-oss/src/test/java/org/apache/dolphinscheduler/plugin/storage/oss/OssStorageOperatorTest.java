@@ -58,6 +58,17 @@ class OssStorageOperatorTest {
     private static final String DIRECTORY = "dolphinscheduler/default/resources/dir1";
 
     @Test
+    void recursiveListingIncludesRelativePath() {
+        OSS client = mockOssClient();
+        String root = "dolphinscheduler/tenantA/resources";
+        when(client.listObjectsV2(any(ListObjectsV2Request.class)))
+                .thenReturn(listResult(false, null, root + "/scripts/job.sh"));
+
+        StorageEntity file = createStorageOperator(client).listFileStorageEntityRecursively(root).get(0);
+        assertEquals("scripts/job.sh", file.getRelativePath());
+    }
+
+    @Test
     void repeatedLookupsShouldNotOpenObjectStreams() {
         OSS client = mockOssClient();
         OssStorageOperator operator = createStorageOperator(client);

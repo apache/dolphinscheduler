@@ -352,6 +352,7 @@ public class S3StorageOperator extends AbstractStorageOperator implements Closea
         entity.setPfullName(resourceMetaData.getResourceParentAbsolutePath());
         entity.setDirectory(resourceMetaData.isDirectory());
         entity.setType(resourceMetaData.getResourceType());
+        entity.setRelativePath(resourceMetaData.getResourceRelativePath());
         entity.setSize(s3ObjectSummary.getSize());
         entity.setCreateTime(s3ObjectSummary.getLastModified());
         entity.setUpdateTime(s3ObjectSummary.getLastModified());

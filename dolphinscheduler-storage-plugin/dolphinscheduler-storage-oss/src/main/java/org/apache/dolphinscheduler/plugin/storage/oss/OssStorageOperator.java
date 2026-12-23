@@ -407,6 +407,7 @@ public class OssStorageOperator extends AbstractStorageOperator implements Close
         storageEntity.setPfullName(resourceMetaData.getResourceParentAbsolutePath());
         storageEntity.setType(resourceMetaData.getResourceType());
         storageEntity.setDirectory(resourceMetaData.isDirectory());
+        storageEntity.setRelativePath(resourceMetaData.getResourceRelativePath());
         storageEntity.setSize(ossObjectSummary.getSize());
         storageEntity.setCreateTime(ossObjectSummary.getLastModified());
         storageEntity.setUpdateTime(ossObjectSummary.getLastModified());
