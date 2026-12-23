@@ -26,7 +26,6 @@ interface TenantCodeReq {
 }
 
 interface TenantReq extends TenantCodeReq {
-  queueId: number
   description?: string
 }
 

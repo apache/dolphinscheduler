@@ -226,7 +226,6 @@ public class AccessTokenMapperTest extends BaseDaoTest {
         user.setTenantId(1);
         user.setCreateTime(DateUtils.getCurrentDate());
         user.setUpdateTime(DateUtils.getCurrentDate());
-        user.setQueue("default");
 
         int status = userMapper.insert(user);
 

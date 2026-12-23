@@ -108,8 +108,6 @@ jobs:
             class: org.apache.dolphinscheduler.e2e.cases.WorkerGroupE2ETest
           - name: ProjectE2ETest
             class: org.apache.dolphinscheduler.e2e.cases.ProjectE2ETest
-          - name: QueueE2ETest
-            class: org.apache.dolphinscheduler.e2e.cases.QueueE2ETest
           - name: EnvironmentE2ETest
             class: org.apache.dolphinscheduler.e2e.cases.EnvironmentE2ETest
           - name: ClusterE2ETest

@@ -20,7 +20,6 @@ package org.apache.dolphinscheduler.dao.mapper;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
 import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
-import org.apache.dolphinscheduler.dao.entity.Queue;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 
@@ -41,9 +40,6 @@ public class TenantMapperTest extends BaseDaoTest {
 
     @Autowired
     private TenantMapper tenantMapper;
-
-    @Autowired
-    private QueueMapper queueMapper;
 
     @Autowired
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
@@ -101,19 +97,11 @@ public class TenantMapperTest extends BaseDaoTest {
      */
     @Test
     public void testQueryById() {
-
-        Queue queue = new Queue();
-        queue.setQueueName("ut queue name");
-        queue.setQueue("ut queue");
-        queueMapper.insert(queue);
-
         Tenant tenant = insertOne();
-        tenant.setQueueId(queue.getId());
-        tenantMapper.updateById(tenant);
 
         Tenant tenant1 = tenantMapper.queryById(tenant.getId());
 
-        Assertions.assertNotEquals(null, tenant1);
+        Assertions.assertEquals(tenant.getTenantCode(), tenant1.getTenantCode());
     }
 
     /**
@@ -132,15 +120,8 @@ public class TenantMapperTest extends BaseDaoTest {
      */
     @Test
     public void testQueryTenantPaging() {
-
-        Queue queue = new Queue();
-        queue.setQueue("ut queue");
-        queue.setQueueName("ut queue name");
-        queueMapper.insert(queue);
-
         Tenant tenant = insertOne();
         tenant.setTenantCode("ut code");
-        tenant.setQueueId(queue.getId());
         tenantMapper.updateById(tenant);
         Page<Tenant> page = new Page(1, 3);
 
