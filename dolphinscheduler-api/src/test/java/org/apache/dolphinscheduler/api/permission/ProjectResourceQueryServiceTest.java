@@ -33,7 +33,6 @@ import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.service.impl.AlertGroupServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.DataSourceServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.EnvironmentServiceImpl;
-import org.apache.dolphinscheduler.api.service.impl.QueueServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TenantServiceImpl;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
@@ -48,7 +47,6 @@ import org.apache.dolphinscheduler.dao.mapper.EnvironmentMapper;
 import org.apache.dolphinscheduler.dao.mapper.EnvironmentWorkerGroupRelationMapper;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
-import org.apache.dolphinscheduler.dao.repository.QueueDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 
@@ -72,8 +70,6 @@ class ProjectResourceQueryServiceTest {
     @Mock
     private TenantDao tenantDao;
     @Mock
-    private QueueDao queueDao;
-    @Mock
     private AlertGroupDao alertGroupDao;
     @Mock
     private EnvironmentMapper environmentMapper;
@@ -83,8 +79,6 @@ class ProjectResourceQueryServiceTest {
     private DataSourceServiceImpl dataSourceService;
     @InjectMocks
     private TenantServiceImpl tenantService;
-    @InjectMocks
-    private QueueServiceImpl queueService;
     @InjectMocks
     private AlertGroupServiceImpl alertGroupService;
     @InjectMocks
@@ -103,13 +97,12 @@ class ProjectResourceQueryServiceTest {
         for (Executable query : Arrays.<Executable>asList(
                 () -> dataSourceService.queryDataSourceList(user, DbType.MYSQL.getCode(), null),
                 () -> tenantService.queryTenantList(user, null),
-                () -> queueService.queryList(user),
                 () -> alertGroupService.queryAllAlertGroup(user, null),
                 () -> environmentService.queryAllEnvironmentList(user, null))) {
             ServiceException error = assertThrows(ServiceException.class, query);
             assertEquals(Status.USER_NO_OPERATION_PERM.getCode(), error.getCode());
         }
-        verifyNoInteractions(dataSourceDao, tenantDao, queueDao, alertGroupDao, environmentMapper, authorization);
+        verifyNoInteractions(dataSourceDao, tenantDao, alertGroupDao, environmentMapper, authorization);
     }
 
     @Test
@@ -124,7 +117,7 @@ class ProjectResourceQueryServiceTest {
                 () -> environmentService.queryAllEnvironmentList(user, 100L))) {
             assertThrows(ServiceException.class, query);
         }
-        verifyNoInteractions(dataSourceDao, tenantDao, queueDao, alertGroupDao, environmentMapper);
+        verifyNoInteractions(dataSourceDao, tenantDao, alertGroupDao, environmentMapper);
     }
 
     @Test

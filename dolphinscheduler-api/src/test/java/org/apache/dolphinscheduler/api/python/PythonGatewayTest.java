@@ -18,9 +18,12 @@
 package org.apache.dolphinscheduler.api.python;
 
 import org.apache.dolphinscheduler.api.service.ResourcesService;
+import org.apache.dolphinscheduler.api.service.TenantService;
+import org.apache.dolphinscheduler.api.service.UsersService;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
+import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
@@ -65,6 +68,12 @@ public class PythonGatewayTest {
     private ResourcesService resourcesService;
 
     @Mock
+    private TenantService tenantService;
+
+    @Mock
+    private UsersService usersService;
+
+    @Mock
     private DataSourceDao dataSourceDao;
 
     @Test
@@ -78,6 +87,19 @@ public class PythonGatewayTest {
         Assertions.assertSame(mysql, pythonGateway.getDatasource("example", "mysql"));
         Assertions.assertThrows(IllegalArgumentException.class, () -> pythonGateway.getDatasource("example", null));
         Assertions.assertThrows(IllegalArgumentException.class, () -> pythonGateway.getDatasource("example", "oracle"));
+    }
+
+    @Test
+    public void testLegacySdkQueueArgumentsAreIgnored() throws Exception {
+        Tenant tenant = new Tenant("tenant", "description");
+        User user = getTestUser();
+        Mockito.when(tenantService.createTenantIfNotExists("tenant", "description")).thenReturn(tenant);
+        Mockito.when(usersService.createUserIfNotExists("ut-user", "password", "email", "phone", "tenant", 1))
+                .thenReturn(user);
+
+        Assertions.assertSame(tenant, pythonGateway.createTenant("tenant", "description", "legacy-queue"));
+        Assertions.assertSame(user,
+                pythonGateway.createUser("ut-user", "password", "email", "phone", "tenant", "legacy-queue", 1));
     }
 
     @Test

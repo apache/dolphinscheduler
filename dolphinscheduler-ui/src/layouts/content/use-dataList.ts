@@ -38,7 +38,6 @@ import {
   WarningOutlined,
   InfoCircleOutlined,
   ControlOutlined,
-  SlackOutlined,
   EnvironmentOutlined,
   KeyOutlined,
   SafetyOutlined,
@@ -266,11 +265,6 @@ export function useDataList() {
                   label: t('menu.worker_group_manage'),
                   key: '/security/worker-group-manage',
                   icon: renderIcon(ControlOutlined)
-                },
-                {
-                  label: t('menu.yarn_queue_manage'),
-                  key: '/security/yarn-queue-manage',
-                  icon: renderIcon(SlackOutlined)
                 },
                 {
                   label: t('menu.environment_manage'),
