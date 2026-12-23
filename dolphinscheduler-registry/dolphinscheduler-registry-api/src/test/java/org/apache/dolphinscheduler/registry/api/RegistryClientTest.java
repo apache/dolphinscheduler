@@ -17,10 +17,13 @@
 
 package org.apache.dolphinscheduler.registry.api;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -73,6 +76,29 @@ class RegistryClientTest {
 
         when(registry.exists(failedPath)).thenReturn(false);
         assertEquals(1, client.getServerListOrThrow(type).size());
+    }
+
+    @Test
+    void startsWhenAnotherServerCreatesARootNodeConcurrently() {
+        Registry registry = mock(Registry.class);
+        when(registry.exists(anyString())).thenReturn(true);
+        String root = RegistryNodeType.API.getRegistryPath();
+        when(registry.exists(root)).thenReturn(false, true);
+        doThrow(new RegistryException("duplicate key")).when(registry).put(root, "", false);
+
+        assertDoesNotThrow(() -> new RegistryClient(registry));
+    }
+
+    @Test
+    void failsWhenARootNodeCannotBeCreated() {
+        Registry registry = mock(Registry.class);
+        when(registry.exists(anyString())).thenReturn(true);
+        String root = RegistryNodeType.API.getRegistryPath();
+        when(registry.exists(root)).thenReturn(false);
+        RegistryException registryException = new RegistryException("registry write failed");
+        doThrow(registryException).when(registry).put(root, "", false);
+
+        assertSame(registryException, assertThrows(RegistryException.class, () -> new RegistryClient(registry)));
     }
 
     private void assertStableRegistration(RegistryNodeType type) {

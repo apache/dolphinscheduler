@@ -54,20 +54,26 @@ public class RegistryClient {
 
     public RegistryClient(Registry registry) {
         this.registry = registry;
-        if (!registry.exists(RegistryNodeType.API.getRegistryPath())) {
-            registry.put(RegistryNodeType.API.getRegistryPath(), EMPTY, false);
+        createRootNodeIfAbsent(RegistryNodeType.API);
+        createRootNodeIfAbsent(RegistryNodeType.MASTER);
+        createRootNodeIfAbsent(RegistryNodeType.WORKER);
+        createRootNodeIfAbsent(RegistryNodeType.ALERT_SERVER);
+        createRootNodeIfAbsent(RegistryNodeType.FAILOVER_FINISH_NODES);
+    }
+
+    private void createRootNodeIfAbsent(RegistryNodeType registryNodeType) {
+        final String path = registryNodeType.getRegistryPath();
+        if (registry.exists(path)) {
+            return;
         }
-        if (!registry.exists(RegistryNodeType.MASTER.getRegistryPath())) {
-            registry.put(RegistryNodeType.MASTER.getRegistryPath(), EMPTY, false);
-        }
-        if (!registry.exists(RegistryNodeType.WORKER.getRegistryPath())) {
-            registry.put(RegistryNodeType.WORKER.getRegistryPath(), EMPTY, false);
-        }
-        if (!registry.exists(RegistryNodeType.ALERT_SERVER.getRegistryPath())) {
-            registry.put(RegistryNodeType.ALERT_SERVER.getRegistryPath(), EMPTY, false);
-        }
-        if (!registry.exists(RegistryNodeType.FAILOVER_FINISH_NODES.getRegistryPath())) {
-            registry.put(RegistryNodeType.FAILOVER_FINISH_NODES.getRegistryPath(), EMPTY, false);
+        try {
+            registry.put(path, EMPTY, false);
+        } catch (RegistryException e) {
+            // Another server may have created the node after the check above.
+            if (!registry.exists(path)) {
+                throw e;
+            }
+            log.info("The registry node: {} was created by another server", path);
         }
     }
 
