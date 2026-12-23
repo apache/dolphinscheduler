@@ -61,6 +61,21 @@ public class LocalStorageOperator extends AbstractStorageOperator implements Clo
         }
     }
 
+    @Override
+    public boolean isResourcePathUnderStorageBaseDirectory(String resourcePath) {
+        return super.isResourcePathUnderStorageBaseDirectory(toAbsoluteResourcePath(resourcePath));
+    }
+
+    @Override
+    public ResourceMetadata getResourceMetaData(String resourcePath) {
+        return super.getResourceMetaData(toAbsoluteResourcePath(resourcePath));
+    }
+
+    private String toAbsoluteResourcePath(String resourcePath) {
+        exceptionIfPathEmpty(resourcePath);
+        return Paths.get(resourcePath).toAbsolutePath().toString();
+    }
+
     @SneakyThrows
     @Override
     public void createStorageDir(String directoryAbsolutePath) {
