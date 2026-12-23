@@ -39,6 +39,7 @@ import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 
 @Slf4j
@@ -124,7 +125,8 @@ public final class PagerDutySender {
         return post;
     }
 
-    private static String formatContent(String content) {
+    @VisibleForTesting
+    static String formatContent(String content) {
         List<Map> list = JSONUtils.toList(content, Map.class);
         if (list.isEmpty()) {
             return content;
@@ -134,7 +136,7 @@ public final class PagerDutySender {
         for (Map map : list) {
             for (Map.Entry<String, Object> entry : (Iterable<Map.Entry<String, Object>>) map.entrySet()) {
                 String key = entry.getKey();
-                String value = entry.getValue().toString();
+                String value = String.valueOf(entry.getValue());
                 contents.append(key + ":" + value);
                 contents.append("\n");
             }

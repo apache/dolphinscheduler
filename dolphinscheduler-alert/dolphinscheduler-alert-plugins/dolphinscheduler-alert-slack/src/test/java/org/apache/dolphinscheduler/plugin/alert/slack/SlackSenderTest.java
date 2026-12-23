@@ -36,4 +36,27 @@ public class SlackSenderTest {
         String response = slackSender.sendMessage("test title", "test content");
         Assertions.assertNotEquals("ok", response);
     }
+
+    @Test
+    public void testGenerateMarkDownTableWithNullValue() {
+        String table = SlackSender.generateMarkDownTable("[{\"id\":1,\"name\":null}]");
+
+        Assertions.assertEquals("```id  |name\n"
+                + "----|----\n"
+                + "1   |null\n"
+                + "```", table);
+    }
+
+    @Test
+    public void testGenerateMarkDownTableAlignsColumns() {
+        String table = SlackSender.generateMarkDownTable(
+                "[{\"id\":1,\"name\":\"workflow\"},{\"id\":20,\"name\":\"task\"}]");
+
+        Assertions.assertEquals("```id      |name    \n"
+                + "--------|--------\n"
+                + "1       |workflow\n"
+                + "--------|--------\n"
+                + "20      |task    \n"
+                + "```", table);
+    }
 }

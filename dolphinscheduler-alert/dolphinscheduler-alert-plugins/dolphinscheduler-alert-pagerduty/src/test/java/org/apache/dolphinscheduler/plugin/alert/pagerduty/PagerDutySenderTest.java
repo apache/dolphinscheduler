@@ -41,4 +41,10 @@ public class PagerDutySenderTest {
         AlertResult alertResult = pagerDutySender.sendPagerDutyAlter("pagerduty test title", "pagerduty test content");
         Assertions.assertFalse(alertResult.isSuccess());
     }
+
+    @Test
+    public void testFormatContentWithNullValue() {
+        Assertions.assertEquals("id:1\nname:null\n",
+                PagerDutySender.formatContent("[{\"id\":1,\"name\":null}]"));
+    }
 }
