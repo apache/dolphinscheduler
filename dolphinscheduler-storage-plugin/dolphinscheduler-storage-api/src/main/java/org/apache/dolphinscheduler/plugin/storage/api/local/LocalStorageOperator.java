@@ -108,7 +108,7 @@ public class LocalStorageOperator extends AbstractStorageOperator implements Clo
         final File srcFile = new File(srcAbsolutePath);
         final File dstFile = new File(dstAbsolutePath);
         if (FileUtils.isDirectory(srcFile)) {
-            FileUtils.copyDirectoryToDirectory(srcFile, dstFile);
+            FileUtils.copyDirectory(srcFile, dstFile);
         } else {
             FileUtils.copyFile(srcFile, dstFile);
         }
