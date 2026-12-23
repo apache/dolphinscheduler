@@ -169,9 +169,11 @@ public class WorkflowInstanceRecoverPauseTestCase extends AbstractMasterIntegrat
                                 assertThat(workflowInstance.getState()).isEqualTo(WorkflowExecutionStatus.SUCCESS);
                             });
                     assertThat(repository.queryTaskInstance(workflowInstanceId))
-                            .filteredOn(taskInstance -> taskInstance.getFlag() == Flag.YES)
-                            .allSatisfy(taskInstance -> assertThat(taskInstance.getState())
-                                    .isEqualTo(TaskExecutionStatus.SUCCESS))
+                            .hasSize(9)
+                            .allSatisfy(taskInstance -> {
+                                assertThat(taskInstance.getFlag()).isEqualTo(Flag.YES);
+                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
+                            })
                             .extracting(TaskInstance::getName)
                             .containsExactlyInAnyOrder("A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3");
                 });
