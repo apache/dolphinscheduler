@@ -75,7 +75,6 @@ public class ResponseFuture {
     public void putResponse(final IRpcResponse iRpcResponse) {
         this.iRpcResponse = iRpcResponse;
         this.latch.countDown();
-        FUTURE_TABLE.remove(opaque, this);
     }
 
     public static ResponseFuture getFuture(long opaque) {
