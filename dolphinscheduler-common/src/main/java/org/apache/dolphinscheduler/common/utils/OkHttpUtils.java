@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.common.utils;
 
+import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaderContentType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaders;
 import org.apache.dolphinscheduler.common.model.OkHttpResponse;
 
@@ -128,7 +129,7 @@ public class OkHttpUtils {
         OkHttpClient client = getHttpClient(connectTimeout, writeTimeout, readTimeout, keepAlive);
         String finalUrl = addUrlParams(requestParams, url);
         Request.Builder requestBuilder = new Request.Builder().url(finalUrl);
-        addHeader(okHttpRequestHeaders.getHeaders(), requestBuilder);
+        addHeader(getHeaders(okHttpRequestHeaders), requestBuilder);
         Request request = requestBuilder.build();
         try (Response response = client.newCall(request).execute()) {
             return new OkHttpResponse(response.code(), getResponseBody(response));
@@ -176,11 +177,11 @@ public class OkHttpUtils {
         OkHttpClient client = getHttpClient(connectTimeout, writeTimeout, readTimeout, keepAlive);
         String finalUrl = addUrlParams(requestParamsMap, url);
         Request.Builder requestBuilder = new Request.Builder().url(finalUrl);
-        addHeader(okHttpRequestHeaders.getHeaders(), requestBuilder);
+        addHeader(getHeaders(okHttpRequestHeaders), requestBuilder);
         if (requestBodyMap != null) {
             requestBuilder = requestBuilder.post(RequestBody.create(
                     JSONUtils.toJsonString(requestBodyMap),
-                    MediaType.parse(okHttpRequestHeaders.getOkHttpRequestHeaderContentType().getValue())));
+                    MediaType.parse(getContentType(okHttpRequestHeaders).getValue())));
         }
         try (Response response = client.newCall(requestBuilder.build()).execute()) {
             return new OkHttpResponse(response.code(), getResponseBody(response));
@@ -268,11 +269,11 @@ public class OkHttpUtils {
         OkHttpClient client = getHttpClient(connectTimeout, writeTimeout, readTimeout, keepAlive);
         String finalUrl = addUrlParams(requestParamsMap, url);
         Request.Builder requestBuilder = new Request.Builder().url(finalUrl);
-        addHeader(okHttpRequestHeaders.getHeaders(), requestBuilder);
+        addHeader(getHeaders(okHttpRequestHeaders), requestBuilder);
         if (requestBodyMap != null) {
             requestBuilder = requestBuilder.put(RequestBody.create(
                     JSONUtils.toJsonString(requestBodyMap),
-                    MediaType.parse(okHttpRequestHeaders.getOkHttpRequestHeaderContentType().getValue())));
+                    MediaType.parse(getContentType(okHttpRequestHeaders).getValue())));
         }
         try (Response response = client.newCall(requestBuilder.build()).execute()) {
             return new OkHttpResponse(response.code(), getResponseBody(response));
@@ -352,7 +353,7 @@ public class OkHttpUtils {
         OkHttpClient client = getHttpClient(connectTimeout, writeTimeout, readTimeout, keepAlive);
         String finalUrl = addUrlParams(requestParams, url);
         Request.Builder requestBuilder = new Request.Builder().url(finalUrl);
-        addHeader(okHttpRequestHeaders.getHeaders(), requestBuilder);
+        addHeader(getHeaders(okHttpRequestHeaders), requestBuilder);
         requestBuilder = requestBuilder.delete();
         try (Response response = client.newCall(requestBuilder.build()).execute()) {
             return new OkHttpResponse(response.code(), getResponseBody(response));
@@ -375,6 +376,17 @@ public class OkHttpUtils {
             urlBuilder.addQueryParameter(entry.getKey(), entry.getValue().toString());
         }
         return urlBuilder.toString();
+    }
+
+    private static @Nullable Map<String, String> getHeaders(@Nullable OkHttpRequestHeaders okHttpRequestHeaders) {
+        return okHttpRequestHeaders == null ? null : okHttpRequestHeaders.getHeaders();
+    }
+
+    private static OkHttpRequestHeaderContentType getContentType(@Nullable OkHttpRequestHeaders okHttpRequestHeaders) {
+        if (okHttpRequestHeaders == null || okHttpRequestHeaders.getOkHttpRequestHeaderContentType() == null) {
+            return OkHttpRequestHeaderContentType.APPLICATION_JSON;
+        }
+        return okHttpRequestHeaders.getOkHttpRequestHeaderContentType();
     }
 
     private static void addHeader(@Nullable Map<String, String> headers, @NonNull Request.Builder requestBuilder) {

@@ -24,8 +24,11 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import okhttp3.OkHttpClient;
@@ -105,6 +108,27 @@ class OkHttpUtilsTest {
             assertPooledConnectionCount(true, 1);
             assertPooledConnectionCount(false, 1);
             assertRequestsUseDistinctConnections(remotePorts);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void testRequestsWithoutHeaders() throws Exception {
+        HttpServer server = startServer(new CopyOnWriteArrayList<>());
+        try {
+            String url = urlOf(server);
+            Map<String, Object> body = Collections.singletonMap("key", "value");
+            for (OkHttpRequestHeaders headers : Arrays.asList(null, new OkHttpRequestHeaders())) {
+                Assertions.assertEquals(200,
+                        OkHttpUtils.get(url, headers, null, TIMEOUT, TIMEOUT, TIMEOUT).getStatusCode());
+                Assertions.assertEquals(200,
+                        OkHttpUtils.post(url, headers, null, body, TIMEOUT, TIMEOUT, TIMEOUT).getStatusCode());
+                Assertions.assertEquals(200,
+                        OkHttpUtils.put(url, headers, body, TIMEOUT, TIMEOUT, TIMEOUT).getStatusCode());
+                Assertions.assertEquals(200,
+                        OkHttpUtils.delete(url, headers, TIMEOUT, TIMEOUT, TIMEOUT).getStatusCode());
+            }
         } finally {
             server.stop(0);
         }
