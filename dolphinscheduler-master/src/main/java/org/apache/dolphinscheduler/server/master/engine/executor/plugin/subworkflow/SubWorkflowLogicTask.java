@@ -64,13 +64,21 @@ import com.fasterxml.jackson.core.type.TypeReference;
 @Slf4j
 public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameters> {
 
-    private SubWorkflowLogicTaskRuntimeContext subWorkflowLogicTaskRuntimeContext;
+    private final Object lifecycleLock = new Object();
+
+    private volatile SubWorkflowLogicTaskRuntimeContext subWorkflowLogicTaskRuntimeContext;
+
+    private boolean pausePending;
+
+    private boolean killPending;
 
     private final IWorkflowExecution workflowExecution;
 
     private final ApplicationContext applicationContext;
 
-    private SubWorkflowTracker subWorkflowTracker;
+    private volatile SubWorkflowTracker subWorkflowTracker;
+
+    private volatile boolean lifecycleInitialized;
 
     private ITaskExecutor taskExecutor;
 
@@ -90,61 +98,190 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
 
     @Override
     public void start() throws MasterTaskExecuteException {
-        subWorkflowLogicTaskRuntimeContext = initializeSubWorkflowInstance();
-        upsertSubWorkflowRelation();
-        taskExecutionContext.setAppIds(JSONUtils.toJsonString(subWorkflowLogicTaskRuntimeContext));
+        synchronized (lifecycleLock) {
+            if (subWorkflowLogicTaskRuntimeContext == null) {
+                if (killPending) {
+                    lifecycleInitialized = true;
+                    killPending = false;
+                    pausePending = false;
+                    onTaskKilled();
+                    log.info("SubWorkflow task: {} received kill before start, skip triggering sub workflow",
+                            taskExecutionContext.getTaskName());
+                    return;
+                }
+                if (pausePending) {
+                    lifecycleInitialized = true;
+                    pausePending = false;
+                    onTaskPaused();
+                    log.info("SubWorkflow task: {} received pause before start, skip triggering sub workflow",
+                            taskExecutionContext.getTaskName());
+                    return;
+                }
+            }
+        }
+
+        final SubWorkflowLogicTaskRuntimeContext runtimeContext = initializeSubWorkflowInstance();
+        upsertSubWorkflowRelation(runtimeContext);
+        taskExecutionContext.setAppIds(JSONUtils.toJsonString(runtimeContext));
 
         taskExecutor.getTaskExecutorEventBus()
                 .publish(TaskExecutorRuntimeContextChangedLifecycleEvent.of(taskExecutor));
 
-        subWorkflowTracker = new SubWorkflowTracker(
-                subWorkflowLogicTaskRuntimeContext,
+        final SubWorkflowTracker tracker = new SubWorkflowTracker(
+                runtimeContext,
                 applicationContext.getBean(WorkflowInstanceDao.class));
+
+        final boolean hasPendingIntent;
+        synchronized (lifecycleLock) {
+            subWorkflowLogicTaskRuntimeContext = runtimeContext;
+            subWorkflowTracker = tracker;
+            lifecycleInitialized = true;
+            hasPendingIntent = killPending || pausePending;
+        }
+        if (hasPendingIntent) {
+            tryApplyPendingControlIntent(runtimeContext);
+        }
     }
 
     @Override
     public TaskExecutionStatus getTaskExecutionState() {
-        if (subWorkflowTracker == null) {
-            // The sub workflow has not been started
+        final SubWorkflowTracker tracker = subWorkflowTracker;
+        if (tracker == null) {
+            synchronized (lifecycleLock) {
+                // The sub workflow has not been started
+                return taskExecutionStatus;
+            }
+        }
+        taskExecutionStatus = tracker.getSubWorkflowState();
+        if (taskExecutionStatus.isFinished()) {
+            clearPendingControlIntents();
             return taskExecutionStatus;
         }
-        taskExecutionStatus = subWorkflowTracker.getSubWorkflowState();
+        final SubWorkflowLogicTaskRuntimeContext runtimeContext = subWorkflowLogicTaskRuntimeContext;
+        if (runtimeContext != null && hasPendingControlIntent()) {
+            tryApplyPendingControlIntent(runtimeContext);
+        }
         return taskExecutionStatus;
     }
 
     @Override
     public void pause() throws MasterTaskExecuteException {
-        if (subWorkflowLogicTaskRuntimeContext == null) {
+        final SubWorkflowLogicTaskRuntimeContext runtimeContext;
+        synchronized (lifecycleLock) {
+            if (killPending) {
+                log.info("SubWorkflow task: {} already has pending kill, ignore pause",
+                        taskExecutionContext.getTaskName());
+                return;
+            }
+            pausePending = true;
+            if (!lifecycleInitialized) {
+                log.info("subWorkflowLogicTaskRuntimeContext is not initialized, defer pause");
+                return;
+            }
+            runtimeContext = subWorkflowLogicTaskRuntimeContext;
+        }
+        if (runtimeContext == null) {
             log.info("subWorkflowLogicTaskRuntimeContext is null cannot pause");
             return;
         }
-        final Integer subWorkflowInstanceId = subWorkflowLogicTaskRuntimeContext.getSubWorkflowInstanceId();
-        final WorkflowInstancePauseResponse pauseResponse = applicationContext
-                .getBean(SubWorkflowControlClient.class)
-                .pauseWorkflowInstance(new WorkflowInstancePauseRequest(subWorkflowInstanceId));
-        if (pauseResponse.isSuccess()) {
-            log.info("Pause sub workflowInstance: id={}", subWorkflowInstanceId + " success");
-        } else {
-            log.info("Pause sub workflowInstance: id={} failed with response: {}", subWorkflowInstanceId,
-                    pauseResponse);
-        }
+        applyPendingControlIntent(runtimeContext);
     }
 
     @Override
     public void kill() throws MasterTaskExecuteException {
-        if (subWorkflowLogicTaskRuntimeContext == null) {
+        final SubWorkflowLogicTaskRuntimeContext runtimeContext;
+        synchronized (lifecycleLock) {
+            killPending = true;
+            pausePending = false;
+            if (!lifecycleInitialized) {
+                log.info("subWorkflowLogicTaskRuntimeContext is not initialized, defer kill");
+                return;
+            }
+            runtimeContext = subWorkflowLogicTaskRuntimeContext;
+        }
+        if (runtimeContext == null) {
             log.info("subWorkflowLogicTaskRuntimeContext is null cannot kill");
             return;
         }
-        final Integer subWorkflowInstanceId = subWorkflowLogicTaskRuntimeContext.getSubWorkflowInstanceId();
+        applyPendingControlIntent(runtimeContext);
+    }
+
+    private boolean hasPendingControlIntent() {
+        synchronized (lifecycleLock) {
+            return killPending || pausePending;
+        }
+    }
+
+    private void clearPendingControlIntents() {
+        synchronized (lifecycleLock) {
+            killPending = false;
+            pausePending = false;
+        }
+    }
+
+    private void tryApplyPendingControlIntent(final SubWorkflowLogicTaskRuntimeContext runtimeContext) {
+        try {
+            applyPendingControlIntent(runtimeContext);
+        } catch (MasterTaskExecuteException e) {
+            log.warn("Failed to apply pending control intent for sub workflowInstance: id={}, will retry on next track",
+                    runtimeContext.getSubWorkflowInstanceId(), e);
+        }
+    }
+
+    private void applyPendingControlIntent(final SubWorkflowLogicTaskRuntimeContext runtimeContext) throws MasterTaskExecuteException {
+        while (true) {
+            final boolean shouldKill;
+            final boolean shouldPause;
+            synchronized (lifecycleLock) {
+                shouldKill = killPending;
+                shouldPause = !shouldKill && pausePending;
+            }
+            if (shouldKill) {
+                if (stopSubWorkflow(runtimeContext)) {
+                    clearPendingControlIntents();
+                }
+                return;
+            }
+            if (shouldPause) {
+                if (!pauseSubWorkflow(runtimeContext)) {
+                    return;
+                }
+                synchronized (lifecycleLock) {
+                    pausePending = false;
+                    if (!killPending) {
+                        return;
+                    }
+                }
+                continue;
+            }
+            return;
+        }
+    }
+
+    private boolean pauseSubWorkflow(final SubWorkflowLogicTaskRuntimeContext runtimeContext) throws MasterTaskExecuteException {
+        final Integer subWorkflowInstanceId = runtimeContext.getSubWorkflowInstanceId();
+        final WorkflowInstancePauseResponse pauseResponse = applicationContext
+                .getBean(SubWorkflowControlClient.class)
+                .pauseWorkflowInstance(new WorkflowInstancePauseRequest(subWorkflowInstanceId));
+        if (pauseResponse != null && pauseResponse.isSuccess()) {
+            log.info("Pause sub workflowInstance: id={}", subWorkflowInstanceId + " success");
+            return true;
+        }
+        log.info("Pause sub workflowInstance: id={} failed with response: {}", subWorkflowInstanceId, pauseResponse);
+        return false;
+    }
+
+    private boolean stopSubWorkflow(final SubWorkflowLogicTaskRuntimeContext runtimeContext) throws MasterTaskExecuteException {
+        final Integer subWorkflowInstanceId = runtimeContext.getSubWorkflowInstanceId();
         final WorkflowInstanceStopResponse stopResponse = applicationContext
                 .getBean(SubWorkflowControlClient.class)
                 .stopWorkflowInstance(new WorkflowInstanceStopRequest(subWorkflowInstanceId));
-        if (stopResponse.isSuccess()) {
+        if (stopResponse != null && stopResponse.isSuccess()) {
             log.info("Kill sub workflowInstance: id={}", subWorkflowInstanceId + " success");
-        } else {
-            log.info("Kill sub workflowInstance: id={} failed with response: {}", subWorkflowInstanceId, stopResponse);
+            return true;
         }
+        log.info("Kill sub workflowInstance: id={} failed with response: {}", subWorkflowInstanceId, stopResponse);
+        return false;
     }
 
     @Override
@@ -280,7 +417,7 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
         return new ArrayList<>(result.values());
     }
 
-    private void upsertSubWorkflowRelation() {
+    private void upsertSubWorkflowRelation(final SubWorkflowLogicTaskRuntimeContext runtimeContext) {
         final WorkflowInstanceMapDao workflowInstanceMapDao = applicationContext.getBean(WorkflowInstanceMapDao.class);
         WorkflowInstanceRelation workflowInstanceRelation = workflowInstanceMapDao.queryWorkflowMapByParent(
                 taskExecutionContext.getWorkflowInstanceId(),
@@ -289,12 +426,12 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
             workflowInstanceRelation = WorkflowInstanceRelation.builder()
                     .parentWorkflowInstanceId(taskExecutionContext.getWorkflowInstanceId())
                     .parentTaskInstanceId(taskExecutionContext.getTaskInstanceId())
-                    .workflowInstanceId(subWorkflowLogicTaskRuntimeContext.getSubWorkflowInstanceId())
+                    .workflowInstanceId(runtimeContext.getSubWorkflowInstanceId())
                     .build();
             workflowInstanceMapDao.insert(workflowInstanceRelation);
         } else {
             workflowInstanceRelation
-                    .setWorkflowInstanceId(subWorkflowLogicTaskRuntimeContext.getSubWorkflowInstanceId());
+                    .setWorkflowInstanceId(runtimeContext.getSubWorkflowInstanceId());
             workflowInstanceMapDao.updateById(workflowInstanceRelation);
         }
     }
