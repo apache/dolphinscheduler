@@ -38,6 +38,9 @@ import org.mockito.Mockito;
 
 class SqoopSourceQueryConditionTest {
 
+    private static final ISourceGenerator[] ALL_GENERATORS = {new MySQLSourceGenerator(), new OracleSourceGenerator(),
+            new SqlServerSourceGenerator(), new HanaSourceGenerator()};
+
     @Test
     void testCustomQueryWithoutWhereClause() {
         assertConditionKeyword("WHERE",
@@ -64,22 +67,65 @@ class SqoopSourceQueryConditionTest {
     }
 
     @Test
+    void testConditionStartsOnNewLineAfterTrailingLineComment() {
+        assertCondition(ALL_GENERATORS, "\nWHERE", "select id from t -- where");
+        assertCondition(ALL_GENERATORS, "\nAND",
+                "select id from t where id > 1 -- note",
+                "select id from t -- first\nwhere id > 1 -- second");
+        assertCondition(ALL_GENERATORS, " AND",
+                "select id from t -- note\nwhere id > 1",
+                "select id from t where note = '-- text'");
+    }
+
+    @Test
     void testCustomQueryWithMySqlSyntax() {
         ISourceGenerator[] generators = {new MySQLSourceGenerator()};
 
         assertConditionKeyword(generators, "WHERE",
-                "select id from t # where",
+                "select id from t # where\n",
                 "select 'it\\'s where' from t");
         assertConditionKeyword(generators, "AND",
-                "select id from t # it's (\nwhere id > 1");
+                "select id from t # it's (\nwhere id > 1",
+                "select id, amount--1 as adjusted from t where id > 0",
+                "select id from t --\twhere (\nwhere id > 0");
+        assertCondition(generators, "\nWHERE",
+                "select id from t # where",
+                "select id from t# where",
+                "select id from t --");
+        assertCondition(generators, "\nAND",
+                "select id from t where id > 0 # note");
+    }
+
+    @Test
+    void testCustomQueryWithOracleAlternativeQuoting() {
+        ISourceGenerator[] generators = {new OracleSourceGenerator()};
+
+        assertConditionKeyword(generators, "AND",
+                "select q'[it's valid]' as note from t where id > 0",
+                "select Q'{it's (}' as note from t where id > 0",
+                "select nq'<it's>' as note from t where id > 0",
+                "select q'(it's)' as note from t where id > 0",
+                "select q'!it's!' as note from t where id > 0",
+                "select id as q from t where name = 'a)b'");
+        assertConditionKeyword(generators, "WHERE",
+                "select q'[it's where]' as note from t");
+    }
+
+    @Test
+    void testCustomQueryWithSqlServerQuotedIdentifier() {
+        assertConditionKeyword(new ISourceGenerator[]{new SqlServerSourceGenerator()}, "WHERE",
+                "select id as [a]] where] from t");
     }
 
     private void assertConditionKeyword(String keyword, String... queries) {
-        assertConditionKeyword(new ISourceGenerator[]{new MySQLSourceGenerator(), new OracleSourceGenerator(),
-                new SqlServerSourceGenerator(), new HanaSourceGenerator()}, keyword, queries);
+        assertConditionKeyword(ALL_GENERATORS, keyword, queries);
     }
 
     private void assertConditionKeyword(ISourceGenerator[] generators, String keyword, String... queries) {
+        assertCondition(generators, " " + keyword, queries);
+    }
+
+    private void assertCondition(ISourceGenerator[] generators, String separatorAndKeyword, String... queries) {
         try (MockedStatic<DataSourceUtils> dataSourceUtils = Mockito.mockStatic(DataSourceUtils.class)) {
             dataSourceUtils.when(() -> DataSourceUtils.buildConnectionParams(Mockito.any(), Mockito.any()))
                     .thenReturn(Mockito.mock(BaseConnectionParam.class));
@@ -94,7 +140,7 @@ class SqoopSourceQueryConditionTest {
                 for (ISourceGenerator generator : generators) {
                     String script = generator.generate(sqoopParameters, new SqoopTaskExecutionContext());
 
-                    String expected = "--query \"" + query + " " + keyword + " \\$CONDITIONS\"";
+                    String expected = "--query \"" + query + separatorAndKeyword + " \\$CONDITIONS\"";
                     Assertions.assertTrue(script.contains(expected),
                             () -> generator.getClass().getSimpleName() + ": " + script);
                 }

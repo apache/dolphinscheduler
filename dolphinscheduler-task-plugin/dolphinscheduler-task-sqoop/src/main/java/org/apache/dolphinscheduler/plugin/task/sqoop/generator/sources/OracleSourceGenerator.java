@@ -96,11 +96,8 @@ public class OracleSourceGenerator implements ISourceGenerator {
 
                 String srcQuery = sourceOracleParameter.getSrcQuerySql();
                 oracleSourceSb.append(SPACE).append(QUERY)
-                        .append(SPACE).append(DOUBLE_QUOTES).append(srcQuery);
-
-                oracleSourceSb
-                        .append(SPACE)
-                        .append(QueryConditions.conditionFor(srcQuery, false))
+                        .append(SPACE).append(DOUBLE_QUOTES)
+                        .append(QueryConditions.appendTo(srcQuery, DbType.ORACLE))
                         .append(DOUBLE_QUOTES);
             }
             // sqoop hive map column

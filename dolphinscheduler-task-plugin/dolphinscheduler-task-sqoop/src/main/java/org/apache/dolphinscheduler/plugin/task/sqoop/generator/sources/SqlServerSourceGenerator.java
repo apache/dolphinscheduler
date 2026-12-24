@@ -100,11 +100,8 @@ public class SqlServerSourceGenerator implements ISourceGenerator {
 
                 String srcQuery = sourceSqlServerParameter.getSrcQuerySql();
                 sqlServerSourceSb.append(SPACE).append(QUERY)
-                        .append(SPACE).append(DOUBLE_QUOTES).append(srcQuery);
-
-                sqlServerSourceSb
-                        .append(SPACE)
-                        .append(QueryConditions.conditionFor(srcQuery, false))
+                        .append(SPACE).append(DOUBLE_QUOTES)
+                        .append(QueryConditions.appendTo(srcQuery, DbType.SQLSERVER))
                         .append(DOUBLE_QUOTES);
             }
             // sqoop hive map column

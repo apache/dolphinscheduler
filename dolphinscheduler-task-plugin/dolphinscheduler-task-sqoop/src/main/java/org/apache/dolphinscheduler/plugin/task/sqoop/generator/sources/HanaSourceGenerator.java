@@ -99,11 +99,8 @@ public class HanaSourceGenerator implements ISourceGenerator {
 
                 String srcQuery = sourceHanaParameter.getSrcQuerySql();
                 hanaSourceSb.append(SPACE).append(QUERY)
-                        .append(SPACE).append(DOUBLE_QUOTES).append(srcQuery);
-
-                hanaSourceSb
-                        .append(SPACE)
-                        .append(QueryConditions.conditionFor(srcQuery, false))
+                        .append(SPACE).append(DOUBLE_QUOTES)
+                        .append(QueryConditions.appendTo(srcQuery, DbType.HANA))
                         .append(DOUBLE_QUOTES);
             }
 

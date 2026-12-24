@@ -18,48 +18,71 @@
 package org.apache.dolphinscheduler.plugin.task.sqoop.generator.sources;
 
 import org.apache.dolphinscheduler.plugin.task.sqoop.SqoopConstants;
+import org.apache.dolphinscheduler.spi.enums.DbType;
 
 /**
- * Chooses how the {@code $CONDITIONS} placeholder is appended to the custom query of a source.
+ * Appends the {@code $CONDITIONS} placeholder to the custom query of a source.
  */
 final class QueryConditions {
 
-    private QueryConditions() {
+    private static final String LINE_END = "\n";
+
+    private final String query;
+    private final boolean mySql;
+    private final boolean oracle;
+
+    private boolean outerWhereClause;
+    private boolean endsInLineComment;
+
+    private QueryConditions(String query, DbType dbType) {
+        this.query = query;
+        this.mySql = dbType == DbType.MYSQL;
+        this.oracle = dbType == DbType.ORACLE;
     }
 
     /**
+     * Appends the condition with AND if the outer query already has a WHERE clause, with WHERE otherwise.
+     *
      * @param query the custom query of the source
-     * @param mySql whether MySQL syntax applies: {@code #} comments and backslash escapes in single quoted strings
-     * @return the condition to append, starting with AND if the outer query already has a WHERE clause
+     * @param dbType the database whose comment and quoting syntax applies
+     * @return the query followed by the condition
      */
-    static String conditionFor(String query, boolean mySql) {
-        return hasOuterWhereClause(query, mySql) ? SqoopConstants.QUERY_CONDITION
-                : SqoopConstants.QUERY_WITHOUT_CONDITION;
+    static String appendTo(String query, DbType dbType) {
+        QueryConditions conditions = new QueryConditions(query, dbType);
+        conditions.scan();
+        return query
+                + (conditions.endsInLineComment ? LINE_END : " ")
+                + (conditions.outerWhereClause ? SqoopConstants.QUERY_CONDITION
+                        : SqoopConstants.QUERY_WITHOUT_CONDITION);
     }
 
     /**
-     * Looks for the WHERE keyword outside of parentheses, comments, string literals and quoted identifiers.
+     * Looks for the WHERE keyword outside of parentheses, comments, string literals and quoted identifiers, and for a
+     * line comment that is still open at the end of the query.
      */
-    private static boolean hasOuterWhereClause(String query, boolean mySql) {
+    private void scan() {
         int depth = 0;
         int index = 0;
         while (index < query.length()) {
             char current = query.charAt(index);
             if (current == '\'' || current == '"' || current == '`' || current == '[') {
-                index = endOfQuoted(query, index, mySql && current == '\'');
-            } else if (query.startsWith("--", index) || mySql && current == '#') {
-                index = endOf(query, "\n", index + 1);
+                index = endOfQuoted(index);
+            } else if (isLineComment(index)) {
+                int lineEnd = query.indexOf(LINE_END, index);
+                endsInLineComment = lineEnd < 0;
+                index = endsInLineComment ? query.length() : lineEnd + 1;
             } else if (query.startsWith("/*", index)) {
-                index = endOf(query, "*/", index + 2);
+                index = endOf("*/", index + 2);
             } else if (isWordCharacter(current)) {
                 int end = index + 1;
                 while (end < query.length() && isWordCharacter(query.charAt(end))) {
                     end++;
                 }
-                if (depth == 0 && SqoopConstants.QUERY_WHERE.equalsIgnoreCase(query.substring(index, end))) {
-                    return true;
+                String word = query.substring(index, end);
+                if (depth == 0 && SqoopConstants.QUERY_WHERE.equalsIgnoreCase(word)) {
+                    outerWhereClause = true;
                 }
-                index = end;
+                index = isAlternativeQuoting(word, end) ? endOfAlternativeQuoted(end + 1) : end;
             } else {
                 if (current == '(') {
                     depth++;
@@ -69,27 +92,66 @@ final class QueryConditions {
                 index++;
             }
         }
-        return false;
     }
 
-    private static int endOfQuoted(String query, int start, boolean backslashEscapes) {
-        char closing = query.charAt(start) == '[' ? ']' : query.charAt(start);
+    /**
+     * MySQL also has {@code #} comments, and there {@code --} only starts a comment in front of whitespace or a control
+     * character: {@code 1--1} is an expression.
+     */
+    private boolean isLineComment(int index) {
+        if (mySql && query.charAt(index) == '#') {
+            return true;
+        }
+        if (!query.startsWith("--", index)) {
+            return false;
+        }
+        int next = index + 2;
+        return !mySql || next == query.length()
+                || Character.isWhitespace(query.charAt(next))
+                || Character.isISOControl(query.charAt(next));
+    }
+
+    /**
+     * Oracle: {@code q'[it's]'} or {@code nq'[it's]'}.
+     */
+    private boolean isAlternativeQuoting(String word, int end) {
+        return oracle && ("q".equalsIgnoreCase(word) || "nq".equalsIgnoreCase(word))
+                && end + 1 < query.length() && query.charAt(end) == '\'';
+    }
+
+    private int endOfAlternativeQuoted(int delimiter) {
+        char opening = query.charAt(delimiter);
+        int bracket = "[{<(".indexOf(opening);
+        char closing = bracket < 0 ? opening : "]}>)".charAt(bracket);
+        return endOf(closing + "'", delimiter + 1);
+    }
+
+    private int endOfQuoted(int start) {
+        char opening = query.charAt(start);
+        char closing = opening == '[' ? ']' : opening;
+        boolean backslashEscapes = mySql && opening == '\'';
         for (int index = start + 1; index < query.length(); index++) {
-            if (backslashEscapes && query.charAt(index) == '\\') {
+            char current = query.charAt(index);
+            if (backslashEscapes && current == '\\') {
                 index++;
-            } else if (query.charAt(index) == closing) {
-                return index + 1;
+            } else if (current == closing) {
+                if (index + 1 == query.length() || query.charAt(index + 1) != closing) {
+                    return index + 1;
+                }
+                // a doubled closing quote stands for the character itself
+                index++;
             }
         }
         return query.length();
     }
 
-    private static int endOf(String query, String terminator, int from) {
+    private int endOf(String terminator, int from) {
         int found = query.indexOf(terminator, from);
         return found < 0 ? query.length() : found + terminator.length();
     }
 
-    private static boolean isWordCharacter(char character) {
-        return Character.isLetterOrDigit(character) || character == '_' || character == '$' || character == '#';
+    private boolean isWordCharacter(char character) {
+        return Character.isLetterOrDigit(character) || character == '_' || character == '$'
+                || !mySql && character == '#';
     }
 }

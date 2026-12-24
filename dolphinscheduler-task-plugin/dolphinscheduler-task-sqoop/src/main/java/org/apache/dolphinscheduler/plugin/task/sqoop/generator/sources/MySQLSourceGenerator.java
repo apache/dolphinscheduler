@@ -118,11 +118,7 @@ public class MySQLSourceGenerator implements ISourceGenerator {
                         .append(QUERY)
                         .append(SPACE)
                         .append(DOUBLE_QUOTES)
-                        .append(srcQuery);
-
-                mysqlSourceSb
-                        .append(SPACE)
-                        .append(QueryConditions.conditionFor(srcQuery, true))
+                        .append(QueryConditions.appendTo(srcQuery, DbType.MYSQL))
                         .append(DOUBLE_QUOTES);
             }
             // sqoop hive map column
