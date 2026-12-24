@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.api.service;
 
 import org.apache.dolphinscheduler.api.utils.PageInfo;
+import org.apache.dolphinscheduler.dao.entity.TaskGroup;
 import org.apache.dolphinscheduler.dao.entity.TaskGroupQueue;
 import org.apache.dolphinscheduler.dao.entity.User;
 
@@ -39,6 +40,12 @@ public interface TaskGroupQueueService {
     PageInfo<TaskGroupQueue> queryTasksByGroupId(User loginUser, String taskName, String workflowInstanceName,
                                                  Integer status,
                                                  int groupId, int pageNo, int pageSize);
+
+    /**
+     * Task groups that appear in queues for the login user's visible projects.
+     * Used by the queue page filter without exposing the admin catalog.
+     */
+    List<TaskGroup> queryTaskGroupsInVisibleQueues(User loginUser);
 
     void deleteByWorkflowInstanceId(Integer workflowInstanceId);
 

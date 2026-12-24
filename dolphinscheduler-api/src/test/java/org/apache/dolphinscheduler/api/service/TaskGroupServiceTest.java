@@ -254,7 +254,8 @@ public class TaskGroupServiceTest {
                 () -> taskGroupService.startTaskGroup(user, 1),
                 () -> taskGroupService.closeTaskGroup(user, 1),
                 () -> taskGroupService.queryTaskGroupById(user, 1),
-                () -> taskGroupService.queryAllTaskGroup(user, null, null, 1, 10))) {
+                () -> taskGroupService.queryAllTaskGroup(user, null, null, 1, 10),
+                () -> taskGroupService.queryTaskGroupByStatus(user, 1, 10, 1))) {
             assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, operation::execute);
         }
         Mockito.verifyNoInteractions(taskGroupMapper, projectDao);
@@ -272,6 +273,19 @@ public class TaskGroupServiceTest {
         Assertions.assertEquals(1, taskGroupService.queryTaskGroupByProjectCode(user, 1, 10, 100L).getTotal());
         Mockito.verify(projectAuthorizationService).requirePermission(user, 100L, ProjectPermission.VIEW);
         Mockito.verifyNoInteractions(projectDao, resourcePermissionCheckService);
+    }
+
+    @Test
+    public void projectTaskGroupSelectionIsDeniedWithoutViewPermission() {
+        User user = getLoginUser();
+        user.setUserType(UserType.GENERAL_USER);
+        Mockito.doThrow(new org.apache.dolphinscheduler.api.exceptions.ServiceException(
+                Status.USER_NO_OPERATION_PROJECT_PERM))
+                .when(projectAuthorizationService)
+                .requirePermission(user, 100L, ProjectPermission.VIEW);
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
+                () -> taskGroupService.queryTaskGroupByProjectCode(user, 1, 10, 100L));
+        Mockito.verifyNoInteractions(taskGroupMapper);
     }
 
 }

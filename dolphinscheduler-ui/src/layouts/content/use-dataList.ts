@@ -175,16 +175,24 @@ export function useDataList() {
             label: t('menu.task_group_manage'),
             key: 'task-group-manage',
             icon: renderIcon(GroupOutlined),
-            children: [
-              {
-                label: t('menu.task_group_option'),
-                key: '/resource/task-group-option'
-              },
-              {
-                label: t('menu.task_group_queue'),
-                key: '/resource/task-group-queue'
-              }
-            ]
+            children:
+              (userStore.getUserInfo as UserInfoRes).userType === 'ADMIN_USER'
+                ? [
+                    {
+                      label: t('menu.task_group_option'),
+                      key: '/resource/task-group-option'
+                    },
+                    {
+                      label: t('menu.task_group_queue'),
+                      key: '/resource/task-group-queue'
+                    }
+                  ]
+                : [
+                    {
+                      label: t('menu.task_group_queue'),
+                      key: '/resource/task-group-queue'
+                    }
+                  ]
           }
         ]
       },

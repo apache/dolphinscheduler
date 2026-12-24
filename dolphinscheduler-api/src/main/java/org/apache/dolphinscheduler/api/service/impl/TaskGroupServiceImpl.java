@@ -72,7 +72,7 @@ public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupSe
     @Override
     @Transactional
     public TaskGroup createTaskGroup(User loginUser, Long projectCode, String name, String description, int groupSize) {
-        requireAdministrator(loginUser);
+        requireAdmin(loginUser);
         if (checkDescriptionLength(description)) {
             log.warn("Parameter description is too long.");
             throw new ServiceException(Status.DESCRIPTION_TOO_LONG_ERROR);
@@ -112,7 +112,7 @@ public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupSe
 
     @Override
     public TaskGroup updateTaskGroup(User loginUser, int id, String name, String description, int groupSize) {
-        requireAdministrator(loginUser);
+        requireAdmin(loginUser);
         TaskGroup taskGroup = taskGroupMapper.selectById(id);
         if (taskGroup == null) {
             throw new ServiceException(Status.RESOURCE_NOT_EXIST);
@@ -188,14 +188,14 @@ public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupSe
 
     @Override
     public TaskGroup queryTaskGroupById(User loginUser, int id) {
-        requireAdministrator(loginUser);
+        requireAdmin(loginUser);
         return taskGroupMapper.selectById(id);
     }
 
     @Override
     public PageInfo<TaskGroup> doQuery(User loginUser, int pageNo, int pageSize, int userId, String name,
                                        Integer status) {
-        requireAdministrator(loginUser);
+        requireAdmin(loginUser);
         Page<TaskGroup> page = new Page<>(pageNo, pageSize);
         IPage<TaskGroup> taskGroupPaging =
                 taskGroupMapper.queryTaskGroupPaging(page, name, status);
@@ -205,7 +205,7 @@ public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupSe
 
     @Override
     public void closeTaskGroup(User loginUser, int id) {
-        requireAdministrator(loginUser);
+        requireAdmin(loginUser);
         TaskGroup taskGroup = taskGroupMapper.selectById(id);
         if (taskGroup.getStatus() == Flag.NO) {
             log.info("Task group has been closed, taskGroupId:{}.", id);
@@ -221,7 +221,7 @@ public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupSe
 
     @Override
     public void startTaskGroup(User loginUser, int id) {
-        requireAdministrator(loginUser);
+        requireAdmin(loginUser);
         TaskGroup taskGroup = taskGroupMapper.selectById(id);
         if (taskGroup.getStatus() == Flag.YES) {
             log.info("Task group has been started, taskGroupId:{}.", id);
@@ -263,7 +263,7 @@ public class TaskGroupServiceImpl extends BaseServiceImpl implements TaskGroupSe
                 id.toString()));
     }
 
-    private void requireAdministrator(User loginUser) {
+    private void requireAdmin(User loginUser) {
         if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
