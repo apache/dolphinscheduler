@@ -66,6 +66,7 @@
 * 项目、工作流定义等列表的 `searchVal` 参数现在按字面量匹配 `%`、`_` 和 `\`。例如，搜索 `a_b` 不再匹配 `axb`。请直接传入搜索内容，无需进行 SQL 转义。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * `dolphinscheduler-task-api` 已移除 `ParameterUtils.handleEscapes(String)`。调用过该方法的插件需移除相关调用并重新编译。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * **数据源管理收敛为系统管理员专属操作**：普通用户不再具有数据源创建、全局列表查询、详情与敏感配置访问、修改、连接测试和删除权限，历史创建者身份及个人授权不会保留这些管理能力。普通用户仍可通过带 `projectCode` 的项目资源选择接口，凭项目 `VIEW` 查询已授权数据源，并按项目操作权限配置或执行任务。
+* 普通用户调用分页接口 `GET /datasources` 时，返回值由空页变为权限错误 `30001`。仅管理员可调用 `GET /datasources/kerberos-startup-state`。传入 `projectCode` 时，`GET /datasources/list` 仅返回 `id`、`name`、`type` 和 `note`，不再返回 `connectionParams` 字段。 ([#18948](https://github.com/apache/dolphinscheduler/issues/18948))
 * 所有登录用户都可以创建项目，并自动获得该项目的 `ADMIN` 权限。系统管理员和项目管理员可以修改或删除项目、任免项目管理员（包括自己）。从 3.4.x 升级时，历史项目创建者不会自动获得 `ADMIN`，请按需显式授权。Python Gateway 的 `createOrGrantProject` 遵循相同的创建规则，已有项目仍校验 `DEVELOP`。
 * 安全中心的项目授权入口已移除，请在“项目管理 → 成员权限”中授权。旧版 `/users` 项目授权和撤权接口仍支持普通成员。目标成员已持有项目 `ADMIN` 时，旧接口返回错误码 `30004`，整批操作回滚。请使用 `PUT /projects/{projectCode}/members/{userId}/permissions` 全量替换显式权限，包括 `ADMIN`。
 * 如果使用过早期 3.5.0 开发版本，请在升级前撤销 `MANAGE_MEMBERS`，并将 API 客户端改为使用 `ADMIN`。请复核已有授权，包括创建者曾自动获得的权限。由于 `ADMIN` 包含 `VIEW`、`DEVELOP` 和 `EXECUTE`，请按需重新授予。单独授予的权限仍然有效。
