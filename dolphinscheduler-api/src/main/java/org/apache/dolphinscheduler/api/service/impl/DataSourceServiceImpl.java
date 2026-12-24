@@ -17,20 +17,14 @@
 
 package org.apache.dolphinscheduler.api.service.impl;
 
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.DATASOURCE_DELETE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.DATASOURCE_UPDATE;
-
-import org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.DataSourceService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.common.constants.Constants;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
-import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -39,6 +33,7 @@ import org.apache.dolphinscheduler.dao.repository.DataSourceUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.DataSourceProcessor;
+import org.apache.dolphinscheduler.plugin.datasource.api.utils.CommonUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.DataSourceUtils;
 import org.apache.dolphinscheduler.spi.datasource.BaseConnectionParam;
 import org.apache.dolphinscheduler.spi.datasource.ConnectionParam;
@@ -55,7 +50,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
@@ -93,11 +87,8 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
     @Override
     public DataSource createDataSource(User loginUser, BaseDataSourceParamDTO datasourceParam) {
+        requireAdmin(loginUser);
         DataSourceUtils.checkDatasourceParam(datasourceParam);
-        if (!canOperatorPermissions(loginUser, null, AuthorizationType.DATASOURCE,
-                ApiFuncIdentificationConstant.DATASOURCE_CREATE_DATASOURCE)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
         // check name can use or not
         if (checkName(datasourceParam.getName())) {
             throw new ServiceException(Status.DATASOURCE_EXIST);
@@ -129,16 +120,12 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
     @Override
     public DataSource updateDataSource(User loginUser, BaseDataSourceParamDTO dataSourceParam) {
+        requireAdmin(loginUser);
         DataSourceUtils.checkDatasourceParam(dataSourceParam);
         // determine whether the data source exists
         DataSource dataSource = dataSourceDao.queryById(dataSourceParam.getId());
         if (dataSource == null) {
             throw new ServiceException(Status.RESOURCE_NOT_EXIST);
-        }
-
-        if (!canOperatorPermissions(loginUser, new Object[]{dataSource.getId()}, AuthorizationType.DATASOURCE,
-                DATASOURCE_UPDATE)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
         // check name can use or not
@@ -182,15 +169,11 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
     @Override
     public BaseDataSourceParamDTO queryDataSource(int id, User loginUser) {
+        requireAdmin(loginUser);
         DataSource dataSource = dataSourceDao.queryById(id);
         if (dataSource == null) {
             log.error("Datasource does not exist, id:{}.", id);
             throw new ServiceException(Status.RESOURCE_NOT_EXIST);
-        }
-
-        if (!canOperatorPermissions(loginUser, new Object[]{id}, AuthorizationType.DATASOURCE,
-                ApiFuncIdentificationConstant.DATASOURCE)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
         // type
@@ -207,19 +190,10 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
     @Override
     public PageInfo<DataSource> queryDataSourceListPaging(User loginUser, String searchVal, Integer pageNo,
                                                           Integer pageSize) {
-        IPage<DataSource> dataSourceList;
+        requireAdmin(loginUser);
         Page<DataSource> dataSourcePage = new Page<>(pageNo, pageSize);
         PageInfo<DataSource> pageInfo = new PageInfo<>(pageNo, pageSize);
-        if (loginUser.getUserType().equals(UserType.ADMIN_USER)) {
-            dataSourceList = dataSourceDao.queryDataSourcePaging(dataSourcePage, 0, searchVal);
-        } else {
-            Set<Integer> ids = resourcePermissionCheckService
-                    .userOwnedResourceIdsAcquisition(AuthorizationType.DATASOURCE, loginUser.getId(), log);
-            if (ids.isEmpty()) {
-                return pageInfo;
-            }
-            dataSourceList = dataSourceDao.queryDataSourcePagingByIds(dataSourcePage, new ArrayList<>(ids), searchVal);
-        }
+        IPage<DataSource> dataSourceList = dataSourceDao.queryDataSourcePaging(dataSourcePage, 0, searchVal);
 
         List<DataSource> dataSources = dataSourceList != null ? dataSourceList.getRecords() : new ArrayList<>();
         handlePasswd(dataSources);
@@ -261,17 +235,13 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
     @Override
     public List<DataSource> queryDataSourceList(User loginUser, Integer type) {
-        if (isNotAdmin(loginUser)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
+        requireAdmin(loginUser);
         return dataSourceDao.queryDataSourceByType(0, type);
     }
 
     @Override
     public void verifyDataSourceName(User loginUser, String name) {
-        if (!isAdmin(loginUser)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
+        requireAdmin(loginUser);
         List<DataSource> dataSourceList = dataSourceDao.queryDataSourceByName(name);
         if (dataSourceList != null && !dataSourceList.isEmpty()) {
             throw new ServiceException(Status.DATASOURCE_EXIST);
@@ -279,10 +249,19 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
     }
 
     @Override
-    public void checkConnection(User loginUser, DbType type, ConnectionParam connectionParam) {
-        if (isNotAdmin(loginUser)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
+    public boolean getKerberosStartupState(User loginUser) {
+        requireAdmin(loginUser);
+        return CommonUtils.getKerberosStartupState();
+    }
+
+    @Override
+    public void checkConnection(User loginUser, BaseDataSourceParamDTO dataSourceParam) {
+        requireAdmin(loginUser);
+        DataSourceUtils.checkDatasourceParam(dataSourceParam);
+        checkConnection(dataSourceParam.getType(), DataSourceUtils.buildConnectionParams(dataSourceParam));
+    }
+
+    private void checkConnection(DbType type, ConnectionParam connectionParam) {
         DataSourceProcessor sshDataSourceProcessor = DataSourceUtils.getDatasourceProcessor(type);
         boolean connectivity = sshDataSourceProcessor.checkDataSourceConnectivity(connectionParam);
         if (connectivity) {
@@ -315,34 +294,26 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
     @Override
     public void connectionTest(User loginUser, int id) {
+        requireAdmin(loginUser);
         DataSource dataSource = dataSourceDao.queryById(id);
 
         if (dataSource == null) {
             throw new ServiceException(Status.RESOURCE_NOT_EXIST);
         }
 
-        if (!canOperatorPermissions(loginUser, new Object[]{id}, AuthorizationType.DATASOURCE,
-                ApiFuncIdentificationConstant.DATASOURCE)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-        }
-
-        checkConnection(loginUser, dataSource.getType(),
+        checkConnection(dataSource.getType(),
                 DataSourceUtils.buildConnectionParams(dataSource.getType(), dataSource.getConnectionParams()));
     }
 
     @Override
     @Transactional
     public void delete(User loginUser, int datasourceId) {
+        requireAdmin(loginUser);
         // query datasource by id
         DataSource dataSource = dataSourceDao.queryById(datasourceId);
 
         if (dataSource == null) {
             throw new ServiceException(Status.RESOURCE_NOT_EXIST);
-        }
-
-        if (!canOperatorPermissions(loginUser, new Object[]{datasourceId}, AuthorizationType.DATASOURCE,
-                DATASOURCE_DELETE)) {
-            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
         dataSourceDao.deleteById(datasourceId);
@@ -357,20 +328,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
     @Override
     public List<ParamsOptions> getTables(User loginUser, Integer datasourceId, String database, Long projectCode) {
-        DataSource dataSource = dataSourceDao.queryById(datasourceId);
-
-        if (dataSource == null) {
-            throw new ServiceException(Status.QUERY_DATASOURCE_ERROR);
-        }
-
-        if (projectCode == null) {
-            if (isNotAdmin(loginUser)) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
-        } else {
-            projectAuthorizationService.requireResourceUse(loginUser, projectCode, ProjectPermission.VIEW,
-                    ProjectResourceType.DATASOURCE, datasourceId.toString());
-        }
+        DataSource dataSource = getDataSourceForMetadata(loginUser, datasourceId, projectCode);
 
         List<String> tableList;
         BaseConnectionParam connectionParam =
@@ -437,20 +395,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
     @Override
     public List<ParamsOptions> getTableColumns(User loginUser, Integer datasourceId, String database,
                                                String tableName, Long projectCode) {
-        DataSource dataSource = dataSourceDao.queryById(datasourceId);
-
-        if (dataSource == null) {
-            throw new ServiceException(Status.QUERY_DATASOURCE_ERROR);
-        }
-
-        if (projectCode == null) {
-            if (isNotAdmin(loginUser)) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
-        } else {
-            projectAuthorizationService.requireResourceUse(loginUser, projectCode, ProjectPermission.VIEW,
-                    ProjectResourceType.DATASOURCE, datasourceId.toString());
-        }
+        DataSource dataSource = getDataSourceForMetadata(loginUser, datasourceId, projectCode);
 
         BaseConnectionParam connectionParam =
                 (BaseConnectionParam) DataSourceUtils.buildConnectionParams(
@@ -502,21 +447,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
     @Override
     public List<ParamsOptions> getDatabases(User loginUser, Integer datasourceId, Long projectCode) {
-
-        DataSource dataSource = dataSourceDao.queryById(datasourceId);
-
-        if (dataSource == null) {
-            throw new ServiceException(Status.QUERY_DATASOURCE_ERROR);
-        }
-
-        if (projectCode == null) {
-            if (isNotAdmin(loginUser)) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
-        } else {
-            projectAuthorizationService.requireResourceUse(loginUser, projectCode, ProjectPermission.VIEW,
-                    ProjectResourceType.DATASOURCE, datasourceId.toString());
-        }
+        DataSource dataSource = getDataSourceForMetadata(loginUser, datasourceId, projectCode);
 
         List<String> tableList;
         BaseConnectionParam connectionParam =
@@ -556,6 +487,26 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
         List<ParamsOptions> options = getParamsOptions(tableList);
         return options;
+    }
+
+    private void requireAdmin(User loginUser) {
+        if (isNotAdmin(loginUser)) {
+            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
+        }
+    }
+
+    private DataSource getDataSourceForMetadata(User loginUser, Integer datasourceId, Long projectCode) {
+        if (projectCode == null) {
+            requireAdmin(loginUser);
+        } else {
+            projectAuthorizationService.requireResourceUse(loginUser, projectCode, ProjectPermission.VIEW,
+                    ProjectResourceType.DATASOURCE, datasourceId.toString());
+        }
+        DataSource dataSource = dataSourceDao.queryById(datasourceId);
+        if (dataSource == null) {
+            throw new ServiceException(Status.QUERY_DATASOURCE_ERROR);
+        }
+        return dataSource;
     }
 
     private List<ParamsOptions> getParamsOptions(List<String> columnList) {

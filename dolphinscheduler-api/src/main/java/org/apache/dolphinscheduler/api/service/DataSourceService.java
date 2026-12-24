@@ -22,8 +22,6 @@ import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
-import org.apache.dolphinscheduler.spi.datasource.ConnectionParam;
-import org.apache.dolphinscheduler.spi.enums.DbType;
 import org.apache.dolphinscheduler.spi.params.base.ParamsOptions;
 
 import java.util.List;
@@ -92,6 +90,8 @@ public interface DataSourceService {
      */
     void verifyDataSourceName(User loginUser, String name);
 
+    boolean getKerberosStartupState(User loginUser);
+
     /**
      * check the connectivity of a datasource based on the provided type and parameters
      * <p>
@@ -99,11 +99,10 @@ public interface DataSourceService {
      * - If the connection is successful, the method returns normally (void).
      * - If the connection fails, a {@link ServiceException} is thrown.
      *
-     * @param type            the type of the datasource (e.g., MYSQL, POSTGRESQL)
-     * @param connectionParam the connection parameters containing host, port, credentials, etc.
+     * @param dataSourceParam the data source configuration to test
      * @throws ServiceException if the connection test fails (Status.CONNECTION_TEST_FAILURE)
      */
-    void checkConnection(User loginUser, DbType type, ConnectionParam connectionParam);
+    void checkConnection(User loginUser, BaseDataSourceParamDTO dataSourceParam);
 
     /**
      * test the connectivity with the datasource params submitted by the frontend
