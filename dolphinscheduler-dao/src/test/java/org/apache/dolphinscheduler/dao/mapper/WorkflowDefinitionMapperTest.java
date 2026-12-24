@@ -20,7 +20,6 @@ package org.apache.dolphinscheduler.dao.mapper;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
 import org.apache.dolphinscheduler.dao.entity.Project;
-import org.apache.dolphinscheduler.dao.entity.Queue;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
@@ -47,9 +46,6 @@ public class WorkflowDefinitionMapperTest extends BaseDaoTest {
 
     @Autowired
     private UserMapper userMapper;
-
-    @Autowired
-    private QueueMapper queueMapper;
 
     @Autowired
     private TenantMapper tenantMapper;
@@ -122,13 +118,8 @@ public class WorkflowDefinitionMapperTest extends BaseDaoTest {
         project.setUserId(4);
         project.setCreateTime(new Date());
         projectMapper.insert(project);
-        Queue queue = new Queue();
-        queue.setQueue("queue");
-        queue.setQueueName("queue name");
-        queueMapper.insert(queue);
         Tenant tenant = new Tenant();
         tenant.setTenantCode("tenant");
-        tenant.setQueueId(queue.getId());
         tenant.setDescription("t");
         tenantMapper.insert(tenant);
         User user = new User();
@@ -162,14 +153,8 @@ public class WorkflowDefinitionMapperTest extends BaseDaoTest {
         project.setCreateTime(new Date());
         projectMapper.insert(project);
 
-        Queue queue = new Queue();
-        queue.setQueue("queue");
-        queue.setQueueName("queue name");
-        queueMapper.insert(queue);
-
         Tenant tenant = new Tenant();
         tenant.setTenantCode("tenant");
-        tenant.setQueueId(queue.getId());
         tenant.setDescription("t");
         tenantMapper.insert(tenant);
 
@@ -206,14 +191,8 @@ public class WorkflowDefinitionMapperTest extends BaseDaoTest {
         project.setCreateTime(new Date());
         projectMapper.insert(project);
 
-        Queue queue = new Queue();
-        queue.setQueue("queue");
-        queue.setQueueName("queue name");
-        queueMapper.insert(queue);
-
         Tenant tenant = new Tenant();
         tenant.setTenantCode("tenant");
-        tenant.setQueueId(queue.getId());
         tenant.setDescription("t");
         tenantMapper.insert(tenant);
 

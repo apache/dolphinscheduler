@@ -32,7 +32,6 @@ import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.K8sNamespace;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.util.List;
 
@@ -84,7 +83,6 @@ public class K8sNamespaceController extends BaseController {
                                                                    @RequestParam("pageNo") Integer pageNo) {
 
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
         return Result.success(k8sNamespaceService.queryListPaging(loginUser, searchVal, pageNo, pageSize));
     }
 
@@ -167,9 +165,9 @@ public class K8sNamespaceController extends BaseController {
     @GetMapping(value = "/available-list")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_CAN_USE_K8S_NAMESPACE_ERROR)
-    public Result queryAvailableNamespaceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                              @RequestParam("projectCode") long projectCode) {
+    public Result<List<K8sNamespace>> queryAvailableNamespaceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                  @RequestParam("projectCode") long projectCode) {
         List<K8sNamespace> result = k8sNamespaceService.queryNamespaceAvailable(loginUser, projectCode);
-        return success(result);
+        return Result.success(result);
     }
 }

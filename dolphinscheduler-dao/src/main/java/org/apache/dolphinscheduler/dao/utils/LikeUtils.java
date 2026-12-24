@@ -15,36 +15,18 @@
  * limitations under the License.
  */
 
-interface ListReq {
-  pageNo: number
-  pageSize: number
-  searchVal?: string
-}
+package org.apache.dolphinscheduler.dao.utils;
 
-interface QueueReq {
-  queue: string
-  queueName: string
-}
+public final class LikeUtils {
 
-interface IdReq {
-  id: number
-}
+    private LikeUtils() {
+    }
 
-interface QueueList {
-  id: number
-  queueName: string
-  queue: string
-  createTime: string
-  updateTime: string
+    /**
+     * Build a literal substring pattern for LIKE ... ESCAPE '!'.
+     * Escape '!' first so that the escapes added for '%' and '_' stay intact.
+     */
+    public static String containsPattern(String keyword) {
+        return "%" + keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    }
 }
-
-interface QueueRes {
-  totalList: QueueList[]
-  total: number
-  totalPage: number
-  pageSize: number
-  currentPage: number
-  start: number
-}
-
-export { ListReq, QueueReq, IdReq, QueueRes }
