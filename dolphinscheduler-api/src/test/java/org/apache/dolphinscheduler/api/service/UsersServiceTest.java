@@ -550,6 +550,29 @@ public class UsersServiceTest {
     }
 
     @Test
+    public void getUserInfoReturnsOnlyAlertGroupNames() {
+        User loginUser = new User();
+        loginUser.setId(1);
+        loginUser.setUserType(UserType.GENERAL_USER);
+        when(userDao.queryDetailsById(1)).thenReturn(getGeneralUser());
+
+        AlertGroup singleGroup = new AlertGroup();
+        singleGroup.setId(1);
+        singleGroup.setGroupName("ops-team");
+        AlertGroup multiGroup1 = new AlertGroup();
+        multiGroup1.setId(2);
+        multiGroup1.setGroupName("ops-team");
+        AlertGroup multiGroup2 = new AlertGroup();
+        multiGroup2.setId(3);
+        multiGroup2.setGroupName("dev-team");
+        when(alertGroupDao.queryByUserId(1))
+                .thenReturn(Collections.singletonList(singleGroup), Lists.newArrayList(multiGroup1, multiGroup2));
+
+        Assertions.assertEquals("ops-team", usersService.getUserInfo(loginUser).getAlertGroup());
+        Assertions.assertEquals("ops-team,dev-team", usersService.getUserInfo(loginUser).getAlertGroup());
+    }
+
+    @Test
     public void testQueryAllGeneralUsers() {
         User loginUser = new User();
         // no operate

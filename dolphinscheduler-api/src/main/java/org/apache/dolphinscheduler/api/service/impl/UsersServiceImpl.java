@@ -605,7 +605,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                 for (int i = 0; i < alertGroups.size() - 1; i++) {
                     sb.append(alertGroups.get(i).getGroupName()).append(",");
                 }
-                sb.append(alertGroups.get(alertGroups.size() - 1));
+                sb.append(alertGroups.get(alertGroups.size() - 1).getGroupName());
                 user.setAlertGroup(sb.toString());
             }
         }
