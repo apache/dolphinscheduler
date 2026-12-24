@@ -108,6 +108,21 @@ public class HttpTaskTest {
     }
 
     @Test
+    public void testRequestParamWithoutParametersType() throws Exception {
+        List<HttpProperty> httpParams = new ArrayList<>();
+        httpParams.add(HttpProperty.builder().prop("untyped").value("value").build());
+
+        for (HttpRequestMethod method : HttpRequestMethod.values()) {
+            HttpTask task = generateHttpTask(DEFAULT_MOCK_PATH, method, null, httpParams, null,
+                    HttpCheckCondition.STATUS_CODE_DEFAULT, "", HttpStatus.SC_OK, "");
+
+            task.handle(null);
+
+            Assertions.assertEquals(EXIT_CODE_SUCCESS, task.getExitStatusCode());
+        }
+    }
+
+    @Test
     public void testCreatedResponsePreservesOutputBody() throws Exception {
         String responseBody = "{\"id\":42,\"status\":\"created\"}";
         HttpTask task = generateHttpTask(DEFAULT_MOCK_PATH, HttpRequestMethod.POST, "{\"name\":\"report\"}",
