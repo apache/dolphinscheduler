@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.api.service.impl;
 import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.DATASOURCE_DELETE;
 import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.DATASOURCE_UPDATE;
 
+import org.apache.dolphinscheduler.api.configuration.ApiConfig;
 import org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
@@ -83,6 +84,9 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
     private DataSourceDao dataSourceDao;
 
     @Autowired
+    private ApiConfig apiConfig;
+
+    @Autowired
     private DataSourceUserDao datasourceUserDao;
 
     private static final String TABLE = "TABLE";
@@ -106,6 +110,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             throw new ServiceException(Status.DESCRIPTION_TOO_LONG_ERROR);
         }
         ConnectionParam connectionParam = DataSourceUtils.buildConnectionParams(datasourceParam);
+        checkConnectionBeforePersist(datasourceParam.getType(), connectionParam);
 
         // build datasource
         DataSource dataSource = new DataSource();
@@ -127,6 +132,17 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         }
     }
 
+    /**
+     * Test the connection with the effective credentials that are about to be persisted,
+     * gated by the api.datasource-connection-check-enabled config. Must be called after
+     * the password resolution so a kept password is verified against the old value.
+     */
+    private void checkConnectionBeforePersist(DbType type, ConnectionParam connectionParam) {
+        if (apiConfig.isDatasourceConnectionCheckEnabled()) {
+            checkConnection(type, connectionParam);
+        }
+    }
+
     @Override
     public DataSource updateDataSource(User loginUser, BaseDataSourceParamDTO dataSourceParam) {
         DataSourceUtils.checkDatasourceParam(dataSourceParam);
@@ -139,6 +155,12 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         if (!canOperatorPermissions(loginUser, new Object[]{dataSource.getId()}, AuthorizationType.DATASOURCE,
                 DATASOURCE_UPDATE)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
+        }
+
+        // the datasource type is immutable after creation, otherwise the connection params would disagree with
+        // the stored type and the connectivity check would report a misleading connection failure
+        if (!dataSource.getType().equals(dataSourceParam.getType())) {
+            throw new ServiceException(Status.DATASOURCE_TYPE_NOT_MATCH);
         }
 
         // check name can use or not
@@ -158,6 +180,8 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             ObjectNode oldParams = JSONUtils.parseObject(oldConnectionParams);
             connectionParam.setPassword(oldParams.path(Constants.PASSWORD).asText());
         }
+
+        checkConnectionBeforePersist(dataSource.getType(), connectionParam);
 
         Date now = new Date();
 
@@ -283,12 +307,18 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
-        DataSourceProcessor sshDataSourceProcessor = DataSourceUtils.getDatasourceProcessor(type);
-        boolean connectivity = sshDataSourceProcessor.checkDataSourceConnectivity(connectionParam);
-        if (connectivity) {
-            return;
+        checkConnection(type, connectionParam);
+    }
+
+    /**
+     * Check the connectivity without the administrator gate, so that create/update can verify the
+     * credentials being persisted with the datasource permission they already checked.
+     */
+    private void checkConnection(DbType type, ConnectionParam connectionParam) {
+        DataSourceProcessor dataSourceProcessor = DataSourceUtils.getDatasourceProcessor(type);
+        if (!dataSourceProcessor.checkDataSourceConnectivity(connectionParam)) {
+            throw new ServiceException(Status.CONNECTION_TEST_FAILURE);
         }
-        throw new ServiceException(Status.CONNECTION_TEST_FAILURE);
     }
 
     @Override

@@ -27,6 +27,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.sql.Connection;
+import java.sql.Statement;
 import java.text.MessageFormat;
 import java.util.Collections;
 import java.util.List;
@@ -125,6 +126,16 @@ public abstract class AbstractDataSourceProcessor implements DataSourceProcessor
     @Override
     public boolean checkDataSourceConnectivity(ConnectionParam connectionParam) {
         try (Connection connection = getConnection(connectionParam)) {
+            // Some HTTP-based JDBC drivers (Trino, Presto) do not contact the server on connect(), so a
+            // successful connect() alone does not prove the host and credentials are valid.
+            if (connectionParam instanceof BaseConnectionParam) {
+                String validationQuery = ((BaseConnectionParam) connectionParam).getValidationQuery();
+                if (StringUtils.isNotBlank(validationQuery)) {
+                    try (Statement statement = connection.createStatement()) {
+                        statement.execute(validationQuery);
+                    }
+                }
+            }
             return true;
         } catch (Exception e) {
             log.error("Check datasource connectivity for: {} error", getDbType().name(), e);
