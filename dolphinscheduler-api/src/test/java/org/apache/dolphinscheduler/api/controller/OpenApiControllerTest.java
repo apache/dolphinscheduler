@@ -42,6 +42,14 @@ class OpenApiControllerTest extends AbstractControllerTest {
     private static final Pattern PATH_VARIABLE = Pattern.compile("\\{([^}]+)}");
 
     @Test
+    void testResultCodeSchema() throws Exception {
+        mockMvc.perform(get(API_DOCS))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.Result.properties.code.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.Result.properties.code.format").doesNotExist());
+    }
+
+    @Test
     void testParameterLocations() throws Exception {
         byte[] json = mockMvc.perform(get(API_DOCS))
                 .andExpect(status().isOk())

@@ -206,8 +206,10 @@ public class ProjectParameterControllerTest {
 
         mockMvc.perform(get(REQUEST_PATH + "/42").requestAttr(Constants.SESSION_USER, loginUser))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.code").isString())
+                .andExpect(jsonPath("$.code").value("0"))
                 .andExpect(jsonPath("$.msg").value("success"))
+                .andExpect(jsonPath("$.data.code").isNumber())
                 .andExpect(jsonPath("$.data.code").value(42))
                 .andExpect(jsonPath("$.data.projectCode").value(1))
                 .andExpect(jsonPath("$.data.paramName").value("key"))
@@ -223,6 +225,7 @@ public class ProjectParameterControllerTest {
 
         mockMvc.perform(get(REQUEST_PATH + "/42").requestAttr(Constants.SESSION_USER, loginUser))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").isString())
                 .andExpect(jsonPath("$.code").value(Status.PROJECT_PARAMETER_NOT_EXISTS.getCode()))
                 .andExpect(jsonPath("$.msg").value(exception.getMessage()))
                 .andExpect(jsonPath("$.data").value(nullValue()));

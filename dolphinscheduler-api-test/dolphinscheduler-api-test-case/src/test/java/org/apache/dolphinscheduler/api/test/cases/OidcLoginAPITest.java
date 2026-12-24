@@ -168,7 +168,7 @@ public class OidcLoginAPITest {
         OidcLoginPage oidcLoginPage = new OidcLoginPage();
         HttpResponse response = oidcLoginPage.loginWithPassword("anyuser", "anypassword");
         Assertions.assertEquals(200, response.getStatusCode());
-        Assertions.assertEquals(10013, response.getBody().getCode(), "Expected 'user name or password error'");
+        Assertions.assertEquals("10013", response.getBody().getCode(), "Expected 'user name or password error'");
     }
 
     @Test

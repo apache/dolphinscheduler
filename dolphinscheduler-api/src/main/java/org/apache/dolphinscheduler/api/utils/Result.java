@@ -34,7 +34,7 @@ public class Result<T> {
     /**
      * status
      */
-    private Integer code;
+    private String code;
 
     private String msg;
 
@@ -43,7 +43,7 @@ public class Result<T> {
     public Result() {
     }
 
-    public Result(Integer code, String msg) {
+    public Result(String code, String msg) {
         this.code = code;
         this.msg = msg;
     }
@@ -55,7 +55,7 @@ public class Result<T> {
         }
     }
 
-    public Result(Integer code, String msg, T data) {
+    public Result(String code, String msg, T data) {
         this.code = code;
         this.msg = msg;
         this.data = data;
@@ -85,7 +85,7 @@ public class Result<T> {
     }
 
     public boolean isStatus(Status status) {
-        return this.code != null && this.code.equals(status.getCode());
+        return status != null && status.getCode().equals(code);
     }
 
     /**

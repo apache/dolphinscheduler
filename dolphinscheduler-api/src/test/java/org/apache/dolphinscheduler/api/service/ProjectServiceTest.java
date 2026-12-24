@@ -119,22 +119,22 @@ public class ProjectServiceTest {
         Mockito.when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.PROJECTS, null, 1,
                 baseServiceLogger)).thenReturn(true);
 
-        // REQUEST_PARAMS_NOT_VALID_ERROR
+        // DESCRIPTION_TOO_LONG_ERROR
         Result result = projectService.createProject(loginUser, projectName, getDesc());
         logger.info(result.toString());
-        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), 10001);
+        Assertions.assertEquals(Status.DESCRIPTION_TOO_LONG_ERROR.getCode(), result.getCode());
 
         // PROJECT_ALREADY_EXISTS
         Mockito.when(projectDao.queryByName(projectName)).thenReturn(getProject());
         result = projectService.createProject(loginUser, projectName, projectName);
         logger.info(result.toString());
-        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode());
 
         // success
         Mockito.when(projectDao.insert(Mockito.any(Project.class))).thenReturn(1);
         result = projectService.createProject(loginUser, "test", "test");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         Mockito.verify(projectUserPermissionDao, Mockito.times(ProjectPermission.values().length))
                 .insert(Mockito.any(ProjectUserPermission.class));
         Mockito.verifyNoInteractions(projectUserDao);
@@ -359,12 +359,12 @@ public class ProjectServiceTest {
                 baseServiceLogger)).thenReturn(true);
         Result result = projectService.update(loginUser, 2L, projectName, "desc");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode());
 
         // USER_NOT_EXIST
         Mockito.when(userDao.queryById(Mockito.any())).thenReturn(null);
         result = projectService.update(loginUser, 2L, "test", "desc");
-        Assertions.assertEquals(Status.USER_NOT_EXIST.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.USER_NOT_EXIST.getCode(), result.getCode());
 
         // success
         Mockito.when(userDao.queryById(Mockito.any())).thenReturn(new User());
@@ -372,7 +372,7 @@ public class ProjectServiceTest {
         Mockito.when(projectDao.updateById(Mockito.any(Project.class))).thenReturn(true);
         result = projectService.update(loginUser, 2L, "test", "desc");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
 
     }
 

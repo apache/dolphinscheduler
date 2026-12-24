@@ -186,7 +186,7 @@ public class TaskInstanceServiceTest {
                 TaskExecuteType.BATCH,
                 1,
                 20);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) successRes.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), successRes.getCode());
 
         // executor name empty
         when(taskInstanceDao.queryTaskInstanceListPaging(
@@ -198,7 +198,7 @@ public class TaskInstanceServiceTest {
                 null, "", "2020-01-01 00:00:00", "2020-01-02 00:00:00", "", TaskExecutionStatus.SUCCESS,
                 "192.168.xx.xx",
                 TaskExecuteType.BATCH, 1, 20);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) executorEmptyRes.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), executorEmptyRes.getCode());
 
         // executor null
         when(usersService.queryUser(loginUser.getId())).thenReturn(null);
@@ -207,7 +207,7 @@ public class TaskInstanceServiceTest {
         Result executorNullRes = taskInstanceService.queryTaskListPaging(loginUser, projectCode, 1, "", "", "",
                 null, "test_user", "2020-01-01 00:00:00", "2020-01-02 00:00:00", "", TaskExecutionStatus.SUCCESS,
                 "192.168.xx.xx", TaskExecuteType.BATCH, 1, 20);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) executorNullRes.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), executorNullRes.getCode());
 
         // start/end date null
         when(taskInstanceDao.queryTaskInstanceListPaging(Mockito.any(Page.class), eq(project.getCode()), eq(1),
@@ -216,7 +216,7 @@ public class TaskInstanceServiceTest {
                         .thenReturn(pageReturn);
         Result executorNullDateRes = taskInstanceService.queryTaskListPaging(loginUser, projectCode, 1, "", "", "",
                 null, "", null, null, "", TaskExecutionStatus.SUCCESS, "192.168.xx.xx", TaskExecuteType.BATCH, 1, 20);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) executorNullDateRes.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), executorNullDateRes.getCode());
 
         // start date error format
         when(taskInstanceDao.queryTaskInstanceListPaging(Mockito.any(Page.class), eq(project.getCode()), eq(1),
