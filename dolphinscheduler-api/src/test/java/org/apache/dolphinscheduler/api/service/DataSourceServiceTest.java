@@ -25,9 +25,6 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.service.impl.DataSourceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.common.constants.Constants;
-import org.apache.dolphinscheduler.api.vo.DataSourceSimpleInfoVO;
-import org.apache.dolphinscheduler.common.constants.Constants;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
@@ -226,7 +223,6 @@ public class DataSourceServiceTest {
         DataSource dataSource = buildStoredPostgreSQLDataSource("oldSecret");
         String storedPassword = getStoredPassword(dataSource);
         when(dataSourceDao.queryById(1)).thenReturn(dataSource);
-        passResourcePermissionCheckService();
 
         dataSourceService.updateDataSource(getAdminUser(), buildPostgreSQLUpdateParam(""));
 
@@ -238,7 +234,6 @@ public class DataSourceServiceTest {
         DataSource dataSource = buildStoredPostgreSQLDataSource("oldSecret");
         String storedPassword = getStoredPassword(dataSource);
         when(dataSourceDao.queryById(1)).thenReturn(dataSource);
-        passResourcePermissionCheckService();
 
         dataSourceService.updateDataSource(getAdminUser(), buildPostgreSQLUpdateParam(Constants.XXXXXX));
 
@@ -254,7 +249,6 @@ public class DataSourceServiceTest {
             DataSource dataSource = buildStoredPostgreSQLDataSource("oldSecret");
             String storedPassword = getStoredPassword(dataSource);
             when(dataSourceDao.queryById(1)).thenReturn(dataSource);
-            passResourcePermissionCheckService();
 
             dataSourceService.updateDataSource(getAdminUser(), buildPostgreSQLUpdateParam(Constants.XXXXXX));
 
@@ -266,7 +260,6 @@ public class DataSourceServiceTest {
     public void testUpdateDataSourceUpdatesPasswordWhenNewPasswordProvided() {
         DataSource dataSource = buildStoredPostgreSQLDataSource("oldSecret");
         when(dataSourceDao.queryById(1)).thenReturn(dataSource);
-        passResourcePermissionCheckService();
 
         dataSourceService.updateDataSource(getAdminUser(), buildPostgreSQLUpdateParam("newSecret"));
 
@@ -277,7 +270,6 @@ public class DataSourceServiceTest {
     public void testCheckConnectionUsesStoredPasswordWhenEditingWithMaskedPassword() {
         DataSource dataSource = buildStoredPostgreSQLDataSource("oldSecret");
         when(dataSourceDao.queryById(1)).thenReturn(dataSource);
-        passResourcePermissionCheckService();
 
         PostgreSQLDataSourceParamDTO paramDTO = buildPostgreSQLUpdateParam(Constants.XXXXXX);
         ConnectionParam connectionParam = DataSourceUtils.buildConnectionParams(paramDTO);
@@ -340,14 +332,12 @@ public class DataSourceServiceTest {
 
     @Test
     public void testCheckConnectionFailsWithNoPermWhenEditingWithMaskedPassword() {
-        DataSource dataSource = buildStoredPostgreSQLDataSource("oldSecret");
-        when(dataSourceDao.queryById(1)).thenReturn(dataSource);
-
         PostgreSQLDataSourceParamDTO paramDTO = buildPostgreSQLUpdateParam(Constants.XXXXXX);
         ConnectionParam connectionParam = DataSourceUtils.buildConnectionParams(paramDTO);
 
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
-                () -> dataSourceService.checkConnection(getAdminUser(), paramDTO, connectionParam));
+                () -> dataSourceService.checkConnection(getGeneralUser(), paramDTO, connectionParam));
+        Mockito.verifyNoInteractions(dataSourceDao);
     }
 
     @Test

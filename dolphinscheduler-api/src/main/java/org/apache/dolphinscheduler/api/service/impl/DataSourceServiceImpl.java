@@ -273,6 +273,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
     @Override
     public void checkConnection(User loginUser, BaseDataSourceParamDTO dataSourceParam,
                                 ConnectionParam connectionParam) {
+        requireAdmin(loginUser);
         if (dataSourceParam.getId() != null && dataSourceParam.getId() > 0
                 && getHiddenPassword().equals(dataSourceParam.getPassword())) {
             // The request echoes the mask value back, which means the user did not change the
@@ -282,14 +283,10 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             if (dataSource == null) {
                 throw new ServiceException(Status.RESOURCE_NOT_EXIST);
             }
-            if (!canOperatorPermissions(loginUser, new Object[]{dataSource.getId()}, AuthorizationType.DATASOURCE,
-                    ApiFuncIdentificationConstant.DATASOURCE)) {
-                throw new ServiceException(Status.USER_NO_OPERATION_PERM);
-            }
             ObjectNode storedParams = JSONUtils.parseObject(dataSource.getConnectionParams());
             connectionParam.setPassword(storedParams.path(Constants.PASSWORD).asText());
         }
-        checkConnection(loginUser, dataSourceParam.getType(), connectionParam);
+        checkConnection(dataSourceParam.getType(), connectionParam);
     }
 
     @Override
