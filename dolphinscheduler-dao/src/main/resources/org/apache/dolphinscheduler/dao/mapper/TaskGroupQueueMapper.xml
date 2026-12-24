@@ -143,9 +143,7 @@
         from t_ds_task_group_queue queue
         left join t_ds_task_group tg on tg.id = queue.group_id
         left join t_ds_workflow_instance workflow on queue.workflow_instance_id = workflow.id
-        left join t_ds_workflow_definition p_f on workflow.workflow_definition_code = p_f.code
-        and workflow.workflow_definition_version = p_f.version
-        join t_ds_project as p on p_f.project_code = p.code
+        join t_ds_project as p on workflow.project_code = p.code
         <where>
             <if test="groupId != null and groupId != -1">
                 queue.group_id = #{groupId}
@@ -176,9 +174,7 @@
         from t_ds_task_group_queue queue
         join t_ds_task_group tg on tg.id = queue.group_id
         left join t_ds_workflow_instance workflow on queue.workflow_instance_id = workflow.id
-        left join t_ds_workflow_definition p_f on workflow.workflow_definition_code = p_f.code
-        and workflow.workflow_definition_version = p_f.version
-        join t_ds_project as p on p_f.project_code = p.code
+        join t_ds_project as p on workflow.project_code = p.code
         <where>
             <if test="projects != null and projects.size() > 0">
                 p.code in
