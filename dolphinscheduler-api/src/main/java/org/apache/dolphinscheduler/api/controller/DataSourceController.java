@@ -37,17 +37,17 @@ import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.DataSourceService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.vo.DataSourceSimpleInfoVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
-import org.apache.dolphinscheduler.plugin.datasource.api.utils.CommonUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.DataSourceUtils;
-import org.apache.dolphinscheduler.spi.datasource.ConnectionParam;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 import org.apache.dolphinscheduler.spi.params.base.ParamsOptions;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -175,10 +175,14 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/list")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_DATASOURCE_ERROR)
-    public Result<List<DataSource>> queryDataSourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                        @RequestParam("type") DbType type,
-                                                        @RequestParam(value = "projectCode", required = false) Long projectCode) {
+    public Result<List<?>> queryDataSourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                               @RequestParam("type") DbType type,
+                                               @RequestParam(value = "projectCode", required = false) Long projectCode) {
         List<DataSource> datasourceList = dataSourceService.queryDataSourceList(loginUser, type.getCode(), projectCode);
+        if (projectCode != null) {
+            return Result
+                    .success(datasourceList.stream().map(DataSourceSimpleInfoVO::new).collect(Collectors.toList()));
+        }
         return Result.success(datasourceList);
     }
 
@@ -228,9 +232,7 @@ public class DataSourceController extends BaseController {
     public Result<Boolean> connectDataSource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
                                              @RequestBody String jsonStr) {
         BaseDataSourceParamDTO dataSourceParam = DataSourceUtils.buildDatasourceParam(jsonStr);
-        DataSourceUtils.checkDatasourceParam(dataSourceParam);
-        ConnectionParam connectionParams = DataSourceUtils.buildConnectionParams(dataSourceParam);
-        dataSourceService.checkConnection(loginUser, dataSourceParam.getType(), connectionParams);
+        dataSourceService.checkConnection(loginUser, dataSourceParam);
         return Result.success(true);
     }
 
@@ -302,9 +304,8 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/kerberos-startup-state")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(KERBEROS_STARTUP_STATE)
-    public Result<Boolean> getKerberosStartupState() {
-        // if upload resource is HDFS and kerberos startup is true , else false
-        return Result.success(CommonUtils.getKerberosStartupState());
+    public Result<Boolean> getKerberosStartupState(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
+        return Result.success(dataSourceService.getKerberosStartupState(loginUser));
     }
 
     /**

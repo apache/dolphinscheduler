@@ -57,11 +57,11 @@ router.beforeEach(
     const metaData: metaData = to.meta
     if (
       metaData.auth?.includes('ADMIN_USER') &&
-      (userStore.getUserInfo as UserInfoRes).userType !== 'ADMIN_USER' &&
-      metaData.activeMenu === 'security'
+      (userStore.getUserInfo as UserInfoRes).userType !== 'ADMIN_USER'
     ) {
-      to.fullPath = '/security/token-manage'
-      next({ name: 'token-manage' })
+      next({
+        name: metaData.activeMenu === 'security' ? 'token-manage' : 'home'
+      })
     } else {
       next()
     }

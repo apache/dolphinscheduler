@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.api.vo;
 
 import org.apache.dolphinscheduler.dao.entity.DataSource;
+import org.apache.dolphinscheduler.spi.enums.DbType;
 
 import lombok.Data;
 
@@ -28,8 +29,14 @@ public class DataSourceSimpleInfoVO {
 
     private String name;
 
+    private DbType type;
+
+    private String note;
+
     public DataSourceSimpleInfoVO(DataSource dataSource) {
         this.id = dataSource.getId();
         this.name = dataSource.getName();
+        this.type = dataSource.getType();
+        this.note = dataSource.getNote();
     }
 }
