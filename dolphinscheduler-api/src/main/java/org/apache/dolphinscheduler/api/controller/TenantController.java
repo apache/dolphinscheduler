@@ -68,14 +68,12 @@ public class TenantController extends BaseController {
      *
      * @param loginUser login user
      * @param tenantCode tenant code
-     * @param queueId queue id
      * @param description description
      * @return create result code
      */
     @Operation(summary = "createTenant", description = "CREATE_TENANT_NOTES")
     @Parameters({
             @Parameter(name = "tenantCode", description = "TENANT_CODE", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "queueId", description = "QUEUE_ID", required = true, schema = @Schema(implementation = int.class, example = "100")),
             @Parameter(name = "description", description = "TENANT_DESC", schema = @Schema(implementation = String.class))
     })
     @PostMapping()
@@ -84,10 +82,9 @@ public class TenantController extends BaseController {
     @OperatorLog(auditType = AuditType.TENANT_CREATE)
     public Result<Tenant> createTenant(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
                                        @RequestParam(value = "tenantCode") String tenantCode,
-                                       @RequestParam(value = "queueId") int queueId,
                                        @RequestParam(value = "description", required = false) String description) throws Exception {
 
-        Tenant tenant = tenantService.createTenant(loginUser, tenantCode, queueId, description);
+        Tenant tenant = tenantService.createTenant(loginUser, tenantCode, description);
         return Result.success(tenant);
     }
 
@@ -140,7 +137,6 @@ public class TenantController extends BaseController {
      * @param loginUser login user
      * @param id tenant id
      * @param tenantCode tenant code
-     * @param queueId queue id
      * @param description description
      * @return update result code
      */
@@ -148,7 +144,6 @@ public class TenantController extends BaseController {
     @Parameters({
             @Parameter(name = "id", description = "TENANT_ID", required = true, schema = @Schema(implementation = int.class, example = "100")),
             @Parameter(name = "tenantCode", description = "TENANT_CODE", required = true, schema = @Schema(implementation = String.class)),
-            @Parameter(name = "queueId", description = "QUEUE_ID", required = true, schema = @Schema(implementation = int.class, example = "100")),
             @Parameter(name = "description", description = "TENANT_DESC", schema = @Schema(implementation = String.class))
     })
     @PutMapping(value = "/{id}")
@@ -158,10 +153,9 @@ public class TenantController extends BaseController {
     public Result<Boolean> updateTenant(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
                                         @PathVariable(value = "id") int id,
                                         @RequestParam(value = "tenantCode") String tenantCode,
-                                        @RequestParam(value = "queueId") int queueId,
                                         @RequestParam(value = "description", required = false) String description) throws Exception {
 
-        tenantService.updateTenant(loginUser, id, tenantCode, queueId, description);
+        tenantService.updateTenant(loginUser, id, tenantCode, description);
         return Result.success(true);
     }
 

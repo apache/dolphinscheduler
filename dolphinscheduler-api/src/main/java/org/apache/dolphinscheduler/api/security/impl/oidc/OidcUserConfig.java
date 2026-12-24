@@ -38,11 +38,6 @@ public class OidcUserConfig {
     private String defaultTenantCode = "default";
 
     /**
-     * Default queue for auto-created users
-     */
-    private String defaultQueue = "default";
-
-    /**
      * Groups that map to an administrator role
      */
     private List<String> adminGroupMapping;

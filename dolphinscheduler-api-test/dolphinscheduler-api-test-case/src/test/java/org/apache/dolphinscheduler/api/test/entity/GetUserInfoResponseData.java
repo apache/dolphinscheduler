@@ -39,9 +39,7 @@ public class GetUserInfoResponseData {
     private Integer tenantId;
     private Integer state;
     private String tenantCode;
-    private String queueName;
     private String alertGroup;
-    private String queue;
     private String timeZone;
     private Date createTime;
     private Date updateTime;

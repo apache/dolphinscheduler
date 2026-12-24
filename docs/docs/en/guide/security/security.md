@@ -1,17 +1,8 @@
 # Security (Authorization System)
 
-System administrators use the Security Center to manage queues, tenants, users, alert groups, worker groups, tokens and other global settings. Project member permissions and project resource-use grants are configured in Project Management; their boundaries are described under Granted Permissions below.
+System administrators use the Security Center to manage tenants, users, alert groups, worker groups, tokens and other global settings. Project member permissions and project resource-use grants are configured in Project Management; their boundaries are described under Granted Permissions below.
 
 Administrator login, default username/password: admin/dolphinscheduler123
-
-## Create Queue
-
-- The queue is used when executing programs such as spark and mapreduce, and the "queue" parameter needs to be used.
-- The administrator enters the `Security Center->Queue Management` page and clicks the "Create Queue" button to create a new queue.
-
-> Note: Currently, only admin users can modify queues.
-
-![create-queue](../../../../img/new_ui/dev/security/create-queue.png)
 
 ## Add Tenant
 
@@ -148,7 +139,7 @@ Default resources also require explicit grants, including the `default` worker g
 
 Datasource management is restricted to system administrators, including creation, global listing, details and sensitive configuration access, modification, connection testing and deletion. Ordinary users cannot perform these management operations even if they created the datasource. A project resource-use grant allows members to configure or execute tasks within their project operation permissions, and to query selectable granted datasources in projects where they hold `VIEW`.
 
-Queues are outside project resource-use authorization. Legacy queue management and tenant queue associations are retained for compatibility; they do not select the task submission queue. Task-level `yarnQueue` and queue options in `others` are not checked against project resource grants. Queue access is governed by the target cluster's policy. Legacy queue-management deprecation is tracked in [#18784](https://github.com/apache/dolphinscheduler/issues/18784).
+Spark, MapReduce, Flink and Flink Stream use the task’s `yarnQueue` parameter or the engine options in `others`. The target YARN cluster controls queue access. DolphinScheduler does not check these parameters against project resource grants.
 
 ### Checks for each operation
 
@@ -202,7 +193,7 @@ Deleting a resource removes its administrator grants and all project use grants 
 
 Project authorization controls DolphinScheduler operations and resource selection. Tasks still run on Workers using the configured tenants and resource credentials. Access to files, networks and database objects also depends on the operating system, deployment environment and datasource credentials. Project authorization does not sandbox task code or provide database table-level authorization.
 
-Global existence checks for datasource names, tenants, queues, environments, namespaces and alert groups are administrator-only. Member-permission replacement and project resource grant/revoke operations write to the existing audit table, recording the operator, project, target user or resource, and before/after state without credentials or resource configuration. Authorization changes and audit records share the same transaction; rollback leaves no successful audit.
+Global existence checks for datasource names, tenants, environments, namespaces and alert groups are administrator-only. Member-permission replacement and project resource grant/revoke operations write to the existing audit table, recording the operator, project, target user or resource, and before/after state without credentials or resource configuration. Authorization changes and audit records share the same transaction; rollback leaves no successful audit.
 
 ### Configuration and upgrades
 

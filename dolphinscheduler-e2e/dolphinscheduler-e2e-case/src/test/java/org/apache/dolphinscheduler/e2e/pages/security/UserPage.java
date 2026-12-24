@@ -179,15 +179,6 @@ public final class UserPage extends NavBarPage implements SecurityPage.Tab {
         private List<WebElement> selectTenant;
 
         @FindBys({
-                @FindBy(className = "select-queue"),
-                @FindBy(className = "n-base-selection"),
-        })
-        private WebElement btnSelectQueueDropdown;
-
-        @FindBy(className = "n-base-select-option__content")
-        private List<WebElement> selectQueue;
-
-        @FindBys({
                 @FindBy(className = "input-email"),
                 @FindBy(tagName = "input"),
         })

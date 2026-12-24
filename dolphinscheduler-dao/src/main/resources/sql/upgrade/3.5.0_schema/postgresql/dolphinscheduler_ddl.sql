@@ -50,3 +50,7 @@ CREATE INDEX idx_resource_admin_user ON t_ds_resource_admin (user_id, resource_t
 
 -- Preserve complete project authorization audit details.
 ALTER TABLE t_ds_audit_log ALTER COLUMN detail TYPE varchar(2048);
+
+-- Keep the legacy t_ds_queue table and its data on upgrade.
+ALTER TABLE t_ds_tenant DROP COLUMN queue_id;
+ALTER TABLE t_ds_user DROP COLUMN queue;

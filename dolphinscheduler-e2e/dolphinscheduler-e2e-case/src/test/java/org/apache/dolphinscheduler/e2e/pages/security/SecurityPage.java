@@ -42,18 +42,15 @@ public class SecurityPage extends NavBarPage implements NavBarItem {
     private WebElement menWorkerGroupManage;
 
     @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(6) > .n-menu-item-content")
-    private WebElement menuQueueManage;
-
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(7) > .n-menu-item-content")
     private WebElement menuEnvironmentManage;
 
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(8) > .n-menu-item-content")
+    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(7) > .n-menu-item-content")
     private WebElement menuClusterManage;
 
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(9) > .n-menu-item-content")
+    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(8) > .n-menu-item-content")
     private WebElement menuNamespaceManage;
 
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(10) > .n-menu-item-content")
+    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(9) > .n-menu-item-content")
     private WebElement menuTokenManage;
 
     public SecurityPage(RemoteWebDriver driver) {
@@ -87,15 +84,6 @@ public class SecurityPage extends NavBarPage implements NavBarItem {
             WebDriverWaitFactory.createWebDriverWait(driver)
                     .until(ExpectedConditions.urlContains("/security/worker-group-manage"));
             return tab.cast(new WorkerGroupPage(driver));
-        }
-
-        if (tab == QueuePage.class) {
-            WebDriverWaitFactory.createWebDriverWait(driver)
-                    .until(ExpectedConditions.elementToBeClickable(menuQueueManage));
-            ((JavascriptExecutor) driver).executeScript("arguments[0].click();", menuQueueManage());
-            WebDriverWaitFactory.createWebDriverWait(driver)
-                    .until(ExpectedConditions.urlContains("/security/yarn-queue-manage"));
-            return tab.cast(new QueuePage(driver));
         }
 
         if (tab == EnvironmentPage.class) {
