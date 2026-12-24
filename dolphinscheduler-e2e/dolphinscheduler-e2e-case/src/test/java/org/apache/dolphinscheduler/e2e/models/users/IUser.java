@@ -22,11 +22,4 @@ public interface IUser {
     String getUserName();
 
     String getPassword();
-
-    String getEmail();
-
-    String getPhone();
-
-    String getTenant();
-
 }

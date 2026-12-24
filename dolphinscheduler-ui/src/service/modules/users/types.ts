@@ -25,7 +25,6 @@ interface UserNamesReq {
 
 interface UserReq {
   email: string
-  tenantId: number | null
   userName: string
   userPassword: string
   phone?: string

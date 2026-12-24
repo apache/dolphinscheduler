@@ -172,6 +172,27 @@ public class UsersControllerTest extends AbstractControllerTest {
 
     @Test
     @Transactional
+    public void createAndEditWithoutTenant() throws Exception {
+        mockMvc.perform(post("/users/create").header(SESSION_ID, sessionId)
+                .param("userName", "no_tenant_user")
+                .param("state", "1")
+                .param("userPassword", "123456qwe?")
+                .param("email", "no_tenant_user@example.com"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+        User created = usersService.queryUser("no_tenant_user");
+        Assertions.assertEquals(-1, created.getTenantId());
+        MultiValueMap<String, String> params = userUpdateParams(created, -1);
+        params.remove("tenantId");
+        params.set("email", "updated@example.com");
+        mockMvc.perform(post("/users/update").header(SESSION_ID, sessionId).params(params))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()));
+        Assertions.assertEquals("updated@example.com", usersService.queryUser(created.getId()).getEmail());
+    }
+
+    @Test
+    @Transactional
     public void testCreateUserWithoutQueue() throws Exception {
         Tenant tenant = new Tenant("analytics", "Analytics");
         Assertions.assertEquals(1, tenantDao.insert(tenant));
@@ -185,7 +206,7 @@ public class UsersControllerTest extends AbstractControllerTest {
                 .param("state", "1"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
-                .andExpect(jsonPath("$.data.tenantId").value(tenant.getId()))
+                .andExpect(jsonPath("$.data.tenantId").value(-1))
                 .andExpect(jsonPath("$.data.queue").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data.queueName").doesNotHaveJsonPath());
     }
@@ -213,7 +234,7 @@ public class UsersControllerTest extends AbstractControllerTest {
 
     @Test
     @Transactional
-    public void testUpdateTenantWithUnchangedEmailUsername() throws Exception {
+    public void testUpdateIgnoresLegacyTenantWithUnchangedEmailUsername() throws Exception {
         String username = "user@example.com";
         User target = usersService.createUser(UserType.GENERAL_USER, username, username);
         Tenant tenant = new Tenant("email-user-tenant", "Tenant for the user edit test");
@@ -227,7 +248,7 @@ public class UsersControllerTest extends AbstractControllerTest {
 
         User updated = usersService.queryUser(target.getId());
         Assertions.assertEquals(username, updated.getUserName());
-        Assertions.assertEquals(tenant.getId().intValue(), updated.getTenantId());
+        Assertions.assertEquals(target.getTenantId(), updated.getTenantId());
     }
 
     @Test

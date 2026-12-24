@@ -38,7 +38,6 @@ import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.EncryptionUtils;
 import org.apache.dolphinscheduler.dao.entity.AlertGroup;
 import org.apache.dolphinscheduler.dao.entity.Project;
-import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.mapper.K8sNamespaceUserMapper;
 import org.apache.dolphinscheduler.dao.repository.AccessTokenDao;
@@ -47,7 +46,6 @@ import org.apache.dolphinscheduler.dao.repository.DataSourceUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
-import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 
 import java.util.ArrayList;
@@ -55,7 +53,6 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -88,9 +85,6 @@ public class UsersServiceTest {
 
     @Mock
     private AccessTokenDao accessTokenDao;
-
-    @Mock
-    private TenantDao tenantDao;
 
     @Mock
     private ProjectUserDao projectUserDao;
@@ -176,18 +170,10 @@ public class UsersServiceTest {
                 () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneInvalid,
                         state));
 
-        // tenantId not exists
-        phone = "13456432345";
-        final String phoneOk = phone;
-        assertThrowsServiceException(Status.TENANT_NOT_EXIST,
-                () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneOk,
-                        state));
-
-        // success
-        Mockito.when(tenantDao.queryDetailById(1)).thenReturn(getTenant());
+        final String phoneOk = "13456432345";
         User created =
                 usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, 1, phoneOk, state);
-        Assertions.assertNotNull(created);
+        Assertions.assertEquals(-1, created.getTenantId());
     }
 
     @Test
@@ -317,10 +303,10 @@ public class UsersServiceTest {
                 1,
                 "Asia/Shanghai"));
 
-        // non-admin should not modify tenantId
+        // A legacy tenantId is ignored when a user edits their own profile.
         when(userDao.queryById(2)).thenReturn(getNonAdminUser());
         User user = userDao.queryById(2);
-        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, () -> usersService.updateUser(user,
+        assertDoesNotThrow(() -> usersService.updateUser(user,
                 2,
                 userName,
                 userPassword,
@@ -329,6 +315,7 @@ public class UsersServiceTest {
                 "13457864543",
                 1,
                 "Asia/Shanghai"));
+        Assertions.assertEquals(2, user.getTenantId());
     }
 
     @Test
@@ -359,7 +346,6 @@ public class UsersServiceTest {
     @Test
     public void testDeleteUserById() {
         User loginUser = new User();
-        when(userDao.queryTenantCodeByUserId(1)).thenReturn(getUser());
         when(userDao.queryById(1)).thenReturn(getUser());
         when(userDao.deleteById(1)).thenReturn(true);
         // no operate
@@ -732,7 +718,6 @@ public class UsersServiceTest {
 
         // User not exists
         when(userDao.queryByUserNameAccurately(userName)).thenReturn(null);
-        Mockito.when(tenantDao.queryByCode(tenantCode)).thenReturn(Optional.of(getTenant()));
         user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, stat);
         Assertions.assertNotNull(user);
     }
@@ -804,15 +789,6 @@ public class UsersServiceTest {
         user.setUserPassword("userTest0001");
         user.setTenantId(2);
         return user;
-    }
-
-    /**
-     * get tenant
-     */
-    private Tenant getTenant() {
-        Tenant tenant = new Tenant();
-        tenant.setId(1);
-        return tenant;
     }
 
     private List<AlertGroup> getAlertGroups() {

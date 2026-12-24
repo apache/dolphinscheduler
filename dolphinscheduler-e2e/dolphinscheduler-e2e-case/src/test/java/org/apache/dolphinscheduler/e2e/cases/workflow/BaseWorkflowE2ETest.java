@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.e2e.cases.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.testcontainers.shaded.org.awaitility.Awaitility.await;
 
+import org.apache.dolphinscheduler.e2e.models.tenant.BootstrapTenant;
 import org.apache.dolphinscheduler.e2e.models.users.AdminUser;
 import org.apache.dolphinscheduler.e2e.pages.project.ProjectDetailPage;
 import org.apache.dolphinscheduler.e2e.pages.project.ProjectPage;
@@ -43,6 +44,8 @@ public abstract class BaseWorkflowE2ETest {
 
     protected static final AdminUser adminUser = new AdminUser();
 
+    protected static final String executionTenant = new BootstrapTenant().getTenantCode();
+
     protected static RemoteWebDriver browser;
 
     protected void untilWorkflowDefinitionExist(String workflowName) {
@@ -65,7 +68,7 @@ public abstract class BaseWorkflowE2ETest {
         projectPage
                 .goToTab(WorkflowDefinitionTab.class)
                 .run(workflowName)
-                .tenant(adminUser.getTenant())
+                .tenant(executionTenant)
                 .submit();
 
     }

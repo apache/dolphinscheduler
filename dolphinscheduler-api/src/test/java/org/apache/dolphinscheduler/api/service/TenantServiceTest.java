@@ -41,7 +41,6 @@ import org.apache.dolphinscheduler.dao.model.WorkflowInstanceSummaryDto;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 import org.apache.dolphinscheduler.dao.repository.ScheduleDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
-import org.apache.dolphinscheduler.dao.repository.UserDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -89,9 +88,6 @@ public class TenantServiceTest {
 
     @Mock
     private WorkflowInstanceDao workflowInstanceDao;
-
-    @Mock
-    private UserDao userDao;
 
     @Mock
     private ResourcePermissionCheckService resourcePermissionCheckService;
@@ -192,7 +188,6 @@ public class TenantServiceTest {
                 WorkflowExecutionStatus.NOT_TERMINAL_STATES))
                         .thenReturn(getInstanceList());
         when(scheduleDao.queryScheduleListByTenant(tenantCode)).thenReturn(getScheduleList());
-        when(userDao.queryUserListByTenant(3)).thenReturn(getUserList());
 
         // TENANT_NOT_EXIST
         assertThrowsServiceException(Status.TENANT_NOT_EXIST, () -> tenantService.deleteTenantById(getLoginUser(), 12));
@@ -207,12 +202,7 @@ public class TenantServiceTest {
         assertThrowsServiceException(Status.DELETE_TENANT_BY_ID_FAIL_DEFINES,
                 () -> tenantService.deleteTenantById(getLoginUser(), 2));
 
-        // DELETE_TENANT_BY_ID_FAIL_USERS
-        when(tenantDao.queryDetailById(3)).thenReturn(getTenant(3));
         when(scheduleDao.queryScheduleListByTenant(tenantCode)).thenReturn(Collections.emptyList());
-        assertThrowsServiceException(Status.DELETE_TENANT_BY_ID_FAIL_USERS,
-                () -> tenantService.deleteTenantById(getLoginUser(), 3));
-
         // success
         when(tenantDao.queryDetailById(4)).thenReturn(getTenant(4));
         when(tenantDao.deleteById(4)).thenReturn(true);
@@ -281,12 +271,6 @@ public class TenantServiceTest {
         tenant.setId(id);
         tenant.setTenantCode(tenantCode);
         return tenant;
-    }
-
-    private List<User> getUserList() {
-        List<User> userList = new ArrayList<>();
-        userList.add(getLoginUser());
-        return userList;
     }
 
     private List<WorkflowInstanceSummaryDto> getInstanceList() {

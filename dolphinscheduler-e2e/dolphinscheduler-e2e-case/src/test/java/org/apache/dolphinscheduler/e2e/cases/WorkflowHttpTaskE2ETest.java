@@ -20,7 +20,6 @@ package org.apache.dolphinscheduler.e2e.cases;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.apache.dolphinscheduler.e2e.core.DolphinScheduler;
-import org.apache.dolphinscheduler.e2e.core.WebDriverWaitFactory;
 import org.apache.dolphinscheduler.e2e.pages.LoginPage;
 import org.apache.dolphinscheduler.e2e.pages.common.NavBarPage;
 import org.apache.dolphinscheduler.e2e.pages.project.ProjectDetailPage;
@@ -31,16 +30,13 @@ import org.apache.dolphinscheduler.e2e.pages.project.workflow.WorkflowInstanceTa
 import org.apache.dolphinscheduler.e2e.pages.project.workflow.task.HttpTaskForm;
 import org.apache.dolphinscheduler.e2e.pages.security.SecurityPage;
 import org.apache.dolphinscheduler.e2e.pages.security.TenantPage;
-import org.apache.dolphinscheduler.e2e.pages.security.UserPage;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.DisableIfTestFails;
-import org.openqa.selenium.By;
 import org.openqa.selenium.remote.RemoteWebDriver;
-import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.testcontainers.shaded.org.awaitility.Awaitility;
 
 @DolphinScheduler(composeFiles = "docker/workflow-http/docker-compose.yaml")
@@ -55,10 +51,6 @@ public class WorkflowHttpTaskE2ETest {
 
     private static final String password = "dolphinscheduler123";
 
-    private static final String email = "admin@gmail.com";
-
-    private static final String phone = "15800000000";
-
     private static final String tenant = System.getProperty("user.name");
 
     private static final String mockServerUrl = "http://mockServer:1080/test";
@@ -67,18 +59,11 @@ public class WorkflowHttpTaskE2ETest {
 
     @BeforeAll
     public static void setup() {
-        UserPage userPage = new LoginPage(browser)
-                .login("admin", "dolphinscheduler123")
+        new LoginPage(browser)
+                .login(user, password)
                 .goToNav(SecurityPage.class)
                 .goToTab(TenantPage.class)
                 .create(tenant)
-                .goToNav(SecurityPage.class)
-                .goToTab(UserPage.class);
-
-        WebDriverWaitFactory.createWebDriverWait(userPage.driver()).until(ExpectedConditions.visibilityOfElementLocated(
-                new By.ByClassName("name")));
-
-        userPage.update(user, user, email, phone, tenant)
                 .goToNav(ProjectPage.class)
                 .createProjectUntilSuccess(project)
                 .assignResource(project, "Tenant", tenant);

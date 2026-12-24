@@ -25,9 +25,6 @@ import org.apache.dolphinscheduler.e2e.core.WebDriverWaitFactory;
 import org.apache.dolphinscheduler.e2e.pages.LoginPage;
 import org.apache.dolphinscheduler.e2e.pages.resource.FileManagePage;
 import org.apache.dolphinscheduler.e2e.pages.resource.ResourcePage;
-import org.apache.dolphinscheduler.e2e.pages.security.SecurityPage;
-import org.apache.dolphinscheduler.e2e.pages.security.TenantPage;
-import org.apache.dolphinscheduler.e2e.pages.security.UserPage;
 
 import java.io.File;
 import java.io.IOException;
@@ -55,15 +52,9 @@ public class FileManageE2ETest {
 
     private static RemoteWebDriver browser;
 
-    private static final String tenant = System.getProperty("user.name");
-
     private static final String user = "admin";
 
     private static final String password = "dolphinscheduler123";
-
-    private static final String email = "admin@gmail.com";
-
-    private static final String phone = "15800000000";
 
     private static final String testDirectoryName = "test_directory";
 
@@ -83,24 +74,8 @@ public class FileManageE2ETest {
 
     @BeforeAll
     public static void setup() {
-        TenantPage tenantPage = new LoginPage(browser)
+        new LoginPage(browser)
                 .login(user, password)
-                .goToNav(SecurityPage.class)
-                .goToTab(TenantPage.class)
-                .create(tenant);
-
-        Awaitility.await().untilAsserted(() -> assertThat(tenantPage.tenantList())
-                .as("Tenant list should contain newly-created tenant")
-                .extracting(WebElement::getText)
-                .anyMatch(it -> it.contains(tenant)));
-
-        UserPage userPage = tenantPage.goToNav(SecurityPage.class)
-                .goToTab(UserPage.class);
-
-        WebDriverWaitFactory.createWebDriverWait(userPage.driver()).until(ExpectedConditions.visibilityOfElementLocated(
-                new By.ByClassName("name")));
-
-        userPage.update(user, user, email, phone, tenant)
                 .goToNav(ResourcePage.class)
                 .goToTab(FileManagePage.class);
     }

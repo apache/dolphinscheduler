@@ -31,14 +31,10 @@ public class OidcUserConfigTest {
         OidcUserConfig config = new OidcUserConfig();
 
         Assertions.assertFalse(config.isAutoCreate());
-        Assertions.assertEquals("default", config.getDefaultTenantCode());
         Assertions.assertNull(config.getAdminGroupMapping());
 
         config.setAutoCreate(true);
         Assertions.assertTrue(config.isAutoCreate());
-
-        config.setDefaultTenantCode("custom-tenant");
-        Assertions.assertEquals("custom-tenant", config.getDefaultTenantCode());
 
         List<String> adminGroups = Arrays.asList("admin-group-1", "admin-group-2");
         config.setAdminGroupMapping(adminGroups);
@@ -49,17 +45,14 @@ public class OidcUserConfigTest {
     public void testEqualsAndHashCode() {
         OidcUserConfig config1 = new OidcUserConfig();
         config1.setAutoCreate(true);
-        config1.setDefaultTenantCode("custom-tenant");
         config1.setAdminGroupMapping(Collections.singletonList("admin-group"));
 
         OidcUserConfig config2 = new OidcUserConfig();
         config2.setAutoCreate(true);
-        config2.setDefaultTenantCode("custom-tenant");
         config2.setAdminGroupMapping(Collections.singletonList("admin-group"));
 
         OidcUserConfig config3 = new OidcUserConfig();
         config3.setAutoCreate(false);
-        config3.setDefaultTenantCode("different-tenant");
         config3.setAdminGroupMapping(Collections.singletonList("different-group"));
 
         Assertions.assertEquals(config1, config2);
@@ -73,14 +66,12 @@ public class OidcUserConfigTest {
     public void testToString() {
         OidcUserConfig config = new OidcUserConfig();
         config.setAutoCreate(true);
-        config.setDefaultTenantCode("custom-tenant");
         config.setAdminGroupMapping(Collections.singletonList("admin-group"));
 
         String toString = config.toString();
 
         Assertions.assertNotNull(toString);
         Assertions.assertTrue(toString.contains("autoCreate=true"));
-        Assertions.assertTrue(toString.contains("defaultTenantCode=custom-tenant"));
         Assertions.assertTrue(toString.contains("adminGroupMapping=[admin-group]"));
     }
 }

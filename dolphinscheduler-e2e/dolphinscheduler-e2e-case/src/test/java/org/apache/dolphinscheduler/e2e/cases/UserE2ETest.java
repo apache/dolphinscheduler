@@ -22,12 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.apache.dolphinscheduler.e2e.core.DolphinScheduler;
 import org.apache.dolphinscheduler.e2e.core.WebDriverWaitFactory;
 import org.apache.dolphinscheduler.e2e.pages.LoginPage;
-import org.apache.dolphinscheduler.e2e.pages.common.NavBarPage;
 import org.apache.dolphinscheduler.e2e.pages.security.SecurityPage;
-import org.apache.dolphinscheduler.e2e.pages.security.TenantPage;
 import org.apache.dolphinscheduler.e2e.pages.security.UserPage;
 
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -42,7 +39,6 @@ import org.testcontainers.shaded.org.awaitility.Awaitility;
 @DisableIfTestFails
 class UserE2ETest {
 
-    private static final String tenant = System.getProperty("user.name");
     private static final String user = "test_user";
     private static final String password = "testUser123";
     private static final String email = "testUser@gmail.com";
@@ -57,27 +53,10 @@ class UserE2ETest {
 
     @BeforeAll
     public static void setup() {
-        TenantPage tenantPage = new LoginPage(browser)
+        new LoginPage(browser)
                 .login("admin", "dolphinscheduler123")
                 .goToNav(SecurityPage.class)
-                .goToTab(TenantPage.class)
-                .create(tenant);
-
-        Awaitility.await().untilAsserted(() -> assertThat(tenantPage.tenantList())
-                .as("Tenant list should contain newly-created tenant")
-                .extracting(WebElement::getText)
-                .anyMatch(it -> it.contains(tenant)));
-
-        tenantPage.goToNav(SecurityPage.class)
                 .goToTab(UserPage.class);
-    }
-
-    @AfterAll
-    public static void cleanup() {
-        new NavBarPage(browser)
-                .goToNav(SecurityPage.class)
-                .goToTab(TenantPage.class)
-                .delete(tenant);
     }
 
     @Test
@@ -85,7 +64,7 @@ class UserE2ETest {
     void testCreateUser() {
         final UserPage page = new UserPage(browser);
 
-        page.create(user, password, email, phone, tenant);
+        page.create(user, password, email, phone);
 
         Awaitility.await().untilAsserted(() -> {
             browser.navigate().refresh();
@@ -102,7 +81,7 @@ class UserE2ETest {
     void testCreateDuplicateUser() {
         final UserPage page = new UserPage(browser);
 
-        page.create(user, password, email, phone, tenant);
+        page.create(user, password, email, phone);
 
         Awaitility.await().untilAsserted(() -> assertThat(browser.findElement(By.tagName("body")).getText())
                 .contains("already exists"));
@@ -120,7 +99,7 @@ class UserE2ETest {
 
         browser.navigate().refresh();
 
-        page.update(user, editUser, editEmail, editPhone, tenant);
+        page.update(user, editUser, editEmail, editPhone);
 
         Awaitility.await().untilAsserted(() -> {
             browser.navigate().refresh();

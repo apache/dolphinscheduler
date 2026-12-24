@@ -17,9 +17,6 @@
 
 package org.apache.dolphinscheduler.e2e.models.users;
 
-import org.apache.dolphinscheduler.e2e.models.tenant.BootstrapTenant;
-import org.apache.dolphinscheduler.e2e.models.tenant.ITenant;
-
 import lombok.Data;
 
 @Data
@@ -28,12 +25,6 @@ public class AdminUser implements IUser {
     private String userName;
 
     private String password;
-
-    private String email;
-
-    private String phone;
-
-    private ITenant tenant;
 
     @Override
     public String getUserName() {
@@ -44,20 +35,4 @@ public class AdminUser implements IUser {
     public String getPassword() {
         return "dolphinscheduler123";
     }
-
-    @Override
-    public String getEmail() {
-        return "admin@gmail.com";
-    }
-
-    @Override
-    public String getPhone() {
-        return "15800000000";
-    }
-
-    @Override
-    public String getTenant() {
-        return new BootstrapTenant().getTenantCode();
-    }
-
 }

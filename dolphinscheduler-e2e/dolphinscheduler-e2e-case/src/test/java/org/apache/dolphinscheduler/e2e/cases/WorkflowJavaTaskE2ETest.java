@@ -35,7 +35,6 @@ import org.apache.dolphinscheduler.e2e.pages.resource.ResourcePage;
 import org.apache.dolphinscheduler.e2e.pages.security.EnvironmentPage;
 import org.apache.dolphinscheduler.e2e.pages.security.SecurityPage;
 import org.apache.dolphinscheduler.e2e.pages.security.TenantPage;
-import org.apache.dolphinscheduler.e2e.pages.security.UserPage;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -84,10 +83,6 @@ public class WorkflowJavaTaskE2ETest {
     private static final String user = "admin";
 
     private static final String password = "dolphinscheduler123";
-
-    private static final String email = "admin@gmail.com";
-
-    private static final String phone = "15800000000";
 
     private static final String tenant = System.getProperty("user.name");
 
@@ -192,7 +187,7 @@ public class WorkflowJavaTaskE2ETest {
     @BeforeAll
     public static void setup() {
         createAndBuildJars();
-        UserPage userPage = new LoginPage(browser)
+        new LoginPage(browser)
                 .login(user, password)
                 .goToNav(SecurityPage.class)
                 .goToTab(TenantPage.class)
@@ -200,13 +195,6 @@ public class WorkflowJavaTaskE2ETest {
                 .goToNav(SecurityPage.class)
                 .goToTab(EnvironmentPage.class)
                 .create(environmentName, environmentConfig, environmentDesc, environmentWorkerGroup)
-                .goToNav(SecurityPage.class)
-                .goToTab(UserPage.class);
-
-        WebDriverWaitFactory.createWebDriverWait(userPage.driver())
-                .until(ExpectedConditions.visibilityOfElementLocated(new By.ByClassName("name")));
-
-        userPage.update(user, user, email, phone, tenant)
                 .goToNav(ProjectPage.class)
                 .createProjectUntilSuccess(project)
                 .assignResource(project, "Tenant", tenant)

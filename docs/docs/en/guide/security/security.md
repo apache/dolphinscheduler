@@ -22,7 +22,7 @@ Users are divided into **administrator users** and **ordinary users**
 
 - System administrators manage global settings and pass project operation checks; using project resources still requires the corresponding project grants.
 - Ordinary users can create projects and view, develop, publish or execute workflows according to their explicitly assigned project permissions.
-- **Note**: If the user switches tenants, all resources under the tenant to which the user belongs will be copied to the new tenant that is switched.
+- Users do not need a tenant assignment. Choose an execution tenant from the tenants granted to the project.
 
 Go to the `Security Center -> User Management` page and click the `Create User` button to create a user, administrator only.
 

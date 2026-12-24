@@ -33,11 +33,6 @@ public class OidcUserConfig {
     private boolean autoCreate = false;
 
     /**
-     * Default tenant code for auto-created users
-     */
-    private String defaultTenantCode = "default";
-
-    /**
      * Groups that map to an administrator role
      */
     private List<String> adminGroupMapping;

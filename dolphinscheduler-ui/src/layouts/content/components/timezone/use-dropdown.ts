@@ -31,7 +31,6 @@ export function useDropDown(chooseVal: any, reload: any) {
       userPassword: '',
       id: userInfo.id,
       userName: '',
-      tenantId: userInfo.tenantId,
       email: '',
       phone: userInfo.phone,
       state: userInfo.state,

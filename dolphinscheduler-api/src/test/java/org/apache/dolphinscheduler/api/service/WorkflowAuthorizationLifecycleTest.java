@@ -22,6 +22,8 @@ import org.apache.dolphinscheduler.api.enums.ExecuteType;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.executor.workflow.RepeatRunningWorkflowInstanceExecutorDelegate;
+import org.apache.dolphinscheduler.api.python.PythonGateway;
+import org.apache.dolphinscheduler.common.enums.FailureStrategy;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.Priority;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -29,10 +31,12 @@ import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TimeoutFlag;
 import org.apache.dolphinscheduler.common.enums.UserType;
+import org.apache.dolphinscheduler.common.enums.WarningType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.Project;
+import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -42,6 +46,7 @@ import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstanceRelation;
 import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
 import org.apache.dolphinscheduler.dao.mapper.ProjectMapper;
+import org.apache.dolphinscheduler.dao.mapper.ScheduleMapper;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionMapper;
 import org.apache.dolphinscheduler.dao.mapper.TenantMapper;
@@ -57,6 +62,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,10 +85,12 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
 
     private static final long PROJECT_CODE = 8877201L;
+    private static final long CHILD_PROJECT_CODE = 8877202L;
     private static final long WORKFLOW_CODE = 8877211L;
     private static final long CHILD_WORKFLOW_CODE = 8877212L;
     private static final long SHELL_TASK_CODE = 8877221L;
     private static final long DEPENDENT_TASK_CODE = 8877222L;
+    private static final long SUB_WORKFLOW_TASK_CODE = 8877223L;
 
     @Autowired
     private WorkflowDefinitionService workflowDefinitionService;
@@ -90,6 +98,10 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     private WorkflowInstanceService workflowInstanceService;
     @Autowired
     private ExecutorService executorService;
+    @Autowired
+    private PythonGateway pythonGateway;
+    @Autowired
+    private ScheduleMapper scheduleMapper;
     @Autowired
     private TenantMapper tenantMapper;
     @MockBean
@@ -123,14 +135,80 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
 
     @BeforeEach
     public void createProject() {
+        createProject(PROJECT_CODE, "authorization-lifecycle");
+    }
+
+    private void createProject(long projectCode, String name) {
         Project project = new Project();
-        project.setCode(PROJECT_CODE);
-        project.setName("authorization-lifecycle");
+        project.setCode(projectCode);
+        project.setName(name);
         project.setUserId(user.getId());
         project.setCreateTime(new Date());
         projectMapper.insert(project);
-        projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.WORKER_GROUP,
+        projectResourceAuthorizationService.grantResource(user, projectCode, ProjectResourceType.WORKER_GROUP,
                 "default");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,true", "true,false", "true,true"})
+    public void rejectedGatewayScheduleUpdatePreservesOnlineWorkflowAndSchedule(boolean missingChildGrant,
+                                                                                boolean onlineSchedule) {
+        WorkflowDefinition workflow = createWorkflow(PROJECT_CODE, WORKFLOW_CODE, 1, ReleaseState.ONLINE);
+        Date now = new Date();
+        Schedule schedule = Schedule.builder()
+                .workflowDefinitionCode(WORKFLOW_CODE)
+                .userId(user.getId())
+                .startTime(now)
+                .endTime(new Date(now.getTime() + TimeUnit.DAYS.toMillis(1)))
+                .crontab("0 0 0 * * ?")
+                .failureStrategy(FailureStrategy.CONTINUE)
+                .warningType(WarningType.NONE)
+                .releaseState(ReleaseState.ONLINE)
+                .createTime(now)
+                .updateTime(now)
+                .build();
+        scheduleMapper.insert(schedule);
+        Tenant tenant = new Tenant("schedule-tenant", "Execution tenant");
+        tenantMapper.insert(tenant);
+        // The submitted DAG introduces a new cross-project subworkflow when testing the child grant.
+        TaskDefinitionLog task = missingChildGrant ? subWorkflowWithoutTenantGrant(tenant) : shellTask();
+        String taskJson = JSONUtils.toJsonString(Collections.singletonList(task));
+        String relationJson = JSONUtils.toJsonString(Collections.singletonList(rootTaskRelation(task.getCode())));
+
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> pythonGateway.createOrUpdateWorkflow(user.getUserName(), "authorization-lifecycle",
+                        workflow.getName(), "changed", "[]", "{}", onlineSchedule, "NONE", 0, 0, "default", 1,
+                        relationJson, taskJson, "{}", "PARALLEL", tenant.getTenantCode()));
+
+        Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), error.getCode());
+        WorkflowDefinition unchanged = workflowDefinitionMapper.queryByCode(WORKFLOW_CODE);
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(1, unchanged.getVersion()),
+                () -> Assertions.assertEquals(ReleaseState.ONLINE, unchanged.getReleaseState()),
+                () -> Assertions.assertEquals(ReleaseState.ONLINE,
+                        scheduleMapper.selectById(schedule.getId()).getReleaseState()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void rejectedGatewayStartLeavesWorkflowOffline(boolean missingChildGrant) {
+        WorkflowDefinition workflow = createWorkflow(WORKFLOW_CODE, 1);
+        Tenant tenant = new Tenant("manual-tenant", "Execution tenant");
+        if (missingChildGrant) {
+            tenantMapper.insert(tenant);
+        }
+        TaskDefinitionLog task = missingChildGrant ? subWorkflowWithoutTenantGrant(tenant) : shellTask();
+        taskDefinitionLogMapper.insert(task);
+        workflowTaskRelationMapper.insert(rootTaskRelation(task.getCode()));
+        workflowTaskRelationLogMapper.insert(rootTaskRelation(task.getCode()));
+
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> pythonGateway.execWorkflowInstance(user.getUserName(), "authorization-lifecycle",
+                        workflow.getName(), "default", "NONE", 0, tenant.getTenantCode()));
+
+        Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), error.getCode());
+        Assertions.assertEquals(ReleaseState.OFFLINE,
+                workflowDefinitionMapper.queryByCode(WORKFLOW_CODE).getReleaseState());
     }
 
     @Test
@@ -361,9 +439,22 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         }
     }
 
-    private List<TaskDefinitionLog> workflowTasks(long referencedWorkflow, long referencedTask) {
-        TaskDefinitionLog shell = historicalTask(SHELL_TASK_CODE, "SHELL",
+    private TaskDefinitionLog subWorkflowWithoutTenantGrant(Tenant tenant) {
+        projectResourceAuthorizationService.grantResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
+                tenant.getId().toString());
+        createProject(CHILD_PROJECT_CODE, "child-project");
+        createWorkflow(CHILD_PROJECT_CODE, CHILD_WORKFLOW_CODE, 1, ReleaseState.ONLINE);
+        return historicalTask(SUB_WORKFLOW_TASK_CODE, "SUB_WORKFLOW",
+                "{\"workflowDefinitionCode\":" + CHILD_WORKFLOW_CODE + "}");
+    }
+
+    private TaskDefinitionLog shellTask() {
+        return historicalTask(SHELL_TASK_CODE, "SHELL",
                 "{\"localParams\":[],\"resourceList\":[],\"rawScript\":\"echo test\"}");
+    }
+
+    private List<TaskDefinitionLog> workflowTasks(long referencedWorkflow, long referencedTask) {
+        TaskDefinitionLog shell = shellTask();
         TaskDefinitionLog dependent = historicalTask(DEPENDENT_TASK_CODE, "DEPENDENT",
                 String.format("{\"localParams\":[],\"resourceList\":[],\"dependence\":{\"relation\":\"AND\","
                         + "\"dependTaskList\":[{\"relation\":\"AND\",\"dependItemList\":[{\"projectCode\":%d,"
@@ -405,13 +496,17 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     }
 
     private WorkflowDefinition createWorkflow(long code, int version) {
+        return createWorkflow(PROJECT_CODE, code, version, ReleaseState.OFFLINE);
+    }
+
+    private WorkflowDefinition createWorkflow(long projectCode, long code, int version, ReleaseState releaseState) {
         WorkflowDefinition workflow = new WorkflowDefinition();
         workflow.setCode(code);
-        workflow.setProjectCode(PROJECT_CODE);
+        workflow.setProjectCode(projectCode);
         workflow.setVersion(version);
         workflow.setName("lifecycle-" + code);
         workflow.setUserId(user.getId());
-        workflow.setReleaseState(ReleaseState.OFFLINE);
+        workflow.setReleaseState(releaseState);
         workflow.setFlag(Flag.YES);
         workflow.setGlobalParams("[]");
         workflow.setCreateTime(new Date());

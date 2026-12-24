@@ -23,15 +23,7 @@ import {
   watch
 } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  NInput,
-  NForm,
-  NFormItem,
-  NSelect,
-  NRadio,
-  NRadioGroup,
-  NSpace
-} from 'naive-ui'
+import { NInput, NForm, NFormItem, NRadio, NRadioGroup, NSpace } from 'naive-ui'
 import { useUserDetail } from './use-user-detail'
 import Modal from '@/components/modal'
 import type { IRecord } from '../types'
@@ -53,8 +45,7 @@ export const UserModal = defineComponent({
   emits: ['cancel', 'update'],
   setup(props, ctx) {
     const { t } = useI18n()
-    const { state, IS_ADMIN, formRules, onReset, onSave, onSetValues } =
-      useUserDetail()
+    const { state, formRules, onReset, onSave, onSetValues } = useUserDetail()
     const onCancel = () => {
       onReset()
       ctx.emit('cancel')
@@ -80,7 +71,6 @@ export const UserModal = defineComponent({
     return {
       t,
       ...toRefs(state),
-      IS_ADMIN,
       formRules,
       onCancel,
       onConfirm,
@@ -133,15 +123,6 @@ export const UserModal = defineComponent({
                 type='password'
                 v-model:value={this.formData.userPassword}
                 placeholder={t('security.user.user_password_tips')}
-              />
-            </NFormItem>
-          )}
-          {this.IS_ADMIN && (
-            <NFormItem label={t('security.user.tenant_code')} path='tenantId'>
-              <NSelect
-                class='select-tenant'
-                options={this.tenants}
-                v-model:value={this.formData.tenantId}
               />
             </NFormItem>
           )}

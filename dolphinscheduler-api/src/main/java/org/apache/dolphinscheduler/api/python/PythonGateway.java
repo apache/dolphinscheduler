@@ -22,6 +22,8 @@ import org.apache.dolphinscheduler.api.dto.resources.ResourceComponent;
 import org.apache.dolphinscheduler.api.dto.workflow.WorkflowTriggerRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
+import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
+import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.EnvironmentService;
 import org.apache.dolphinscheduler.api.service.ExecutorService;
 import org.apache.dolphinscheduler.api.service.ProjectService;
@@ -43,10 +45,12 @@ import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WarningType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.common.utils.CodeGenerateUtils;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
+import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
@@ -54,8 +58,10 @@ import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ScheduleDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
+import org.apache.dolphinscheduler.plugin.task.api.utils.TaskTypeUtils;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import py4j.GatewayServer;
@@ -103,6 +109,12 @@ public class PythonGateway {
     private EnvironmentService environmentService;
 
     @Autowired
+    private TaskResourcePermissionChecker taskResourcePermissionChecker;
+
+    @Autowired
+    private TaskSubWorkflowPermissionChecker taskSubWorkflowPermissionChecker;
+
+    @Autowired
     private ExecutorService executorService;
 
     @Autowired
@@ -122,6 +134,9 @@ public class PythonGateway {
 
     @Autowired
     private TaskDefinitionDao taskDefinitionDao;
+
+    @Autowired
+    private TaskDefinitionLogDao taskDefinitionLogDao;
 
     @Autowired
     private SchedulerService schedulerService;
@@ -237,15 +252,52 @@ public class PythonGateway {
                                        String taskDefinitionJson,
                                        String otherParamsJson,
                                        String executionType) {
-        User user = usersService.queryUser(userName);
-        if (user.getTenantCode() == null) {
-            throw new RuntimeException("Can not create or update workflow for user who not related to any tenant.");
-        }
+        return createOrUpdateWorkflow(userName, projectName, name, description, globalParams, schedule, onlineSchedule,
+                warningType, warningGroupId, timeout, workerGroup, releaseState, taskRelationJson, taskDefinitionJson,
+                otherParamsJson, executionType, null);
+    }
 
+    public Long createOrUpdateWorkflow(String userName,
+                                       String projectName,
+                                       String name,
+                                       String description,
+                                       String globalParams,
+                                       String schedule,
+                                       boolean onlineSchedule,
+                                       String warningType,
+                                       int warningGroupId,
+                                       int timeout,
+                                       String workerGroup,
+                                       int releaseState,
+                                       String taskRelationJson,
+                                       String taskDefinitionJson,
+                                       String otherParamsJson,
+                                       String executionType,
+                                       String tenantCode) {
+        if (schedule != null) {
+            requireExecutionTenant(tenantCode);
+        }
+        User user = usersService.queryUser(userName);
         Project project = projectDao.queryByName(projectName);
         long projectCode = project.getCode();
 
         WorkflowDefinition workflowDefinition = getWorkflow(user, projectCode, name);
+        if (schedule != null) {
+            taskResourcePermissionChecker.checkExecutionSettings(projectCode, workerGroup, DEFAULT_ENVIRONMENT_CODE,
+                    tenantCode, warningGroupId);
+            // Only submitted subworkflow nodes inherit execution settings. The saved DAG may be different.
+            List<TaskDefinitionLog> subWorkflowTasks = JSONUtils.toList(taskDefinitionJson, TaskDefinitionLog.class)
+                    .stream()
+                    .filter(task -> TaskTypeUtils.isSubWorkflowTask(task.getTaskType()))
+                    .collect(Collectors.toList());
+            if (onlineSchedule) {
+                taskSubWorkflowPermissionChecker.checkExecutionPermission(user, subWorkflowTasks, workflowDefinition,
+                        workerGroup, DEFAULT_ENVIRONMENT_CODE, tenantCode, warningGroupId);
+            } else {
+                taskSubWorkflowPermissionChecker.checkResourcePermission(user, subWorkflowTasks, workflowDefinition,
+                        workerGroup, DEFAULT_ENVIRONMENT_CODE, tenantCode, warningGroupId);
+            }
+        }
         WorkflowExecutionTypeEnum executionTypeEnum = WorkflowExecutionTypeEnum.valueOf(executionType);
         long workflowDefinitionCode;
         // create or update workflow
@@ -268,8 +320,7 @@ public class PythonGateway {
         // Fresh workflow schedule
         if (schedule != null) {
             createOrUpdateSchedule(user, projectCode, workflowDefinitionCode, schedule, onlineSchedule, workerGroup,
-                    warningType,
-                    warningGroupId);
+                    warningType, warningGroupId, tenantCode);
         }
         if (ReleaseState.ONLINE.equals(ReleaseState.getEnum(releaseState))) {
             workflowDefinitionService.onlineWorkflowDefinition(user, projectCode, workflowDefinitionCode);
@@ -312,6 +363,7 @@ public class PythonGateway {
      * @param workerGroup    work group
      * @param warningType    warning type
      * @param warningGroupId warning group id
+     * @param tenantCode execution tenant
      */
     private void createOrUpdateSchedule(User user,
                                         long projectCode,
@@ -320,7 +372,8 @@ public class PythonGateway {
                                         boolean onlineSchedule,
                                         String workerGroup,
                                         String warningType,
-                                        int warningGroupId) {
+                                        int warningGroupId,
+                                        String tenantCode) {
         Schedule scheduleObj = scheduleDao.queryByWorkflowDefinitionCode(workflowCode);
         // create or update schedule
         int scheduleId;
@@ -328,14 +381,14 @@ public class PythonGateway {
             workflowDefinitionService.onlineWorkflowDefinition(user, projectCode, workflowCode);
             Schedule createdSchedule = schedulerService.insertSchedule(user, projectCode, workflowCode,
                     schedule, WarningType.valueOf(warningType),
-                    warningGroupId, DEFAULT_FAILURE_STRATEGY, DEFAULT_PRIORITY, workerGroup, user.getTenantCode(),
+                    warningGroupId, DEFAULT_FAILURE_STRATEGY, DEFAULT_PRIORITY, workerGroup, tenantCode,
                     DEFAULT_ENVIRONMENT_CODE);
             scheduleId = createdSchedule.getId();
         } else {
             scheduleId = scheduleObj.getId();
             workflowDefinitionService.offlineWorkflowDefinition(user, projectCode, workflowCode);
             schedulerService.updateSchedule(user, projectCode, scheduleId, schedule, WarningType.valueOf(warningType),
-                    warningGroupId, DEFAULT_FAILURE_STRATEGY, DEFAULT_PRIORITY, workerGroup, user.getTenantCode(),
+                    warningGroupId, DEFAULT_FAILURE_STRATEGY, DEFAULT_PRIORITY, workerGroup, tenantCode,
                     DEFAULT_ENVIRONMENT_CODE);
         }
         if (onlineSchedule) {
@@ -345,17 +398,31 @@ public class PythonGateway {
         }
     }
 
+    private void requireExecutionTenant(String tenantCode) {
+        if (StringUtils.isBlank(tenantCode)) {
+            throw new IllegalArgumentException("tenantCode is required for workflow execution");
+        }
+    }
+
     public void execWorkflowInstance(String userName,
                                      String projectName,
                                      String workflowName,
                                      String workerGroup,
                                      String warningType,
-                                     Integer warningGroupId) {
+                                     Integer warningGroupId,
+                                     String tenantCode) {
+        requireExecutionTenant(tenantCode);
         User user = usersService.queryUser(userName);
         Project project = projectDao.queryByName(projectName);
         WorkflowDefinition workflowDefinition =
                 workflowDefinitionDao.queryByDefineName(project.getCode(), workflowName);
 
+        taskResourcePermissionChecker.checkExecutionSettings(project.getCode(), workerGroup, null,
+                tenantCode, warningGroupId);
+        List<TaskDefinitionLog> tasks = taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(
+                workflowDefinition.getCode(), workflowDefinition.getVersion());
+        taskSubWorkflowPermissionChecker.checkExecutionPermission(user, tasks, workflowDefinition,
+                workerGroup, null, tenantCode, warningGroupId);
         // make sure workflow online
         workflowDefinitionService.onlineWorkflowDefinition(user, project.getCode(), workflowDefinition.getCode());
 
@@ -364,6 +431,9 @@ public class PythonGateway {
                 .projectCode(project.getCode())
                 .workflowDefinitionCode(workflowDefinition.getCode())
                 .workerGroup(workerGroup)
+                .tenantCode(tenantCode)
+                .failureStrategy(DEFAULT_FAILURE_STRATEGY)
+                .workflowInstancePriority(DEFAULT_PRIORITY)
                 .warningType(WarningType.of(warningType))
                 .warningGroupId(warningGroupId)
                 .execType(CommandType.START_PROCESS)

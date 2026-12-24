@@ -28,8 +28,6 @@ interface IRecord {
   id: number
   userName: string
   userType: TUserType
-  tenantCode: string
-  tenantId: null | number
   email: string
   phone: string
   state: 0 | 1

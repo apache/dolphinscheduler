@@ -77,6 +77,7 @@
   * 升级前请备份元数据库并停止旧版服务。升级会删除 `t_ds_tenant.queue_id` 和 `t_ds_user.queue` 两个关联列，保留用户、租户、用户与租户的绑定关系以及 `t_ds_queue` 表和全部历史记录。为使新装库与升级库的表结构一致，新装环境会创建空的 `t_ds_queue` 表。DolphinScheduler 不再读写该表。
   * 任务参数 `yarnQueue` 和 `others` 中的队列选项保持不变。
 * 保存、发布和人工启动、重跑时检查项目资源授权。撤销资源授权不重新鉴权既有运行或排队实例、后台定时触发和自动重试，也不会自动下线已有定时。
+* 创建或编辑用户不再绑定租户。旧版 tenantId 参数会被忽略，历史数据保留，不再阻止删除租户。Python Gateway 调用 execWorkflowInstance 或通过 createOrUpdateWorkflow 创建和更新定时调度时，必须在末尾传入非空 tenantCode。仅保存定义时可省略。 ([#18927](https://github.com/apache/dolphinscheduler/issues/18927))
 * 工作流启动参数（`commandParam` 和合并后的 `globalParams`）改为在创建实例时持久化，启动命令不再携带这些参数。升级到 3.5.0 前，请停止新增触发，并等待旧版 Master 消费完普通队列（`t_ds_command`）和串行队列（`t_ds_serial_command`，包括 `SERIAL_WAIT` 实例）中的待启动命令。所有 Master 需统一升级，本次变更不支持新旧版 Master 混合执行。尚未执行的实例因暂停而已经丢失的参数无法自动恢复。([#18801](https://github.com/apache/dolphinscheduler/issues/18801))
 * Python Gateway 不再提供默认的 `api.python-gateway.auth-token`，启用时必须显式配置非空白 token。API、Master、Worker、Alert 和 Standalone 不再提供默认的 Actuator 账号密码；开启 `management.security.enabled` 前，必须为 `management.security.username` 和 `management.security.password` 配置非空白值。缺少必需凭据或凭据仅含空白字符时，服务启动失败；未启用的功能无需配置凭据。([#18812](https://github.com/apache/dolphinscheduler/issues/18812))
 * 移除工作流移动接口 `POST /projects/{projectCode}/workflow-definition/batch-move`。更新、实例同步及版本切换不再允许改变已有工作流或任务的项目归属；历史归属不一致的数据会被拒绝，不执行自动迁移。可通过跨项目复制创建新定义，但复制不保留原工作流标识或执行历史。 ([#18806](https://github.com/apache/dolphinscheduler/issues/18806))
