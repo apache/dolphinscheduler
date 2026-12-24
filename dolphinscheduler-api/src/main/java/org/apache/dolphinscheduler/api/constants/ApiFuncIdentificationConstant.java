@@ -39,8 +39,6 @@ public class ApiFuncIdentificationConstant {
     public static final String ALERT_PLUGIN_DELETE = "security:alert-plugin:delete";
     public static final String WORKER_GROUP_CREATE = "security:worker-group:create";
     public static final String WORKER_GROUP_DELETE = "security:worker-group:delete";
-    public static final String YARN_QUEUE_CREATE = "security:queue:create";
-    public static final String YARN_QUEUE_UPDATE = "security:queue:update";
     public static final String ENVIRONMENT_CREATE = "security:environment:create";
     public static final String ENVIRONMENT_UPDATE = "security:environment:update";
     public static final String ENVIRONMENT_DELETE = "security:environment:delete";

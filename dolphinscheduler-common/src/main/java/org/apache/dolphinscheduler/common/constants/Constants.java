@@ -197,8 +197,6 @@ public final class Constants {
     public static final String WORKFLOW_INSTANCE_STATE = "workflowInstanceState";
     public static final String PARENT_WORKFLOW_INSTANCE = "parentWorkflowInstance";
     public static final String TASK_LIST = "taskList";
-    public static final String QUEUE = "queue";
-    public static final String QUEUE_NAME = "queueName";
 
     /**
      * dependent task
@@ -306,8 +304,6 @@ public final class Constants {
     public static final int USER_PASSWORD_MIN_LENGTH = 2;
 
     public static final String FUNCTION_START_WITH = "$";
-
-    public static final Integer DEFAULT_QUEUE_ID = 1;
 
     /**
      * Security authentication types (supported types: PASSWORD,LDAP)

@@ -18,7 +18,6 @@ import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { pick } from 'lodash'
 import { queryTenantList } from '@/service/modules/tenants'
-import { queryList } from '@/service/modules/queues'
 import { verifyUserName, createUser, updateUser } from '@/service/modules/users'
 import { useUserStore } from '@/store/user/user'
 import type { IRecord, UserReq, UserInfoRes } from '../types'
@@ -34,7 +33,6 @@ export function useUserDetail() {
     userPassword: '',
     tenantId: null,
     email: '',
-    queue: '',
     phone: '',
     state: 1
   } as UserReq
@@ -46,7 +44,6 @@ export function useUserDetail() {
     formData: { ...initialValues },
     saving: false,
     loading: false,
-    queues: [] as { label: string; value: string }[],
     tenants: [] as { label: string; value: number }[]
   })
 
@@ -111,17 +108,6 @@ export function useUserDetail() {
     }
   }
 
-  const getQueues = async () => {
-    const result = await queryList()
-    state.queues = result.map((queue: { queueName: string; id: string }) => ({
-      label: queue.queueName,
-      value: queue.queueName
-    }))
-    if (state.queues.length) {
-      initialValues.queue = state.queues[0].value
-      state.formData.queue = state.queues[0].value
-    }
-  }
   const getTenants = async () => {
     const result = await queryTenantList()
     state.tenants = result.map(
@@ -160,14 +146,7 @@ export function useUserDetail() {
   }
   const onSetValues = (record: IRecord) => {
     state.formData = {
-      ...pick(record, [
-        'userName',
-        'tenantId',
-        'email',
-        'queue',
-        'phone',
-        'state'
-      ]),
+      ...pick(record, ['userName', 'tenantId', 'email', 'phone', 'state']),
       userPassword: ''
     } as UserReq
     PREV_NAME = state.formData.userName
@@ -175,7 +154,6 @@ export function useUserDetail() {
 
   onMounted(async () => {
     if (IS_ADMIN) {
-      getQueues()
       getTenants()
     }
   })
