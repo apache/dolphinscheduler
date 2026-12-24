@@ -81,7 +81,7 @@ export function useOpenmldb(model: { [field: string]: any }): IJsonItem[] {
         message: t('project.node.sql_empty_tips')
       }
     },
-    useResources(),
+    useResources(model),
     ...useCustomParams({
       model,
       field: 'localParams',

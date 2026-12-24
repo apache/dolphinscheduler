@@ -59,8 +59,6 @@ type TaskType =
   | 'REMOTESHELL'
   | 'ALIYUN_SERVERLESS_SPARK'
 
-type ProgramType = 'JAVA' | 'SCALA' | 'PYTHON'
-
 type DependentResultType = {
   [key: string]: 'SUCCESS' | 'FAILURE'
 }
@@ -69,16 +67,6 @@ type BDependentResultType = {
   [key: string]: 'SUCCESS' | 'FAILED'
 }
 
-interface IResource {
-  id: number
-  name: string
-  children?: IResource[]
-}
-interface IMainJar {
-  id: number
-  fullName: string
-  children: IMainJar[]
-}
 interface TaskNodeState {
   postTaskOptions: IOption[]
   preTaskOptions: IOption[]
@@ -104,11 +92,8 @@ export {
   TaskNodeState,
   EditWorkflowDefinition,
   IOption,
-  IResource,
-  ProgramType,
   DependentResultType,
   BDependentResultType,
-  IMainJar,
   TaskType,
   ITaskType,
   ITaskTypeItem,

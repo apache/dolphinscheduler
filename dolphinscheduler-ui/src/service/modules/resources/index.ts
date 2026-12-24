@@ -28,7 +28,6 @@ import {
   DescriptionReq,
   CreateReq,
   OnlineCreateReq,
-  ProgramTypeReq,
   ListReq,
   ViewResourceReq
 } from './types'
@@ -100,16 +99,6 @@ export function onlineCreateResource(
     method: 'post',
     data,
     timeout: 0
-  })
-}
-
-export function queryResourceByProgramType(
-  params: ResourceTypeReq & ProgramTypeReq & { projectCode: number }
-): any {
-  return axios({
-    url: '/resources/query-by-type',
-    method: 'get',
-    params
   })
 }
 

@@ -32,7 +32,7 @@ export function useShell(model: { [field: string]: any }): IJsonItem[] {
         message: t('project.node.script_tips')
       }
     },
-    useResources(),
+    useResources(model),
     ...useCustomParams({
       model,
       field: 'localParams',

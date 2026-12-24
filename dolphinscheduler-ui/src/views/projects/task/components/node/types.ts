@@ -30,7 +30,6 @@ export type {
   IWorkflowTaskInstance,
   WorkflowInstance
 } from '@/views/projects/workflow/components/dag/types'
-export type { IResource, ProgramType, IMainJar } from '@/store/project/types'
 export type { ITaskState } from '@/common/types'
 
 export type RelationType = 'AND' | 'OR'

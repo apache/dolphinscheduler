@@ -121,7 +121,7 @@ export function useJupyter(model: { [field: string]: any }): IJsonItem[] {
         placeholder: t('project.node.jupyter_others_tips')
       }
     },
-    useResources(),
+    useResources(model),
     ...useCustomParams({
       model,
       field: 'localParams',

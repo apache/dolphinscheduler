@@ -14,39 +14,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { computed, ref, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { queryResourceList } from '@/service/modules/resources'
-import { useResourceProject } from './use-resource-project'
-import utils from '@/utils'
+import { useResourceFile } from './use-resources'
 import { useCustomParams } from '.'
-import type { IJsonItem, IResource } from '../types'
+import type { IJsonItem } from '../types'
 
 export function useSql(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
   const hiveSpan = computed(() => (model.type === 'HIVE' ? 24 : 0))
-  const projectCode = useResourceProject()
-  const sqlResourceOptions = ref<IResource[]>([])
-
   const sqlEditorSpan = computed(() => (model.sqlSource === 'FILE' ? 0 : 24))
-  const sqlResourceSpan = computed(() => (model.sqlSource === 'FILE' ? 24 : 0))
   const isScriptSource = computed(
     () => model.sqlSource === 'SCRIPT' || !model.sqlSource
   )
-
-  const loadSqlResourceTree = async () => {
-    const res = await queryResourceList({
-      projectCode,
-      type: 'FILE',
-      fullName: ''
-    })
-    utils.removeUselessChildren(res)
-    sqlResourceOptions.value = res || []
-  }
-
-  onMounted(() => {
-    void loadSqlResourceTree()
-  })
 
   return [
     {
@@ -89,26 +69,11 @@ export function useSql(model: { [field: string]: any }): IJsonItem[] {
         language: 'sql'
       }
     },
-    {
-      type: 'tree-select',
-      field: 'sqlResource',
-      name: t('project.node.sql_resource_file'),
-      span: sqlResourceSpan,
-      options: sqlResourceOptions,
-      props: {
-        placeholder: t('project.node.resources_tips'),
-        keyField: 'fullName',
-        labelField: 'name',
-        checkStrategy: 'child',
-        filterable: true,
-        showPath: true
-      },
-      validate: {
-        trigger: ['input', 'blur'],
-        required: computed(() => model.sqlSource === 'FILE'),
-        message: t('project.node.resources_tips')
-      }
-    },
+    useResourceFile(
+      model,
+      'sqlResource',
+      computed(() => model.sqlSource === 'FILE')
+    ),
     ...useCustomParams({
       model,
       field: 'localParams',

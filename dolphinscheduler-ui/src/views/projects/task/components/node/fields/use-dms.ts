@@ -120,7 +120,9 @@ export function useDms(model: { [field: string]: any }): IJsonItem[] {
       name: 'replicationTaskArn',
       span: replicationTaskArnSpan
     },
-    useResources(computed(() => (model.isRestartTask ? 0 : 24))),
+    useResources(model, {
+      span: computed(() => (model.isRestartTask ? 0 : 24))
+    }),
     ...useCustomParams({
       model,
       field: 'localParams',

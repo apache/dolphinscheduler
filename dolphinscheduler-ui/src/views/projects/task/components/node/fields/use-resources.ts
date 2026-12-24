@@ -15,13 +15,13 @@
  * limitations under the License.
  */
 
-import { computed, ref, onMounted, Ref, unref, h } from 'vue'
+import { computed, ref, shallowRef, onMounted, Ref, unref, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queryResourceList } from '@/service/modules/resources'
 import { useResourceProject } from './use-resource-project'
 import utils from '@/utils'
 import type { IJsonItem } from '../types'
-import { NButton, NIcon, NTag } from 'naive-ui'
+import { NButton, NEmpty, NIcon, NTag } from 'naive-ui'
 import { CopyOutlined } from '@vicons/antd'
 import { useClipboard } from '@vueuse/core'
 
@@ -31,14 +31,18 @@ interface ResourceOption {
   dirctory: boolean
   disabled?: boolean
   tenantCode?: string
+  currentDir?: string
   children?: ResourceOption[]
 }
 
 export function useResourceTree() {
+  const { t } = useI18n()
   const projectCode = useResourceProject()
   const options = ref<ResourceOption[]>([])
+  const files = shallowRef<Set<string>>()
   const loading = ref(false)
-  let request: Promise<Set<string> | undefined> | undefined
+  const failed = ref(false)
+  let request: Promise<void> | undefined
 
   const load = async () => {
     loading.value = true
@@ -49,49 +53,148 @@ export function useResourceTree() {
         fullName: ''
       })
       utils.removeUselessChildren(roots)
-      const files = new Set<string>()
+      const paths = new Set<string>()
       const visit = (option: ResourceOption, tenantCode: string) => {
         option.tenantCode = tenantCode
-        if (!option.dirctory && !option.disabled) files.add(option.fullName)
+        if (!option.dirctory && !option.disabled) paths.add(option.fullName)
         option.children?.forEach((child) => visit(child, tenantCode))
       }
-      roots.forEach((root: ResourceOption) => visit(root, root.name))
+      roots.forEach((root: ResourceOption) => {
+        // S3 can list nested files directly under the tenant without directory entries.
+        root.children?.forEach((child) => {
+          if (!child.dirctory && child.currentDir?.includes('/')) {
+            child.name = child.currentDir
+          }
+        })
+        visit(root, root.name)
+      })
       options.value = roots
-      return files
+      files.value = paths
+      failed.value = false
     } catch {
+      failed.value = true
       request = undefined
     } finally {
       loading.value = false
     }
   }
 
-  const getFiles = () => (request ??= load())
-  onMounted(getFiles)
+  const ensureLoaded = () => (request ??= load())
+  onMounted(ensureLoaded)
 
-  return {
-    options,
-    getFiles,
+  const missing = (paths: string[]) => {
+    const available = files.value
+    return available ? paths.filter((path) => !available.has(path)) : []
+  }
+
+  const validate = async (paths: string[]) => {
+    await ensureLoaded()
+    if (!files.value) throw new Error(t('project.workflow.request_failed'))
+    const unavailable = missing(paths)
+    if (unavailable.length) {
+      throw new Error(
+        t('project.node.useless_resources_tips') + ': ' + unavailable.join('; ')
+      )
+    }
+  }
+
+  const picker = (selected: () => string[], placeholder: string) => ({
+    options: computed(() => {
+      const unavailable = missing(selected())
+      if (!unavailable.length) return options.value
+      return options.value.concat(
+        unavailable.map((fullName) => ({
+          fullName,
+          name: t('project.node.useless_resources_tips') + ': ' + fullName,
+          dirctory: false,
+          disabled: true
+        }))
+      )
+    }),
     props: {
+      keyField: 'fullName',
+      labelField: 'name',
+      checkStrategy: 'child',
+      showPath: true,
+      placeholder: computed(() =>
+        failed.value ? t('project.workflow.request_failed') : placeholder
+      ),
       loading,
       onUpdateShow: (show: boolean) => {
-        if (show) getFiles()
+        if (show) ensureLoaded()
+      }
+    },
+    slots: {
+      empty: () => {
+        if (loading.value) return t('project.node.loading')
+        if (failed.value) return t('project.workflow.request_failed')
+        return h(NEmpty)
+      }
+    }
+  })
+
+  return { picker, validate }
+}
+
+export function useResourceFile(
+  model: { [field: string]: any },
+  field: 'mainJar' | 'sqlResource',
+  active: Ref<boolean>,
+  tree = useResourceTree()
+): IJsonItem {
+  const { t } = useI18n()
+  const isJar = field === 'mainJar'
+  const placeholder = t(
+    isJar ? 'project.node.main_package_tips' : 'project.node.resources_tips'
+  )
+  const picker = tree.picker(
+    () => (model[field] ? [model[field]] : []),
+    placeholder
+  )
+  return {
+    type: 'tree-select',
+    field,
+    name: t(
+      isJar ? 'project.node.main_package' : 'project.node.sql_resource_file'
+    ),
+    span: computed(() => (active.value ? 24 : 0)),
+    ...picker,
+    props: {
+      ...picker.props,
+      checkable: isJar,
+      cascade: isJar,
+      filterable: !isJar
+    },
+    validate: {
+      trigger: ['input', 'blur'],
+      required: active,
+      async validator(_: any, value: string) {
+        if (!active.value) return
+        if (!value) throw new Error(placeholder)
+        await tree.validate([value])
       }
     }
   }
 }
 
 export function useResources(
-  span: number | Ref<number> = 24,
-  required: boolean | Ref<boolean> = false,
-  limit: number | Ref<number> = -1,
-  tree = useResourceTree()
+  model: { [field: string]: any },
+  {
+    span = 24,
+    required = false,
+    limit = -1,
+    tree = useResourceTree()
+  }: {
+    span?: number | Ref<number>
+    required?: boolean | Ref<boolean>
+    limit?: number | Ref<number>
+    tree?: ReturnType<typeof useResourceTree>
+  } = {}
 ): IJsonItem {
   const { t } = useI18n()
-  const unavailable = ref<ResourceOption[]>([])
-  const resourcesOptions = computed(() =>
-    unavailable.value.length
-      ? tree.options.value.concat(unavailable.value)
-      : tree.options.value
+  const picker = tree.picker(
+    () => model.resourceList || [],
+    t('project.node.resources_tips')
   )
   const { copy, isSupported } = useClipboard()
 
@@ -110,20 +213,15 @@ export function useResources(
     field: 'resourceList',
     class: 'resource-select',
     name: t('project.node.resources'),
-    span: span,
-    options: resourcesOptions,
+    span,
+    ...picker,
     props: {
+      ...picker.props,
       multiple: true,
       checkable: true,
       cascade: true,
-      showPath: true,
       filterable: true,
       clearFilterAfterSelect: false,
-      checkStrategy: 'child',
-      placeholder: t('project.node.resources_tips'),
-      keyField: 'fullName',
-      labelField: 'name',
-      ...tree.props,
       'render-tag': ({
         option,
         handleClose
@@ -172,34 +270,17 @@ export function useResources(
     },
     validate: {
       trigger: ['blur'],
-      required: required,
+      required,
       async validator(_: any, value: string[]) {
         if (!unref(span)) return
-        if (unref(required)) {
-          if (!value?.length) throw new Error(t('project.node.resources_tips'))
-          const max = unref(limit)
-          if (max > 0 && value.length > max) {
-            throw new Error(t('project.node.resources_limit_tips') + max)
-          }
-        }
         if (!value?.length) {
-          unavailable.value = []
+          if (unref(required)) throw new Error(t('project.node.resources_tips'))
           return
         }
-
-        const files = await tree.getFiles()
-        if (!files) throw new Error(t('project.workflow.request_failed'))
-        const missing = value.filter((name) => !files.has(name))
-        unavailable.value = missing.map((fullName) => ({
-          fullName,
-          name: fullName,
-          dirctory: false,
-          disabled: true
-        }))
-        if (missing.length) {
-          throw new Error(
-            t('project.node.useless_resources_tips') + ': ' + missing.join('; ')
-          )
+        await tree.validate(value)
+        const max = unref(limit)
+        if (max > 0 && value.length > max) {
+          throw new Error(t('project.node.resources_limit_tips') + max)
         }
       }
     }

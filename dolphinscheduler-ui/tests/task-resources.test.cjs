@@ -47,7 +47,8 @@ function load(file, mocks = {}) {
   return exports
 }
 
-const { formatModel, formatParams } = load(node + 'format-data')
+const formatData = load(node + 'format-data')
+const { formatModel, formatParams } = formatData
 const { useForm } = load('components/form/use-form')
 const files = (...names) =>
   names.map((name) => ({ resourceName: '/tenantA/resources/' + name }))
@@ -130,6 +131,7 @@ function picker(queryResourceList, copy) {
     'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
     './use-resource-project': { useResourceProject: () => 123 },
     '@/service/modules/resources': { queryResourceList },
+    '../format-data': formatData,
     '@/utils': {
       default: { removeUselessChildren: load('utils/tree-format').default }
     },
@@ -138,9 +140,25 @@ function picker(queryResourceList, copy) {
     }
   }
   const resources = load(fields + 'use-resources', mocks)
+  mocks['./use-resources'] = resources
+  mocks['.'] = {
+    ...resources,
+    ...load(fields + 'use-main-jar', mocks),
+    useCustomParams: () => [],
+    useDatasource: () => [],
+    useDeployMode: () => ({}),
+    useNamespace: () => ({}),
+    useYarnQueue: () => ({}),
+    useDriverCores: () => ({}),
+    useDriverMemory: () => ({}),
+    useExecutorNumber: () => ({}),
+    useExecutorMemory: () => ({}),
+    useExecutorCores: () => ({})
+  }
   return {
     ...resources,
-    mocks,
+    fields: (file, name, model) =>
+      load(fields + 'use-' + file, mocks)['use' + name](model, 123),
     mount: () => Promise.all(mounted.splice(0).map((fn) => fn()))
   }
 }
@@ -151,8 +169,8 @@ test('validation waits for a pending request and retains the selection', async (
     resolve = done
   })
   const form = picker(() => pending)
-  const field = form.useResources()
   const selected = [job]
+  const field = form.useResources({ resourceList: selected })
   const mounted = form.mount()
   const validation = field.validate.validator(null, selected)
   assert.equal(field.props.loading.value, true)
@@ -169,8 +187,8 @@ test('failure is retryable and only a successful empty listing marks files missi
     if (++calls === 1) throw new Error('offline')
     return []
   })
-  const field = form.useResources()
   const selected = [job]
+  const field = form.useResources({ resourceList: selected })
   const mounted = form.mount()
   await assert.rejects(
     field.validate.validator(null, selected),
@@ -195,7 +213,7 @@ test('resource tags include the tenant and copy only the relative path', async (
   const form = picker(listing, (name) => {
     copied = name
   })
-  const field = form.useResources()
+  const field = form.useResources({})
   await form.mount()
   const [empty, scripts] = field.options.value[0].children
   assert.equal(empty[field.props.disabledField || 'disabled'], true)
@@ -205,34 +223,238 @@ test('resource tags include the tenant and copy only the relative path', async (
   assert.equal(copied, 'scripts/job.sh')
 })
 
-test('Java JAR and dependency pickers share one listing until the form closes', async () => {
-  const requests = []
-  const form = picker(({ projectCode }) => {
-    requests.push(projectCode)
-    return requests.length === 1 ? listing() : []
-  })
-  const { mocks } = form
-  mocks['./use-resources'] = form
-  mocks['.'] = {
-    ...form,
-    ...load(fields + 'use-java-task-main-jar', mocks),
-    useCustomParams: () => []
-  }
-  mocks[
-    '@/views/projects/task/components/node/fields/use-java-task-normal-jar'
-  ] = load(fields + 'use-java-task-normal-jar', mocks)
-  const { useJava } = load(fields + 'use-java', mocks)
-  const open = async () => {
-    const items = useJava({ runType: 'FAT_JAR' }).filter(
-      (item) => item.type === 'tree-select'
-    )
+const revoked = '/revoked/resources/old.sql'
+
+test('single-file pickers expose revoked files before checking the limit', async () => {
+  for (const [file, name, config] of [
+    [
+      'sea-tunnel',
+      'SeaTunnel',
+      { useCustom: false, startupScript: 'seatunnel.sh' }
+    ],
+    ['spark', 'Spark', { programType: 'SQL', sqlExecutionType: 'FILE' }],
+    ['hive-cli', 'HiveCli', { hiveCliTaskExecutionType: 'FILE' }]
+  ]) {
+    const form = picker(listing)
+    const model = vue.reactive({ ...config, resourceList: [revoked] })
+    const field = form
+      .fields(file, name, model)
+      .find((item) => item.field === 'resourceList')
     await form.mount()
-    assert.equal(items.length, 3)
-    return items.map((item) => item.options.value.length)
+    const validate = () => field.validate.validator(null, model.resourceList)
+    assert.ok(
+      field.options.value.some((x) => x.disabled && x.fullName === revoked),
+      name
+    )
+    model.resourceList.push(job)
+    await assert.rejects(validate(), /useless_resources_tips/)
+    model.resourceList.splice(0, 1)
+    await validate()
+    assert.deepEqual([...model.resourceList], [job])
+    assert.equal(field.options.value.length, 1)
+    model.resourceList.push(job)
+    await assert.rejects(validate(), /resources_limit_tips/)
   }
-  assert.deepEqual(await open(), [1, 1, 1])
-  assert.deepEqual(await open(), [0, 0, 0])
-  assert.deepEqual(requests, [123, 123])
+})
+
+test('an empty new task shows a failed listing and can retry', async () => {
+  let calls = 0
+  const form = picker(async () => {
+    if (++calls === 1) throw new Error('offline')
+    return listing()
+  })
+  const field = vue.reactive(form.useResources({}))
+  await form.mount()
+  assert.match(field.props.placeholder, /request_failed/)
+  assert.match(field.slots.empty(), /request_failed/)
+  field.props.onUpdateShow(true)
+  await field.validate.validator(null, [job])
+  assert.equal(calls, 2)
+  assert.equal(field.props.placeholder, 'project.node.resources_tips')
+  assert.equal(field.options.length, 1)
+})
+
+test('DataX keeps revoked auxiliary files editable without reactivating the custom job', async () => {
+  const model = vue.reactive(
+    formatModel({
+      taskType: 'DATAX',
+      taskParams: {
+        customConfig: 0,
+        resourceList: files('job.json', 'hdfs.keytab', 'core-site.xml')
+      }
+    })
+  )
+  const form = picker(() => [])
+  const field = form
+    .fields('datax', 'DataX', model)
+    .find((item) => item.field === 'resourceList')
+  await form.mount()
+  assert.equal(vue.unref(field.span), 24)
+  assert.deepEqual(
+    [...model.resourceList],
+    [root + '/hdfs.keytab', root + '/core-site.xml']
+  )
+  assert.ok(field.options.value.every((x) => x.disabled))
+  await assert.rejects(
+    field.validate.validator(null, model.resourceList),
+    /hdfs.keytab/
+  )
+  model.resourceList = []
+  await field.validate.validator(null, model.resourceList)
+  assert.deepEqual(
+    formatParams(model).taskDefinitionJsonObj.taskParams.resourceList,
+    []
+  )
+  model.customConfig = true
+  model.resourceList = [root + '/job.JSON', root + '/core-site.xml']
+  await vue.nextTick()
+  model.customConfig = false
+  await vue.nextTick()
+  assert.deepEqual([...model.resourceList], [root + '/core-site.xml'])
+})
+
+const jarForms = [
+  ['java', 'Java', { taskType: 'JAVA', runType: 'FAT_JAR' }],
+  ['java', 'Java', { taskType: 'JAVA', runType: 'NORMAL_JAR' }],
+  ['spark', 'Spark', { taskType: 'SPARK' }],
+  ['flink', 'Flink', { taskType: 'FLINK' }],
+  ['flink', 'Flink', { taskType: 'FLINK_STREAM' }],
+  ['mr', 'Mr', { taskType: 'MR' }]
+]
+
+test('JAR and dependency pickers share one listing per form and reload grants on reopen', async () => {
+  for (const [file, name, config] of jarForms) {
+    const requests = []
+    const form = picker(({ projectCode }) => {
+      requests.push(projectCode)
+      return requests.length === 1 ? listing() : []
+    })
+    for (const count of [1, 0]) {
+      const model = vue.reactive({ ...config, programType: 'JAVA' })
+      const items = form
+        .fields(file, name, model)
+        .filter((item) => item.type === 'tree-select')
+      await form.mount()
+      assert.deepEqual(
+        items.map((item) => item.options.value.length),
+        [count, count],
+        config.taskType
+      )
+      if (file === 'java') model.runType = 'NORMAL_JAR'
+      else model.programType = 'PYTHON'
+      await vue.nextTick()
+    }
+    assert.deepEqual(requests, [123, 123], config.taskType)
+  }
+})
+
+test('active main packages and SQL files validate deleted and revoked paths', async () => {
+  for (const [file, name, config] of [
+    ...jarForms,
+    ['sql', 'Sql', { sqlSource: 'FILE' }]
+  ]) {
+    const key = file === 'sql' ? 'sqlResource' : 'mainJar'
+    const model = vue.reactive({
+      ...config,
+      programType: 'JAVA',
+      [key]: revoked
+    })
+    const form = picker(listing)
+    const field = form
+      .fields(file, name, model)
+      .find((item) => item.field === key)
+    await form.mount()
+    for (const path of [revoked, root + '/deleted.jar']) {
+      model[key] = path
+      assert.ok(
+        field.options.value.some((x) => x.disabled && x.name.includes(path)),
+        name
+      )
+      await assert.rejects(
+        field.validate.validator(null, path),
+        /useless_resources_tips/
+      )
+      assert.equal(model[key], path)
+    }
+    model[key] = job
+    await field.validate.validator(null, job)
+    assert.equal(field.options.value.length, 1)
+    if (file === 'sql' || file === 'spark' || file === 'flink') {
+      model.sqlSource = 'SCRIPT'
+      model.programType = 'SQL'
+      await field.validate.validator(null, revoked)
+    }
+  }
+})
+
+test('SQL and JAR pickers preserve selections through a failed load and retry', async () => {
+  for (const [file, name, key] of [
+    ['sql', 'Sql', 'sqlResource'],
+    ['java', 'Java', 'mainJar']
+  ]) {
+    let reject
+    let calls = 0
+    const form = picker(() => {
+      if (++calls === 1)
+        return new Promise((_, fail) => {
+          reject = fail
+        })
+      return listing()
+    })
+    const model = vue.reactive({
+      [key]: job,
+      sqlSource: 'FILE',
+      runType: 'FAT_JAR'
+    })
+    const field = form
+      .fields(file, name, model)
+      .find((item) => item.field === key)
+    const mounted = form.mount()
+    const validation = field.validate.validator(null, model[key])
+    assert.equal(field.props.loading.value, true)
+    assert.equal(field.options.value.length, 0)
+    reject(new Error('timeout'))
+    await assert.rejects(validation, /request_failed/)
+    await mounted
+    assert.equal(model[key], job)
+    assert.equal(field.options.value.length, 0)
+    field.props.onUpdateShow(true)
+    await field.validate.validator(null, model[key])
+    assert.equal(calls, 2)
+    assert.equal(model[key], job)
+  }
+})
+
+test('flattened files use relative paths without repeating real directory names', async () => {
+  const names = ['dev/job.sql', 'prod/job.sql']
+  const form = picker(() => [
+    directory(
+      'tenantA',
+      root,
+      names.map((currentDir) => ({
+        currentDir,
+        fullName: root + '/' + currentDir,
+        name: 'job.sql',
+        dirctory: false,
+        children: []
+      }))
+    )
+  ])
+  const field = form
+    .fields('sql', 'Sql', { sqlSource: 'FILE' })
+    .find((item) => item.field === 'sqlResource')
+  await form.mount()
+  const options = field.options.value[0].children
+  assert.deepEqual(
+    options.map((item) => item.name),
+    names
+  )
+  for (const option of options)
+    await field.validate.validator(null, option.fullName)
+  const nested = picker(listing)
+  const deps = nested.useResources({})
+  await nested.mount()
+  assert.equal(deps.options.value[0].children[1].children[0].name, 'job.sh')
 })
 
 tests.catch((error) => {

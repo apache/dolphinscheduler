@@ -17,6 +17,7 @@
 import { ref, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCustomParams, useDatasource, useResources } from '.'
+import { dataxAuxiliaryFiles } from '../format-data'
 import type { IJsonItem } from '../types'
 import utils from '@/utils'
 
@@ -128,7 +129,6 @@ export function useDataX(
   const destinationDatasourceSpan = ref(8)
   const otherStatementSpan = ref(22)
   const jobSpeedSpan = ref(12)
-  const useResourcesSpan = ref(0)
 
   const initConstants = () => {
     if (model.customConfig) {
@@ -138,7 +138,6 @@ export function useDataX(
       destinationDatasourceSpan.value = 0
       otherStatementSpan.value = 0
       jobSpeedSpan.value = 0
-      useResourcesSpan.value = 24
     } else {
       sqlEditorSpan.value = 24
       jsonEditorSpan.value = 0
@@ -146,7 +145,9 @@ export function useDataX(
       destinationDatasourceSpan.value = 8
       otherStatementSpan.value = 22
       jobSpeedSpan.value = 12
-      useResourcesSpan.value = 0
+      if (model.resourceList) {
+        model.resourceList = dataxAuxiliaryFiles(model.resourceList)
+      }
     }
   }
   const supportedDatasourceType = [
@@ -244,7 +245,7 @@ export function useDataX(
         }
       }
     },
-    useResources(useResourcesSpan),
+    useResources(model),
     ...useDatasource(model, projectCode, {
       typeField: 'dtType',
       sourceField: 'dataTarget',
