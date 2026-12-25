@@ -19,18 +19,12 @@ package org.apache.dolphinscheduler.api.service;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertDoesNotThrow;
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_CREATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_DELETE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_UPDATE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
-import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
-import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TenantServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
@@ -48,10 +42,8 @@ import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -62,8 +54,6 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -71,9 +61,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 public class TenantServiceTest {
-
-    private static final Logger baseServiceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
-    private static final Logger tenantServiceImplLogger = LoggerFactory.getLogger(TenantServiceImpl.class);
 
     @InjectMocks
     private TenantServiceImpl tenantService;
@@ -93,9 +80,6 @@ public class TenantServiceTest {
     @Mock
     private UserDao userDao;
 
-    @Mock
-    private ResourcePermissionCheckService resourcePermissionCheckService;
-
     private static final String tenantCode = "hayden";
     private static final String tenantDesc = "This is the tenant desc";
 
@@ -104,10 +88,6 @@ public class TenantServiceTest {
 
         User loginUser = getLoginUser();
         when(tenantDao.existTenant(tenantCode)).thenReturn(true);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TENANT, loginUser.getId(),
-                TENANT_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.TENANT, null, 0,
-                baseServiceLogger)).thenReturn(true);
         // check exist
         String emptyTenantCode = "";
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
@@ -150,11 +130,7 @@ public class TenantServiceTest {
         IPage<Tenant> page = new Page<>(1, 10);
         page.setRecords(getList());
         page.setTotal(1L);
-        Set<Integer> ids = new HashSet<>();
-        ids.add(1);
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.TENANT,
-                getLoginUser().getId(), tenantServiceImplLogger)).thenReturn(ids);
-        when(tenantDao.queryTenantPaging(any(Page.class), Mockito.anyList(), Mockito.eq(tenantDesc)))
+        when(tenantDao.queryTenantPaging(any(Page.class), Mockito.isNull(), Mockito.eq(tenantDesc)))
                 .thenReturn(page);
         PageInfo<Tenant> pageInfo = tenantService.queryTenantList(getLoginUser(), tenantDesc, 1, 10);
         Assertions.assertTrue(CollectionUtils.isNotEmpty(pageInfo.getTotalList()));
@@ -164,10 +140,6 @@ public class TenantServiceTest {
     @Test
     public void testUpdateTenant() {
         when(tenantDao.queryDetailById(1)).thenReturn(getTenant());
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TENANT, getLoginUser().getId(),
-                TENANT_UPDATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.TENANT, null, 0,
-                baseServiceLogger)).thenReturn(true);
         when(tenantDao.updateById(any())).thenReturn(true);
 
         // update not exists tenant
@@ -183,10 +155,6 @@ public class TenantServiceTest {
 
     @Test
     public void testDeleteTenantById() {
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TENANT,
-                getLoginUser().getId(), TENANT_DELETE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.TENANT, null, 0,
-                baseServiceLogger)).thenReturn(true);
         when(tenantDao.queryDetailById(1)).thenReturn(getTenant());
         when(workflowInstanceDao.queryByTenantCodeAndStatus(tenantCode,
                 WorkflowExecutionStatus.NOT_TERMINAL_STATES))
@@ -218,6 +186,22 @@ public class TenantServiceTest {
         when(tenantDao.deleteById(4)).thenReturn(true);
         assertDoesNotThrow(() -> tenantService.deleteTenantById(getLoginUser(), 4));
         Mockito.verify(resourceAuthorizationDao).revokeByResource(ProjectResourceType.TENANT, "4");
+    }
+
+    @Test
+    public void globalTenantManagementRequiresAdministrator() {
+        User user = new User();
+        user.setUserType(UserType.GENERAL_USER);
+
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> tenantService.createTenant(user, "test", tenantDesc));
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> tenantService.updateTenant(user, 1, tenantCode, tenantDesc));
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> tenantService.deleteTenantById(user, 1));
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> tenantService.queryTenantList(user, tenantDesc, 1, 10));
+        Mockito.verifyNoInteractions(tenantDao, resourceAuthorizationDao);
     }
 
     @Test

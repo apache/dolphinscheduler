@@ -17,9 +17,6 @@
 
 package org.apache.dolphinscheduler.api.service.impl;
 
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_CREATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_DELETE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_UPDATE;
 import static org.apache.dolphinscheduler.common.constants.Constants.TENANT_FULL_NAME_MAX_LENGTH;
 
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -29,7 +26,6 @@ import org.apache.dolphinscheduler.api.service.TenantService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.RegexUtils;
 import org.apache.dolphinscheduler.common.constants.Constants;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
@@ -46,10 +42,8 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -137,7 +131,7 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
     public Tenant createTenant(User loginUser,
                                String tenantCode,
                                String desc) {
-        if (!canOperatorPermissions(loginUser, null, AuthorizationType.TENANT, TENANT_CREATE)) {
+        if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
         if (checkDescriptionLength(desc)) {
@@ -161,14 +155,11 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
      */
     @Override
     public PageInfo<Tenant> queryTenantList(User loginUser, String searchVal, Integer pageNo, Integer pageSize) {
-
-        Set<Integer> ids = resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.TENANT,
-                loginUser.getId(), log);
-        if (CollectionUtils.isEmpty(ids)) {
-            return new PageInfo<>(pageNo, pageSize);
+        if (isNotAdmin(loginUser)) {
+            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
         Page<Tenant> page = new Page<>(pageNo, pageSize);
-        IPage<Tenant> tenantPage = tenantDao.queryTenantPaging(page, new ArrayList<>(ids), searchVal);
+        IPage<Tenant> tenantPage = tenantDao.queryTenantPaging(page, null, searchVal);
         return PageInfo.of(tenantPage);
     }
 
@@ -188,7 +179,7 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
                              String tenantCode,
                              String desc) throws Exception {
 
-        if (!canOperatorPermissions(loginUser, null, AuthorizationType.TENANT, TENANT_UPDATE)) {
+        if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
         if (checkDescriptionLength(desc)) {
@@ -216,7 +207,7 @@ public class TenantServiceImpl extends BaseServiceImpl implements TenantService 
     @Transactional()
     public void deleteTenantById(User loginUser, int id) throws Exception {
 
-        if (!canOperatorPermissions(loginUser, null, AuthorizationType.TENANT, TENANT_DELETE)) {
+        if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
