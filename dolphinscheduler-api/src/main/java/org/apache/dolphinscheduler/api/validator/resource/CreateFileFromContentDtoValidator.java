@@ -39,8 +39,8 @@ public class CreateFileFromContentDtoValidator extends AbstractResourceValidator
 
         exceptionResourceAbsolutePathInvalidated(fileAbsolutePath);
         exceptionResourceIsNotFile(fileAbsolutePath);
+        requireWritePermission(loginUser, fileAbsolutePath);
         exceptionResourceExists(fileAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, fileAbsolutePath);
         exceptionFileContentInvalidated(fileContent);
     }
 }

@@ -63,7 +63,7 @@ export function useMlflow(model: { [field: string]: any }): IJsonItem[] {
     },
     ...useMlflowProjects(model),
     ...useMlflowModels(model),
-    useResources(),
+    useResources(model),
     ...useCustomParams({ model, field: 'localParams', isSimple: true })
   ]
 }

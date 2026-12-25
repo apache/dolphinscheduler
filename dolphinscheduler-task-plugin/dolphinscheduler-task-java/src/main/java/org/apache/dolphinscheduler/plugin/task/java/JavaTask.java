@@ -208,6 +208,10 @@ public class JavaTask extends AbstractTask {
                 .append(taskRequest.getExecutePath());
         ResourceContext resourceContext = taskRequest.getResourceContext();
         for (ResourceInfo info : javaParameters.getResourceFilesList()) {
+            if (JavaConstants.RUN_TYPE_FAT_JAR.equals(javaParameters.getRunType())
+                    && info.getResourceName().equals(javaParameters.getMainJar().getResourceName())) {
+                continue;
+            }
             builder.append(JavaConstants.PATH_SEPARATOR);
             builder
                     .append(resourceContext.getResourceItem(info.getResourceName()).getResourceAbsolutePathInLocal());

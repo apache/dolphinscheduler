@@ -52,7 +52,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class TaskResourcePermissionChecker {
 
-    private final TaskDatasourcePermissionChecker datasourcePermissionChecker;
+    private final TaskParameterPermissionChecker parameterPermissionChecker;
     private final ProjectResourceAuthorizationDao resourceAuthorizationDao;
     private final IEnvironmentDao environmentDao;
     private final TenantDao tenantDao;
@@ -62,7 +62,7 @@ public class TaskResourcePermissionChecker {
         if (tasks == null || tasks.isEmpty()) {
             return;
         }
-        datasourcePermissionChecker.checkPermission(projectCode, tasks);
+        parameterPermissionChecker.checkPermission(projectCode, tasks);
         Set<String> workerGroups = new HashSet<>();
         Set<Long> environmentCodes = new HashSet<>();
         Set<Integer> taskGroupIds = new HashSet<>();

@@ -22,14 +22,17 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.dto.resources.RenameFileDto;
+import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
+import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
-import org.apache.dolphinscheduler.plugin.storage.api.ResourceMetadata;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
+import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import java.util.Collections;
 import java.util.Locale;
-import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,7 +62,7 @@ public class RenameFileDtoValidatorTest {
     public void setup() {
         when(storageOperator.getStorageBaseDirectory()).thenReturn(BASE_DIRECTORY);
         loginUser = new User();
-        loginUser.setTenantId(1);
+        loginUser.setId(1);
         LocaleContextHolder.setLocale(Locale.ENGLISH);
     }
 
@@ -90,6 +93,7 @@ public class RenameFileDtoValidatorTest {
 
     @Test
     public void testValidate_originFileNotExist() {
+        loginUser.setUserType(UserType.ADMIN_USER);
         RenameFileDto renameFileDto = RenameFileDto.builder()
                 .loginUser(loginUser)
                 .originFileAbsolutePath("/tmp/dolphinscheduler/default/resources/a.txt")
@@ -107,7 +111,6 @@ public class RenameFileDtoValidatorTest {
                 .originFileAbsolutePath("/tmp/dolphinscheduler/default/resources/a")
                 .targetFileAbsolutePath("/tmp/dolphinscheduler/default/resources/b.txt")
                 .build();
-        when(storageOperator.exists(renameFileDto.getOriginFileAbsolutePath())).thenReturn(true);
         assertThrowServiceException(
                 "Internal Server Error: The path is not a file: /tmp/dolphinscheduler/default/resources/a",
                 () -> renameFileDtoValidator.validate(renameFileDto));
@@ -117,24 +120,18 @@ public class RenameFileDtoValidatorTest {
     public void testValidate_originFileNoPermission() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("test");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         RenameFileDto renameFileDto = RenameFileDto.builder()
                 .loginUser(loginUser)
                 .originFileAbsolutePath("/tmp/dolphinscheduler/default/resources/a.txt")
                 .targetFileAbsolutePath("/tmp/dolphinscheduler/default/resources/b.txt")
                 .build();
-        when(storageOperator.exists(renameFileDto.getOriginFileAbsolutePath())).thenReturn(true);
-        when(storageOperator.getResourceMetaData(renameFileDto.getOriginFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(renameFileDto.getOriginFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.txt")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
         assertThrowServiceException(
-                "Internal Server Error: The user's tenant is test have no permission to access the resource: /tmp/dolphinscheduler/default/resources/a.txt",
+                Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getMsg(),
                 () -> renameFileDtoValidator.validate(renameFileDto));
     }
 
@@ -142,7 +139,10 @@ public class RenameFileDtoValidatorTest {
     public void testValidate_targetFileAlreadyExist() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("default");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         RenameFileDto renameDirectoryDto = RenameFileDto.builder()
                 .loginUser(loginUser)
@@ -150,14 +150,6 @@ public class RenameFileDtoValidatorTest {
                 .targetFileAbsolutePath("/tmp/dolphinscheduler/default/resources/b.txt")
                 .build();
         when(storageOperator.exists(renameDirectoryDto.getOriginFileAbsolutePath())).thenReturn(true);
-        when(storageOperator.getResourceMetaData(renameDirectoryDto.getOriginFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(renameDirectoryDto.getOriginFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.txt")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
 
         when(storageOperator.exists(renameDirectoryDto.getTargetFileAbsolutePath())).thenReturn(true);
         assertThrowServiceException(
@@ -169,7 +161,10 @@ public class RenameFileDtoValidatorTest {
     public void testValidate() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("default");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         RenameFileDto renameDirectoryDto = RenameFileDto.builder()
                 .loginUser(loginUser)
@@ -177,24 +172,8 @@ public class RenameFileDtoValidatorTest {
                 .targetFileAbsolutePath("/tmp/dolphinscheduler/default/resources/b.txt")
                 .build();
         when(storageOperator.exists(renameDirectoryDto.getOriginFileAbsolutePath())).thenReturn(true);
-        when(storageOperator.getResourceMetaData(renameDirectoryDto.getOriginFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(renameDirectoryDto.getOriginFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.txt")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
 
         when(storageOperator.exists(renameDirectoryDto.getTargetFileAbsolutePath())).thenReturn(false);
-        when(storageOperator.getResourceMetaData(renameDirectoryDto.getTargetFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(renameDirectoryDto.getTargetFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("b.txt")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
 
         assertDoesNotThrow(() -> renameFileDtoValidator.validate(renameDirectoryDto));
     }

@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.api.validator.resource;
 
 import org.apache.dolphinscheduler.api.dto.resources.FetchFileContentDto;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
@@ -45,7 +46,7 @@ public class FetchFileContentDtoValidator extends AbstractResourceValidator<Fetc
 
         exceptionResourceAbsolutePathInvalidated(resourceFileAbsolutePath);
         exceptionResourceIsNotFile(resourceFileAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, resourceFileAbsolutePath);
+        requirePermission(loginUser, resourceFileAbsolutePath, ProjectPermission.VIEW);
         exceptionFileContentCannotFetch(resourceFileAbsolutePath);
     }
 }

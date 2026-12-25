@@ -17,17 +17,16 @@
 
 package org.apache.dolphinscheduler.api.validator.resource;
 
-import org.apache.dolphinscheduler.api.dto.resources.AbstractResourceDto;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.validator.IValidator;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.FileUtils;
-import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
-import org.apache.dolphinscheduler.plugin.storage.api.ResourceMetadata;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
+import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -114,31 +113,19 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
         }
     }
 
-    public void exceptionUserNoResourcePermission(User user, AbstractResourceDto resourceDto) {
-        exceptionUserNoResourcePermission(user, resourceDto.getResourceAbsolutePath());
+    protected void requireWritePermission(User user, String path) {
+        requirePermission(user, path, ProjectPermission.DEVELOP);
     }
 
-    public void exceptionUserNoResourcePermission(User user, String resourceAbsolutePath) {
+    public void requirePermission(User user, String path, ProjectPermission permission) {
         if (user.getUserType() == UserType.ADMIN_USER) {
             return;
         }
-        // check if the user have resource tenant permission
-        // Parse the resource path to get the tenant code
-        ResourceMetadata resourceMetaData = storageOperator.getResourceMetaData(resourceAbsolutePath);
-
-        if (!resourceAbsolutePath.startsWith(resourceMetaData.getResourceBaseDirectory())) {
-            throw new ServiceException("Invalidated resource path: " + resourceAbsolutePath);
-        }
-
-        // todo: inject the tenant when login
-        Tenant tenant = tenantDao.queryOptionalById(user.getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.TENANT_NOT_EXIST, user.getTenantId()));
-        String userTenant = tenant.getTenantCode();
-        if (!userTenant.equals(resourceMetaData.getTenant())) {
-            throw new ServiceException(
-                    "The user's tenant is " + userTenant + " have no permission to access the resource: "
-                            + resourceAbsolutePath);
+        boolean granted = tenantDao.queryByUserPermission(user.getId(), permission).stream()
+                .map(tenant -> storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .anyMatch(root -> ResourceFilePath.matches(root, path, permission == ProjectPermission.VIEW));
+        if (!granted) {
+            throw new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION);
         }
     }
-
 }

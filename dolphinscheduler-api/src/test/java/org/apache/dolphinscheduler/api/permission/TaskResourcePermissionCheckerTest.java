@@ -48,7 +48,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class TaskResourcePermissionCheckerTest {
 
     @Mock
-    private TaskDatasourcePermissionChecker datasourcePermissionChecker;
+    private TaskParameterPermissionChecker parameterPermissionChecker;
     @Mock
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
     @Mock
@@ -243,7 +243,7 @@ class TaskResourcePermissionCheckerTest {
         Mockito.verify(resourceAuthorizationDao).isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers");
         Mockito.verify(resourceAuthorizationDao).isAuthorized(100L, ProjectResourceType.ENVIRONMENT, "42");
         Mockito.verify(resourceAuthorizationDao).isAuthorized(100L, ProjectResourceType.TASK_GROUP, "7");
-        Mockito.verify(datasourcePermissionChecker).checkPermission(100L, Arrays.asList(task, task));
+        Mockito.verify(parameterPermissionChecker).checkPermission(100L, Arrays.asList(task, task));
     }
 
     @Test

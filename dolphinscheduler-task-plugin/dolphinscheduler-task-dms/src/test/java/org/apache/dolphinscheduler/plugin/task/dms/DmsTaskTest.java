@@ -22,18 +22,33 @@ import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
+import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
+import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
+import org.apache.dolphinscheduler.plugin.task.api.resource.ResourceContext;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Collections;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.amazonaws.services.databasemigrationservice.AWSDatabaseMigrationService;
+import com.amazonaws.services.databasemigrationservice.model.CreateReplicationTaskRequest;
+import com.amazonaws.services.databasemigrationservice.model.CreateReplicationTaskResult;
 import com.amazonaws.services.databasemigrationservice.model.InvalidResourceStateException;
 import com.amazonaws.services.databasemigrationservice.model.ReplicationTask;
 
@@ -92,6 +107,80 @@ public class DmsTaskTest {
         Assertions.assertEquals("file://ReplicationTaskSettings.json", dmsParametersNew.getReplicationTaskSettings());
         Assertions.assertEquals("key1", dmsParametersNew.getTags().get(0).getKey());
         Assertions.assertEquals("value1", dmsParametersNew.getTags().get(0).getValue());
+    }
+
+    @Test
+    void readsSelectedFilesForJsonTask(@TempDir Path directory) throws Exception {
+        TaskExecutionContext context = new TaskExecutionContext();
+        context.setExecutePath(directory.toString());
+        context.setResourceContext(new ResourceContext());
+        DmsParameters params = new DmsParameters();
+        params.setIsJsonFormat(true);
+        params.setJsonData("{\"TableMappings\":\"file://config/mapping.json\","
+                + "\"ReplicationTaskSettings\":\"file://settings.json\"}");
+        params.setResourceList(Arrays.asList(
+                downloadedResource(context, directory.resolve("config/mapping.json"), "{\"rules\":[]}"),
+                downloadedResource(context, directory.resolve("settings.json"), "{\"Logging\":{}}")));
+        context.setTaskParams(JSONUtils.toJsonString(params));
+        DmsTask task = new DmsTask(context);
+        task.init();
+        task.dmsHook = Mockito.spy(task.dmsHook);
+        AWSDatabaseMigrationService client = mock(AWSDatabaseMigrationService.class);
+        task.dmsHook.setClient(client);
+        when(client.createReplicationTask(Mockito.any()))
+                .thenReturn(new CreateReplicationTaskResult().withReplicationTask(new ReplicationTask()));
+        Mockito.doReturn(true).when(task.dmsHook).awaitReplicationTaskStatus(DmsHook.STATUS.READY);
+
+        Assertions.assertEquals(TaskConstants.EXIT_CODE_SUCCESS, task.checkCreateReplicationTask());
+        ArgumentCaptor<CreateReplicationTaskRequest> request =
+                ArgumentCaptor.forClass(CreateReplicationTaskRequest.class);
+        Mockito.verify(client).createReplicationTask(request.capture());
+        Assertions.assertEquals("{\"rules\":[]}", request.getValue().getTableMappings());
+        Assertions.assertEquals("{\"Logging\":{}}", request.getValue().getReplicationTaskSettings());
+    }
+
+    @Test
+    void preservesInlineConfiguration() throws Exception {
+        dmsTask.getParameters().setTableMappings("{\"rules\":[]}");
+        dmsTask.getParameters().setReplicationTaskSettings("{}");
+        when(dmsHook.createReplicationTask()).thenReturn(true);
+        Assertions.assertEquals(TaskConstants.EXIT_CODE_SUCCESS, dmsTask.checkCreateReplicationTask());
+        Mockito.verify(dmsHook).setTableMappings("{\"rules\":[]}");
+        Mockito.verify(dmsHook).setReplicationTaskSettings("{}");
+    }
+
+    @Test
+    void rejectsFilesOutsideSelectedResources(@TempDir Path directory) throws Exception {
+        TaskExecutionContext context = new TaskExecutionContext();
+        Path work = Files.createDirectory(directory.resolve("work"));
+        context.setExecutePath(work.toString());
+        context.setResourceContext(new ResourceContext());
+        DmsParameters params = new DmsParameters();
+        Path selected = work.resolve("selected.json");
+        params.setResourceList(Collections.singletonList(downloadedResource(context, selected, "{}")));
+        Files.createFile(work.resolve("unselected.json"));
+        Files.createFile(directory.resolve("outside.json"));
+        context.setTaskParams(JSONUtils.toJsonString(params));
+        DmsTask task = new DmsTask(context);
+        task.init();
+        task.dmsHook = dmsHook;
+        for (String path : Arrays.asList(selected.toString(), "../outside.json", "unselected.json")) {
+            task.getParameters().setTableMappings("file://" + path);
+            TaskException error = Assertions.assertThrows(TaskException.class, task::checkCreateReplicationTask, path);
+            Assertions.assertInstanceOf(IOException.class, error.getCause());
+        }
+        Mockito.verify(dmsHook, Mockito.never()).createReplicationTask();
+    }
+
+    private ResourceInfo downloadedResource(TaskExecutionContext context, Path file, String content) throws Exception {
+        Files.createDirectories(file.getParent());
+        Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+        ResourceInfo resource = new ResourceInfo();
+        resource.setResourceName("/tenant/resources/" + Paths.get(context.getExecutePath()).relativize(file));
+        context.getResourceContext().addResourceItem(ResourceContext.ResourceItem.builder()
+                .resourceAbsolutePathInStorage(resource.getResourceName())
+                .resourceAbsolutePathInLocal(file.toString()).build());
+        return resource;
     }
 
     @Test

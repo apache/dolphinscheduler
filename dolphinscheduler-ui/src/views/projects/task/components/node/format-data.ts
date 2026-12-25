@@ -28,6 +28,10 @@ import type {
 import { ref } from 'vue'
 import * as proto from 'protobufjs'
 
+function resolveSqlSource(data: INodeData) {
+  return data.sqlSource || (!data.sql && data.sqlResource ? 'FILE' : 'SCRIPT')
+}
+
 export function formatParams(data: INodeData): {
   workflowDefinitionCode: string
   upstreamCodes: string
@@ -35,6 +39,7 @@ export function formatParams(data: INodeData): {
 } {
   const rdbmsSourceTypes = ref(['MYSQL', 'ORACLE', 'SQLSERVER', 'HANA'])
   const taskParams: ITaskParams = {}
+  let resources = data.resourceList || []
   if (data.taskType === 'SUB_WORKFLOW') {
     taskParams.workflowDefinitionCode = data.workflowDefinitionCode
   }
@@ -205,9 +210,10 @@ export function formatParams(data: INodeData): {
   if (data.taskType === 'SQL') {
     taskParams.type = data.type
     taskParams.datasource = data.datasource
-    taskParams.sql = data.sql
-    taskParams.sqlSource = data.sqlSource
-    taskParams.sqlResource = data.sqlResource
+    taskParams.sqlSource = resolveSqlSource(data)
+    taskParams.sql = taskParams.sqlSource === 'SCRIPT' ? data.sql : ''
+    taskParams.sqlResource =
+      taskParams.sqlSource === 'FILE' ? data.sqlResource : ''
     taskParams.sqlType = data.sqlType
     taskParams.preStatements = data.preStatements
     taskParams.postStatements = data.postStatements
@@ -228,7 +234,9 @@ export function formatParams(data: INodeData): {
   if (data.taskType === 'SEATUNNEL') {
     taskParams.startupScript = data.startupScript
     taskParams.useCustom = data.useCustom
-    if (!data.useCustom) {
+    if (data.useCustom) {
+      resources = []
+    } else {
       taskParams.rawScript = ''
     }
     if (data.startupScript?.includes('flink')) {
@@ -441,7 +449,12 @@ export function formatParams(data: INodeData): {
     taskParams.sourceEndpointArn = data.sourceEndpointArn
     taskParams.targetEndpointArn = data.targetEndpointArn
     taskParams.replicationInstanceArn = data.replicationInstanceArn
-    taskParams.tableMappings = data.tableMappings
+    if (data.isRestartTask) {
+      resources = []
+    } else {
+      taskParams.tableMappings = data.tableMappings
+      taskParams.replicationTaskSettings = data.replicationTaskSettings
+    }
     taskParams.replicationTaskArn = data.replicationTaskArn
   }
 
@@ -510,11 +523,7 @@ export function formatParams(data: INodeData): {
         }),
         initScript: data.initScript,
         rawScript: data.rawScript,
-        resourceList: data.resourceList?.length
-          ? data.resourceList.map((fullName: string) => ({
-              resourceName: `${fullName}`
-            }))
-          : [],
+        resourceList: resources.map((resourceName) => ({ resourceName })),
         ...taskParams
       },
       taskPriority: data.taskPriority,
@@ -556,6 +565,9 @@ export function formatModel(data: ITaskData) {
     localParams: data.taskParams?.localParams || []
   } as INodeData
 
+  if (data.taskType === 'SQL') {
+    params.sqlSource = resolveSqlSource(params)
+  }
   if (data.timeoutNotifyStrategy === 'WARNFAILED') {
     params.timeoutNotifyStrategy = ['WARN', 'FAILED']
   }

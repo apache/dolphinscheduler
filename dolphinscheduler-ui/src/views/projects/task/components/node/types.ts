@@ -30,7 +30,6 @@ export type {
   IWorkflowTaskInstance,
   WorkflowInstance
 } from '@/views/projects/workflow/components/dag/types'
-export type { IResource, ProgramType, IMainJar } from '@/store/project/types'
 export type { ITaskState } from '@/common/types'
 
 export type RelationType = 'AND' | 'OR'
@@ -462,6 +461,7 @@ interface ITaskParams {
   targetEndpointArn?: string
   replicationInstanceArn?: string
   tableMappings?: string
+  replicationTaskSettings?: string
   replicationTaskArn?: string
   jsonFormat?: boolean
   destinationLocationArn?: string

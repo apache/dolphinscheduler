@@ -124,6 +124,18 @@ public class DataxParametersTest {
         Assertions.assertTrue(singleJson.checkParameters());
     }
 
+    @Test
+    void datasourceModeKeepsJsonDependencies() {
+        DataxParameters parameters = new DataxParameters();
+        List<ResourceInfo> files = resources("/datax/hdfs.keytab", "/datax/aux.JSON", "/datax/core-site.xml");
+        parameters.setResourceList(files);
+        parameters.setCustomConfig(0);
+        Assertions.assertEquals(files, parameters.getResourceFilesList());
+
+        parameters.setCustomConfig(1);
+        Assertions.assertEquals(files, parameters.getResourceFilesList());
+    }
+
     private List<ResourceInfo> resources(String... names) {
         List<ResourceInfo> list = new ArrayList<>();
         for (String name : names) {

@@ -52,7 +52,7 @@ export function useFileState(
             alias: item.alias,
             fullName: item.fullName,
             type: item.type,
-            user_name: item.userName,
+            user_name: tenantCode,
             directory: item.directory,
             file_name: item.fileName,
             size: item.size,

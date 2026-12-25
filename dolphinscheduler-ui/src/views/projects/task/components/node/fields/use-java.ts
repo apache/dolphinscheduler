@@ -14,13 +14,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useCustomParams, useResources, useJavaTaskMainJar } from '.'
+import { useCustomParams, useResources, useMainJar } from '.'
 import type { IJsonItem } from '../types'
-import { useJavaTaskNormalJar } from '@/views/projects/task/components/node/fields/use-java-task-normal-jar'
+import { useResourceTree } from './use-resources'
 
 export function useJava(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
+  const tree = useResourceTree()
   return [
     {
       type: 'select',
@@ -55,9 +57,32 @@ export function useJava(model: { [field: string]: any }): IJsonItem[] {
         placeholder: t('project.node.jvm_args_tips')
       }
     },
-    useJavaTaskMainJar(model),
-    ...useJavaTaskNormalJar(model),
-    useResources(),
+    {
+      type: 'input',
+      field: 'mainClass',
+      name: t('project.node.main_class'),
+      span: computed(() => (model.runType === 'NORMAL_JAR' ? 24 : 0)),
+      props: {
+        type: 'textarea',
+        placeholder: t('project.node.main_class_tips')
+      },
+      validate: {
+        trigger: ['input', 'blur'],
+        validator(_: any, value: string) {
+          if (
+            value &&
+            !/^([A-Za-z_$][A-Za-z\d_$]*\.)*[A-Za-z_$][A-Za-z\d_$]*$/.test(
+              value.trim()
+            )
+          ) {
+            return new Error(t('project.node.main_class_invalid'))
+          }
+          return true
+        }
+      }
+    },
+    useMainJar(model, tree),
+    useResources(model, { tree }),
     ...useCustomParams({
       model,
       field: 'localParams',

@@ -21,15 +21,17 @@ import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowServic
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.dto.resources.CreateDirectoryDto;
+import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
-import org.apache.dolphinscheduler.plugin.storage.api.ResourceMetadata;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
+import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import java.util.Collections;
 import java.util.Locale;
-import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,7 +61,7 @@ class CreateDirectoryDtoValidatorTest {
     public void setup() {
         when(storageOperator.getStorageBaseDirectory()).thenReturn(BASE_DIRECTORY);
         loginUser = new User();
-        loginUser.setTenantId(1);
+        loginUser.setId(1);
         LocaleContextHolder.setLocale(Locale.ENGLISH);
     }
 
@@ -87,6 +89,7 @@ class CreateDirectoryDtoValidatorTest {
 
     @Test
     public void testValidate_directoryExist() {
+        loginUser.setUserType(UserType.ADMIN_USER);
         CreateDirectoryDto createDirectoryDto = CreateDirectoryDto.builder()
                 .loginUser(loginUser)
                 .directoryAbsolutePath("/tmp/dolphinscheduler/default/resources/demo")
@@ -101,23 +104,17 @@ class CreateDirectoryDtoValidatorTest {
     public void testValidate_NoPermission() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("test");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         CreateDirectoryDto createDirectoryDto = CreateDirectoryDto.builder()
                 .loginUser(loginUser)
                 .directoryAbsolutePath("/tmp/dolphinscheduler/default/resources/demo")
                 .build();
-        when(storageOperator.getResourceMetaData(createDirectoryDto.getDirectoryAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(createDirectoryDto.getDirectoryAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("demo")
-                        .isDirectory(true)
-                        .tenant("default")
-                        .build());
-        when(storageOperator.exists(createDirectoryDto.getDirectoryAbsolutePath())).thenReturn(false);
         assertThrowServiceException(
-                "Internal Server Error: The user's tenant is test have no permission to access the resource: /tmp/dolphinscheduler/default/resources/demo",
+                Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getMsg(),
                 () -> createDirectoryDtoValidator.validate(createDirectoryDto));
     }
 

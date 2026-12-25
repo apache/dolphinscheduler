@@ -317,7 +317,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
         }
         Mockito.when(grants.isAuthorized(SUB_WORKFLOW_PROJECT_CODE, missingType, missingKey)).thenReturn(false);
         TaskResourcePermissionChecker resources = new TaskResourcePermissionChecker(
-                Mockito.mock(TaskDatasourcePermissionChecker.class), grants, environments, tenants,
+                Mockito.mock(TaskParameterPermissionChecker.class), grants, environments, tenants,
                 Mockito.mock(K8sNamespaceDao.class));
         TaskSubWorkflowPermissionChecker checker = new TaskSubWorkflowPermissionChecker(
                 workflowDefinitionDao, projectService, taskDefinitionLogDao, resources);

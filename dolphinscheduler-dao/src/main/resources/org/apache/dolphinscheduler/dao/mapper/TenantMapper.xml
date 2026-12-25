@@ -100,4 +100,15 @@
         order by resource.id
     </select>
 
+    <select id="queryByUserPermission" resultType="org.apache.dolphinscheduler.dao.entity.Tenant">
+        select resource.* from t_ds_tenant resource
+        where exists (
+            select 1 from t_ds_project_resource_authorization grant_auth
+            join t_ds_project_user_permission member_auth on member_auth.project_code = grant_auth.project_code
+            where member_auth.user_id = #{userId} and member_auth.permission = #{permission}
+                and grant_auth.resource_type = 'TENANT'
+                and grant_auth.resource_key = concat('', resource.id)
+        )
+        order by resource.id
+    </select>
 </mapper>

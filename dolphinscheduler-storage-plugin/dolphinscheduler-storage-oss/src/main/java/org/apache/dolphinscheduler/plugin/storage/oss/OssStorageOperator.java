@@ -53,7 +53,6 @@ import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSException;
 import com.aliyun.oss.model.DeleteObjectsRequest;
 import com.aliyun.oss.model.DeleteObjectsResult;
-import com.aliyun.oss.model.GetObjectRequest;
 import com.aliyun.oss.model.ListObjectsV2Request;
 import com.aliyun.oss.model.ListObjectsV2Result;
 import com.aliyun.oss.model.OSSObject;
@@ -359,9 +358,8 @@ public class OssStorageOperator extends AbstractStorageOperator implements Close
 
     @Override
     public StorageEntity getStorageEntity(String resourceAbsolutePath) {
-        resourceAbsolutePath = transformAbsolutePathToOssKey(resourceAbsolutePath);
-        OSSObject object = ossClient.getObject(new GetObjectRequest(bucketName, resourceAbsolutePath));
-        return transformOSSObjectToStorageEntity(object);
+        String ossKey = transformAbsolutePathToOssKey(resourceAbsolutePath);
+        return transformOSSObjectToStorageEntity(ossKey, ossClient.getObjectMetadata(bucketName, ossKey));
     }
 
     private void ensureBucketSuccessfullyCreated(String bucketName) {
@@ -377,19 +375,24 @@ public class OssStorageOperator extends AbstractStorageOperator implements Close
 
         log.info("bucketName: {} has been found, the current regionName is {}", bucketName, region);
     }
+
     protected StorageEntity transformOSSObjectToStorageEntity(OSSObject ossObject) {
-        ResourceMetadata resourceMetaData = getResourceMetaData(ossObject.getKey());
+        return transformOSSObjectToStorageEntity(ossObject.getKey(), ossObject.getObjectMetadata());
+    }
+
+    private StorageEntity transformOSSObjectToStorageEntity(String ossKey, ObjectMetadata metadata) {
+        ResourceMetadata resourceMetaData = getResourceMetaData(ossKey);
 
         StorageEntity storageEntity = new StorageEntity();
-        storageEntity.setFileName(new File(ossObject.getKey()).getName());
-        storageEntity.setFullName(ossObject.getKey());
+        storageEntity.setFileName(new File(ossKey).getName());
+        storageEntity.setFullName(ossKey);
         storageEntity.setPfullName(resourceMetaData.getResourceParentAbsolutePath());
         storageEntity.setType(resourceMetaData.getResourceType());
         storageEntity.setDirectory(resourceMetaData.isDirectory());
-        storageEntity.setSize(ossObject.getObjectMetadata().getContentLength());
+        storageEntity.setSize(metadata.getContentLength());
         storageEntity.setRelativePath(resourceMetaData.getResourceRelativePath());
-        storageEntity.setCreateTime(ossObject.getObjectMetadata().getLastModified());
-        storageEntity.setUpdateTime(ossObject.getObjectMetadata().getLastModified());
+        storageEntity.setCreateTime(metadata.getLastModified());
+        storageEntity.setUpdateTime(metadata.getLastModified());
         return storageEntity;
     }
 
@@ -404,6 +407,7 @@ public class OssStorageOperator extends AbstractStorageOperator implements Close
         storageEntity.setPfullName(resourceMetaData.getResourceParentAbsolutePath());
         storageEntity.setType(resourceMetaData.getResourceType());
         storageEntity.setDirectory(resourceMetaData.isDirectory());
+        storageEntity.setRelativePath(resourceMetaData.getResourceRelativePath());
         storageEntity.setSize(ossObjectSummary.getSize());
         storageEntity.setCreateTime(ossObjectSummary.getLastModified());
         storageEntity.setUpdateTime(ossObjectSummary.getLastModified());
