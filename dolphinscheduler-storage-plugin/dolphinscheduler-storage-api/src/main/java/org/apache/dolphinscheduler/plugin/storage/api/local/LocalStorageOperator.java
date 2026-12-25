@@ -50,8 +50,8 @@ import com.google.common.collect.Lists;
 public class LocalStorageOperator extends AbstractStorageOperator implements Closeable, StorageOperator {
 
     public LocalStorageOperator(String resourceBaseAbsolutePath) throws IOException {
-        super(resourceBaseAbsolutePath);
-        final Path path = Paths.get(resourceBaseAbsolutePath);
+        super(Paths.get(resourceBaseAbsolutePath).toAbsolutePath().toString());
+        final Path path = Paths.get(this.resourceBaseAbsolutePath);
         if (Files.exists(path)) {
             if (!Files.isDirectory(path)) {
                 throw new IllegalArgumentException("The base path must be a directory: " + resourceBaseAbsolutePath);
@@ -59,6 +59,21 @@ public class LocalStorageOperator extends AbstractStorageOperator implements Clo
         } else {
             Files.createDirectories(path);
         }
+    }
+
+    @Override
+    public boolean isResourcePathUnderStorageBaseDirectory(String resourcePath) {
+        return super.isResourcePathUnderStorageBaseDirectory(toAbsoluteResourcePath(resourcePath));
+    }
+
+    @Override
+    public ResourceMetadata getResourceMetaData(String resourcePath) {
+        return super.getResourceMetaData(toAbsoluteResourcePath(resourcePath));
+    }
+
+    private String toAbsoluteResourcePath(String resourcePath) {
+        exceptionIfPathEmpty(resourcePath);
+        return Paths.get(resourcePath).toAbsolutePath().toString();
     }
 
     @SneakyThrows
