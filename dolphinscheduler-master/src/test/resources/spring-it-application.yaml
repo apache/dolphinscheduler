@@ -24,3 +24,6 @@ server:
 master:
   listen-port: ${random.int[20000,60000]}
   worker-group-refresh-interval: 1d
+  server-load-protection:
+    max-system-cpu-usage-percentage-thresholds: 1.0
+    max-jvm-cpu-usage-percentage-thresholds: 1.0
