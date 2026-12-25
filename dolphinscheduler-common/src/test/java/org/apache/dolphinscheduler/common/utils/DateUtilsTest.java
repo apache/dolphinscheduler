@@ -230,6 +230,14 @@ public class DateUtilsTest {
     }
 
     @Test
+    public void testTransformTimezonePreservesMilliseconds() {
+        Date date = new Date(123L);
+        Assertions.assertEquals(123L, DateUtils.transformTimezoneDate(date, "UTC", "UTC").getTime());
+        Assertions.assertEquals(123L - 8 * Timer.ONE_HOUR,
+                DateUtils.transformTimezoneDate(date, "UTC", "Asia/Shanghai").getTime());
+    }
+
+    @Test
     public void testGetTimezone() {
         Assertions.assertNull(DateUtils.getTimezone(null));
         Assertions.assertEquals(TimeZone.getTimeZone("MST"), DateUtils.getTimezone("MST"));
