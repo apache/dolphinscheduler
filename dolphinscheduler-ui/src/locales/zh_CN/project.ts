@@ -473,6 +473,18 @@ export default {
     resources_limit_tips: '请重新选择，资源个数限制:',
     no_resources_tips: '请删除所有未授权或已删除资源',
     useless_resources_tips: '未授权或已删除资源',
+    comma_in_resource_tips:
+      '不能选择名称中包含逗号的资源，Spark 会按逗号切分该列表',
+    duplicate_resource_basename_tips:
+      '不能同时选择文件名相同的资源，Spark 会按文件名分发这些文件',
+    hash_in_keytab_tips:
+      '不能选择名称中包含 # 的 keytab，YARN staging 会把 # 后的部分截断',
+    glob_in_resource_tips:
+      '不能选择名称中包含通配符（* ? [ ] { } \\）的资源，Spark 会把它们当作模式解析',
+    flag_in_others_tips:
+      '该参数也出现在选项参数中，请从选项参数删除或清空专用字段，Spark 只保留最后一个值',
+    resources_loading_tips: '资源列表加载中，请稍后重试',
+    resources_load_failed_tips: '资源列表加载失败，请稍后重试',
     custom_parameters: '自定义参数',
     copy_success: '复制成功',
     copy_failed: '该浏览器不支持自动复制',
@@ -512,6 +524,15 @@ export default {
     main_arguments_tips: '请输入主程序参数',
     option_parameters: '选项参数',
     option_parameters_tips: '请输入选项参数',
+    py_files: 'PyFiles',
+    py_files_tips: '请选择 PySpark 依赖文件(.py/.zip/.egg),加入 PYTHONPATH',
+    archives: 'Archives',
+    archives_tips: '请选择分发到 Executor 的压缩包(.tar/.zip/.tgz)',
+    principal: 'Principal',
+    principal_tips: 'Kerberos 认证主体,例如 user@REALM',
+    keytab: 'Keytab',
+    keytab_tips: '请选择 Kerberos keytab 文件(须与 Principal 成对配置)',
+    principal_keytab_pair_tips: 'Principal 与 Keytab 必须成对配置',
     positive_integer_tips: '应为正整数',
     flink_version: 'Flink版本',
     job_manager_memory: 'JobManager内存数',
