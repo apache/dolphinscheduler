@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.common.graph;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -177,6 +178,33 @@ public class DAGTest {
         Assertions.assertEquals(graph.getEndNode().size(), 1);
 
         Assertions.assertTrue(graph.getEndNode().contains(7));
+    }
+
+    @Test
+    public void testNeighborSetsCannotCorruptEdges() throws Exception {
+        makeGraph();
+
+        graph.getSubsequentNodes(1).clear();
+        graph.getPreviousNodes(5).clear();
+
+        Assertions.assertTrue(graph.containsEdge(1, 2));
+        Assertions.assertEquals(2, graph.getIndegree(5));
+        Assertions.assertEquals(6, graph.getEdgesCount());
+        Assertions.assertEquals(7, graph.topologicalSort().size());
+    }
+
+    @Test
+    public void testNeighborSetsRemainStableAfterAddingEdges() {
+        makeGraph();
+        Set<Integer> next = graph.getSubsequentNodes(1);
+        Set<Integer> previous = graph.getPreviousNodes(5);
+
+        Assertions.assertTrue(graph.addEdge(1, 5));
+
+        Assertions.assertEquals(1, next.size());
+        Assertions.assertEquals(2, previous.size());
+        Assertions.assertEquals(2, graph.getSubsequentNodes(1).size());
+        Assertions.assertEquals(3, graph.getPreviousNodes(5).size());
     }
 
     /**

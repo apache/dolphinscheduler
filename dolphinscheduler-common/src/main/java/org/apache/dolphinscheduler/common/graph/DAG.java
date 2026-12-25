@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -263,13 +264,13 @@ public class DAG<Node, NodeInfo, EdgeInfo> {
      * Gets all previous nodes of the node
      *
      * @param node node id to be calculated
-     * @return all previous nodes of the node
+     * @return a snapshot of the previous nodes
      */
     public Set<Node> getPreviousNodes(Node node) {
         lock.readLock().lock();
 
         try {
-            return getNeighborNodes(node, reverseEdgesMap);
+            return new LinkedHashSet<>(getNeighborNodes(node, reverseEdgesMap));
         } finally {
             lock.readLock().unlock();
         }
@@ -279,13 +280,13 @@ public class DAG<Node, NodeInfo, EdgeInfo> {
      * Get all subsequent nodes of the node
      *
      * @param node node id to be calculated
-     * @return all subsequent nodes of the node
+     * @return a snapshot of the subsequent nodes
      */
     public Set<Node> getSubsequentNodes(Node node) {
         lock.readLock().lock();
 
         try {
-            return getNeighborNodes(node, edgesMap);
+            return new LinkedHashSet<>(getNeighborNodes(node, edgesMap));
         } finally {
             lock.readLock().unlock();
         }
@@ -301,7 +302,7 @@ public class DAG<Node, NodeInfo, EdgeInfo> {
         lock.readLock().lock();
 
         try {
-            return getPreviousNodes(node).size();
+            return getNeighborNodes(node, reverseEdgesMap).size();
         } finally {
             lock.readLock().unlock();
         }
@@ -402,7 +403,7 @@ public class DAG<Node, NodeInfo, EdgeInfo> {
         while (!queue.isEmpty()) {
             Node key = queue.poll();
 
-            for (Node subsequentNode : getSubsequentNodes(key)) {
+            for (Node subsequentNode : getNeighborNodes(key, edgesMap)) {
                 if (subsequentNode.equals(fromNode)) {
                     return false;
                 }
@@ -421,7 +422,7 @@ public class DAG<Node, NodeInfo, EdgeInfo> {
      *
      * @param node Node id to be calculated
      * @param edges neighbor edge information
-     * @return all neighbor nodes of the node
+     * @return a view backed by the graph, for use only while holding the read or write lock
      */
     private Set<Node> getNeighborNodes(Node node, final Map<Node, Map<Node, EdgeInfo>> edges) {
         final Map<Node, EdgeInfo> neighborEdges = edges.get(node);
@@ -478,7 +479,7 @@ public class DAG<Node, NodeInfo, EdgeInfo> {
         while (!zeroIndegreeNodeQueue.isEmpty()) {
             Node v = zeroIndegreeNodeQueue.poll();
             // Get the neighbor node
-            Set<Node> subsequentNodes = getSubsequentNodes(v);
+            Set<Node> subsequentNodes = getNeighborNodes(v, edgesMap);
 
             for (Node subsequentNode : subsequentNodes) {
 
