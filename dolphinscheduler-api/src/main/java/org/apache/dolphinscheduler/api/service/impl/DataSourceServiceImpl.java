@@ -49,6 +49,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Locale;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -513,7 +514,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             case ORACLE:
                 schemaPattern = connectionParam.getUser();
                 if (null != schemaPattern) {
-                    schemaPattern = schemaPattern.toUpperCase();
+                    schemaPattern = schemaPattern.toUpperCase(Locale.ROOT);
                 }
                 break;
             case SQLSERVER:
