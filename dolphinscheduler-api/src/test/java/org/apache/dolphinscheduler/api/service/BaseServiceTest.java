@@ -18,10 +18,13 @@
 package org.apache.dolphinscheduler.api.service;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.User;
+
+import java.text.MessageFormat;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,11 +58,16 @@ public class BaseServiceTest {
     @Test
     public void testPutMsg() {
 
-        Result result = new Result();
+        Result<Object> result = new Result<>();
         baseService.putMsg(result, Status.SUCCESS);
         Assertions.assertEquals(Status.SUCCESS.getMsg(), result.getMsg());
-        // has params
-        baseService.putMsg(result, Status.PROJECT_NOT_FOUND, "test");
+        BaseService service = baseService;
+        service.putMsg(result, TenantStatus.TENANT_NOT_EXIST, 42);
+        Assertions.assertEquals(10017, result.getCode().intValue());
+        Assertions.assertEquals(MessageFormat.format(TenantStatus.TENANT_NOT_EXIST.getMsg(), 42), result.getMsg());
+
+        service.putMsg(result, TenantStatus.TENANT_NOT_EXIST, (Object[]) null);
+        Assertions.assertEquals(TenantStatus.TENANT_NOT_EXIST.getMsg(), result.getMsg());
     }
 
     @Test

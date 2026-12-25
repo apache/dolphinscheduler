@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.api.service.impl;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.service.SessionService;
@@ -128,7 +129,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
 
         if (!checkTenantExists(tenantId)) {
             log.warn("Tenant does not exist, tenantId:{}.", tenantId);
-            throw new ServiceException(Status.TENANT_NOT_EXIST);
+            throw new ServiceException(TenantStatus.TENANT_NOT_EXIST);
         }
 
         User user = createUser(userName, userPassword, email, tenantId, phone, state);

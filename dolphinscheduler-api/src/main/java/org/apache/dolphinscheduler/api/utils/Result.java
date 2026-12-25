@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.utils;
 
+import org.apache.dolphinscheduler.api.enums.ApiStatus;
 import org.apache.dolphinscheduler.api.enums.Status;
 
 import java.text.MessageFormat;
@@ -48,7 +49,7 @@ public class Result<T> {
         this.msg = msg;
     }
 
-    public Result(Status status) {
+    public Result(ApiStatus status) {
         if (status != null) {
             this.code = status.getCode();
             this.msg = status.getMsg();
@@ -84,7 +85,7 @@ public class Result<T> {
         return !this.isSuccess();
     }
 
-    public boolean isStatus(Status status) {
+    public boolean isStatus(ApiStatus status) {
         return this.code != null && this.code.equals(status.getCode());
     }
 
@@ -94,7 +95,7 @@ public class Result<T> {
      * @param status status
      * @return result
      */
-    public static <T> Result<T> error(Status status) {
+    public static <T> Result<T> error(ApiStatus status) {
         return new Result<>(status);
     }
 
@@ -105,7 +106,7 @@ public class Result<T> {
      * @param args args
      * @return result
      */
-    public static <T> Result<T> errorWithArgs(Status status, Object... args) {
+    public static <T> Result<T> errorWithArgs(ApiStatus status, Object... args) {
         return new Result<>(status.getCode(), MessageFormat.format(status.getMsg(), args));
     }
 

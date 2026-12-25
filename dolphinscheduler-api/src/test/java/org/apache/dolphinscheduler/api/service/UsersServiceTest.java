@@ -26,6 +26,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
 import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
@@ -179,7 +180,7 @@ public class UsersServiceTest {
         // tenantId not exists
         phone = "13456432345";
         final String phoneOk = phone;
-        assertThrowsServiceException(Status.TENANT_NOT_EXIST,
+        assertThrowsServiceException(TenantStatus.TENANT_NOT_EXIST,
                 () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneOk,
                         state));
 

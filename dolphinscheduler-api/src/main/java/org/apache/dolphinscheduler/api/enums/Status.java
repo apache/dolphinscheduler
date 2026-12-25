@@ -17,17 +17,14 @@
 
 package org.apache.dolphinscheduler.api.enums;
 
-import java.util.Locale;
 import java.util.Optional;
 
 import lombok.Getter;
 
-import org.springframework.context.i18n.LocaleContextHolder;
-
 /**
  * status enum      // todo #4855 One category one interval
  */
-public enum Status {
+public enum Status implements ApiStatus {
 
     SUCCESS(0, "success", "成功"),
 
@@ -39,7 +36,6 @@ public enum Status {
     USER_NAME_NULL(10004, "user name is null", "用户名不能为空"),
     HDFS_OPERATION_ERROR(10006, "hdfs operation error", "hdfs操作错误"),
     TASK_INSTANCE_NOT_FOUND(10008, "task instance not found", "任务实例不存在"),
-    OS_TENANT_CODE_EXIST(10009, "os tenant code {0} already exists", "操作系统租户[{0}]已存在"),
     USER_NOT_EXIST(10010, "user {0} not exists", "用户[{0}]不存在"),
     ALERT_GROUP_NOT_EXIST(10011, "alarm group not found", "告警组不存在"),
     ALERT_GROUP_EXIST(10012, "alarm group already exists", "告警组名称已存在"),
@@ -47,7 +43,6 @@ public enum Status {
     LOGIN_SESSION_FAILED(10014, "create session failed!", "创建session失败"),
     DATASOURCE_EXIST(10015, "data source name already exists", "数据源名称已存在"),
     DATASOURCE_CONNECT_FAILED(10016, "data source connection failed", "建立数据源连接失败"),
-    TENANT_NOT_EXIST(10017, "tenant [{0}] not exists", "租户[{0}]不存在"),
     PROJECT_NOT_FOUND(10018, "project {0} not found ", "项目[{0}]不存在"),
     PROJECT_ALREADY_EXISTS(10019, "project {0} already exists", "项目名称[{0}]已存在"),
     TASK_INSTANCE_NOT_EXISTS(10020, "task instance {0} does not exist", "任务实例[{0}]不存在"),
@@ -147,7 +142,6 @@ public enum Status {
             "查询工作流实例甘特图数据错误"),
     QUERY_WORKFLOW_DEFINITION_LIST_PAGING_ERROR(10122, "query workflow definition list paging error", "分页查询工作流定义列表错误"),
     SIGN_OUT_ERROR(10123, "sign out error", "退出错误"),
-    OS_TENANT_CODE_HAS_ALREADY_EXISTS(10124, "os tenant code has already exists", "操作系统租户已存在"),
     IP_IS_EMPTY(10125, "ip is empty", "IP地址不能为空"),
     SCHEDULE_CRON_REALEASE_NEED_NOT_CHANGE(10126, "schedule release is already {0}", "调度配置上线错误[{0}]"),
     NAME_NULL(10134, "name must be not null", "名称不能为空"),
@@ -165,13 +159,6 @@ public enum Status {
     PREVIEW_SCHEDULE_ERROR(10139, "preview schedule error", "预览调度配置错误"),
     PARSE_TO_CRON_EXPRESSION_ERROR(10140, "parse cron to cron expression error", "解析调度表达式错误"),
     SCHEDULE_START_TIME_END_TIME_SAME(10141, "The start time must not be the same as the end", "开始时间不能和结束时间一样"),
-    DELETE_TENANT_BY_ID_FAIL(10142,
-            "delete tenant by id fail, for there are {0} workflow instances in executing using it",
-            "删除租户失败，有[{0}]个运行中的工作流实例正在使用"),
-    DELETE_TENANT_BY_ID_FAIL_DEFINES(10143, "delete tenant by id fail, for there are {0} workflow definitions using it",
-            "删除租户失败，有[{0}]个工作流定义正在使用"),
-    DELETE_TENANT_BY_ID_FAIL_USERS(10144, "delete tenant by id fail, for there are {0} users using it",
-            "删除租户失败，有[{0}]个用户正在使用"),
     DELETE_WORKER_GROUP_BY_ID_FAIL(10145,
             "delete worker group by id fail, for there are {0} workflow instances in executing using it",
             "删除Worker分组失败，有[{0}]个运行中的工作流实例正在使用"),
@@ -202,8 +189,6 @@ public enum Status {
     DELETE_WORKFLOW_DEFINITION_EXECUTING_FAIL(10163,
             "delete workflow definition by code fail, for there are {0} workflow instances in executing using it",
             "删除工作流定义失败，有[{0}]个运行中的工作流实例正在使用"),
-    CHECK_OS_TENANT_CODE_ERROR(10164, "Tenant code invalid, should follow linux's users naming conventions",
-            "非法的租户名，需要遵守 Linux 用户命名规范"),
     FORCE_TASK_SUCCESS_ERROR(10165, "force task success error", "强制成功任务实例错误"),
     TASK_INSTANCE_STATE_OPERATION_ERROR(10166,
             "the status of task instance {0} is {1},Cannot perform force success operation",
@@ -222,8 +207,6 @@ public enum Status {
     QUERY_WORKER_ADDRESS_LIST_FAIL(10178, "query worker address list fail ", "查询worker地址列表失败"),
     TRANSFORM_PROJECT_OWNERSHIP(10179, "Please transform project ownership [{0}]", "请先转移项目所有权[{0}]"),
     QUERY_ALERT_GROUP_ERROR(10180, "query alert group error", "查询告警组错误"),
-    CURRENT_LOGIN_USER_TENANT_NOT_EXIST(10181, "the tenant of the currently login user is not specified",
-            "未指定当前登录用户的租户"),
     REVOKE_PROJECT_ERROR(10182, "revoke project error", "撤销项目授权错误"),
     QUERY_AUTHORIZED_USER(10183, "query authorized user error", "查询拥有项目权限的用户错误"),
     PROJECT_NOT_EXIST(10190, "This project was not found. Please refresh page.", "该项目不存在,请刷新页面"),
@@ -352,8 +335,6 @@ public enum Status {
             "批量删除工作流定义错误: {0}"),
     DELETE_WORKFLOW_DEFINE_BY_CODES_ERROR(50026, "delete workflow definition by codes error: {0}",
             "删除工作流定义错误: {0}"),
-    TENANT_NOT_SUITABLE(50027, "there is not any tenant suitable, please choose a tenant available.",
-            "没有合适的租户，请选择可用的租户"),
     EXPORT_WORKFLOW_DEFINE_BY_ID_ERROR(50028, "export workflow definition by id error", "导出工作流定义错误"),
     BATCH_EXPORT_WORKFLOW_DEFINE_BY_IDS_ERROR(50028, "batch export workflow definition by ids error", "批量导出工作流定义错误"),
     IMPORT_WORKFLOW_DEFINE_ERROR(50029, "import workflow definition error", "导入工作流定义错误"),
@@ -527,7 +508,6 @@ public enum Status {
     QUERY_AUTHORIZED_NAMESPACE_ERROR(1300013, "query authorized namespace error", "查询授权命名空间错误"),
     QUERY_CAN_USE_K8S_CLUSTER_ERROR(1300014, "login user query can used k8s cluster list error", "查询可用k8s集群错误"),
     RESOURCE_FULL_NAME_TOO_LONG_ERROR(1300015, "resource's fullname is too long error", "资源文件名过长"),
-    TENANT_FULL_NAME_TOO_LONG_ERROR(1300016, "tenant's fullname is too long error", "租户名过长"),
     USER_PASSWORD_LENGTH_ERROR(1300017, "user's password length error", "用户密码长度错误"),
     QUERY_CAN_USE_K8S_NAMESPACE_ERROR(1300018, "login user query can used namespace list error", "查询可用命名空间错误"),
 
@@ -576,19 +556,22 @@ public enum Status {
         this.zhMsg = zhMsg;
     }
 
+    @Override
     public String getMsg() {
-        if (Locale.SIMPLIFIED_CHINESE.getLanguage().equals(LocaleContextHolder.getLocale().getLanguage())) {
-            return this.zhMsg;
-        } else {
-            return this.enMsg;
-        }
+        return ApiStatus.resolveMessage(enMsg, zhMsg);
     }
 
     /**
-     * Retrieve Status enum entity by status code.
+     * Return the first match in the original declaration order for shared codes.
      */
-    public static Optional<Status> findStatusBy(int code) {
+    public static Optional<ApiStatus> findStatusBy(int code) {
         for (Status status : Status.values()) {
+            if (code == status.getCode()) {
+                return Optional.of(status);
+            }
+        }
+        // Check Status before TenantStatus so shared code 10142 resolves to QUERY_ONE_TASK_STATES_COUNT_ERROR.
+        for (TenantStatus status : TenantStatus.values()) {
             if (code == status.getCode()) {
                 return Optional.of(status);
             }

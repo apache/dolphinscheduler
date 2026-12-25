@@ -18,16 +18,22 @@
 package org.apache.dolphinscheduler.api.exceptions;
 
 import org.apache.dolphinscheduler.api.controller.AccessTokenController;
+import org.apache.dolphinscheduler.api.controller.BaseController;
+import org.apache.dolphinscheduler.api.controller.TenantController;
 import org.apache.dolphinscheduler.api.controller.WorkflowDefinitionController;
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.dao.entity.User;
 
 import java.lang.reflect.Method;
+import java.text.MessageFormat;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.method.HandlerMethod;
 
 public class ApiExceptionHandlerTest {
@@ -53,5 +59,60 @@ public class ApiExceptionHandlerTest {
         ResponseEntity<Result<Object>> response = handler.exceptionHandler(new RuntimeException("test exception"), hm);
         Assertions.assertEquals(Status.QUERY_WORKFLOW_DEFINITION_LIST.getCode(),
                 response.getBody().getCode().intValue());
+    }
+
+    @Test
+    void createTenantKeepsCreatedStatusForBothExceptionPaths() throws NoSuchMethodException {
+        ApiExceptionHandler handler = new ApiExceptionHandler();
+        HandlerMethod create = new HandlerMethod(new TenantController(), "createTenant",
+                User.class, String.class, String.class);
+        ServiceException duplicate = new ServiceException(TenantStatus.OS_TENANT_CODE_EXIST, "alice");
+        ResponseEntity<Result<Object>> business = handler.exceptionHandler(duplicate, create);
+        Assertions.assertEquals(HttpStatus.CREATED, business.getStatusCode());
+        Assertions.assertEquals(10009, business.getBody().getCode().intValue());
+        Assertions.assertEquals(duplicate.getMessage(), business.getBody().getMsg());
+
+        ResponseEntity<Result<Object>> unknown = handler.exceptionHandler(new RuntimeException("failed"), create);
+        Assertions.assertEquals(HttpStatus.CREATED, unknown.getStatusCode());
+        Assertions.assertEquals(10084, unknown.getBody().getCode().intValue());
+        Assertions.assertEquals(Status.CREATE_TENANT_ERROR.getMsg() + ":failed", unknown.getBody().getMsg());
+    }
+
+    @Test
+    void deleteTenantKeepsTenantMessageForSharedCode() throws NoSuchMethodException {
+        ApiExceptionHandler handler = new ApiExceptionHandler();
+        HandlerMethod delete = new HandlerMethod(new TenantController(), "deleteTenantById", User.class, int.class);
+        ResponseEntity<Result<Object>> response = handler.exceptionHandler(
+                new ServiceException(TenantStatus.DELETE_TENANT_BY_ID_FAIL, 2), delete);
+        Assertions.assertEquals(HttpStatus.OK, response.getStatusCode());
+        Assertions.assertEquals(10142, response.getBody().getCode().intValue());
+        Assertions.assertEquals(MessageFormat.format(TenantStatus.DELETE_TENANT_BY_ID_FAIL.getMsg(), 2),
+                response.getBody().getMsg());
+
+        ResponseEntity<Result<Object>> unknown = handler.exceptionHandler(new RuntimeException("failed"), delete);
+        Assertions.assertEquals(HttpStatus.OK, unknown.getStatusCode());
+        Assertions.assertEquals(10088, unknown.getBody().getCode().intValue());
+    }
+
+    @Test
+    void fallsBackToClassStatusOrOkWithoutAnnotations() throws NoSuchMethodException {
+        ApiExceptionHandler handler = new ApiExceptionHandler();
+        HandlerMethod method = new HandlerMethod(new AcceptedController(), "handle");
+        ResponseEntity<Result<Object>> response = handler.exceptionHandler(new RuntimeException("failed"), method);
+        Assertions.assertEquals(HttpStatus.ACCEPTED, response.getStatusCode());
+        Assertions.assertEquals(10000, response.getBody().getCode().intValue());
+        Assertions.assertEquals(MessageFormat.format(Status.INTERNAL_SERVER_ERROR_ARGS.getMsg(), "failed"),
+                response.getBody().getMsg());
+
+        HandlerMethod unannotated = new HandlerMethod(new BaseController(), "success");
+        Assertions.assertEquals(HttpStatus.OK, handler.exceptionHandler(new RuntimeException(), unannotated)
+                .getStatusCode());
+    }
+
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    private static class AcceptedController {
+
+        public void handle() {
+        }
     }
 }
