@@ -44,6 +44,7 @@ type IDataBase =
   | 'K8S'
   | 'ALIYUN_SERVERLESS_SPARK'
   | 'DOLPHINDB'
+  | 'MAXCOMPUTE'
 
 type IDataBaseLabel =
   | 'MYSQL'
@@ -69,6 +70,7 @@ type IDataBaseLabel =
   | 'K8S'
   | 'ALIYUN_SERVERLESS_SPARK'
   | 'DOLPHINDB'
+  | 'MAXCOMPUTE'
 
 interface IDataSource {
   id?: number

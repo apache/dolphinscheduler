@@ -531,6 +531,11 @@ export const datasourceType: IDataBaseOptionKeys = {
     value: 'DOLPHINDB',
     label: 'DOLPHINDB',
     defaultPort: 8848
+  },
+  MAXCOMPUTE: {
+    value: 'MAXCOMPUTE',
+    label: 'MAXCOMPUTE',
+    defaultPort: 443
   }
 }
 
