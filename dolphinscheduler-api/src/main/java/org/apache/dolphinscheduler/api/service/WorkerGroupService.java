@@ -80,7 +80,7 @@ public interface WorkerGroupService {
      *
      * @return all worker address set
      */
-    Set<String> getWorkerAddressList();
+    Set<String> getWorkerAddressList(User loginUser);
 
     /**
      * Query worker group by workflow definition codes
