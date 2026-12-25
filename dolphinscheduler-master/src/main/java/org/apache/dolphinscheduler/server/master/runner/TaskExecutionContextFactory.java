@@ -145,6 +145,7 @@ public class TaskExecutionContextFactory {
         switch (taskInstance.getTaskType()) {
             case "K8S":
             case "KUBEFLOW":
+            case "SPARK":
                 K8sTaskParameters k8sTaskParameters =
                         JSONUtils.parseObject(taskInstance.getTaskParams(), K8sTaskParameters.class);
                 namespace = k8sTaskParameters.getNamespace();
