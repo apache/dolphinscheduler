@@ -47,8 +47,7 @@ function load(file, mocks = {}) {
   return exports
 }
 
-const formatData = load(node + 'format-data')
-const { formatModel, formatParams } = formatData
+const { formatModel, formatParams } = load(node + 'format-data')
 const { useForm } = load('components/form/use-form')
 const files = (...names) =>
   names.map((name) => ({ resourceName: '/tenantA/resources/' + name }))
@@ -79,6 +78,61 @@ test('editing a DMS task retains both files until switching to restart', () => {
   assert.equal(restart.replicationTaskSettings, undefined)
 })
 
+test('DMS can replace an unavailable settings file in the non-JSON creation form', async () => {
+  const model = vue.reactive(
+    formatModel({
+      taskType: 'DMS',
+      taskParams: {
+        isJsonFormat: false,
+        isRestartTask: false,
+        tableMappings: '{"rules":[]}',
+        replicationTaskSettings: 'file://old-settings.json',
+        resourceList: files('old-settings.json')
+      }
+    })
+  )
+  const replacement = root + '/new-settings.json'
+  const form = picker(() => [
+    directory('tenantA', root, [
+      { name: 'new-settings.json', fullName: replacement, dirctory: false }
+    ])
+  ])
+  const items = form.fields('dms', 'Dms', model)
+  await form.mount()
+  const settings = items.find(
+    (item) => item.field === 'replicationTaskSettings'
+  )
+  const resources = items.find((item) => item.field === 'resourceList')
+  assert.equal(settings?.type, 'editor')
+  assert.equal(vue.unref(settings.span), 24)
+  await assert.rejects(
+    resources.validate.validator(null, model.resourceList),
+    /old-settings.json/
+  )
+
+  const { renderEditor } = load('components/form/fields/monaco-editor', {
+    '@/components/monaco-editor': { default: {} }
+  })
+  const editor = renderEditor(settings, model)
+  assert.equal(editor.props.value, 'file://old-settings.json')
+  model.resourceList = [replacement]
+  editor.props.onUpdateValue('file://new-settings.json')
+  await resources.validate.validator(null, model.resourceList)
+  const saved = formatParams(model).taskDefinitionJsonObj.taskParams
+  const reopened = formatModel({ taskType: 'DMS', taskParams: saved })
+  assert.deepEqual(reopened.resourceList, [replacement])
+  assert.equal(reopened.replicationTaskSettings, 'file://new-settings.json')
+  assert.equal(reopened.tableMappings, '{"rules":[]}')
+
+  model.isJsonFormat = true
+  await vue.nextTick()
+  assert.equal(vue.unref(settings.span), 0)
+  model.isJsonFormat = false
+  model.isRestartTask = true
+  await vue.nextTick()
+  assert.equal(vue.unref(settings.span), 0)
+})
+
 test('inline SeaTunnel drops the former config file', () => {
   const task = { useCustom: false, resourceList: files('job.conf') }
   assert.deepEqual(edit('SEATUNNEL', task).resourceList, task.resourceList)
@@ -88,16 +142,30 @@ test('inline SeaTunnel drops the former config file', () => {
   )
 })
 
-test('DataX datasource mode drops only the custom job definition', () => {
-  const task = {
-    customConfig: 1,
-    resourceList: files('hdfs.keytab', 'job.JSON', 'core-site.xml')
-  }
-  assert.deepEqual(edit('DATAX', task).resourceList, task.resourceList)
-  assert.deepEqual(
-    edit('DATAX', task, { customConfig: false }).resourceList,
-    files('hdfs.keytab', 'core-site.xml')
+test('DataX datasource mode retains a selected JSON dependency after reopening', async () => {
+  const model = vue.reactive(
+    formatModel({ taskType: 'DATAX', taskParams: { customConfig: 0 } })
   )
+  const aux = root + '/aux.json'
+  const form = picker(() => [
+    directory('tenantA', root, [
+      { name: 'aux.json', fullName: aux, dirctory: false }
+    ])
+  ])
+  const resources = form
+    .fields('datax', 'DataX', model)
+    .find((item) => item.field === 'resourceList')
+  await form.mount()
+  model.resourceList = [aux]
+  await resources.validate.validator(null, model.resourceList)
+  const saved = formatParams(model).taskDefinitionJsonObj.taskParams
+  assert.deepEqual(saved.resourceList, files('aux.json'))
+  const reopened = vue.reactive(
+    formatModel({ taskType: 'DATAX', taskParams: saved })
+  )
+  form.fields('datax', 'DataX', reopened)
+  await form.mount()
+  assert.deepEqual([...reopened.resourceList], [aux])
 })
 
 const fields = node + 'fields/'
@@ -131,9 +199,11 @@ function picker(queryResourceList, copy) {
     'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
     './use-resource-project': { useResourceProject: () => 123 },
     '@/service/modules/resources': { queryResourceList },
-    '../format-data': formatData,
     '@/utils': {
-      default: { removeUselessChildren: load('utils/tree-format').default }
+      default: {
+        isJson: load('utils/json').default,
+        removeUselessChildren: load('utils/tree-format').default
+      }
     },
     '@vueuse/core': {
       useClipboard: () => ({ copy, isSupported: vue.ref(true) })
@@ -274,43 +344,66 @@ test('an empty new task shows a failed listing and can retry', async () => {
   assert.equal(field.options.length, 1)
 })
 
-test('DataX keeps revoked auxiliary files editable without reactivating the custom job', async () => {
+test('DataX allows manual removal of a stale JSON dependency in datasource mode', async () => {
   const model = vue.reactive(
     formatModel({
       taskType: 'DATAX',
       taskParams: {
         customConfig: 0,
-        resourceList: files('job.json', 'hdfs.keytab', 'core-site.xml')
+        resourceList: files('old.json', 'scripts/job.sh')
       }
     })
   )
-  const form = picker(() => [])
+  const form = picker(listing)
   const field = form
     .fields('datax', 'DataX', model)
     .find((item) => item.field === 'resourceList')
   await form.mount()
   assert.equal(vue.unref(field.span), 24)
-  assert.deepEqual(
-    [...model.resourceList],
-    [root + '/hdfs.keytab', root + '/core-site.xml']
-  )
-  assert.ok(field.options.value.every((x) => x.disabled))
+  assert.deepEqual([...model.resourceList], [root + '/old.json', job])
   await assert.rejects(
     field.validate.validator(null, model.resourceList),
-    /hdfs.keytab/
+    /old.json/
   )
-  model.resourceList = []
+  model.resourceList = [job]
   await field.validate.validator(null, model.resourceList)
   assert.deepEqual(
     formatParams(model).taskDefinitionJsonObj.taskParams.resourceList,
-    []
+    files('scripts/job.sh')
   )
-  model.customConfig = true
-  model.resourceList = [root + '/job.JSON', root + '/core-site.xml']
-  await vue.nextTick()
-  model.customConfig = false
-  await vue.nextTick()
-  assert.deepEqual([...model.resourceList], [root + '/core-site.xml'])
+})
+
+test('DataX removes only a file used as the custom job on switching modes', async () => {
+  const jobFile = root + '/job.JSON'
+  const xml = root + '/core-site.xml'
+  for (const [json, selected, expected, error] of [
+    [undefined, [jobFile, xml], [xml]],
+    ['{\n }', [jobFile, xml], [xml]],
+    ['{"job":{}}', [jobFile, xml], [jobFile, xml]],
+    ['{', [jobFile], [jobFile], 'project.node.json_format_tips'],
+    [
+      '',
+      [jobFile, root + '/aux.json'],
+      [jobFile, root + '/aux.json'],
+      'project.node.datax_custom_json_resource_tips'
+    ]
+  ]) {
+    const model = vue.reactive({
+      taskType: 'DATAX',
+      customConfig: true,
+      json,
+      resourceList: selected
+    })
+    const form = picker(() => [])
+    const editor = form
+      .fields('datax', 'DataX', model)
+      .find((item) => item.field === 'json')
+    await form.mount()
+    assert.equal(editor.validate.validator()?.message, error)
+    model.customConfig = false
+    await vue.nextTick()
+    assert.deepEqual([...model.resourceList], expected)
+  }
 })
 
 const jarForms = [

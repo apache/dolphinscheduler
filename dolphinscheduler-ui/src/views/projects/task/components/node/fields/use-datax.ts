@@ -17,7 +17,6 @@
 import { ref, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCustomParams, useDatasource, useResources } from '.'
-import { dataxAuxiliaryFiles } from '../format-data'
 import type { IJsonItem } from '../types'
 import utils from '@/utils'
 
@@ -130,6 +129,18 @@ export function useDataX(
   const otherStatementSpan = ref(22)
   const jobSpeedSpan = ref(12)
 
+  // Match DataxParameters: a blank editor or the historical {} placeholder
+  // requires exactly one attached JSON file as the job definition.
+  const isInlineJsonAbsent = () =>
+    !model.json?.trim() || /^\{\s*\}$/.test(model.json.trim())
+
+  const getJobDefinitionResource = () => {
+    const files = ((model.resourceList as string[]) || []).filter(
+      (name) => typeof name === 'string' && name.toLowerCase().endsWith('.json')
+    )
+    return files.length === 1 ? files[0] : undefined
+  }
+
   const initConstants = () => {
     if (model.customConfig) {
       sqlEditorSpan.value = 0
@@ -145,9 +156,6 @@ export function useDataX(
       destinationDatasourceSpan.value = 8
       otherStatementSpan.value = 22
       jobSpeedSpan.value = 12
-      if (model.resourceList) {
-        model.resourceList = dataxAuxiliaryFiles(model.resourceList)
-      }
     }
   }
   const supportedDatasourceType = [
@@ -166,7 +174,15 @@ export function useDataX(
   })
   watch(
     () => model.customConfig,
-    () => {
+    (custom, previous) => {
+      if (previous && !custom && isInlineJsonAbsent()) {
+        const job = getJobDefinitionResource()
+        if (job) {
+          model.resourceList = model.resourceList.filter(
+            (name: string) => name !== job
+          )
+        }
+      }
       initConstants()
     }
   )
@@ -203,44 +219,13 @@ export function useDataX(
         trigger: ['input', 'trigger'],
         required: false,
         validator() {
-          // When the inline json is absent the job definition must come from exactly one
-          // attached .json resource. resourceList is multi-select and also carries auxiliary
-          // files such as keytabs and xml, so the same rule as the backend
-          // DataxParameters.getJobDefinitionResource applies here (issue #18389).
-          const resourceList = (model.resourceList as string[]) || []
-          const hasSingleJsonResource =
-            resourceList.filter(
-              (fullName) =>
-                typeof fullName === 'string' &&
-                fullName.toLowerCase().endsWith('.json')
-            ).length === 1
-          // Treat a whitespace-only value as absent too, matching the backend
-          // DataxParameters.isInlineJsonAbsent which uses StringUtils.isBlank. Otherwise a
-          // blank inline json would reach utils.isJson below and be rejected even when exactly
-          // one valid .json resource is attached, a configuration the worker would have accepted.
-          const inlineJsonAbsent =
-            model.json === undefined ||
-            model.json === null ||
-            (model.json as string).trim() === ''
-          if (inlineJsonAbsent) {
-            return hasSingleJsonResource
+          if (isInlineJsonAbsent()) {
+            return getJobDefinitionResource()
               ? undefined
               : new Error(t('project.node.datax_custom_json_resource_tips'))
           }
           if (!utils.isJson(model.json)) {
             return new Error(t('project.node.json_format_tips'))
-          }
-          // A semantically empty object ({}, { }, formatted) is the historical UI
-          // placeholder and does not count as an inline definition. Same rule as
-          // DataxParameters.isInlineJsonAbsent on the backend.
-          const parsed = JSON.parse(model.json)
-          const isEmptyObject =
-            parsed !== null &&
-            typeof parsed === 'object' &&
-            !Array.isArray(parsed) &&
-            Object.keys(parsed).length === 0
-          if (isEmptyObject && !hasSingleJsonResource) {
-            return new Error(t('project.node.datax_custom_json_resource_tips'))
           }
         }
       }

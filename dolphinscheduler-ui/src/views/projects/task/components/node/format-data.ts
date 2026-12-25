@@ -28,14 +28,6 @@ import type {
 import { ref } from 'vue'
 import * as proto from 'protobufjs'
 
-// Match DataxParameters.getJobDefinitionResource. A single JSON file is the custom job.
-export function dataxAuxiliaryFiles(resources: string[]) {
-  const jobs = resources.filter((name) => name.toLowerCase().endsWith('.json'))
-  return jobs.length === 1
-    ? resources.filter((name) => name !== jobs[0])
-    : resources
-}
-
 function resolveSqlSource(data: INodeData) {
   return data.sqlSource || (!data.sql && data.sqlResource ? 'FILE' : 'SCRIPT')
 }
@@ -285,7 +277,6 @@ export function formatParams(data: INodeData): {
   if (data.taskType === 'DATAX') {
     taskParams.customConfig = data.customConfig ? 1 : 0
     if (taskParams.customConfig === 0) {
-      resources = dataxAuxiliaryFiles(resources)
       taskParams.dsType = data.dsType
       taskParams.dataSource = data.dataSource
       taskParams.dtType = data.dtType
@@ -584,9 +575,6 @@ export function formatModel(data: ITaskData) {
     params.resourceList = data.taskParams.resourceList.map(
       (item: { resourceName: string }) => `${item.resourceName}`
     )
-    if (data.taskType === 'DATAX' && !params.customConfig) {
-      params.resourceList = dataxAuxiliaryFiles(params.resourceList)
-    }
   }
   if (data.taskParams?.mainJar) {
     params.mainJar = data.taskParams?.mainJar.resourceName

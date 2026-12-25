@@ -228,11 +228,24 @@ public class TaskParameterPermissionCheckerTest {
     }
 
     @Test
-    void datasourceDataxIgnoresThePreviousJobFile() {
+    void datasourceDataxChecksJsonDependencies() {
         Mockito.when(resourceAuthorizationDao.queryByProjectAndType(100L, ProjectResourceType.DATASOURCE))
                 .thenReturn(Arrays.asList(datasourceGrant(42), datasourceGrant(43)));
-        checkModeSwitch("DATAX", "job.JSON", "\"customConfig\":1",
-                "\"customConfig\":0,\"dataSource\":42,\"dataTarget\":43,\"sql\":\"select 1\",\"targetTable\":\"t\"");
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType("DATAX");
+        String params =
+                "{\"customConfig\":0,\"dataSource\":42,\"dataTarget\":43,\"sql\":\"select 1\",\"targetTable\":\"t\"";
+        task.setTaskParams(params + ",\"resourceList\":[{\"resourceName\":\"/a/resources/aux.json\"}]}");
+        Tenant tenant = grantedTenant("a", "aux.json");
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.singletonList(tenant));
+        checker.checkPermission(100L, Collections.singletonList(task));
+
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.emptyList());
+        ServiceException revoked = Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Assertions.assertEquals(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getCode(), revoked.getCode());
+        task.setTaskParams(params + "}");
+        checker.checkPermission(100L, Collections.singletonList(task));
     }
 
     @Test

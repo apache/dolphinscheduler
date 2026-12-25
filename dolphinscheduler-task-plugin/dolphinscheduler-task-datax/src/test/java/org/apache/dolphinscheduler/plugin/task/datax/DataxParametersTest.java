@@ -125,13 +125,12 @@ public class DataxParametersTest {
     }
 
     @Test
-    void datasourceModeSkipsOnlyTheJobDefinition() {
+    void datasourceModeKeepsJsonDependencies() {
         DataxParameters parameters = new DataxParameters();
-        List<ResourceInfo> files = resources("/datax/hdfs.keytab", "/datax/job.JSON", "/datax/core-site.xml");
+        List<ResourceInfo> files = resources("/datax/hdfs.keytab", "/datax/aux.JSON", "/datax/core-site.xml");
         parameters.setResourceList(files);
         parameters.setCustomConfig(0);
-        Assertions.assertEquals(resources("/datax/hdfs.keytab", "/datax/core-site.xml"),
-                parameters.getResourceFilesList());
+        Assertions.assertEquals(files, parameters.getResourceFilesList());
 
         parameters.setCustomConfig(1);
         Assertions.assertEquals(files, parameters.getResourceFilesList());
