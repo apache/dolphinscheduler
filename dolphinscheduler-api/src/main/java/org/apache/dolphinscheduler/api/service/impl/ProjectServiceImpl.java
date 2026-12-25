@@ -100,7 +100,7 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
         Result result = new Result();
 
         checkDesc(result, desc);
-        if (result.getCode() != Status.SUCCESS.getCode()) {
+        if (result.isFailed()) {
             return result;
         }
         if (!canOperatorPermissions(loginUser, null, AuthorizationType.PROJECTS, PROJECT_CREATE)) {
@@ -338,7 +338,7 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
         Result result = new Result();
 
         checkDesc(result, desc);
-        if (result.getCode() != Status.SUCCESS.getCode()) {
+        if (result.isFailed()) {
             return result;
         }
 

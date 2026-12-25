@@ -17,9 +17,13 @@
 
 package org.apache.dolphinscheduler.api.python;
 
+import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
+import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.service.ResourcesService;
 import org.apache.dolphinscheduler.api.service.TenantService;
 import org.apache.dolphinscheduler.api.service.UsersService;
+import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
@@ -76,6 +80,12 @@ public class PythonGatewayTest {
     @Mock
     private DataSourceDao dataSourceDao;
 
+    @Mock
+    private ProjectService projectService;
+
+    @Mock
+    private WorkflowDefinitionService workflowDefinitionService;
+
     @Test
     void datasourceLookupRequiresAnUnambiguousNameAndOptionalType() {
         DataSource mysql = new DataSource();
@@ -87,6 +97,25 @@ public class PythonGatewayTest {
         Assertions.assertSame(mysql, pythonGateway.getDatasource("example", "mysql"));
         Assertions.assertThrows(IllegalArgumentException.class, () -> pythonGateway.getDatasource("example", null));
         Assertions.assertThrows(IllegalArgumentException.class, () -> pythonGateway.getDatasource("example", "oracle"));
+    }
+
+    @Test
+    public void testGetWorkflowInfoWithExistingName() {
+        User user = getTestUser();
+        Project project = getTestProject();
+        WorkflowDefinition workflow = getTestProcessDefinition();
+        Mockito.when(usersService.queryUser(user.getUserName())).thenReturn(user);
+        Mockito.when(projectService.queryByName(user, project.getName())).thenReturn(project);
+        Status status = Status.WORKFLOW_DEFINITION_NAME_EXIST;
+        Mockito.doThrow(new ServiceException(new String(status.getCode()), status.getMsg()))
+                .when(workflowDefinitionService)
+                .verifyWorkflowDefinitionName(user, project.getCode(), workflow.getName(), 0L);
+        Mockito.when(workflowDefinitionDao.queryByDefineName(project.getCode(), workflow.getName()))
+                .thenReturn(workflow);
+
+        Map<String, Object> info =
+                pythonGateway.getWorkflowInfo(user.getUserName(), project.getName(), workflow.getName());
+        Assertions.assertEquals(workflow.getCode(), info.get("code"));
     }
 
     @Test

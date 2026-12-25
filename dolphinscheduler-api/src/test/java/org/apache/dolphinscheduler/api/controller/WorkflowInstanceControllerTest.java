@@ -124,7 +124,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
         String responseBody = mvcResult.getResponse().getContentAsString();
         Result result = JSONUtils.parseObject(responseBody, Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
 
         // Parse the JSON tree and navigate to the DTO object in the response
         com.fasterxml.jackson.databind.node.ObjectNode root = JSONUtils.parseObject(responseBody);
@@ -205,7 +205,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.PROJECT_NOT_FOUND.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.PROJECT_NOT_FOUND.getCode(), result.getCode());
     }
 
     @Test
@@ -227,7 +227,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
 
         String responseBody = mvcResult.getResponse().getContentAsString();
         Result result = JSONUtils.parseObject(responseBody, Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         com.fasterxml.jackson.databind.node.ObjectNode root = JSONUtils.parseObject(responseBody);
         String taskParams = root.path("data").path("taskList").path(0).path("taskParams").toString();
         Assertions.assertTrue(taskParams.contains(TaskConstants.SENSITIVE_DATA_MASK));
@@ -269,7 +269,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
                 .andReturn();
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         com.fasterxml.jackson.databind.node.ObjectNode updateRoot =
                 JSONUtils.parseObject(mvcResult.getResponse().getContentAsString());
         String maskedGlobalParams = updateRoot.path("data").path("globalParams").asText();
@@ -297,7 +297,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         com.fasterxml.jackson.databind.node.ObjectNode instanceRoot =
                 JSONUtils.parseObject(mvcResult.getResponse().getContentAsString());
         String maskedPayload = instanceRoot.path("data").toString();
@@ -338,7 +338,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.TASK_INSTANCE_NOT_EXISTS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.TASK_INSTANCE_NOT_EXISTS.getCode(), result.getCode());
     }
 
     @Test
@@ -358,7 +358,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
         Assertions.assertEquals(Status.WORKFLOW_INSTANCE_NOT_SUB_WORKFLOW_INSTANCE.getCode(),
-                result.getCode().intValue());
+                result.getCode());
     }
 
     @Test
@@ -378,7 +378,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
                 .andReturn();
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         com.fasterxml.jackson.databind.node.ObjectNode variablesRoot =
                 JSONUtils.parseObject(mvcResult.getResponse().getContentAsString());
         Assertions.assertEquals(TaskConstants.SENSITIVE_DATA_MASK,
@@ -401,7 +401,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 
     @Test
@@ -416,7 +416,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 
     @Test
@@ -433,7 +433,7 @@ public class WorkflowInstanceControllerTest extends AbstractControllerTest {
                 .andReturn();
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
         Assertions.assertNotNull(result);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 
     @Test

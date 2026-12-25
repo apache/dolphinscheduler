@@ -77,7 +77,7 @@ public class ResourcesControllerTest extends AbstractControllerTest {
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
 
-        assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        assertEquals(Status.SUCCESS.getCode(), result.getCode());
         logger.info(mvcResult.getResponse().getContentAsString());
     }
 
@@ -106,7 +106,7 @@ public class ResourcesControllerTest extends AbstractControllerTest {
                 new TypeReference<Result<FetchFileContentResponse>>() {
                 });
 
-        assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        assertEquals(Status.SUCCESS.getCode(), result.getCode());
         assertEquals(fetchFileContentResponse, result.getData());
     }
 
@@ -134,7 +134,7 @@ public class ResourcesControllerTest extends AbstractControllerTest {
                 JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), new TypeReference<Result<Void>>() {
                 });
 
-        assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 
     @Test
@@ -158,7 +158,7 @@ public class ResourcesControllerTest extends AbstractControllerTest {
                 JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), new TypeReference<Result<Void>>() {
                 });
 
-        assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 
     @Test
@@ -195,6 +195,6 @@ public class ResourcesControllerTest extends AbstractControllerTest {
                 JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), new TypeReference<Result<Void>>() {
                 });
 
-        assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 }

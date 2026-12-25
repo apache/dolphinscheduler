@@ -121,19 +121,19 @@ public class CasdoorAuthenticatorTest extends AbstractControllerTest {
         Objects.requireNonNull(request.getSession()).setAttribute(Constants.SSO_LOGIN_USER_STATE, state);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         Result result = casdoorAuthenticator.authenticate(state, code, ip);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         Assertions.assertNull(request.getSession().getAttribute(Constants.SSO_LOGIN_USER_STATE));
 
         Objects.requireNonNull(request.getSession()).setAttribute(Constants.SSO_LOGIN_USER_STATE, state);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         result = casdoorAuthenticator.authenticate("fake_state", code, ip);
-        Assertions.assertEquals(Status.STATE_CODE_ERROR.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.STATE_CODE_ERROR.getCode(), result.getCode());
 
         Objects.requireNonNull(request.getSession()).setAttribute(Constants.SSO_LOGIN_USER_STATE, state);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         when(sessionService.createSessionIfAbsent(mockUser)).thenReturn(null);
         result = casdoorAuthenticator.authenticate(state, code, ip);
-        Assertions.assertEquals(Status.LOGIN_SESSION_FAILED.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.LOGIN_SESSION_FAILED.getCode(), result.getCode());
 
         Objects.requireNonNull(request.getSession()).setAttribute(Constants.SSO_LOGIN_USER_STATE, state);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
@@ -141,6 +141,6 @@ public class CasdoorAuthenticatorTest extends AbstractControllerTest {
         when(usersService.getUserByUserName(casdoorUsername)).thenReturn(null);
         when(usersService.createUser(userType, casdoorUsername, casdoorEmail)).thenReturn(null);
         result = casdoorAuthenticator.authenticate(state, code, ip);
-        Assertions.assertEquals(Status.STATE_CODE_ERROR.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.STATE_CODE_ERROR.getCode(), result.getCode());
     }
 }

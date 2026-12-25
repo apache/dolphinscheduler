@@ -292,7 +292,7 @@ public class PythonGateway {
             // name available -> workflow does not exist yet
             return null;
         } catch (ServiceException e) {
-            if (e.getCode() == Status.WORKFLOW_DEFINITION_NAME_EXIST.getCode()) {
+            if (Status.WORKFLOW_DEFINITION_NAME_EXIST.getCode().equals(e.getCode())) {
                 return workflowDefinitionDao.queryByDefineName(projectCode, workflowName);
             }
             throw e;
