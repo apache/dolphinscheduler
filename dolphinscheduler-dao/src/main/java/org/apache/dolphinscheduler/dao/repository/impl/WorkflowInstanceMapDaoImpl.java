@@ -48,6 +48,11 @@ public class WorkflowInstanceMapDaoImpl extends BaseDao<WorkflowInstanceRelation
     }
 
     @Override
+    public WorkflowInstanceRelation queryWorkflowMapBySubWorkflowId(Integer subWorkflowId) {
+        return mybatisMapper.queryBySubWorkflowId(subWorkflowId);
+    }
+
+    @Override
     public List<Integer> querySubWorkflowInstanceIds(int workflowInstanceId) {
         return mybatisMapper.querySubIdListByParentId(workflowInstanceId);
     }

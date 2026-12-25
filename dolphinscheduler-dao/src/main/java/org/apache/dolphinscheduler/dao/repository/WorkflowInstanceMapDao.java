@@ -31,6 +31,8 @@ public interface WorkflowInstanceMapDao extends IDao<WorkflowInstanceRelation> {
      */
     WorkflowInstanceRelation queryWorkflowMapByParent(Integer parentWorkflowId, Integer parentTaskId);
 
+    WorkflowInstanceRelation queryWorkflowMapBySubWorkflowId(Integer subWorkflowId);
+
     List<Integer> querySubWorkflowInstanceIds(int workflowInstanceId);
 
     void deleteByParentId(int workflowInstanceId);
