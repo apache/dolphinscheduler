@@ -28,6 +28,11 @@ global:
 # -- World time and date for cities in all time zones
 timezone: "Asia/Shanghai"
 
+# -- Extra host aliases for pods that connect to the database (master, worker, api, alert and schema initializer).
+# Useful when the external database certificate is issued for an internal FQDN.
+# More info: [add-host-aliases](https://kubernetes.io/docs/tasks/network/customize-hosts-file-for-pods/)
+hostAliases: []
+
 # -- Used to detect whether dolphinscheduler dependent services such as database are ready
 initImage:
   # -- Image pull policy. Options: Always, Never, IfNotPresent
@@ -152,6 +157,34 @@ externalDatabase:
   params: "characterEncoding=utf8"
   # -- The driverClassName of external database
   driverClassName: "org.postgresql.Driver"
+  # -- TLS settings for external database connections
+  ssl:
+    # -- Enable TLS for the external database connection
+    enabled: false
+    # -- Existing Secret with TLS files. If empty, the chart creates `<fullname>-externaldb-ssl` from the values below.
+    existingSecret: ""
+    # -- PostgreSQL TLS settings, used when `externalDatabase.type` is `postgresql`
+    postgresql:
+      # -- Secret key for the PEM CA certificate
+      caCertKey: "ca.crt"
+      # -- JDBC `sslmode` parameter. `verify-full` verifies the CA and server hostname
+      sslmode: "verify-full"
+      # -- PEM CA certificate content for the chart-managed Secret
+      caCertContent: ""
+    # -- MySQL TLS settings, used when `externalDatabase.type` is `mysql`
+    mysql:
+      # -- Secret key for the JKS or PKCS12 truststore
+      truststoreKey: "truststore.jks"
+      # -- JDBC truststore type, `JKS` or `PKCS12`
+      truststoreType: "JKS"
+      # -- Truststore password for the chart-managed Secret. The chart URL-encodes it in the Secret
+      truststorePassword: ""
+      # -- Secret key holding the URL-encoded MySQL truststore password
+      truststorePasswordKey: "truststore-password"
+      # -- JDBC `sslMode` parameter. `VERIFY_IDENTITY` verifies the CA and server hostname
+      sslMode: "VERIFY_IDENTITY"
+      # -- Base64 truststore content for the chart-managed Secret
+      truststoreBase64Content: ""
 
 zookeeper:
   # -- If not exists external registry, the zookeeper registry will be used by default.

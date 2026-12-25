@@ -155,7 +155,7 @@ Create a database environment variables.
   {{- else if .Values.mysql.enabled }}
   value: jdbc:mysql://{{ template "dolphinscheduler.mysql.fullname" . }}:3306/{{ .Values.mysql.auth.database }}?{{ .Values.mysql.auth.params }}
   {{- else }}
-  value: jdbc:{{ .Values.externalDatabase.type }}://{{ .Values.externalDatabase.host }}:{{ .Values.externalDatabase.port }}/{{ .Values.externalDatabase.database }}?{{ .Values.externalDatabase.params }}
+  value: jdbc:{{ .Values.externalDatabase.type }}://{{ .Values.externalDatabase.host }}:{{ .Values.externalDatabase.port }}/{{ .Values.externalDatabase.database }}?{{ .Values.externalDatabase.params }}{{ include "dolphinscheduler.database.external.ssl.params" . }}
   {{- end }}
 - name: SPRING_DATASOURCE_USERNAME
   {{- if .Values.postgresql.enabled }}
@@ -186,6 +186,57 @@ Create a database environment variables.
   {{- else }}
   value: {{ .Values.externalDatabase.driverClassName | quote }}
   {{- end }}
+{{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) (eq .Values.externalDatabase.type "mysql") .Values.externalDatabase.ssl.enabled }}
+- name: MYSQL_TRUSTSTORE_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "dolphinscheduler.database.ssl.secretName" . }}
+      key: {{ .Values.externalDatabase.ssl.mysql.truststorePasswordKey }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Create the additional JDBC URL parameters for an external database TLS connection.
+*/}}
+{{- define "dolphinscheduler.database.external.ssl.params" -}}
+{{- if .Values.externalDatabase.ssl.enabled -}}
+{{- if eq .Values.externalDatabase.type "postgresql" -}}
+{{- $ssl := .Values.externalDatabase.ssl.postgresql -}}
+{{- printf "&sslmode=%s&sslrootcert=/opt/dolphinscheduler/db-ssl/%s" $ssl.sslmode $ssl.caCertKey -}}
+{{- else if eq .Values.externalDatabase.type "mysql" -}}
+{{- $ssl := .Values.externalDatabase.ssl.mysql -}}
+{{- printf "&sslMode=%s&trustCertificateKeyStoreUrl=file:/opt/dolphinscheduler/db-ssl/%s&trustCertificateKeyStoreType=%s&trustCertificateKeyStorePassword=${MYSQL_TRUSTSTORE_PASSWORD}" $ssl.sslMode $ssl.truststoreKey $ssl.truststoreType -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Create the name of the Secret holding external database TLS material.
+*/}}
+{{- define "dolphinscheduler.database.ssl.secretName" -}}
+{{- default (printf "%s-externaldb-ssl" (include "dolphinscheduler.fullname" .)) .Values.externalDatabase.ssl.existingSecret -}}
+{{- end -}}
+
+{{/*
+Create the external database TLS volume.
+*/}}
+{{- define "dolphinscheduler.database.ssl.volume" -}}
+{{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) .Values.externalDatabase.ssl.enabled -}}
+- name: externaldb-ssl
+  secret:
+    secretName: {{ include "dolphinscheduler.database.ssl.secretName" . }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Create the external database TLS volumeMount.
+*/}}
+{{- define "dolphinscheduler.database.ssl.volumeMount" -}}
+{{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) .Values.externalDatabase.ssl.enabled -}}
+- name: externaldb-ssl
+  mountPath: /opt/dolphinscheduler/db-ssl
+  readOnly: true
+{{- end -}}
 {{- end -}}
 
 {{/*
@@ -418,6 +469,9 @@ Usage:
 {{- define "dolphinscheduler.configuration" -}}
 {{- range $path := list "configmap.yaml" "configmap-dolphinscheduler-common.yaml" "configmap-dolphinscheduler-master.yaml" "configmap-dolphinscheduler-worker.yaml" "configmap-dolphinscheduler-api.yaml" "configmap-dolphinscheduler-alert.yaml" "secret-external-database.yaml" "secret-registry-database.yaml" "secret-external-etcd-ssl.yaml" "secret-external-ldap-ssl.yaml" -}}
 {{- include (print $.Template.BasePath "/" $path) $ -}}
+{{- end -}}
+{{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) .Values.externalDatabase.ssl.enabled -}}
+{{- include (print $.Template.BasePath "/secret-external-database-ssl.yaml") $ -}}
 {{- end -}}
 {{- if .Values.postgresql.enabled -}}
 {{- toYaml .Values.postgresql.auth -}}
