@@ -42,7 +42,6 @@ import org.apache.dolphinscheduler.api.service.WorkflowInstanceService;
 import org.apache.dolphinscheduler.api.service.WorkflowLineageService;
 import org.apache.dolphinscheduler.api.utils.CheckUtils;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.utils.SensitivePropertyUtils;
 import org.apache.dolphinscheduler.api.validator.GlobalParamsValidator;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
@@ -1851,10 +1850,9 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
      * @return the pagination workflow definition versions info of the certain workflow definition
      */
     @Override
-    public Result<PageInfo<WorkflowDefinitionLog>> queryWorkflowDefinitionVersions(User loginUser, long projectCode,
-                                                                                   int pageNo, int pageSize,
-                                                                                   long code) {
-        Result<PageInfo<WorkflowDefinitionLog>> result = new Result<>();
+    public PageInfo<WorkflowDefinitionLog> queryWorkflowDefinitionVersions(User loginUser, long projectCode,
+                                                                           int pageNo, int pageSize,
+                                                                           long code) {
         Project project = projectDao.queryByCode(projectCode);
         // check user access for project
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
@@ -1867,9 +1865,7 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
 
         pageInfo.setTotalList(workflowDefinitionLogs);
         pageInfo.setTotal((int) workflowDefinitionLogIPage.getTotal());
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     /**

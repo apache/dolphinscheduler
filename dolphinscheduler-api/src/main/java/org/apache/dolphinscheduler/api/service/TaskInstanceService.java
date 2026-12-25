@@ -44,22 +44,22 @@ public interface TaskInstanceService {
      * @param pageSize page size
      * @return task list page
      */
-    Result<PageInfo<TaskInstance>> queryTaskListPaging(User loginUser,
-                                                       long projectCode,
-                                                       Integer workflowInstanceId,
-                                                       String workflowInstanceName,
-                                                       String workflowDefinitionName,
-                                                       String taskName,
-                                                       Long taskCode,
-                                                       String executorName,
-                                                       String startDate,
-                                                       String endDate,
-                                                       String searchVal,
-                                                       TaskExecutionStatus stateType,
-                                                       String host,
-                                                       TaskExecuteType taskExecuteType,
-                                                       Integer pageNo,
-                                                       Integer pageSize);
+    PageInfo<TaskInstance> queryTaskListPaging(User loginUser,
+                                               long projectCode,
+                                               Integer workflowInstanceId,
+                                               String workflowInstanceName,
+                                               String workflowDefinitionName,
+                                               String taskName,
+                                               Long taskCode,
+                                               String executorName,
+                                               String startDate,
+                                               String endDate,
+                                               String searchVal,
+                                               TaskExecutionStatus stateType,
+                                               String host,
+                                               TaskExecuteType taskExecuteType,
+                                               Integer pageNo,
+                                               Integer pageSize);
 
     /**
      * change one task instance's state from failure to forced success
