@@ -23,8 +23,10 @@ import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
 import org.apache.dolphinscheduler.dao.mapper.ProjectMapper;
 import org.apache.dolphinscheduler.dao.mapper.ProjectResourceAuthorizationMapper;
+import org.apache.dolphinscheduler.dao.mapper.ResourceAdminMapper;
 import org.apache.dolphinscheduler.dao.plugin.api.dialect.DatabaseDialect;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
+import org.apache.dolphinscheduler.dao.repository.ResourceAdminDao;
 import org.apache.dolphinscheduler.dao.repository.impl.ProjectResourceAuthorizationDaoImpl;
 import org.apache.dolphinscheduler.tools.datasource.upgrader.UpgradeDao;
 import org.apache.dolphinscheduler.tools.datasource.utils.SchemaUtils;
@@ -39,6 +41,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.MockedStatic;
@@ -56,6 +59,35 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 
 class ProjectAuthorizationUpgradeIT {
+
+    @Test
+    void upgradeH2KeepsExistingResourcesWithoutInferringAdmins() throws Exception {
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:resource-admin-upgrade;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=true;", "sa", "");
+        new SqlScriptRunner(dataSource, "sql/dolphinscheduler_h2.sql").execute();
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        verifyResourceAdmins(jdbc);
+        jdbc.execute("drop table t_ds_resource_admin");
+        jdbc.execute("drop table t_ds_project_user_permission");
+        jdbc.execute("drop table t_ds_project_resource_authorization");
+        jdbc.execute("alter table t_ds_audit_log alter column detail varchar(255)");
+        jdbc.update("update t_ds_version set version = '3.4.3'");
+        jdbc.update("insert into t_ds_alertgroup (id, group_name, create_user_id) values (900, 'existing', 100)");
+
+        DatabaseDialect dialect = Mockito.mock(DatabaseDialect.class);
+        Mockito.when(dialect.tableExists("t_ds_version")).thenReturn(true);
+        UpgradeDao upgradeDao = new UpgradeDao();
+        ReflectionTestUtils.setField(upgradeDao, "dataSource", dataSource);
+        ReflectionTestUtils.setField(upgradeDao, "dbType", DbType.H2);
+        ReflectionTestUtils.setField(upgradeDao, "databaseDialect", dialect);
+        upgradeDao.upgradeDolphinScheduler("3.5.0_schema");
+
+        Assertions.assertEquals("3.5.0", jdbc.queryForObject("select version from t_ds_version", String.class));
+        Assertions.assertEquals(100, jdbc.queryForObject(
+                "select create_user_id from t_ds_alertgroup where id = 900", Integer.class));
+        verifyResourceAdmins(jdbc);
+        verifyAuditDetails(jdbc);
+    }
 
     @ParameterizedTest
     @EnumSource(value = DbType.class, names = {"MYSQL", "POSTGRE_SQL"})
@@ -75,6 +107,7 @@ class ProjectAuthorizationUpgradeIT {
             Assertions.assertEquals(0,
                     jdbc.queryForObject("select count(*) from t_ds_project_resource_authorization", Integer.class));
 
+            verifyResourceAdmins(jdbc);
             Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from t_ds_queue", Integer.class));
             verifyNoQueueColumns(jdbc);
             verifyAuditDetails(jdbc);
@@ -84,6 +117,9 @@ class ProjectAuthorizationUpgradeIT {
             // Reconstruct the pre-3.5.0 state using the same legacy schema.
             jdbc.execute("drop table t_ds_project_user_permission");
             jdbc.execute("drop table t_ds_project_resource_authorization");
+            jdbc.execute("drop table t_ds_resource_admin");
+            jdbc.update("insert into t_ds_alertgroup (id, group_name, create_user_id, create_time, update_time) "
+                    + "values (900, 'existing', 100, current_timestamp, current_timestamp)");
             jdbc.update("update t_ds_version set version = '3.4.3'");
             jdbc.update("insert into t_ds_queue (id, queue_name, queue) values (42, 'Legacy Queue', 'legacy')");
             jdbc.execute("alter table t_ds_tenant add column queue_id int");
@@ -143,8 +179,11 @@ class ProjectAuthorizationUpgradeIT {
                 Assertions.assertEquals(1,
                         jdbc.queryForObject("select release_state from t_ds_schedules where id = 900", Integer.class));
 
+                verifyResourceAdmins(jdbc);
                 verifyAuditDetails(jdbc);
 
+                Assertions.assertEquals(100, jdbc.queryForObject(
+                        "select create_user_id from t_ds_alertgroup where id = 900", Integer.class));
                 String memberGrant = "insert into t_ds_project_user_permission (project_code, user_id, permission) "
                         + "values (200, 100, 'VIEW')";
                 jdbc.update(memberGrant);
@@ -175,12 +214,21 @@ class ProjectAuthorizationUpgradeIT {
                 MybatisConfiguration configuration = new MybatisConfiguration();
                 configuration.addMapper(ProjectResourceAuthorizationMapper.class);
                 configuration.addMapper(ProjectMapper.class);
+                configuration.addMapper(ResourceAdminMapper.class);
                 factory.setConfiguration(configuration);
                 jdbc.update("insert into t_ds_project (code, name, user_id, create_time) "
                         + "values (200, 'authorization-lock', 1, current_timestamp)");
                 try (SqlSession session = factory.getObject().openSession(true)) {
                     Assertions.assertEquals("authorization-lock",
                             session.getMapper(ProjectMapper.class).queryByCodeForUpdate(200L).getName());
+                    ResourceAdminDao admins = new ResourceAdminDao(session.getMapper(ResourceAdminMapper.class));
+                    Assertions.assertTrue(admins.lockResource(ProjectResourceType.ALERT_GROUP, 900));
+                    Assertions.assertTrue(admins.lockUser(1));
+                    admins.grant(ProjectResourceType.ALERT_GROUP, 900, 1);
+                    Assertions.assertTrue(admins.isAdmin(ProjectResourceType.ALERT_GROUP, 900, 1));
+                    Assertions.assertFalse(admins.isAdmin(ProjectResourceType.TASK_GROUP, 900, 1));
+                    Assertions.assertTrue(admins.revoke(ProjectResourceType.ALERT_GROUP, 900, 1));
+                    Assertions.assertTrue(admins.listUserIds(ProjectResourceType.ALERT_GROUP, 900).isEmpty());
                     ProjectResourceAuthorizationDao grants = new ProjectResourceAuthorizationDaoImpl(
                             session.getMapper(ProjectResourceAuthorizationMapper.class));
                     Assertions.assertTrue(grants.isAuthorized(200L, ProjectResourceType.WORKER_GROUP, "工作组"));
@@ -198,6 +246,16 @@ class ProjectAuthorizationUpgradeIT {
                 Mockito.verify(upgradeDao, Mockito.never()).upgradeDolphinScheduler("3.4.3_schema");
             }
         }
+    }
+
+    private void verifyResourceAdmins(JdbcTemplate jdbc) {
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from t_ds_resource_admin", Integer.class));
+        String grant = "insert into t_ds_resource_admin (resource_type, resource_id, user_id) values (?, 900, ?)";
+        jdbc.update(grant, "ALERT_GROUP", 100);
+        jdbc.update(grant, "ALERT_GROUP", 101);
+        jdbc.update(grant, "TASK_GROUP", 100);
+        Assertions.assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(grant, "ALERT_GROUP", 100));
+        Assertions.assertEquals(3, jdbc.update("delete from t_ds_resource_admin where resource_id = 900"));
     }
 
     private void verifyNoQueueColumns(JdbcTemplate jdbc) {
