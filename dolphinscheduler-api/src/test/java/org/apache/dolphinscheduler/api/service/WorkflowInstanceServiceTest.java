@@ -39,6 +39,7 @@ import org.apache.dolphinscheduler.api.service.impl.WorkflowInstanceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
+import org.apache.dolphinscheduler.api.vo.SubWorkflowInstanceVO;
 import org.apache.dolphinscheduler.api.vo.WorkflowInstanceSummaryVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.CommandType;
@@ -794,10 +795,10 @@ public class WorkflowInstanceServiceTest {
         WorkflowInstance workflowInstance = getProcessInstance();
         when(processService.findSubWorkflowInstance(taskInstance.getWorkflowInstanceId(), taskInstance.getId()))
                 .thenReturn(workflowInstance);
-        Map<String, Object> subprocessExistRes =
+        SubWorkflowInstanceVO subprocessExistRes =
                 workflowInstanceService.querySubWorkflowInstanceByTaskId(loginUser, projectCode, 1);
-        Assertions.assertEquals(workflowInstance.getId(),
-                subprocessExistRes.get(Constants.SUBWORKFLOW_INSTANCE_ID));
+        Assertions.assertEquals(workflowInstance.getId(), subprocessExistRes.getSubWorkflowInstanceId());
+        Assertions.assertEquals(workflowInstance.getProjectCode(), subprocessExistRes.getProjectCode());
     }
 
     @Test
@@ -815,10 +816,11 @@ public class WorkflowInstanceServiceTest {
         movedDefinition.setProjectCode(2L);
         when(taskDefinitionDao.queryByCode(task.getTaskCode())).thenReturn(movedDefinition);
 
-        Map<String, ?> response = workflowInstanceService.querySubWorkflowInstanceByTaskId(loginUser, 1L, task.getId());
+        SubWorkflowInstanceVO response =
+                workflowInstanceService.querySubWorkflowInstanceByTaskId(loginUser, 1L, task.getId());
 
-        Assertions.assertEquals(child.getId(), response.get(Constants.SUBWORKFLOW_INSTANCE_ID));
-        Assertions.assertEquals(child.getProjectCode(), response.get("projectCode"));
+        Assertions.assertEquals(child.getId(), response.getSubWorkflowInstanceId());
+        Assertions.assertEquals(child.getProjectCode(), response.getProjectCode());
         verify(projectService).checkProjectPermission(loginUser, child.getProjectCode(), ProjectPermission.VIEW);
         verify(taskDefinitionDao, never()).queryByCode(Mockito.anyLong());
     }
