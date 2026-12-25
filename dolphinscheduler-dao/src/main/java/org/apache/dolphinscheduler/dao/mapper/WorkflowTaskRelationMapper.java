@@ -60,6 +60,8 @@ public interface WorkflowTaskRelationMapper extends BaseMapper<WorkflowTaskRelat
      */
     List<WorkflowTaskRelation> queryByTaskCodes(@Param("taskCodes") Long[] taskCodes);
 
+    List<WorkflowTaskRelation> queryCurrentRelations();
+
     /**
      * workflow task relation by taskCode
      *

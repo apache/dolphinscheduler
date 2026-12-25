@@ -31,6 +31,23 @@
         , update_time
     </sql>
 
+    <select id="queryCurrentTaskReferencesWithoutRelations"
+            resultType="org.apache.dolphinscheduler.dao.entity.WorkflowTaskLineage">
+        select distinct lineage.workflow_definition_code, lineage.workflow_definition_version,
+                        lineage.task_definition_code, lineage.task_definition_version
+        from t_ds_workflow_task_lineage lineage
+        join t_ds_workflow_definition workflow
+          on workflow.code = lineage.workflow_definition_code
+         and workflow.version = lineage.workflow_definition_version
+        where lineage.task_definition_code > 0
+          and not exists (
+              select 1 from t_ds_workflow_task_relation relation
+              where relation.workflow_definition_code = workflow.code
+                and relation.workflow_definition_version = workflow.version
+                and relation.post_task_code > 0
+          )
+    </select>
+
     <delete id="batchDeleteByWorkflowDefinitionCode">
         delete from t_ds_workflow_task_lineage
         where workflow_definition_code in

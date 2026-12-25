@@ -22,6 +22,14 @@
         id, name, workflow_definition_version, project_code, workflow_definition_code, pre_task_code, pre_task_version,
         post_task_code, post_task_version, condition_type, condition_params, operator, operate_time, create_time, update_time
     </sql>
+    <select id="queryCurrentRelations" resultType="org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog">
+        select relation.workflow_definition_code, relation.workflow_definition_version,
+               relation.pre_task_code, relation.pre_task_version, relation.post_task_code, relation.post_task_version
+        from t_ds_workflow_task_relation_log relation
+        join t_ds_workflow_definition workflow
+          on workflow.code = relation.workflow_definition_code
+         and workflow.version = relation.workflow_definition_version
+    </select>
     <select id="queryByWorkflowCodeAndVersion" resultType="org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog">
         select
         <include refid="baseSql"/>
