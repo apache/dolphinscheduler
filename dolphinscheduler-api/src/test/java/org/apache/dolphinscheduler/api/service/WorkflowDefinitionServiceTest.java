@@ -330,6 +330,30 @@ public class WorkflowDefinitionServiceTest extends BaseServiceTestTool {
                 () -> workflowDefinitionService.batchCopyWorkflowDefinition(user, projectCode, codes,
                         targetProjectCode));
     }
+
+    @Test
+    public void testQueryTaskDefinitionListByWorkflowDefinitionCodeWithEmptyResult() {
+        Project project = new Project();
+        project.setCode(projectCode);
+        project.setId(1);
+        project.setName("project_test");
+        User loginUser = new User();
+        loginUser.setId(1);
+        loginUser.setUserType(UserType.GENERAL_USER);
+        when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        doNothing().when(projectService).checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
+        when(workflowDefinitionDao.queryDefinitionListByProjectCodeAndWorkflowDefinitionCodes(eq(projectCode),
+                eq(Collections.singleton(999999L)))).thenReturn(Collections.emptyList());
+
+        ServiceException exception = Assertions.assertThrows(ServiceException.class,
+                () -> workflowDefinitionService.queryTaskDefinitionListByWorkflowDefinitionCode(loginUser,
+                        projectCode, 999999L));
+
+        Assertions.assertEquals(Status.WORKFLOW_DEFINITION_NOT_EXIST.getCode(), exception.getCode());
+        Mockito.verify(taskDefinitionLogDao, Mockito.never())
+                .queryByWorkflowDefinitionCodeAndVersion(anyLong(), anyInt());
+    }
+
     @Test
     public void testQueryWorkflowDefinitionList() {
         Project project = getProject(projectCode);

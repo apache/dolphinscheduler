@@ -1222,6 +1222,9 @@ public class WorkflowDefinitionServiceImpl extends BaseServiceImpl implements Wo
         definitionCodesSet.add(workflowDefinitionCode);
         List<DependentSimplifyDefinition> workflowDefinitions = workflowDefinitionDao
                 .queryDefinitionListByProjectCodeAndWorkflowDefinitionCodes(projectCode, definitionCodesSet);
+        if (CollectionUtils.isEmpty(workflowDefinitions)) {
+            throw new ServiceException(WORKFLOW_DEFINITION_NOT_EXIST, String.valueOf(workflowDefinitionCode));
+        }
 
         // query task definition log
         List<TaskDefinitionLog> taskDefinitionLogsList = taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(
