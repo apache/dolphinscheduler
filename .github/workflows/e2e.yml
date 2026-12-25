@@ -24,14 +24,15 @@ on:
       - '[0-9]+.[0-9]+.[0-9]+-prepare'
       - '[0-9]+.[0-9]+.[0-9]+-release'
 
-name: E2E
+name: E2E and API Tests
 
 concurrency:
   group: e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
-  pull-requests: write
+  contents: read
+  pull-requests: read
 
 jobs:
   paths-filter:
@@ -50,12 +51,19 @@ jobs:
             not-ignore:
               - '!(docs/**)'
   build:
-    name: E2E-Build
+    name: Build Standalone Image
     needs: paths-filter
     if: ${{ (needs.paths-filter.outputs.not-ignore == 'true') || (github.event_name == 'push') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - run: df -h
+      - name: "node-cleanup"
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          sudo docker builder prune -a
+      - run: df -h
       - uses: actions/checkout@v6
         with:
           submodules: true
@@ -82,6 +90,17 @@ jobs:
           -Pdocker,staging \
           -Ddocker.tag=ci \
           -Danalyze.skip=true
+      - name: Export Project Maven Artifacts
+        run: |
+          tar --exclude='*-sources.jar' --exclude='*-shade.jar' \
+            -czf /tmp/api-test-maven-artifacts.tar.gz \
+            -C "$HOME/.m2/repository" org/apache/dolphinscheduler
+      - uses: actions/upload-artifact@v6
+        name: Upload Project Maven Artifacts
+        with:
+          name: api-test-maven-artifacts
+          path: /tmp/api-test-maven-artifacts.tar.gz
+          retention-days: 1
       - name: Export Docker Images
         run: |
           docker save apache/dolphinscheduler-standalone-server:ci -o /tmp/standalone-image.tar \
@@ -192,7 +211,95 @@ jobs:
           name: recording-${{ matrix.case.name }}
           path: ${{ env.RECORDING_PATH }}
           retention-days: 1
-  result:
+  api-test:
+    name: ${{ matrix.case.name }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        case:
+          - name: TenantAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.TenantAPITest
+          - name: WorkerGroupAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.WorkerGroupAPITest
+          - name: ProjectAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.ProjectAPITest
+          - name: WorkflowDefinitionAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.WorkflowDefinitionAPITest
+          - name: SchedulerAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.SchedulerAPITest
+          - name: ExecutorAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.ExecutorAPITest
+          - name: WorkflowInstanceAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.WorkflowInstanceAPITest
+          - name: LdapLoginAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.LdapLoginAPITest
+          - name: GrpcTaskAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.GrpcTaskAPITest
+          - name: OidcLoginAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.OidcLoginAPITest
+          - name: DependentTaskAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.tasks.DependentTaskAPITest
+          - name: EmrServerlessTaskAPITest
+            class: org.apache.dolphinscheduler.api.test.cases.tasks.EmrServerlessTaskAPITest
+    env:
+      RECORDING_PATH: /tmp/recording-${{ matrix.case.name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+      - name: Cache Maven Wrapper
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Set up JDK 11
+        uses: actions/setup-java@v5
+        with:
+          java-version: 11
+          distribution: 'temurin'
+      - name: Collect Workflow Metrics
+        uses: ./.github/actions/actions-workflow-metrics
+      - name: Cache local Maven repository
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}-e2e
+          restore-keys: ${{ runner.os }}-maven-
+      - uses: actions/download-artifact@v8
+        name: Download Project Maven Artifacts
+        with:
+          name: api-test-maven-artifacts
+          path: /tmp
+      - name: Restore Project Maven Artifacts
+        run: |
+          mkdir -p "$HOME/.m2/repository"
+          tar -xzf /tmp/api-test-maven-artifacts.tar.gz -C "$HOME/.m2/repository"
+      - uses: actions/download-artifact@v8
+        name: Download Docker Images
+        with:
+          name: standalone-image-e2e
+          path: /tmp
+      - name: Load Docker Images
+        run: |
+          docker load -i /tmp/standalone-image.tar
+      - name: df -h
+        run: df -h
+      - name: Run Test
+        run: |
+          ./mvnw -B -nsu -f dolphinscheduler-api-test/pom.xml -am \
+            -DfailIfNoTests=false \
+            -Dspotless.skip=true \
+            -Dtest=${{ matrix.case.class }} test
+      - uses: actions/upload-artifact@v6
+        if: always()
+        name: Upload Recording
+        with:
+          name: recording-${{ matrix.case.name }}
+          path: ${{ env.RECORDING_PATH }}
+          retention-days: 1
+  e2e-result:
     name: E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -207,5 +314,22 @@ jobs:
           fi
           if [[ ${{ needs.e2e.result }} != 'success' ]]; then
             echo "E2E Failed!"
+            exit -1
+          fi
+  api-test-result:
+    name: API-Test-Result
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [ api-test, paths-filter ]
+    if: always()
+    steps:
+      - name: Status
+        run: |
+          if [[ ${{ needs.paths-filter.outputs.not-ignore }} == 'false' && ${{ github.event_name }} == 'pull_request' ]]; then
+            echo "Skip API Test!"
+            exit 0
+          fi
+          if [[ ${{ needs.api-test.result }} != 'success' ]]; then
+            echo "API test Failed!"
             exit -1
           fi
