@@ -22,6 +22,7 @@ import static org.awaitility.Awaitility.await;
 
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
+import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.extract.master.command.RunWorkflowCommandParam;
@@ -77,7 +78,7 @@ public class WorkflowInstanceRecoverPauseTestCase extends AbstractMasterIntegrat
                             });
                 });
 
-        assertThat(workflowOperator.recoverSuspendWorkflowInstance(workflowInstanceId).isSuccess());
+        assertThat(workflowOperator.recoverSuspendWorkflowInstance(workflowInstanceId).isSuccess()).isTrue();
 
         await()
                 .pollInterval(Duration.ofMillis(100))
@@ -105,6 +106,76 @@ public class WorkflowInstanceRecoverPauseTestCase extends AbstractMasterIntegrat
                                 assertThat(taskInstance.get(1).getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
                                 assertThat(taskInstance.get(1).getFlag()).isEqualTo(Flag.YES);
                             });
+                });
+
+        masterContainer.assertAllResourceReleased();
+    }
+
+    @Test
+    @DisplayName("Test recover a paused workflow with three parallel three fake tasks(A1->A2->A3, B1->B2->B3, C1->C2->C3)")
+    public void testRecoverPausedWorkflow_with_threeParallelSuccessTask() {
+        final String yaml = "/it/recover_paused/workflow_with_three_parallel_three_fake_task_success.yaml";
+        final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
+        final WorkflowDefinition workflow = context.getOneWorkflow();
+
+        final WorkflowOperator.WorkflowTriggerDTO workflowTriggerDTO = WorkflowOperator.WorkflowTriggerDTO.builder()
+                .workflowDefinition(workflow)
+                .runWorkflowCommandParam(new RunWorkflowCommandParam())
+                .build();
+        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(workflowTriggerDTO);
+
+        await()
+                .pollInterval(Duration.ofMillis(50))
+                .atMost(Duration.ofMinutes(1))
+                .untilAsserted(() -> {
+                    assertThat(repository.queryTaskInstance(workflowInstanceId))
+                            .anySatisfy(taskInstance -> {
+                                assertThat(taskInstance.getName()).isEqualTo("A1");
+                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.RUNNING_EXECUTION);
+                            })
+                            .anySatisfy(taskInstance -> {
+                                assertThat(taskInstance.getName()).isEqualTo("B1");
+                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.RUNNING_EXECUTION);
+                            })
+                            .anySatisfy(taskInstance -> {
+                                assertThat(taskInstance.getName()).isEqualTo("C1");
+                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.RUNNING_EXECUTION);
+                            });
+                });
+
+        assertThat(workflowOperator.pauseWorkflowInstance(workflowInstanceId).isSuccess()).isTrue();
+
+        await()
+                .atMost(Duration.ofMinutes(1))
+                .untilAsserted(() -> {
+                    assertThat(repository.queryWorkflowInstance(workflowInstanceId))
+                            .satisfies(workflowInstance -> {
+                                assertThat(workflowInstance.getState()).isEqualTo(WorkflowExecutionStatus.PAUSE);
+                            });
+                    assertThat(repository.queryTaskInstance(workflowInstanceId))
+                            .filteredOn(taskInstance -> taskInstance.getState() == TaskExecutionStatus.PAUSE)
+                            .extracting(TaskInstance::getName)
+                            .containsExactlyInAnyOrder("A2", "B2", "C2");
+                });
+
+        assertThat(workflowOperator.recoverSuspendWorkflowInstance(workflowInstanceId).isSuccess()).isTrue();
+
+        await()
+                .pollInterval(Duration.ofMillis(100))
+                .atMost(Duration.ofMinutes(1))
+                .untilAsserted(() -> {
+                    assertThat(repository.queryWorkflowInstance(workflowInstanceId))
+                            .satisfies(workflowInstance -> {
+                                assertThat(workflowInstance.getState()).isEqualTo(WorkflowExecutionStatus.SUCCESS);
+                            });
+                    assertThat(repository.queryTaskInstance(workflowInstanceId))
+                            .hasSize(9)
+                            .allSatisfy(taskInstance -> {
+                                assertThat(taskInstance.getFlag()).isEqualTo(Flag.YES);
+                                assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
+                            })
+                            .extracting(TaskInstance::getName)
+                            .containsExactlyInAnyOrder("A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3");
                 });
 
         masterContainer.assertAllResourceReleased();
