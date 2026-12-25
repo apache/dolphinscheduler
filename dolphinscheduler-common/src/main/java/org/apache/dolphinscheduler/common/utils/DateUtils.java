@@ -596,9 +596,7 @@ public final class DateUtils {
         if (StringUtils.isEmpty(sourceTimezoneId) || StringUtils.isEmpty(targetTimezoneId)) {
             return date;
         }
-        String dateToString = dateToString(date, sourceTimezoneId);
-        LocalDateTime localDateTime =
-                LocalDateTime.parse(dateToString, DateTimeFormatter.ofPattern(DateConstants.YYYY_MM_DD_HH_MM_SS));
+        LocalDateTime localDateTime = date2LocalDateTime(date, ZoneId.of(sourceTimezoneId));
         ZonedDateTime zonedDateTime =
                 ZonedDateTime.of(localDateTime, TimeZone.getTimeZone(targetTimezoneId).toZoneId());
         return Date.from(zonedDateTime.toInstant());
