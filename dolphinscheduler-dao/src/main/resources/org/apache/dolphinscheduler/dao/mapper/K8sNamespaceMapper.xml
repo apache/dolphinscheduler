@@ -55,22 +55,6 @@
         </if>
     </select>
 
-    <select id="queryNamespaceExceptUserId" resultType="org.apache.dolphinscheduler.dao.entity.K8sNamespace">
-        select
-        <include refid="baseSql"/>
-        from t_ds_k8s_namespace
-        where user_id <![CDATA[ <> ]]> #{userId}
-    </select>
-
-    <select id="queryAuthedNamespaceListByUserId" resultType="org.apache.dolphinscheduler.dao.entity.K8sNamespace">
-        select
-        <include refid="baseSqlV2">
-            <property name="alias" value="p"/>
-        </include>
-        from t_ds_k8s_namespace p,t_ds_relation_namespace_user rel
-        where p.id = rel.namespace_id and rel.user_id= #{userId}
-    </select>
-
     <select id="queryByNamespaceCode" resultType="org.apache.dolphinscheduler.dao.entity.K8sNamespace">
         select
         <include refid="baseSql"/>

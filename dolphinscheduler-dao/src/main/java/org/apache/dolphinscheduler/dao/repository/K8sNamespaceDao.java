@@ -31,10 +31,6 @@ public interface K8sNamespaceDao extends IDao<K8sNamespace> {
 
     boolean existNamespace(String namespace, Long clusterCode);
 
-    List<K8sNamespace> queryNamespaceExceptUserId(int userId);
-
-    List<K8sNamespace> queryAuthedNamespaceListByUserId(Integer userId);
-
     K8sNamespace queryByNamespaceCode(Long namespaceCode);
 
     long countByClusterCode(Long clusterCode);
