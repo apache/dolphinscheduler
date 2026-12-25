@@ -19,14 +19,21 @@ package org.apache.dolphinscheduler.plugin.alert.prometheus;
 
 import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
+import org.apache.dolphinscheduler.common.utils.FileUtils;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
+import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.sun.net.httpserver.HttpServer;
 
 public class PrometheusAlertSenderTest {
 
@@ -58,4 +65,31 @@ public class PrometheusAlertSenderTest {
         Assertions.assertFalse(result.isSuccess());
     }
 
+    @Test
+    public void testSendAlertWithNullValue() throws Exception {
+        AtomicReference<String> requestBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/", exchange -> {
+            requestBody.set(FileUtils.readFile2Str(exchange.getRequestBody()));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            config.put(PrometheusAlertConstants.NAME_ALERT_MANAGER_URL,
+                    "http://localhost:" + server.getAddress().getPort());
+            AlertData alertData = new AlertData();
+            alertData.setTitle("test title");
+            alertData.setContent("[{\"id\":1,\"name\":null}]");
+
+            AlertResult result = new PrometheusAlertSender(config).sendMessage(alertData);
+
+            Assertions.assertTrue(result.isSuccess(), result.getMessage());
+            JsonNode labels = JSONUtils.parseArray(requestBody.get()).get(0).get("labels");
+            Assertions.assertEquals("1", labels.get("id").asText());
+            Assertions.assertEquals("null", labels.get("name").asText());
+        } finally {
+            server.stop(0);
+        }
+    }
 }
