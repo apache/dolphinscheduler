@@ -57,7 +57,7 @@ public class NettyClientHandler extends ChannelInboundHandlerAdapter {
     private void processReceived(final Transporter transporter) {
         ResponseFuture future = ResponseFuture.getFuture(transporter.getHeader().getOpaque());
         if (future == null) {
-            log.warn("Cannot find the ResponseFuture if transporter: {}", transporter);
+            log.warn("Cannot find the ResponseFuture for opaque: {}", transporter.getHeader().getOpaque());
             return;
         }
         StandardRpcResponse deserialize = JsonSerializer.deserialize(transporter.getBody(), StandardRpcResponse.class);
