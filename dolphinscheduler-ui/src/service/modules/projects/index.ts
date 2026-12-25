@@ -16,21 +16,11 @@
  */
 
 import { axios } from '@/service/service'
-import { ListReq, ListIdReq, ProjectsReq, UserIdReq } from './types'
+import { ListReq, ProjectsReq, UserIdReq } from './types'
 
 export function queryProjectListPaging(params: ListReq): any {
   return axios({
     url: '/projects',
-    method: 'get',
-    params
-  })
-}
-
-export function queryProjectWithAuthorizedLevelListPaging(
-  params: ListIdReq
-): any {
-  return axios({
-    url: '/projects/project-with-authorized-level-list-paging',
     method: 'get',
     params
   })

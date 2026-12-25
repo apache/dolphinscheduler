@@ -17,21 +17,8 @@
 
 import { h, ref, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  NSpace,
-  NTooltip,
-  NButton,
-  NIcon,
-  NTag,
-  NDropdown,
-  NPopconfirm
-} from 'naive-ui'
-import {
-  EditOutlined,
-  DeleteOutlined,
-  UserOutlined,
-  KeyOutlined
-} from '@vicons/antd'
+import { NSpace, NTooltip, NButton, NIcon, NTag, NPopconfirm } from 'naive-ui'
+import { EditOutlined, DeleteOutlined, KeyOutlined } from '@vicons/antd'
 import {
   COLUMN_WIDTH_CONFIG,
   calculateTableWidth,
@@ -122,47 +109,10 @@ export function useColumns(onCallback: Function) {
       {
         title: t('security.user.operation'),
         key: 'operation',
-        ...COLUMN_WIDTH_CONFIG['operation'](4),
+        ...COLUMN_WIDTH_CONFIG['operation'](3),
         render: (rowData: InternalRowData, unused: number) => {
           return h(NSpace, null, {
             default: () => [
-              h(
-                NDropdown,
-                {
-                  trigger: 'click',
-                  options: [
-                    {
-                      label: t('security.user.project'),
-                      key: 'authorize_project'
-                    }
-                  ],
-                  onSelect: (key) =>
-                    void onCallback({ rowData, key }, 'authorize')
-                },
-                () =>
-                  h(
-                    NTooltip,
-                    {
-                      trigger: 'hover'
-                    },
-                    {
-                      trigger: () =>
-                        h(
-                          NButton,
-                          {
-                            circle: true,
-                            type: 'info',
-                            size: 'small',
-                            class: 'authorize'
-                          },
-                          {
-                            icon: () => h(NIcon, null, () => h(UserOutlined))
-                          }
-                        ),
-                      default: () => t('security.user.authorize')
-                    }
-                  )
-              ),
               h(
                 NTooltip,
                 { trigger: 'hover' },

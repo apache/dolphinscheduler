@@ -55,7 +55,12 @@ public class ProjectUserPermissionDaoImpl extends BaseDao<ProjectUserPermission,
 
     @Override
     public List<ProjectUserPermission> queryByProjectAndUser(long projectCode, int userId) {
-        return mybatisMapper.queryByProjectAndUser(projectCode, userId);
+        return mybatisMapper.queryByProjectAndUser(projectCode, userId, false);
+    }
+
+    @Override
+    public List<ProjectUserPermission> queryByProjectAndUserForUpdate(long projectCode, int userId) {
+        return mybatisMapper.queryByProjectAndUser(projectCode, userId, true);
     }
 
     @Override

@@ -70,14 +70,14 @@ public class ProjectAuthorizationServiceImpl implements ProjectAuthorizationServ
 
     @Override
     public List<UserSimpleInfoVO> queryAssignableMembers(User loginUser, long projectCode) {
-        requirePermission(loginUser, projectCode, ProjectPermission.MANAGE_MEMBERS);
+        requirePermission(loginUser, projectCode, ProjectPermission.ADMIN);
         return userDao.queryAll().stream().map(UserSimpleInfoVO::new).collect(Collectors.toList());
     }
 
     @Override
     public Set<ProjectPermission> queryMemberPermissions(User loginUser, long projectCode, int userId) {
         requirePermission(loginUser, projectCode,
-                loginUser.getId() == userId ? ProjectPermission.VIEW : ProjectPermission.MANAGE_MEMBERS);
+                loginUser.getId() == userId ? ProjectPermission.VIEW : ProjectPermission.ADMIN);
         requireUser(userId);
         Set<ProjectPermission> permissions = EnumSet.noneOf(ProjectPermission.class);
         userPermissionDao.queryByProjectAndUser(projectCode, userId)
@@ -89,7 +89,19 @@ public class ProjectAuthorizationServiceImpl implements ProjectAuthorizationServ
     @Override
     public void replaceMemberPermissions(User loginUser, long projectCode, int userId,
                                          Set<ProjectPermission> permissions) {
-        requirePermission(loginUser, projectCode, ProjectPermission.MANAGE_MEMBERS);
+        replaceMemberPermissions(loginUser, projectCode, userId, permissions, false);
+    }
+
+    @Transactional
+    @Override
+    public void replaceLegacyMemberPermissions(User loginUser, long projectCode, int userId,
+                                               Set<ProjectPermission> permissions) {
+        replaceMemberPermissions(loginUser, projectCode, userId, permissions, true);
+    }
+
+    private void replaceMemberPermissions(User loginUser, long projectCode, int userId,
+                                          Set<ProjectPermission> permissions, boolean legacy) {
+        requirePermission(loginUser, projectCode, ProjectPermission.ADMIN);
         requireUser(userId);
         if (permissions == null || permissions.stream().anyMatch(java.util.Objects::isNull)) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "permissions");
@@ -99,8 +111,14 @@ public class ProjectAuthorizationServiceImpl implements ProjectAuthorizationServ
             throw new ServiceException(Status.PROJECT_NOT_EXIST);
         }
         Set<ProjectPermission> previousPermissions = EnumSet.noneOf(ProjectPermission.class);
-        userPermissionDao.queryByProjectAndUser(projectCode, userId)
+        // Read the current grants after acquiring the project lock, even in a repeatable-read transaction.
+        userPermissionDao.queryByProjectAndUserForUpdate(projectCode, userId)
                 .forEach(grant -> previousPermissions.add(grant.getPermission()));
+        if (legacy && (previousPermissions.contains(ProjectPermission.ADMIN)
+                || permissions.contains(ProjectPermission.ADMIN))) {
+            throw new ServiceException(Status.PROJECT_ADMIN_REQUIRES_MEMBER_API, String.valueOf(projectCode),
+                    String.valueOf(userId));
+        }
         userPermissionDao.revokeAllPermissions(projectCode, userId);
         Date now = new Date();
         for (ProjectPermission permission : permissions) {

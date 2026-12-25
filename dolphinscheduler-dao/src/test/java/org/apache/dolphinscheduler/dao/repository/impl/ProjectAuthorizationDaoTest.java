@@ -68,9 +68,20 @@ class ProjectAuthorizationDaoTest extends BaseDaoTest {
     }
 
     @Test
+    void projectAdminImpliesEveryOperationOnlyInThatProject() {
+        grantPermission(100L, 1, ProjectPermission.ADMIN);
+        for (ProjectPermission permission : ProjectPermission.values()) {
+            Assertions.assertTrue(userPermissionDao.hasPermission(100L, 1, permission));
+            Assertions.assertFalse(userPermissionDao.hasPermission(200L, 1, permission));
+            Assertions.assertFalse(userPermissionDao.hasPermission(100L, 2, permission));
+        }
+        Assertions.assertEquals(1, userPermissionDao.queryByProjectAndUser(100L, 1).size());
+    }
+
+    @Test
     void revokeAllPermissionsOnlyAffectsTheSelectedProjectMember() {
         grantPermission(100L, 1, ProjectPermission.VIEW);
-        grantPermission(100L, 1, ProjectPermission.MANAGE_MEMBERS);
+        grantPermission(100L, 1, ProjectPermission.ADMIN);
         grantPermission(100L, 2, ProjectPermission.VIEW);
         grantPermission(200L, 1, ProjectPermission.VIEW);
 
@@ -156,7 +167,7 @@ class ProjectAuthorizationDaoTest extends BaseDaoTest {
     void bulkPermissionQueryUsesOnlyTheRequestedProjectsAndUser() {
         grantPermission(100L, 1, ProjectPermission.VIEW);
         grantPermission(100L, 2, ProjectPermission.DEVELOP);
-        grantPermission(200L, 1, ProjectPermission.MANAGE_MEMBERS);
+        grantPermission(200L, 1, ProjectPermission.ADMIN);
         Assertions.assertEquals(1,
                 userPermissionDao.queryByProjectsAndUser(java.util.Arrays.asList(100L, 300L), 1).size());
         Assertions.assertTrue(userPermissionDao.queryByProjectsAndUser(java.util.Collections.emptyList(), 1).isEmpty());

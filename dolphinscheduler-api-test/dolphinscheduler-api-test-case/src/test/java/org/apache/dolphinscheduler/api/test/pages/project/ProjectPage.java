@@ -44,6 +44,15 @@ public final class ProjectPage {
         return requestClient.post("/projects", headers, params);
     }
 
+    public HttpResponse grantProjectByCode(int userId, long projectCode) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("userId", userId);
+        params.put("projectCode", projectCode);
+        Map<String, String> headers = new HashMap<>();
+        headers.put(Constants.SESSION_ID_KEY, sessionId);
+        return new RequestClient().post("/users/grant-project-by-code", headers, params);
+    }
+
     public HttpResponse grantResource(long projectCode, ProjectResourceType resourceType, String resourceKey) {
         Map<String, Object> params = new HashMap<>();
         params.put("resourceKey", resourceKey);

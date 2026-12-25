@@ -31,6 +31,8 @@ public interface ProjectUserPermissionDao extends IDao<ProjectUserPermission> {
 
     List<ProjectUserPermission> queryByProjectAndUser(long projectCode, int userId);
 
+    List<ProjectUserPermission> queryByProjectAndUserForUpdate(long projectCode, int userId);
+
     void revokeAllPermissions(long projectCode, int userId);
 
     void revokeAllPermissionsByUserId(int userId);

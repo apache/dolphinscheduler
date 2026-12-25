@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.test.cases;
 
+import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.test.core.DolphinScheduler;
 import org.apache.dolphinscheduler.api.test.entity.HttpResponse;
 import org.apache.dolphinscheduler.api.test.entity.LoginResponseData;
@@ -148,8 +149,7 @@ public class ProjectAPITest {
         HttpResponse queryUnauthorizedProjectResponse =
                 projectPage.queryUnauthorizedProject(loginUser, loginUser.getId());
         Assertions.assertTrue(queryUnauthorizedProjectResponse.getBody().getSuccess());
-        // Project creators receive all project permissions when the project is created.
-        Assertions.assertFalse(queryUnauthorizedProjectResponse.getBody().getData().toString().contains("project-new"));
+        Assertions.assertTrue(((List<?>) queryUnauthorizedProjectResponse.getBody().getData()).isEmpty());
     }
 
     @Test
@@ -157,7 +157,6 @@ public class ProjectAPITest {
     public void testQueryAuthorizedProject() {
         HttpResponse queryAuthorizedProjectResponse = projectPage.queryAuthorizedProject(loginUser, loginUser.getId());
         Assertions.assertTrue(queryAuthorizedProjectResponse.getBody().getSuccess());
-        // The authorized list includes projects for which the creator received permissions.
         Assertions.assertTrue(queryAuthorizedProjectResponse.getBody().getData().toString().contains("project-new"));
     }
 
@@ -167,8 +166,6 @@ public class ProjectAPITest {
         HttpResponse queryProjectWithAuthorizedLevelResponse =
                 projectPage.queryProjectWithAuthorizedLevel(loginUser, loginUser.getId());
         Assertions.assertTrue(queryProjectWithAuthorizedLevelResponse.getBody().getSuccess());
-        // queryProjectWithAuthorizedLevel api returns a joint-set of projects both created by and authorized to the
-        // user
         Assertions.assertTrue(
                 queryProjectWithAuthorizedLevelResponse.getBody().getData().toString().contains("project-new"));
     }
@@ -182,7 +179,6 @@ public class ProjectAPITest {
         HttpResponse queryAuthorizedUserResponse = projectPage.queryAuthorizedUser(loginUser, code);
         List<LinkedHashMap> users = (List<LinkedHashMap>) queryAuthorizedUserResponse.getBody().getData();
         Assertions.assertTrue(queryAuthorizedUserResponse.getBody().getSuccess());
-        // The creator is an authorized member even before other users are added.
         Assertions.assertEquals(1, users.size());
         Assertions.assertEquals(loginUser.getId(), users.get(0).get("id"));
     }
@@ -193,8 +189,6 @@ public class ProjectAPITest {
         HttpResponse queryProjectCreatedAndAuthorizedByUserResponse =
                 projectPage.queryProjectCreatedAndAuthorizedByUser(loginUser);
         Assertions.assertTrue(queryProjectCreatedAndAuthorizedByUserResponse.getBody().getSuccess());
-        // queryProjectCreatedAndAuthorizedByUser api returns a joint-set of projects both created by and authorized to
-        // the user
         Assertions.assertTrue(
                 queryProjectCreatedAndAuthorizedByUserResponse.getBody().getData().toString().contains("project-new"));
     }
@@ -210,6 +204,16 @@ public class ProjectAPITest {
 
     @Test
     @Order(13)
+    public void testLegacyGrantCannotDemoteProjectCreator() {
+        List<LinkedHashMap> projects = (List<LinkedHashMap>) projectPage.queryAllProjectList(loginUser)
+                .getBody().getData();
+        Long code = (Long) projects.get(0).get("code");
+        HttpResponse response = projectPage.grantProjectByCode(loginUser.getId(), code);
+        Assertions.assertEquals(Status.PROJECT_ADMIN_REQUIRES_MEMBER_API.getCode(), response.getBody().getCode());
+    }
+
+    @Test
+    @Order(14)
     public void testDeleteProject() {
         HttpResponse queryAllProjectListResponse = projectPage.queryAllProjectList(loginUser);
         List<LinkedHashMap> projects = (List<LinkedHashMap>) queryAllProjectListResponse.getBody().getData();

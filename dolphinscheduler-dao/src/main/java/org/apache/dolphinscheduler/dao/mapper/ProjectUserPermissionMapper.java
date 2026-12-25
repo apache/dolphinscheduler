@@ -36,7 +36,8 @@ public interface ProjectUserPermissionMapper extends BaseMapper<ProjectUserPermi
                         @Param("permission") ProjectPermission permission);
 
     List<ProjectUserPermission> queryByProjectAndUser(@Param("projectCode") long projectCode,
-                                                      @Param("userId") int userId);
+                                                      @Param("userId") int userId,
+                                                      @Param("forUpdate") boolean forUpdate);
 
     void revokeAllPermissions(@Param("projectCode") long projectCode, @Param("userId") int userId);
 

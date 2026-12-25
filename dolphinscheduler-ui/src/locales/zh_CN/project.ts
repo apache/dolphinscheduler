@@ -21,12 +21,13 @@ export default {
     select_member: '选择用户',
     save_permissions: '保存权限',
     revoke_member: '撤销全部权限',
-    explicit_permissions: '仅授予所勾选的操作权限。',
+    explicit_permissions:
+      '项目管理员可以编辑或删除项目、管理成员，并拥有以上三项操作权限。',
     permissions: {
       VIEW: '查看',
       DEVELOP: '开发与发布',
       EXECUTE: '执行与调度',
-      MANAGE_MEMBERS: '管理成员'
+      ADMIN: '项目管理员'
     },
     resources: '资源授权',
     resource: '资源',
@@ -53,7 +54,7 @@ export default {
     username_tips: '请输入所属用户',
     project_name: '项目名称',
     project_description: '项目描述',
-    owned_users: '所属用户',
+    owned_users: '创建者',
     workflow_define_count: '工作流定义数',
     description: '描述',
     create_time: '创建时间',
@@ -64,10 +65,6 @@ export default {
     confirm: '确定',
     cancel: '取消',
     delete_confirm: '确定删除吗?',
-    authorize_level: '权限等级',
-    no_permission: '无权限',
-    read_permission: '读权限',
-    all_permission: '所有权限',
     assign_worker_group: '分配WorkerGroup',
     total_items: '总条目为'
   },

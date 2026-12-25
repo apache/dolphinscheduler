@@ -35,13 +35,16 @@
     <select id="countPermission" resultType="java.lang.Integer">
         select count(1)
         from t_ds_project_user_permission
-        where project_code = #{projectCode} and user_id = #{userId} and permission = #{permission}
+        where project_code = #{projectCode} and user_id = #{userId} and permission in (#{permission}, 'ADMIN')
     </select>
 
     <select id="queryByProjectAndUser" resultType="org.apache.dolphinscheduler.dao.entity.ProjectUserPermission">
         select <include refid="baseSql"/>
         from t_ds_project_user_permission
         where project_code = #{projectCode} and user_id = #{userId}
+        <if test="forUpdate">
+            for update
+        </if>
     </select>
 
     <delete id="revokeAllPermissions">
