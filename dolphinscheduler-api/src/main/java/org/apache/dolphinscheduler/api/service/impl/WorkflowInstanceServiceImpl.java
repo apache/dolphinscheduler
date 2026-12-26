@@ -40,6 +40,7 @@ import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
 import org.apache.dolphinscheduler.api.service.WorkflowInstanceService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.SensitivePropertyUtils;
+import org.apache.dolphinscheduler.api.validator.GlobalParamsValidator;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
 import org.apache.dolphinscheduler.api.vo.WorkflowInstanceSummaryVO;
@@ -170,6 +171,9 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
 
     @Autowired
     private TaskInstanceContextDao taskInstanceContextDao;
+
+    @Autowired
+    private GlobalParamsValidator globalParamsValidator;
 
     @Autowired
     private TaskProjectValidator taskProjectValidator;
@@ -453,6 +457,11 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
             timezoneId = commandParam.getTimeZone();
         }
 
+        try {
+            globalParamsValidator.validate(globalParams);
+        } catch (IllegalArgumentException e) {
+            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, e.getMessage());
+        }
         List<Property> submittedGlobalParams = GlobalParameterUtils.deserializeGlobalParameter(globalParams);
         if (CollectionUtils.isNotEmpty(submittedGlobalParams)) {
             globalParams = GlobalParameterUtils.serializeGlobalParameter(
