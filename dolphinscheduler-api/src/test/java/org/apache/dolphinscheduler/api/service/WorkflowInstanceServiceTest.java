@@ -37,6 +37,7 @@ import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowDefinitionServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowInstanceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
+import org.apache.dolphinscheduler.api.validator.GlobalParamsValidator;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
 import org.apache.dolphinscheduler.api.vo.WorkflowInstanceSummaryVO;
@@ -129,6 +130,9 @@ public class WorkflowInstanceServiceTest {
 
     @Mock
     private TaskProjectValidator taskProjectValidator;
+
+    @Mock
+    private GlobalParamsValidator globalParamsValidator;
 
     @Mock
     private WorkflowRelationValidator workflowRelationValidator;
@@ -1041,6 +1045,33 @@ public class WorkflowInstanceServiceTest {
         Mockito.verify(taskSubWorkflowPermissionChecker, Mockito.times(3))
                 .checkPermission(eq(loginUser), Mockito.anyList(), Mockito.any(WorkflowDefinition.class),
                         Mockito.anyList());
+    }
+
+    @Test
+    public void testUpdateWorkflowInstanceRejectsDuplicateGlobalParams() {
+        long projectCode = 1L;
+        User loginUser = getAdminUser();
+        WorkflowInstance workflowInstance = getProcessInstance();
+        workflowInstance.setProjectCode(projectCode);
+        workflowInstance.setState(WorkflowExecutionStatus.SUCCESS);
+        WorkflowDefinition workflowDefinition = getProcessDefinition();
+        workflowDefinition.setProjectCode(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(getProject(projectCode));
+        doNothing().when(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.DEVELOP);
+        when(processService.findWorkflowInstanceDetailById(1)).thenReturn(Optional.of(workflowInstance));
+        when(workflowDefinitionDao.queryByCode(46L)).thenReturn(Optional.of(workflowDefinition));
+        when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(46L, 1))
+                .thenReturn(new WorkflowDefinitionLog(workflowDefinition));
+        ReflectionTestUtils.setField(workflowInstanceService, "globalParamsValidator", new GlobalParamsValidator());
+        String duplicateGlobalParams =
+                "[{\"prop\":\"app_name\",\"value\":\"A\"},{\"prop\":\"app_name\",\"value\":\"B\"}]";
+
+        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                () -> workflowInstanceService.updateWorkflowInstance(loginUser, projectCode, 1,
+                        taskRelationJson, taskDefinitionJson, null, true, duplicateGlobalParams, "", 0));
+
+        verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), Mockito.anyList(), any());
+        verify(workflowInstanceDao, never()).updateById(any());
     }
 
     @Test
