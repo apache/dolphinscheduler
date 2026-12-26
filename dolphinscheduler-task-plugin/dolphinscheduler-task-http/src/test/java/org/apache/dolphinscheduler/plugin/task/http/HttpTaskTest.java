@@ -322,6 +322,18 @@ public class HttpTaskTest {
     }
 
     @Test
+    public void testPostAndPutWithEmptyBodyKeepRequestMethod() throws Exception {
+        for (HttpRequestMethod method : new HttpRequestMethod[]{HttpRequestMethod.POST, HttpRequestMethod.PUT}) {
+            HttpTask httpTask = generateHttpTask(method, HttpStatus.SC_OK);
+            httpTask.handle(null);
+
+            RecordedRequest request = getLatestMockWebServer().takeRequest(1, TimeUnit.SECONDS);
+            Assertions.assertEquals(method.name(), request.getMethod());
+            Assertions.assertEquals(0, request.getBodySize());
+        }
+    }
+
+    @Test
     public void testAddDefaultOutput() throws Exception {
         HttpTask httpTask = generateHttpTask(HttpRequestMethod.GET, HttpStatus.SC_OK);
         AbstractParameters httpParameters = httpTask.getParameters();

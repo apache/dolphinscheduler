@@ -276,7 +276,7 @@ public class DataSourceMapperTest extends BaseDaoTest {
     }
 
     @Test
-    public void testSelectPagingByIds() {
+    public void testGlobalPagingIncludesDataSourcesFromDifferentUsers() {
         User user1 = createGeneralUser("user1");
         User user2 = createGeneralUser("user2");
         DataSource dataSource1ForUser1 = createDataSource(user1.getId(), "dataSource1ForUser1");
@@ -285,26 +285,17 @@ public class DataSourceMapperTest extends BaseDaoTest {
 
         // select without conditions
         Page page = new Page(0, 4);
-        List<DataSource> actualDataSources = dataSourceMapper.selectPagingByIds(page, null, null).getRecords();
+        List<DataSource> actualDataSources = dataSourceMapper.selectPaging(page, 0, null).getRecords();
         Assertions.assertEquals(3, actualDataSources.size());
         Assertions.assertTrue(actualDataSources.stream().map(t -> t.getId()).collect(toList())
                 .containsAll(Arrays.asList(dataSource1ForUser1.getId(), dataSource2ForUser2.getId(),
                         dataSource3ForUser1.getId())));
 
         // select with name
-        actualDataSources = dataSourceMapper.selectPagingByIds(page, null, dataSource1ForUser1.getName()).getRecords();
+        actualDataSources = dataSourceMapper.selectPaging(page, 0, dataSource1ForUser1.getName()).getRecords();
         Assertions.assertEquals(2, actualDataSources.size());
         Assertions.assertTrue(actualDataSources.stream().map(t -> t.getId()).collect(toList())
                 .containsAll(Arrays.asList(dataSource1ForUser1.getId(), dataSource3ForUser1.getId())));
-
-        // select with dataSourceIds and name
-        actualDataSources = dataSourceMapper
-                .selectPagingByIds(page, Arrays.asList(dataSource1ForUser1.getId(), dataSource2ForUser2.getId()),
-                        dataSource1ForUser1.getName())
-                .getRecords();
-        Assertions.assertEquals(1, actualDataSources.size());
-        Assertions.assertTrue(actualDataSources.stream().map(t -> t.getId()).collect(toList())
-                .containsAll(Arrays.asList(dataSource1ForUser1.getId())));
     }
 
     /**

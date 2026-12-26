@@ -86,6 +86,8 @@ export function useDataList() {
   const changeMenuOption = (state: any) => {
     const projectCode = route.params.projectCode || ''
     const projectName = route.query.projectName || ''
+    const isAdmin =
+      (userStore.getUserInfo as UserInfoRes).userType === 'ADMIN_USER'
     state.menuOptions = [
       {
         label: () => h(NEllipsis, null, { default: () => t('menu.home') }),
@@ -293,7 +295,7 @@ export function useDataList() {
                 }
               ]
       }
-    ]
+    ].filter((item) => isAdmin || item.key !== 'datasource')
   }
 
   const changeHeaderMenuOptions = (state: any) => {
