@@ -136,6 +136,27 @@ class OkHttpUtilsTest {
         Assertions.assertEquals(Arrays.asList("POST /?id=1 ", "PUT /?id=1 "), requests);
     }
 
+    @Test
+    void testRequestsWithoutHeaders() throws Exception {
+        HttpServer server = startServer(new CopyOnWriteArrayList<>());
+        try {
+            String url = urlOf(server);
+            Map<String, Object> body = Collections.singletonMap("key", "value");
+            for (OkHttpRequestHeaders headers : Arrays.asList(null, new OkHttpRequestHeaders())) {
+                Assertions.assertEquals(200,
+                        OkHttpUtils.get(url, headers, null, TIMEOUT, TIMEOUT, TIMEOUT).getStatusCode());
+                Assertions.assertEquals(200,
+                        OkHttpUtils.post(url, headers, null, body, TIMEOUT, TIMEOUT, TIMEOUT).getStatusCode());
+                Assertions.assertEquals(200,
+                        OkHttpUtils.put(url, headers, body, TIMEOUT, TIMEOUT, TIMEOUT).getStatusCode());
+                Assertions.assertEquals(200,
+                        OkHttpUtils.delete(url, headers, TIMEOUT, TIMEOUT, TIMEOUT).getStatusCode());
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static void assertRequestsUseDistinctConnections(List<Integer> remotePorts) {
         Assertions.assertEquals(2, remotePorts.size(), "both requests should reach the server");
         Assertions.assertEquals(2, new HashSet<>(remotePorts).size(),
