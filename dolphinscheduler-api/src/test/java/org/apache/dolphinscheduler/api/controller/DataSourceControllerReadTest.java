@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.api.controller;
 
 import static java.util.Collections.singletonList;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -33,7 +32,6 @@ import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.plugin.datasource.api.utils.CommonUtils;
 import org.apache.dolphinscheduler.plugin.datasource.hive.param.HiveDataSourceParamDTO;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 import org.apache.dolphinscheduler.spi.params.base.ParamsOptions;
@@ -49,7 +47,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -148,12 +145,10 @@ class DataSourceControllerReadTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void kerberosStateIsBoolean(boolean enabled) throws Exception {
-        try (MockedStatic<CommonUtils> utils = mockStatic(CommonUtils.class)) {
-            utils.when(CommonUtils::getKerberosStartupState).thenReturn(enabled);
-            success(get("/datasources/kerberos-startup-state"))
-                    .andExpect(jsonPath("$.data").isBoolean())
-                    .andExpect(jsonPath("$.data").value(enabled));
-        }
+        when(service.getKerberosStartupState(user)).thenReturn(enabled);
+        success(get("/datasources/kerberos-startup-state"))
+                .andExpect(jsonPath("$.data").isBoolean())
+                .andExpect(jsonPath("$.data").value(enabled));
     }
 
     @Test
