@@ -114,6 +114,29 @@ class OkHttpUtilsTest {
     }
 
     @Test
+    void testPostAndPutWithoutBodyKeepRequestMethod() throws Exception {
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/", exchange -> {
+            requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI() + " "
+                    + FileUtils.readFile2Str(exchange.getRequestBody()));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String url = "http://localhost:" + server.getAddress().getPort() + "/";
+            Map<String, Object> params = Collections.singletonMap("id", 1);
+            OkHttpUtils.post(url, new OkHttpRequestHeaders(), params, null, TIMEOUT, TIMEOUT, TIMEOUT);
+            OkHttpUtils.put(url, new OkHttpRequestHeaders(), params, null, TIMEOUT, TIMEOUT, TIMEOUT);
+        } finally {
+            server.stop(0);
+        }
+
+        Assertions.assertEquals(Arrays.asList("POST /?id=1 ", "PUT /?id=1 "), requests);
+    }
+
+    @Test
     void testRequestsWithoutHeaders() throws Exception {
         HttpServer server = startServer(new CopyOnWriteArrayList<>());
         try {
