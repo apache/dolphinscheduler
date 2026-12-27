@@ -24,8 +24,11 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import okhttp3.OkHttpClient;
@@ -108,6 +111,29 @@ class OkHttpUtilsTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void testPostAndPutWithoutBodyKeepRequestMethod() throws Exception {
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/", exchange -> {
+            requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI() + " "
+                    + FileUtils.readFile2Str(exchange.getRequestBody()));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String url = "http://localhost:" + server.getAddress().getPort() + "/";
+            Map<String, Object> params = Collections.singletonMap("id", 1);
+            OkHttpUtils.post(url, new OkHttpRequestHeaders(), params, null, TIMEOUT, TIMEOUT, TIMEOUT);
+            OkHttpUtils.put(url, new OkHttpRequestHeaders(), params, null, TIMEOUT, TIMEOUT, TIMEOUT);
+        } finally {
+            server.stop(0);
+        }
+
+        Assertions.assertEquals(Arrays.asList("POST /?id=1 ", "PUT /?id=1 "), requests);
     }
 
     private static void assertRequestsUseDistinctConnections(List<Integer> remotePorts) {
