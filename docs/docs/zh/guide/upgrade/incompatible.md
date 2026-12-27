@@ -72,6 +72,7 @@
 * 级联删除实例前，检查所有受影响实例（包括子实例）所属项目的 `DEVELOP` 权限。
 * 同项目及跨项目复制工作流均不再复制定时调度；需凭目标项目 `EXECUTE` 权限及所需资源授权单独配置调度。
 * 权限模型改为“用户拥有项目操作权限，项目获得资源使用授权”。升级程序新增 `t_ds_project_user_permission` 和 `t_ds_project_resource_authorization` 两张表，保留旧授权表及数据，但不自动迁移历史权限。管理员需要重新分配项目成员权限及项目资源授权，用户才能继续查询、配置、发布或人工执行项目任务。
+* 升级会创建空表 `t_ds_resource_admin`。存量数据源、告警组和任务组的管理员由系统管理员按需指定。历史创建者记录和项目使用授权不会自动转为资源管理员授权。
 * 项目内的资源查询需要传入 `projectCode`，按项目 `VIEW` 权限及资源授权过滤；不带项目参数的全局资源目录仅管理员可查询。移除数据源和命名空间的个人授权接口，改为向项目授权。
 * [#18784](https://github.com/apache/dolphinscheduler/issues/18784) 移除了安全中心的队列管理和 `/queues` API。租户和用户接口不再使用或返回队列字段。
   * 为兼容旧版 Python SDK 提交工作流，Python Gateway 保留了已弃用的 `createTenant` 和 `createUser` 重载，并忽略队列参数。新代码请使用不带队列参数的方法。客户端需移除 `updateTenant` 和 `updateUser` 的队列参数，并停止调用 `getQueueId()` 和 `getQueueName()`。
