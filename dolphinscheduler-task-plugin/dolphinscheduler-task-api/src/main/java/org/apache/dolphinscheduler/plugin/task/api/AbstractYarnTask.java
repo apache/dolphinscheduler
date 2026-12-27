@@ -50,7 +50,7 @@ public abstract class AbstractYarnTask extends AbstractRemoteTask {
                     // todo: do we need to move the replace to subclass?
                     .appendScript(getScript().replaceAll("\\r\\n", System.lineSeparator()));
             // SHELL task exit code
-            TaskResponse response = shellCommandExecutor.run(shellActuatorBuilder, taskCallBack);
+            TaskResponse response = shellCommandExecutor.run(shellActuatorBuilder, taskCallBack, this::onProcessOutput);
             setExitStatusCode(response.getExitStatusCode());
             // set appIds
             setAppIds(String.join(TaskConstants.COMMA, getApplicationIds()));
@@ -65,6 +65,13 @@ public abstract class AbstractYarnTask extends AbstractRemoteTask {
             exitStatusCode = -1;
             throw new TaskException("Execute task failed", e);
         }
+    }
+
+    /**
+     * Observe the submitting process's output before collecting application IDs.
+     * Called on the log reader thread. Implementations must not block or throw.
+     */
+    protected void onProcessOutput(String line) {
     }
 
     // todo

@@ -46,6 +46,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import lombok.extern.slf4j.Slf4j;
 import io.fabric8.kubernetes.client.dsl.LogWatch;
@@ -66,6 +67,11 @@ public abstract class AbstractCommandExecutor {
     // the IShellActuator
     public TaskResponse run(IShellInterceptorBuilder iShellInterceptorBuilder,
                             TaskCallBack taskCallBack) throws Exception {
+        return run(iShellInterceptorBuilder, taskCallBack, null);
+    }
+
+    TaskResponse run(IShellInterceptorBuilder iShellInterceptorBuilder, TaskCallBack taskCallBack,
+                     Consumer<String> outputConsumer) throws Exception {
         TaskResponse result = new TaskResponse();
         int taskInstanceId = taskRequest.getTaskInstanceId();
         // todo: we need to use state like JDK Thread to make sure the killed task should not be executed
@@ -101,7 +107,7 @@ public abstract class AbstractCommandExecutor {
         process = iShellInterceptor.execute();
 
         // parse process output
-        final CompletableFuture<Void> collectProcessLogFuture = collectProcessLog(this.process);
+        final CompletableFuture<Void> collectProcessLogFuture = collectProcessLog(this.process, outputConsumer);
 
         // collect pod log
         final Optional<CompletableFuture<?>> collectPodLogFuture = collectPodLogIfNeeded();
@@ -218,7 +224,7 @@ public abstract class AbstractCommandExecutor {
         return Optional.of(collectPodLogFuture);
     }
 
-    private CompletableFuture<Void> collectProcessLog(Process process) {
+    private CompletableFuture<Void> collectProcessLog(Process process, Consumer<String> outputConsumer) {
         // todo: remove this this thread pool.
         final ExecutorService collectProcessLogService = ThreadUtils.newSingleDaemonScheduledExecutorService(
                 "ResolveOutputLog-thread-" + taskRequest.getTaskName());
@@ -230,6 +236,14 @@ public abstract class AbstractCommandExecutor {
                 while ((line = inReader.readLine()) != null) {
                     log.info(" -> {}", line);
                     taskOutputParameterParser.appendParseLog(line);
+                    if (outputConsumer != null) {
+                        try {
+                            outputConsumer.accept(line);
+                        } catch (RuntimeException e) {
+                            // Keep draining the stream even when a plugin cannot parse a line.
+                            log.warn("Unable to process task output", e);
+                        }
+                    }
                 }
             } catch (Exception e) {
                 log.error("Parse var pool error", e);
