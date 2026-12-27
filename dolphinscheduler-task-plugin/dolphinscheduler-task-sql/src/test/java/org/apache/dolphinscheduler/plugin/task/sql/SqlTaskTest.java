@@ -583,6 +583,34 @@ class SqlTaskTest {
     }
 
     @Test
+    void testGetSqlAndSqlParamsMap_rawPlaceholderValueContainsDollarSign() throws Exception {
+        Assertions.assertEquals("select get_json_object(content, '$.price') from product",
+                replaceRawPlaceholder("select get_json_object(content, !{param}) from product", "'$.price'"));
+    }
+
+    @Test
+    void testGetSqlAndSqlParamsMap_rawPlaceholderValueContainsBackslash() throws Exception {
+        Assertions.assertEquals("select * from product where code rlike '\\d+'",
+                replaceRawPlaceholder("select * from product where code rlike !{param}", "'\\d+'"));
+    }
+
+    private String replaceRawPlaceholder(String sql, String paramValue) throws Exception {
+        Map<String, Property> prepareParamsMap = new HashMap<>();
+        prepareParamsMap.put("param", new Property("param", Direct.IN, DataType.VARCHAR, paramValue));
+
+        TaskExecutionContext ctx = new TaskExecutionContext();
+        ctx.setTaskParams("{\"type\":\"HIVE\",\"datasource\":1,\"sql\":\"select 1\"}");
+        ctx.setScheduleTime(System.currentTimeMillis());
+        ctx.setTaskInstanceId(1);
+        ctx.setResourceParametersHelper(getResourceParametersHelperWithDatasourceType(DbType.HIVE));
+        ctx.setPrepareParamsMap(prepareParamsMap);
+
+        Method method = SqlTask.class.getDeclaredMethod("getSqlAndSqlParamsMap", String.class);
+        method.setAccessible(true);
+        return ((SqlBinds) method.invoke(new SqlTask(ctx), sql)).getSql();
+    }
+
+    @Test
     void testEnsureSqlContent_whenSqlAlreadyPresent_doesNotReadResource() throws Exception {
         SqlTask task = this.sqlTask;
 
