@@ -72,6 +72,8 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
 
     private boolean killPending;
 
+    private boolean controlInFlight;
+
     private final IWorkflowExecution workflowExecution;
 
     private final ApplicationContext applicationContext;
@@ -233,28 +235,50 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
             final boolean shouldKill;
             final boolean shouldPause;
             synchronized (lifecycleLock) {
-                shouldKill = killPending;
-                shouldPause = !shouldKill && pausePending;
-            }
-            if (shouldKill) {
-                if (stopSubWorkflow(runtimeContext)) {
-                    clearPendingControlIntents();
-                }
-                return;
-            }
-            if (shouldPause) {
-                if (!pauseSubWorkflow(runtimeContext)) {
+                if (controlInFlight) {
                     return;
                 }
-                synchronized (lifecycleLock) {
-                    pausePending = false;
-                    if (!killPending) {
-                        return;
-                    }
+                shouldKill = killPending;
+                shouldPause = !shouldKill && pausePending;
+                if (!shouldKill && !shouldPause) {
+                    return;
                 }
-                continue;
+                controlInFlight = true;
             }
-            return;
+            boolean applied = false;
+            try {
+                if (shouldKill) {
+                    applied = stopSubWorkflow(runtimeContext);
+                } else {
+                    applied = pauseSubWorkflow(runtimeContext);
+                }
+            } finally {
+                synchronized (lifecycleLock) {
+                    if (applied) {
+                        if (shouldKill) {
+                            killPending = false;
+                            pausePending = false;
+                        } else {
+                            pausePending = false;
+                        }
+                    }
+                    controlInFlight = false;
+                }
+            }
+            if (!applied) {
+                synchronized (lifecycleLock) {
+                    // A kill may have superseded a failed pause while the pause RPC was in flight.
+                    if (killPending && !shouldKill) {
+                        continue;
+                    }
+                    return;
+                }
+            }
+            synchronized (lifecycleLock) {
+                if (!killPending && !pausePending) {
+                    return;
+                }
+            }
         }
     }
 

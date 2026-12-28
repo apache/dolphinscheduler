@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.server.master.engine.executor.plugin.subwork
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -47,6 +48,7 @@ import org.apache.dolphinscheduler.task.executor.eventbus.TaskExecutorEventBus;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -175,6 +177,138 @@ class SubWorkflowLogicTaskTest {
         assertEquals(1, fixture.stopCalls.get());
     }
 
+    @Test
+    void pollingWhileStopRpcIsInFlightDoesNotIssueDuplicateStop() throws Exception {
+        final TestFixture fixture = createStartedFixture(783);
+
+        fixture.blockStop.set(true);
+        runBlockedControlAndVerifyNoDuplicatePolling(fixture, true);
+        assertEquals(1, fixture.stopCalls.get());
+
+        fixture.subWorkflowState.set(WorkflowExecutionStatus.STOP);
+        assertEquals(TaskExecutionStatus.KILL, fixture.task.getTaskExecutionState());
+        assertEquals(1, fixture.stopCalls.get());
+    }
+
+    @Test
+    void pollingWhilePauseRpcIsInFlightDoesNotIssueDuplicatePause() throws Exception {
+        final TestFixture fixture = createStartedFixture(784);
+
+        fixture.blockPause.set(true);
+        runBlockedControlAndVerifyNoDuplicatePolling(fixture, false);
+        assertEquals(1, fixture.pauseCalls.get());
+
+        fixture.subWorkflowState.set(WorkflowExecutionStatus.PAUSE);
+        assertEquals(TaskExecutionStatus.PAUSE, fixture.task.getTaskExecutionState());
+        assertEquals(1, fixture.pauseCalls.get());
+    }
+
+    @Test
+    void killArrivingDuringInFlightPauseIssuesStopAfterPauseReturns() throws Exception {
+        final TestFixture fixture = createStartedFixture(785);
+        fixture.blockPause.set(true);
+
+        final AtomicReference<Throwable> pauseError = new AtomicReference<>();
+        final Thread pauseThread = new Thread(() -> {
+            try {
+                fixture.task.pause();
+            } catch (Throwable throwable) {
+                pauseError.set(throwable);
+            }
+        }, "subworkflow-pause-test");
+        pauseThread.start();
+        try {
+            assertTrue(fixture.pauseEntered.await(5, TimeUnit.SECONDS));
+            assertEquals(1, fixture.pauseCalls.get());
+
+            fixture.task.kill();
+            assertEquals(0, fixture.stopCalls.get());
+            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, fixture.task.getTaskExecutionState());
+        } finally {
+            fixture.allowPauseReturn.countDown();
+            pauseThread.join(5000);
+        }
+
+        assertFalse(pauseThread.isAlive());
+        assertNull(pauseError.get());
+        final long deadline = System.currentTimeMillis() + 5000;
+        while (fixture.stopCalls.get() == 0 && System.currentTimeMillis() < deadline) {
+            fixture.task.getTaskExecutionState();
+            Thread.sleep(10);
+        }
+        assertEquals(1, fixture.pauseCalls.get());
+        assertEquals(1, fixture.stopCalls.get());
+        fixture.subWorkflowState.set(WorkflowExecutionStatus.STOP);
+        assertEquals(TaskExecutionStatus.KILL, fixture.task.getTaskExecutionState());
+    }
+
+    private TestFixture createStartedFixture(final int subWorkflowInstanceId) throws Exception {
+        final TestFixture fixture = createFixture(subWorkflowInstanceId);
+        fixture.subWorkflowState.set(WorkflowExecutionStatus.RUNNING_EXECUTION);
+        final AtomicReference<Throwable> startError = new AtomicReference<>();
+        final Thread startThread = new Thread(() -> {
+            try {
+                fixture.task.start();
+            } catch (Throwable throwable) {
+                startError.set(throwable);
+            }
+        }, "subworkflow-start-test");
+        startThread.start();
+        try {
+            assertTrue(fixture.triggerEntered.await(5, TimeUnit.SECONDS));
+            fixture.allowTriggerReturn.countDown();
+            startThread.join(5000);
+        } finally {
+            fixture.allowTriggerReturn.countDown();
+            startThread.join(5000);
+        }
+        assertFalse(startThread.isAlive());
+        assertNull(startError.get());
+        return fixture;
+    }
+
+    private void runBlockedControlAndVerifyNoDuplicatePolling(final TestFixture fixture,
+                                                              final boolean kill) throws Exception {
+        final AtomicReference<Throwable> controlError = new AtomicReference<>();
+        final Thread controlThread = new Thread(() -> {
+            try {
+                if (kill) {
+                    fixture.task.kill();
+                } else {
+                    fixture.task.pause();
+                }
+            } catch (Throwable throwable) {
+                controlError.set(throwable);
+            }
+        }, "subworkflow-control-test");
+        controlThread.start();
+        try {
+            if (kill) {
+                assertTrue(fixture.stopEntered.await(5, TimeUnit.SECONDS));
+                assertEquals(1, fixture.stopCalls.get());
+            } else {
+                assertTrue(fixture.pauseEntered.await(5, TimeUnit.SECONDS));
+                assertEquals(1, fixture.pauseCalls.get());
+            }
+
+            // Poll concurrently while the first RPC is still blocked; no second RPC should be issued.
+            for (int i = 0; i < 3; i++) {
+                assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, fixture.task.getTaskExecutionState());
+            }
+            if (kill) {
+                assertEquals(1, fixture.stopCalls.get());
+            } else {
+                assertEquals(1, fixture.pauseCalls.get());
+            }
+        } finally {
+            fixture.allowStopReturn.countDown();
+            fixture.allowPauseReturn.countDown();
+            controlThread.join(5000);
+        }
+        assertFalse(controlThread.isAlive());
+        assertNull(controlError.get());
+    }
+
     private void runBlockedStartAndInvokeControl(final TestFixture fixture,
                                                  final ThrowingRunnable controlAction) throws Exception {
         final AtomicReference<Throwable> startError = new AtomicReference<>();
@@ -261,6 +395,12 @@ class SubWorkflowLogicTaskTest {
         final AtomicInteger stopCalls = new AtomicInteger();
         final AtomicInteger pauseCalls = new AtomicInteger();
         final AtomicInteger triggerCalls = new AtomicInteger();
+        final CountDownLatch stopEntered = new CountDownLatch(1);
+        final CountDownLatch allowStopReturn = new CountDownLatch(1);
+        final AtomicBoolean blockStop = new AtomicBoolean(false);
+        final CountDownLatch pauseEntered = new CountDownLatch(1);
+        final CountDownLatch allowPauseReturn = new CountDownLatch(1);
+        final AtomicBoolean blockPause = new AtomicBoolean(false);
 
         final SubWorkflowControlClient controlClient = mock(SubWorkflowControlClient.class);
         when(controlClient.triggerSubWorkflow(any())).thenAnswer(invocation -> {
@@ -271,6 +411,10 @@ class SubWorkflowLogicTaskTest {
         });
         when(controlClient.stopWorkflowInstance(any())).thenAnswer(invocation -> {
             stopCalls.incrementAndGet();
+            if (blockStop.getAndSet(false)) {
+                stopEntered.countDown();
+                allowStopReturn.await(5, TimeUnit.SECONDS);
+            }
             if (subWorkflowState.get() != WorkflowExecutionStatus.RUNNING_EXECUTION) {
                 return WorkflowInstanceStopResponse.fail("SubWorkflow instance is not running, cannot stop");
             }
@@ -278,6 +422,10 @@ class SubWorkflowLogicTaskTest {
         });
         when(controlClient.pauseWorkflowInstance(any())).thenAnswer(invocation -> {
             pauseCalls.incrementAndGet();
+            if (blockPause.getAndSet(false)) {
+                pauseEntered.countDown();
+                allowPauseReturn.await(5, TimeUnit.SECONDS);
+            }
             if (subWorkflowState.get() != WorkflowExecutionStatus.RUNNING_EXECUTION) {
                 return WorkflowInstancePauseResponse.fail("SubWorkflow instance is not running, cannot pause");
             }
@@ -298,7 +446,8 @@ class SubWorkflowLogicTaskTest {
         final SubWorkflowLogicTask task = new SubWorkflowLogicTask(taskExecutionContext, workflowExecution,
                 taskExecutor, applicationContext);
         return new TestFixture(task, taskExecutionContext, controlClient, subWorkflowState,
-                triggerEntered, allowTriggerReturn, triggerCalls, stopCalls, pauseCalls);
+                triggerEntered, allowTriggerReturn, triggerCalls, stopCalls, pauseCalls,
+                stopEntered, allowStopReturn, blockStop, pauseEntered, allowPauseReturn, blockPause);
     }
 
     @FunctionalInterface
@@ -318,6 +467,12 @@ class SubWorkflowLogicTaskTest {
         private final AtomicInteger triggerCalls;
         private final AtomicInteger stopCalls;
         private final AtomicInteger pauseCalls;
+        private final CountDownLatch stopEntered;
+        private final CountDownLatch allowStopReturn;
+        private final AtomicBoolean blockStop;
+        private final CountDownLatch pauseEntered;
+        private final CountDownLatch allowPauseReturn;
+        private final AtomicBoolean blockPause;
 
         private TestFixture(final SubWorkflowLogicTask task,
                             final TaskExecutionContext taskExecutionContext,
@@ -327,7 +482,13 @@ class SubWorkflowLogicTaskTest {
                             final CountDownLatch allowTriggerReturn,
                             final AtomicInteger triggerCalls,
                             final AtomicInteger stopCalls,
-                            final AtomicInteger pauseCalls) {
+                            final AtomicInteger pauseCalls,
+                            final CountDownLatch stopEntered,
+                            final CountDownLatch allowStopReturn,
+                            final AtomicBoolean blockStop,
+                            final CountDownLatch pauseEntered,
+                            final CountDownLatch allowPauseReturn,
+                            final AtomicBoolean blockPause) {
             this.task = task;
             this.taskExecutionContext = taskExecutionContext;
             this.controlClient = controlClient;
@@ -337,6 +498,12 @@ class SubWorkflowLogicTaskTest {
             this.triggerCalls = triggerCalls;
             this.stopCalls = stopCalls;
             this.pauseCalls = pauseCalls;
+            this.stopEntered = stopEntered;
+            this.allowStopReturn = allowStopReturn;
+            this.blockStop = blockStop;
+            this.pauseEntered = pauseEntered;
+            this.allowPauseReturn = allowPauseReturn;
+            this.blockPause = blockPause;
         }
     }
 }
