@@ -17,20 +17,27 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ApiExceptionHandler;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.AlertGroup;
+import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 
 import java.util.Date;
+import java.util.Locale;
 import java.util.Objects;
 
 import org.junit.jupiter.api.AfterEach;
@@ -41,6 +48,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -157,33 +165,40 @@ public class AlertGroupControllerTest extends AbstractControllerTest {
     }
 
     @Test
-    public void test060VerifyGroupName() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("groupName", defaultTestAlertGroupName);
-        MvcResult mvcResult = mockMvc.perform(get("/alert-groups/verify-name")
-                .header("sessionId", sessionId)
-                .params(paramsMap))
+    public void test060VerifyExistingGroupName() throws Exception {
+        createEntity();
+        mockMvc.perform(get("/alert-groups/verify-name").locale(Locale.ENGLISH)
+                .header(SESSION_ID, sessionId)
+                .param("groupName", defaultTestAlertGroupName))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
+                .andExpect(jsonPath("$.code").value(Status.ALERT_GROUP_EXIST.getCode()))
+                .andExpect(jsonPath("$.msg").value("alarm group already exists"))
+                .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
     @Test
-    public void test070VerifyGroupNameNotExit() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("groupName", "cxc test group name xx");
-        MvcResult mvcResult = mockMvc.perform(get("/alert-groups/verify-name")
-                .header("sessionId", sessionId)
-                .params(paramsMap))
+    public void test070VerifyAvailableGroupName() throws Exception {
+        mockMvc.perform(get("/alert-groups/verify-name").locale(Locale.ENGLISH)
+                .header(SESSION_ID, sessionId)
+                .param("groupName", "available group"))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-        logger.info(mvcResult.getResponse().getContentAsString());
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.msg").value("success"))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void verifyGroupNameRejectsGeneralUser(@Autowired AlertGroupController controller) throws Exception {
+        User generalUser = new User();
+        generalUser.setUserType(UserType.GENERAL_USER);
+        MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new ApiExceptionHandler()).build()
+                .perform(get("/alert-groups/verify-name")
+                        .accept(MediaType.APPLICATION_JSON)
+                        .requestAttr(Constants.SESSION_USER, generalUser)
+                        .param("groupName", defaultTestAlertGroupName))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PERM.getCode()));
     }
 
     @Test

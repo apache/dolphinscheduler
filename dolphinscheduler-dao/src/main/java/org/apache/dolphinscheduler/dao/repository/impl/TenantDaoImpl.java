@@ -54,11 +54,6 @@ public class TenantDaoImpl extends BaseDao<Tenant, TenantMapper> implements Tena
     }
 
     @Override
-    public List<Tenant> queryTenantListByQueueId(Integer queueId) {
-        return mybatisMapper.queryTenantListByQueueId(queueId);
-    }
-
-    @Override
     public IPage<Tenant> queryTenantPaging(IPage<Tenant> page, List<Integer> ids, String searchVal) {
         return mybatisMapper.queryTenantPaging(page, ids, searchVal);
     }

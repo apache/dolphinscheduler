@@ -69,7 +69,7 @@ public class TenantAPITest {
     public void testCreateTenant() {
         TenantPage tenantPage = new TenantPage();
 
-        HttpResponse createTenantHttpResponse = tenantPage.createTenant(sessionId, tenant, 1, "");
+        HttpResponse createTenantHttpResponse = tenantPage.createTenant(sessionId, tenant, "");
 
         Assertions.assertTrue(createTenantHttpResponse.getBody().getSuccess());
     }
@@ -79,7 +79,7 @@ public class TenantAPITest {
     public void testDuplicateCreateTenant() {
         TenantPage tenantPage = new TenantPage();
 
-        HttpResponse createTenantHttpResponse = tenantPage.createTenant(sessionId, tenant, 1, "");
+        HttpResponse createTenantHttpResponse = tenantPage.createTenant(sessionId, tenant, "");
 
         Assertions.assertFalse(createTenantHttpResponse.getBody().getSuccess());
     }

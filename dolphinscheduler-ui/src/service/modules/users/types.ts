@@ -29,7 +29,6 @@ interface UserReq {
   userName: string
   userPassword: string
   phone?: string
-  queue?: string
   state?: number
   timeZone?: string
 }
@@ -58,7 +57,6 @@ interface ListAllReq extends UserReq {
   alertGroup?: string
   createTime?: string
   id?: number
-  queueName?: string
   tenantCode?: string
   updateTime?: string
   userType?: 'ADMIN_USER' | 'GENERAL_USER'
@@ -80,7 +78,6 @@ interface RegisterUserReq {
 interface UserInfoRes extends UserReq, IdReq {
   userType: string
   tenantCode?: any
-  queueName?: any
   alertGroup?: any
   createTime: string
   updateTime: string

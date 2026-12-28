@@ -106,7 +106,6 @@ export function usePassword() {
           'userName',
           'tenantId',
           'email',
-          'queue',
           'phone',
           'state'
         ]),

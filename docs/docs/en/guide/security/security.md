@@ -1,17 +1,8 @@
 # Security (Authorization System)
 
-System administrators use the Security Center to manage queues, tenants, users, alert groups, worker groups, tokens and other global settings. Project member permissions and project resource-use grants are configured in Project Management; their boundaries are described under Granted Permissions below.
+System administrators use the Security Center to manage tenants, users, alert groups, worker groups, tokens and other global settings. Project member permissions and project resource-use grants are configured in Project Management; their boundaries are described under Granted Permissions below.
 
 Administrator login, default username/password: admin/dolphinscheduler123
-
-## Create Queue
-
-- The queue is used when executing programs such as spark and mapreduce, and the "queue" parameter needs to be used.
-- The administrator enters the `Security Center->Queue Management` page and clicks the "Create Queue" button to create a new queue.
-
-> Note: Currently, only admin users can modify queues.
-
-![create-queue](../../../../img/new_ui/dev/security/create-queue.png)
 
 ## Add Tenant
 
@@ -130,7 +121,17 @@ System administrators pass project operation permission checks. However, when sa
 
 System administrators can grant projects access to seven resource types: datasources, worker groups, tenants, environments, alert groups, Kubernetes namespaces and task groups. Grants belong to the project and are used by members within their operation permissions; individual resource grants for each member are not required.
 
-Resource-use grants **do not grant permission to modify, delete or re-grant resources**. `MANAGE_MEMBERS` only manages member operation permissions within the current project. It cannot grant or revoke project resources or promote a user to system administrator. Only system administrators can grant or revoke project resources or query global resource catalogs without project context.
+A project use grant allows members to use the resource within their project permissions. It gives no right to change, delete or share the resource. Managing project members also gives no such right. Only system administrators can browse the global resource catalogs.
+
+For data sources, alert groups and task groups, the creator receives an explicit administrator grant on the new resource. System administrators and administrators of that resource can appoint or remove its administrators and grant or revoke project use. The resource grant gives no access to project membership, workflows or credentials. Existing configuration and creation checks still apply.
+
+|                  Resource administration API                   |           Action            |
+|----------------------------------------------------------------|-----------------------------|
+| `GET /resource-admins/{resourceType}/{resourceId}`             | List administrator user IDs |
+| `PUT /resource-admins/{resourceType}/{resourceId}/{userId}`    | Appoint an administrator    |
+| `DELETE /resource-admins/{resourceType}/{resourceId}/{userId}` | Revoke an appointment       |
+
+Use `DATASOURCE`, `ALERT_GROUP` or `TASK_GROUP` as the resource type. Removing a creator's grant removes their delegated rights. System administrators can always appoint a replacement. Granting a project use of a resource does not require membership in that project. Listing the project's grants still requires `VIEW`.
 
 Project resource selectors require `projectCode` and filter results by the user's `VIEW` permission and the project's resource grants. Datasource selections omit connection parameters; environment selections omit environment configuration. Resource files are outside these seven types and retain their existing authorization mechanism.
 
@@ -138,7 +139,7 @@ Default resources also require explicit grants, including the `default` worker g
 
 Datasource management is restricted to system administrators, including creation, global listing, details and sensitive configuration access, modification, connection testing and deletion. Ordinary users cannot perform these management operations even if they created the datasource. A project resource-use grant allows members to configure or execute tasks within their project operation permissions, and to query selectable granted datasources in projects where they hold `VIEW`.
 
-Queues are outside project resource-use authorization. Legacy queue management and tenant queue associations are retained for compatibility; they do not select the task submission queue. Task-level `yarnQueue` and queue options in `others` are not checked against project resource grants. Queue access is governed by the target cluster's policy. Legacy queue-management deprecation is tracked in [#18784](https://github.com/apache/dolphinscheduler/issues/18784).
+Spark, MapReduce, Flink and Flink Stream use the task’s `yarnQueue` parameter or the engine options in `others`. The target YARN cluster controls queue access. DolphinScheduler does not check these parameters against project resource grants.
 
 ### Checks for each operation
 
@@ -180,9 +181,9 @@ Workflow copying, within or across projects, copies definitions and tasks withou
 
 Deleting a workflow instance or a definition that cascades to instances requires `DEVELOP` in every affected instance project, including cross-project subworkflow instances. All instances must be terminal. Deletion checks project ownership against the recorded definition version log. If that log is missing, deletion uses the instance's persisted project for authorization and checks ownership against the current definition if it exists. The entire instance tree must pass the permission, state and ownership checks before deletion begins.
 
-Deleting a user removes that user's explicit permissions from all projects in the same transaction.
+Deleting a user removes their explicit project permissions and resource administrator grants in the same transaction.
 
-Deleting a resource removes all project use grants for that resource in the same transaction. Worker groups use their names as grant keys; renaming is rejected while tasks, schedules or environments reference the old name. An allowed rename revokes old-name grants; an administrator must explicitly grant the new name.
+Deleting a resource removes its administrator grants and all project use grants in the same transaction. Worker groups use their names as grant keys; renaming is rejected while tasks, schedules or environments reference the old name. An allowed rename revokes old-name grants; an administrator must explicitly grant the new name.
 
 ### When revocation takes effect
 
@@ -192,7 +193,7 @@ Deleting a resource removes all project use grants for that resource in the same
 
 Project authorization controls DolphinScheduler operations and resource selection. Tasks still run on Workers using the configured tenants and resource credentials. Access to files, networks and database objects also depends on the operating system, deployment environment and datasource credentials. Project authorization does not sandbox task code or provide database table-level authorization.
 
-Global existence checks for datasource names, tenants, queues, environments, namespaces and alert groups are administrator-only. Member-permission replacement and project resource grant/revoke operations write to the existing audit table, recording the operator, project, target user or resource, and before/after state without credentials or resource configuration. Authorization changes and audit records share the same transaction; rollback leaves no successful audit.
+Global existence checks for datasource names, tenants, environments, namespaces and alert groups are administrator-only. Member-permission replacement and project resource grant/revoke operations write to the existing audit table, recording the operator, project, target user or resource, and before/after state without credentials or resource configuration. Authorization changes and audit records share the same transaction; rollback leaves no successful audit.
 
 ### Configuration and upgrades
 

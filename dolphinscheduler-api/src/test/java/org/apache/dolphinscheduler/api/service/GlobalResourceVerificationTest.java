@@ -23,7 +23,6 @@ import org.apache.dolphinscheduler.api.service.impl.AlertGroupServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.DataSourceServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.EnvironmentServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.K8SNamespaceServiceImpl;
-import org.apache.dolphinscheduler.api.service.impl.QueueServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TenantServiceImpl;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -31,7 +30,6 @@ import org.apache.dolphinscheduler.dao.mapper.EnvironmentMapper;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.K8sNamespaceDao;
-import org.apache.dolphinscheduler.dao.repository.QueueDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 
 import org.junit.jupiter.api.Assertions;
@@ -51,8 +49,6 @@ class GlobalResourceVerificationTest {
     @InjectMocks
     private TenantServiceImpl tenantService;
     @InjectMocks
-    private QueueServiceImpl queueService;
-    @InjectMocks
     private EnvironmentServiceImpl environmentService;
     @InjectMocks
     private K8SNamespaceServiceImpl namespaceService;
@@ -63,8 +59,6 @@ class GlobalResourceVerificationTest {
     @Mock
     private TenantDao tenantDao;
     @Mock
-    private QueueDao queueDao;
-    @Mock
     private EnvironmentMapper environmentMapper;
     @Mock
     private K8sNamespaceDao namespaceDao;
@@ -72,7 +66,7 @@ class GlobalResourceVerificationTest {
     private AlertGroupDao alertGroupDao;
 
     @ParameterizedTest
-    @ValueSource(strings = {"datasource", "tenant", "queue", "environment", "namespace", "alert"})
+    @ValueSource(strings = {"datasource", "tenant", "environment", "namespace", "alert"})
     void ordinaryUsersCannotProbeGlobalResourceNames(String resource) {
         User user = new User();
         user.setUserType(UserType.GENERAL_USER);
@@ -83,9 +77,6 @@ class GlobalResourceVerificationTest {
                     break;
                 case "tenant":
                     tenantService.verifyTenantCode(user, "private");
-                    break;
-                case "queue":
-                    queueService.verifyQueue(user, "private", "private");
                     break;
                 case "environment":
                     environmentService.verifyEnvironment(user, "private");
@@ -101,7 +92,7 @@ class GlobalResourceVerificationTest {
             }
         });
         Assertions.assertEquals(Status.USER_NO_OPERATION_PERM.getCode(), error.getCode());
-        Mockito.verifyNoInteractions(dataSourceDao, tenantDao, queueDao, environmentMapper, namespaceDao,
+        Mockito.verifyNoInteractions(dataSourceDao, tenantDao, environmentMapper, namespaceDao,
                 alertGroupDao);
     }
 }

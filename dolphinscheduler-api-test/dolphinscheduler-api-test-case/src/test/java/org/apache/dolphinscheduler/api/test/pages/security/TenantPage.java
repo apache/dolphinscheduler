@@ -26,10 +26,9 @@ import java.util.Map;
 
 public final class TenantPage {
 
-    public HttpResponse createTenant(String sessionId, String tenant, Integer queueId, String description) {
+    public HttpResponse createTenant(String sessionId, String tenant, String description) {
         Map<String, Object> params = new HashMap<>();
         params.put("tenantCode", tenant);
-        params.put("queueId", queueId);
         params.put("description", description);
 
         Map<String, String> headers = new HashMap<>();

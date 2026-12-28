@@ -49,7 +49,6 @@ export default {
   alarm_group_manage: 'Alarm Group Manage',
   alarm_instance_manage: 'Alarm Instance Manage',
   worker_group_manage: 'Worker Group Manage',
-  yarn_queue_manage: 'Yarn Queue Manage',
   environment_manage: 'Environment Manage',
   cluster_manage: 'Cluster Manage',
   k8s_namespace_manage: 'K8S Namespace Manage',
