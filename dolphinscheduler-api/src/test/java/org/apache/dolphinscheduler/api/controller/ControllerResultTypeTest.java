@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
+import static org.apache.commons.lang3.reflect.TypeUtils.WILDCARD_ALL;
 import static org.apache.commons.lang3.reflect.TypeUtils.parameterize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -56,12 +57,12 @@ class ControllerResultTypeTest {
         return Stream.of(
                 endpoint(DataSourceController.class, "queryDataSource", BaseDataSourceParamDTO.class, User.class,
                         int.class),
-                endpoint(DataSourceController.class, "queryDataSourceList", parameterize(List.class, DataSource.class),
+                endpoint(DataSourceController.class, "queryDataSourceList", parameterize(List.class, WILDCARD_ALL),
                         User.class, DbType.class, Long.class),
                 endpoint(DataSourceController.class, "queryDataSourceListPaging",
                         parameterize(PageInfo.class, DataSource.class),
                         User.class, String.class, Integer.class, Integer.class),
-                endpoint(DataSourceController.class, "getKerberosStartupState", Boolean.class),
+                endpoint(DataSourceController.class, "getKerberosStartupState", Boolean.class, User.class),
                 endpoint(DataSourceController.class, "getTables", options, User.class, Integer.class, String.class,
                         Long.class),
                 endpoint(DataSourceController.class, "getTableColumns", options, User.class, Integer.class,

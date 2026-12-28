@@ -22,7 +22,6 @@ import org.apache.dolphinscheduler.dao.entity.DataSource;
 import java.util.List;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 public interface DataSourceDao extends IDao<DataSource> {
 
@@ -39,10 +38,6 @@ public interface DataSourceDao extends IDao<DataSource> {
     List<DataSource> queryDatasourceExceptUserId(int userId);
 
     <T> List<DataSource> listAuthorizedDataSource(int userId, T[] dataSourceIds);
-
-    IPage<DataSource> queryDataSourcePagingByIds(Page<DataSource> dataSourcePage,
-                                                 List<Integer> dataSourceIds,
-                                                 String name);
 
     List<DataSource> queryByUserId(int userId);
 }
