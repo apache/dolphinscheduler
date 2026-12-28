@@ -540,7 +540,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
         }
 
-        projectAuthorizationService.replaceMemberPermissions(loginUser, projectCode, userId,
+        projectAuthorizationService.replaceLegacyMemberPermissions(loginUser, projectCode, userId,
                 writableProjectPermissions());
     }
 
@@ -554,7 +554,8 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      */
     @Override
     public void revokeProject(User loginUser, int userId, long projectCode) {
-        projectAuthorizationService.replaceMemberPermissions(loginUser, projectCode, userId, Collections.emptySet());
+        projectAuthorizationService.replaceLegacyMemberPermissions(loginUser, projectCode, userId,
+                Collections.emptySet());
     }
 
     private void replaceProjectPermissionsByIds(User loginUser, int userId, String projectIds,
@@ -577,7 +578,8 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             if (project == null) {
                 throw new ServiceException(Status.PROJECT_NOT_FOUND, projectId);
             }
-            projectAuthorizationService.replaceMemberPermissions(loginUser, project.getCode(), userId, permissions);
+            projectAuthorizationService.replaceLegacyMemberPermissions(loginUser, project.getCode(), userId,
+                    permissions);
         });
     }
 

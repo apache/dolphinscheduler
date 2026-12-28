@@ -46,6 +46,7 @@ export default defineComponent({
     const users = ref<{ label: string; value: number }[]>([])
     const userId = ref<number | null>(null)
     const permissions = ref<ProjectPermission[]>([])
+    const isProjectAdmin = computed(() => permissions.value.includes('ADMIN'))
     const loading = ref(false)
     const saving = ref(false)
     let candidatesRequestId = 0
@@ -126,7 +127,14 @@ export default defineComponent({
             disabled={saving.value || loading.value}
           />
           <NCheckboxGroup
-            v-model:value={permissions.value}
+            value={
+              isProjectAdmin.value ? [...projectPermissions] : permissions.value
+            }
+            onUpdateValue={(values) => {
+              permissions.value = isProjectAdmin.value
+                ? permissions.value.filter((value) => value !== 'ADMIN')
+                : (values as ProjectPermission[])
+            }}
             disabled={userId.value === null || saving.value || loading.value}
           >
             <NSpace vertical>
@@ -135,6 +143,7 @@ export default defineComponent({
                   key={option.value}
                   value={option.value}
                   label={option.label}
+                  disabled={isProjectAdmin.value && option.value !== 'ADMIN'}
                 />
               ))}
             </NSpace>
