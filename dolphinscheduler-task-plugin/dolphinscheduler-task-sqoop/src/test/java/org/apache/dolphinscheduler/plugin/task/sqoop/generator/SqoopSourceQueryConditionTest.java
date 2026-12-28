@@ -97,6 +97,40 @@ class SqoopSourceQueryConditionTest {
     }
 
     @Test
+    void testCustomQueryWithMySqlExecutableComment() {
+        ISourceGenerator[] generators = {new MySQLSourceGenerator()};
+
+        assertConditionKeyword(generators, "AND",
+                "select id from t /*! WHERE id > 0 */",
+                "select id from t /*!50110 where id > 0 */",
+                "select id from t /*!80000where id > 0 */",
+                "select /*! 2 */* 3 as n from t where id > 0");
+        assertConditionKeyword(generators, "WHERE",
+                "select /*! STRAIGHT_JOIN */ id from t",
+                "select id from t /*! force index (a) */ /* where */",
+                "select id from t /*+ where */");
+        // only MySQL executes these comments
+        assertConditionKeyword(new ISourceGenerator[]{new OracleSourceGenerator(), new SqlServerSourceGenerator(),
+                new HanaSourceGenerator()}, "WHERE",
+                "select id from t /*! where id > 0 */");
+    }
+
+    @Test
+    void testCustomQueryWithSqlServerNestedBlockComment() {
+        ISourceGenerator[] generators = {new SqlServerSourceGenerator()};
+
+        assertConditionKeyword(generators, "AND",
+                "select id from t\n/* outer /* inner */ it's disabled */\nwhere id > 0",
+                "select id from t /* a /* b /* c */ ( */ ( */ where id > 0");
+        assertConditionKeyword(generators, "WHERE",
+                "select id from t /* outer /* inner */ where id > 0 */");
+        // elsewhere the first end marker closes the comment
+        assertConditionKeyword(new ISourceGenerator[]{new MySQLSourceGenerator(), new OracleSourceGenerator(),
+                new HanaSourceGenerator()}, "AND",
+                "select id from t /* outer /* inner */ where id > 0");
+    }
+
+    @Test
     void testCustomQueryWithOracleAlternativeQuoting() {
         ISourceGenerator[] generators = {new OracleSourceGenerator()};
 

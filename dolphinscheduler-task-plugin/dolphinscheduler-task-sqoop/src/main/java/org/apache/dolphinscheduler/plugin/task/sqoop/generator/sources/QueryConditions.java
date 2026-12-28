@@ -30,6 +30,7 @@ final class QueryConditions {
     private final String query;
     private final boolean mySql;
     private final boolean oracle;
+    private final boolean sqlServer;
 
     private boolean outerWhereClause;
     private boolean endsInLineComment;
@@ -38,6 +39,7 @@ final class QueryConditions {
         this.query = query;
         this.mySql = dbType == DbType.MYSQL;
         this.oracle = dbType == DbType.ORACLE;
+        this.sqlServer = dbType == DbType.SQLSERVER;
     }
 
     /**
@@ -63,6 +65,7 @@ final class QueryConditions {
     private void scan() {
         int depth = 0;
         int index = 0;
+        boolean inExecutableComment = false;
         while (index < query.length()) {
             char current = query.charAt(index);
             if (current == '\'' || current == '"' || current == '`' || current == '[') {
@@ -71,8 +74,14 @@ final class QueryConditions {
                 int lineEnd = query.indexOf(LINE_END, index);
                 endsInLineComment = lineEnd < 0;
                 index = endsInLineComment ? query.length() : lineEnd + 1;
+            } else if (inExecutableComment && query.startsWith("*/", index)) {
+                inExecutableComment = false;
+                index += 2;
+            } else if (mySql && query.startsWith("/*!", index)) {
+                inExecutableComment = true;
+                index = startOfExecutableComment(index + 3);
             } else if (query.startsWith("/*", index)) {
-                index = endOf("*/", index + 2);
+                index = endOfBlockComment(index);
             } else if (isWordCharacter(current)) {
                 int end = index + 1;
                 while (end < query.length() && isWordCharacter(query.charAt(end))) {
@@ -109,6 +118,41 @@ final class QueryConditions {
         return !mySql || next == query.length()
                 || Character.isWhitespace(query.charAt(next))
                 || Character.isISOControl(query.charAt(next));
+    }
+
+    /**
+     * MySQL executes the text of <code>/*! ... *&#47;</code>, which can start with a version number of five or six
+     * digits: <code>/*!50110 ... *&#47;</code>.
+     */
+    private int startOfExecutableComment(int from) {
+        int index = from;
+        while (index < query.length() && index < from + 6 && Character.isDigit(query.charAt(index))) {
+            index++;
+        }
+        return index - from < 5 ? from : index;
+    }
+
+    /**
+     * SQL Server block comments can be nested, elsewhere the first end marker closes the comment.
+     */
+    private int endOfBlockComment(int start) {
+        if (!sqlServer) {
+            return endOf("*/", start + 2);
+        }
+        int level = 1;
+        int index = start + 2;
+        while (index < query.length() && level > 0) {
+            if (query.startsWith("/*", index)) {
+                level++;
+                index += 2;
+            } else if (query.startsWith("*/", index)) {
+                level--;
+                index += 2;
+            } else {
+                index++;
+            }
+        }
+        return index;
     }
 
     /**
