@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.K8sTaskExecutionContext;
+import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.resource.ResourceContext;
@@ -165,6 +166,28 @@ public class SparkTaskTest {
     }
 
     @Test
+    public void explicitMasterPointingToAnotherClusterIsRejected() {
+        SparkTask sparkTask = createNativeKubernetesSparkTask(
+                "cluster",
+                "k8s://https://other-cluster:6443",
+                productionKubeConfig());
+        Assertions.assertThrows(TaskException.class, sparkTask::getScript);
+    }
+
+    @Test
+    public void clientAndLocalModesWithNamespaceStillBuildCommand() {
+        SparkTask clientTask = createNativeKubernetesSparkTask("client", null, productionKubeConfig());
+        String clientScript = clientTask.getScript();
+        Assertions.assertTrue(clientScript.contains("--master k8s://https://127.0.0.1:6443"));
+        Assertions.assertTrue(clientScript.contains("--deploy-mode client"));
+
+        SparkTask localTask = createNativeKubernetesSparkTask("local", null, productionKubeConfig());
+        String localScript = localTask.getScript();
+        Assertions.assertTrue(localScript.contains("--master local"));
+        Assertions.assertFalse(localScript.contains("--deploy-mode"));
+    }
+
+    @Test
     public void testBuildCommandWithSparkSubmitMaster() {
         String parameters = buildSparkParametersWithMaster();
         TaskExecutionContext taskExecutionContext = Mockito.mock(TaskExecutionContext.class);
@@ -191,6 +214,59 @@ public class SparkTaskTest {
                         "--name spark " +
                         "/lib/dolphinscheduler-task-spark.jar",
                 sparkTask.getScript());
+    }
+
+    private SparkTask createNativeKubernetesSparkTask(String deployMode, String master, String kubeConfig) {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setLocalParams(Collections.emptyList());
+        sparkParameters.setProgramType(ProgramType.SCALA);
+        sparkParameters.setMainClass("org.apache.dolphinscheduler.plugin.task.spark.SparkTaskTest");
+        sparkParameters.setDeployMode(deployMode);
+        sparkParameters.setAppName("spark");
+        sparkParameters.setMaster(master);
+        sparkParameters.setNamespace("{\"name\":\"jobs\",\"cluster\":\"production\"}");
+        sparkParameters.setDriverCores(1);
+        sparkParameters.setDriverMemory("512M");
+        sparkParameters.setNumExecutors(2);
+        sparkParameters.setExecutorMemory("1G");
+        sparkParameters.setExecutorCores(2);
+        ResourceInfo resourceInfo = new ResourceInfo();
+        resourceInfo.setResourceName("/lib/dolphinscheduler-task-spark.jar");
+        sparkParameters.setMainJar(resourceInfo);
+
+        TaskExecutionContext taskExecutionContext = Mockito.mock(TaskExecutionContext.class);
+        ResourceContext.ResourceItem resourceItem = new ResourceContext.ResourceItem();
+        resourceItem.setResourceAbsolutePathInStorage("/lib/dolphinscheduler-task-spark.jar");
+        resourceItem.setResourceAbsolutePathInLocal("/lib/dolphinscheduler-task-spark.jar");
+        ResourceContext resourceContext = new ResourceContext();
+        resourceContext.addResourceItem(resourceItem);
+        Mockito.when(taskExecutionContext.getTaskParams()).thenReturn(JSONUtils.toJsonString(sparkParameters));
+        Mockito.lenient().when(taskExecutionContext.getResourceContext()).thenReturn(resourceContext);
+        Mockito.lenient().when(taskExecutionContext.getTaskAppId()).thenReturn("5536");
+        Mockito.lenient().when(taskExecutionContext.getK8sTaskExecutionContext())
+                .thenReturn(new K8sTaskExecutionContext(kubeConfig, "jobs"));
+
+        SparkTask sparkTask = Mockito.spy(new SparkTask(taskExecutionContext));
+        sparkTask.init();
+        return sparkTask;
+    }
+
+    private String productionKubeConfig() {
+        return "apiVersion: v1\n"
+                + "kind: Config\n"
+                + "clusters:\n"
+                + "- cluster:\n"
+                + "    server: https://127.0.0.1:6443\n"
+                + "  name: production\n"
+                + "contexts:\n"
+                + "- context:\n"
+                + "    cluster: production\n"
+                + "    user: production\n"
+                + "  name: production\n"
+                + "current-context: production\n"
+                + "users:\n"
+                + "- name: production\n"
+                + "  user: {}\n";
     }
 
     private String buildSparkParametersWithSparkSql() {

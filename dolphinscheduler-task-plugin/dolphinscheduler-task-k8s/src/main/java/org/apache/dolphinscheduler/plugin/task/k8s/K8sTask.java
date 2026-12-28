@@ -44,6 +44,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.fabric8.kubernetes.api.model.NodeSelectorRequirement;
 
 @Slf4j
@@ -74,7 +76,13 @@ public class K8sTask extends AbstractK8sTask {
             throw new TaskException("K8S task namespace is not valid");
         }
         initWithSelectedNamespace(selectedNamespace);
-        log.info("Initialize k8s task params:{}", JSONUtils.toPrettyJsonString(k8sTaskParameters));
+        log.info("Initialize k8s task params:{}", toLoggableTaskParams(k8sTaskParameters));
+    }
+
+    private String toLoggableTaskParams(K8sTaskParameters parameters) {
+        ObjectNode logParameters = (ObjectNode) JSONUtils.toJsonNode(parameters);
+        logParameters.remove("kubeConfig");
+        return logParameters.toPrettyString();
     }
 
     private void initWithSelectedNamespace(Map<String, String> selectedNamespace) {

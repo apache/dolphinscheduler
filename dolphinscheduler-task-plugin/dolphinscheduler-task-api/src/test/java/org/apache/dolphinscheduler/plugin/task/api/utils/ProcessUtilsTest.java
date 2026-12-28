@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.plugin.task.api.utils;
 
 import org.apache.dolphinscheduler.common.utils.OSUtils;
+import org.apache.dolphinscheduler.plugin.task.api.K8sTaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 
@@ -262,5 +263,40 @@ public class ProcessUtilsTest {
 
         // Assert
         Assertions.assertTrue(result);
+    }
+
+    @Test
+    void sparkClusterModeRequiresDriverPodMonitoring() {
+        TaskExecutionContext taskRequest = sparkContext("cluster");
+        Assertions.assertTrue(ProcessUtils.requiresKubernetesDriverPodMonitoring(taskRequest));
+    }
+
+    @Test
+    void sparkClientAndLocalModesDoNotRequireDriverPodMonitoring() {
+        Assertions.assertFalse(ProcessUtils.requiresKubernetesDriverPodMonitoring(sparkContext("client")));
+        Assertions.assertFalse(ProcessUtils.requiresKubernetesDriverPodMonitoring(sparkContext("local")));
+        Assertions.assertFalse(ProcessUtils.requiresKubernetesDriverPodMonitoring(sparkContext(null)));
+    }
+
+    @Test
+    void k8sTaskRequiresDriverPodMonitoring() {
+        TaskExecutionContext taskRequest = new TaskExecutionContext();
+        taskRequest.setTaskType("K8S");
+        taskRequest.setK8sTaskExecutionContext(new K8sTaskExecutionContext("kube-config", "jobs"));
+        Assertions.assertTrue(ProcessUtils.requiresKubernetesDriverPodMonitoring(taskRequest));
+    }
+
+    private TaskExecutionContext sparkContext(String deployMode) {
+        TaskExecutionContext taskRequest = new TaskExecutionContext();
+        taskRequest.setTaskType("SPARK");
+        if (deployMode == null) {
+            taskRequest.setTaskParams(
+                    "{\"namespace\":\"{\\\"name\\\":\\\"jobs\\\",\\\"cluster\\\":\\\"production\\\"}\"}");
+        } else {
+            taskRequest.setTaskParams("{\"deployMode\":\"" + deployMode
+                    + "\",\"namespace\":\"{\\\"name\\\":\\\"jobs\\\",\\\"cluster\\\":\\\"production\\\"}\"}");
+        }
+        taskRequest.setK8sTaskExecutionContext(new K8sTaskExecutionContext("kube-config", "jobs"));
+        return taskRequest;
     }
 }

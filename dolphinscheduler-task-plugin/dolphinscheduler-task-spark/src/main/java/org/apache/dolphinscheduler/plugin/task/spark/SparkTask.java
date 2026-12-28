@@ -128,14 +128,23 @@ public class SparkTask extends AbstractYarnTask {
         boolean onLocal = SparkConstants.DEPLOY_MODE_LOCAL.equals(deployMode);
         boolean onNativeKubernetes = StringUtils.isNotEmpty(sparkParameters.getNamespace());
 
-        String masterUrl = StringUtils.isNotEmpty(sparkParameters.getMaster()) ? sparkParameters.getMaster()
-                : onLocal ? deployMode
-                        : onNativeKubernetes
-                                ? SPARK_ON_K8S_MASTER_PREFIX + Config
-                                        .fromKubeconfig(
-                                                taskExecutionContext.getK8sTaskExecutionContext().getConfigYaml())
-                                        .getMasterUrl()
-                                : SparkConstants.SPARK_ON_YARN;
+        String masterUrl;
+        if (onNativeKubernetes) {
+            String authorizedMasterUrl = SPARK_ON_K8S_MASTER_PREFIX + Config
+                    .fromKubeconfig(taskExecutionContext.getK8sTaskExecutionContext().getConfigYaml())
+                    .getMasterUrl();
+            if (StringUtils.isNotEmpty(sparkParameters.getMaster())
+                    && !authorizedMasterUrl.equals(sparkParameters.getMaster())) {
+                throw new TaskException("Spark master conflicts with the authorized Kubernetes cluster");
+            }
+            masterUrl = onLocal ? deployMode : authorizedMasterUrl;
+        } else if (StringUtils.isNotEmpty(sparkParameters.getMaster())) {
+            masterUrl = sparkParameters.getMaster();
+        } else if (onLocal) {
+            masterUrl = deployMode;
+        } else {
+            masterUrl = SparkConstants.SPARK_ON_YARN;
+        }
 
         args.add(SparkConstants.MASTER);
         args.add(masterUrl);

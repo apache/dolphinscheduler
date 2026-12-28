@@ -127,8 +127,10 @@ public abstract class AbstractCommandExecutor {
         // waiting for the run to finish
         boolean status = this.process.waitFor(remainTime, TimeUnit.SECONDS);
 
-        TaskExecutionStatus kubernetesStatus =
-                ProcessUtils.getApplicationStatus(taskRequest.getK8sTaskExecutionContext(), taskRequest.getTaskAppId());
+        TaskExecutionStatus kubernetesStatus = ProcessUtils.requiresKubernetesDriverPodMonitoring(taskRequest)
+                ? ProcessUtils.getApplicationStatus(taskRequest.getK8sTaskExecutionContext(),
+                        taskRequest.getTaskAppId())
+                : TaskExecutionStatus.SUCCESS;
 
         // Wait the task log process finished.
         collectProcessLogFuture.join();
@@ -185,7 +187,7 @@ public abstract class AbstractCommandExecutor {
     }
 
     private Optional<CompletableFuture<?>> collectPodLogIfNeeded() {
-        if (null == taskRequest.getK8sTaskExecutionContext()) {
+        if (!ProcessUtils.requiresKubernetesDriverPodMonitoring(taskRequest)) {
             return Optional.empty();
         }
 

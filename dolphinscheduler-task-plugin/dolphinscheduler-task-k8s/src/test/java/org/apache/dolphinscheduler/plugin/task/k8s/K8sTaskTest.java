@@ -37,6 +37,9 @@ import org.apache.dolphinscheduler.plugin.task.api.parameters.K8sTaskParameters;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.DataSourceParameters;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.ResourceParametersHelper;
 
+import org.apache.log4j.AppenderSkeleton;
+import org.apache.log4j.spi.LoggingEvent;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -169,6 +172,41 @@ public class K8sTaskTest {
         expectedList.add("123");
         expectedList.add("1234");
         Assertions.assertEquals(expectedList, nodeSelectorRequirements.get(0).getValues());
+    }
+
+    @Test
+    public void initializationLogDoesNotContainKubeConfig() {
+        String secretKubeConfig = "apiVersion: v1\nclient-key-data: SUPER_SECRET_CLUSTER_TOKEN\n";
+        K8sTask task = createTaskWithSelectedNamespace("jobs", "production", "jobs", secretKubeConfig);
+        List<String> messages = new ArrayList<>();
+        AppenderSkeleton appender = new AppenderSkeleton() {
+
+            @Override
+            protected void append(LoggingEvent event) {
+                messages.add(String.valueOf(event.getRenderedMessage()));
+            }
+
+            @Override
+            public void close() {
+            }
+
+            @Override
+            public boolean requiresLayout() {
+                return false;
+            }
+        };
+        org.apache.log4j.Logger logger = org.apache.log4j.Logger.getLogger(K8sTask.class);
+        logger.addAppender(appender);
+        try {
+            task.init();
+            String logs = String.join("\n", messages);
+            Assertions.assertTrue(logs.contains("Initialize k8s task params"));
+            Assertions.assertFalse(logs.contains(secretKubeConfig));
+            Assertions.assertFalse(logs.contains("SUPER_SECRET_CLUSTER_TOKEN"));
+            Assertions.assertFalse(logs.contains("kubeConfig"));
+        } finally {
+            logger.removeAppender(appender);
+        }
     }
 
     @Test

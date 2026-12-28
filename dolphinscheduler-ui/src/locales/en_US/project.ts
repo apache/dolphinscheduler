@@ -437,6 +437,7 @@ export default {
     second: 'Second',
     delay_execution_time: 'Delay execution time',
     namespace_cluster: 'Namespace(Cluster)',
+    namespace_cluster_tips: 'Please select a namespace',
     min_cpu: 'Min cpu',
     min_memory: 'Min memory',
     cores: 'Cores',

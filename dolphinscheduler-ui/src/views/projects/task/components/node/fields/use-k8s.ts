@@ -30,7 +30,7 @@ export function useK8s(
   const { t } = useI18n()
 
   return [
-    useNamespace(projectCode),
+    useNamespace(projectCode, true),
     {
       type: 'input-number',
       field: 'minCpuCores',

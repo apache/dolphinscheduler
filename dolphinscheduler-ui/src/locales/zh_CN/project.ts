@@ -428,6 +428,7 @@ export default {
     second: '秒',
     delay_execution_time: '延时执行时间',
     namespace_cluster: '命名空间(集群)',
+    namespace_cluster_tips: '请选择命名空间',
     min_cpu: '最小cpu',
     min_memory: '最小内存',
     cores: '核',
