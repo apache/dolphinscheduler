@@ -30,6 +30,7 @@ import org.apache.dolphinscheduler.api.service.TaskDefinitionService;
 import org.apache.dolphinscheduler.api.service.TenantService;
 import org.apache.dolphinscheduler.api.service.UsersService;
 import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
+import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.CommandType;
 import org.apache.dolphinscheduler.common.enums.FailureStrategy;
@@ -365,7 +366,10 @@ public class PythonGateway {
         Project project;
         project = projectDao.queryByName(name);
         if (project == null) {
-            projectService.createProject(user, name, desc);
+            Result<?> result = projectService.createProject(user, name, desc);
+            if (result.isFailed()) {
+                throw new ServiceException(result.getCode(), result.getMsg());
+            }
         } else {
             projectService.checkProjectPermission(user, project, ProjectPermission.DEVELOP);
         }

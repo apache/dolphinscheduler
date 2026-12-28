@@ -105,7 +105,7 @@
         where exists (
             select 1 from t_ds_project_resource_authorization grant_auth
             join t_ds_project_user_permission member_auth on member_auth.project_code = grant_auth.project_code
-            where member_auth.user_id = #{userId} and member_auth.permission = #{permission}
+            where member_auth.user_id = #{userId} and member_auth.permission in (#{permission}, 'ADMIN')
                 and grant_auth.resource_type = 'TENANT'
                 and grant_auth.resource_key = concat('', resource.id)
         )

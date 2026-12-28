@@ -24,6 +24,8 @@ import org.apache.dolphinscheduler.api.enums.ExecuteType;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.executor.workflow.RepeatRunningWorkflowInstanceExecutorDelegate;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
+import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.validator.resource.CreateDirectoryDtoValidator;
 import org.apache.dolphinscheduler.api.validator.resource.CreateFileDtoValidator;
 import org.apache.dolphinscheduler.api.validator.resource.FileRequestTransformer;
@@ -123,6 +125,10 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
     @Autowired
     private UserMapper userMapper;
     @Autowired
+    private UsersService usersService;
+    @Autowired
+    private ProjectService projectService;
+    @Autowired
     private ProjectMapper projectMapper;
     @Autowired
     private WorkflowDefinitionMapper workflowDefinitionMapper;
@@ -181,10 +187,22 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP),
                 resourcesService.queryResourceRoots(member).get(0).getPermissions());
         resourceValidator.requirePermission(member, path, ProjectPermission.DEVELOP);
+
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, member.getId(),
+                Collections.singleton(ProjectPermission.ADMIN));
+        List<ResourceRoot> roots = resourcesService.queryResourceRoots(member);
+        Assertions.assertEquals(1, roots.size());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP),
+                roots.get(0).getPermissions());
+        resourceValidator.requirePermission(member, path, ProjectPermission.VIEW);
+        resourceValidator.requirePermission(member, path, ProjectPermission.DEVELOP);
+
         projectResourceAuthorizationService.revokeResource(user, PROJECT_CODE, ProjectResourceType.TENANT,
                 tenant.getId().toString());
         Assertions.assertThrows(ServiceException.class,
                 () -> resourceValidator.requirePermission(member, path, ProjectPermission.VIEW));
+        Assertions.assertThrows(ServiceException.class,
+                () -> resourceValidator.requirePermission(member, path, ProjectPermission.DEVELOP));
         Assertions.assertTrue(resourcesService.queryResourceRoots(member).isEmpty());
     }
 
@@ -256,6 +274,96 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         request.setParentAbsoluteDirectory(storageOperator.getStorageBaseDirectory("files-c", ResourceType.FILE));
         Assertions.assertThrows(ServiceException.class,
                 () -> fileValidator.validate(fileRequestTransformer.transform(request)));
+    }
+
+    @Test
+    public void projectCreatorReceivesOnlyAdminAndLosesAccessAfterRevocation() {
+        User creator = new User();
+        creator.setUserName("project-creator");
+        creator.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(creator);
+        Result<?> result = projectService.createProject(creator, "member-created", "description");
+        Assertions.assertTrue(result.isSuccess());
+        Project project = (Project) result.getData();
+        long code = project.getCode();
+        Assertions.assertEquals(creator.getId(), project.getUserId());
+        Assertions.assertEquals(Collections.singleton(ProjectPermission.ADMIN),
+                projectAuthorizationService.queryMemberPermissions(creator, code, creator.getId()));
+        Assertions.assertThrows(ServiceException.class, () -> projectService.deleteProject(creator, PROJECT_CODE));
+
+        User successor = new User();
+        successor.setUserName("project-successor");
+        successor.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(successor);
+        projectAuthorizationService.replaceMemberPermissions(creator, code, successor.getId(),
+                Collections.singleton(ProjectPermission.ADMIN));
+        projectAuthorizationService.replaceMemberPermissions(successor, code, creator.getId(), Collections.emptySet());
+        Assertions.assertThrows(ServiceException.class, () -> projectService.update(creator, code, "changed", ""));
+        Assertions.assertThrows(ServiceException.class, () -> projectService.deleteProject(creator, code));
+        Assertions.assertThrows(ServiceException.class,
+                () -> projectAuthorizationService.requirePermission(creator, code, ProjectPermission.VIEW));
+        Assertions.assertTrue(projectService.deleteProject(successor, code).isSuccess());
+        Assertions.assertNull(projectMapper.queryByCode(code));
+    }
+
+    @Test
+    public void legacyProjectGrantsCannotDemoteProjectAdmins() {
+        User manager = new User();
+        manager.setUserName("legacy-grant-target");
+        manager.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(manager);
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, manager.getId(),
+                Collections.singleton(ProjectPermission.ADMIN));
+        String projectId = String.valueOf(projectMapper.queryByCode(PROJECT_CODE).getId());
+
+        ServiceException denied = Assertions.assertThrows(ServiceException.class,
+                () -> usersService.grantProject(user, manager.getId(), projectId));
+        Assertions.assertEquals(Status.PROJECT_ADMIN_REQUIRES_MEMBER_API.getCode(), denied.getCode());
+        Assertions.assertThrows(ServiceException.class,
+                () -> usersService.grantProjectWithReadPerm(user, manager.getId(), projectId));
+        Assertions.assertThrows(ServiceException.class,
+                () -> usersService.revokeProjectById(user, manager.getId(), projectId));
+        Assertions.assertThrows(ServiceException.class,
+                () -> usersService.grantProjectByCode(user, manager.getId(), PROJECT_CODE));
+        Assertions.assertThrows(ServiceException.class,
+                () -> usersService.revokeProject(user, manager.getId(), PROJECT_CODE));
+        Assertions.assertEquals(Collections.singleton(ProjectPermission.ADMIN),
+                projectAuthorizationService.queryMemberPermissions(user, PROJECT_CODE, manager.getId()));
+    }
+
+    @Test
+    public void projectAdminCanDelegateOnlyWithinTheProject() {
+        User manager = new User();
+        manager.setUserName("project-manager");
+        manager.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(manager);
+        User member = new User();
+        member.setUserName("project-member");
+        member.setUserType(UserType.GENERAL_USER);
+        userMapper.insert(member);
+        projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, manager.getId(),
+                Collections.singleton(ProjectPermission.ADMIN));
+
+        PageInfo<Project> page =
+                (PageInfo<Project>) projectService.queryProjectListPaging(manager, 10, 1, null).getData();
+        Assertions.assertEquals(1, page.getTotal());
+        Assertions.assertEquals(EnumSet.allOf(ProjectPermission.class), page.getTotalList().get(0).getPermissions());
+        Assertions.assertTrue(projectService.update(manager, PROJECT_CODE, "renamed", "desc").isSuccess());
+        Assertions.assertEquals(Collections.singleton(ProjectPermission.ADMIN),
+                projectAuthorizationService.queryMemberPermissions(manager, PROJECT_CODE, manager.getId()));
+        Assertions.assertThrows(ServiceException.class, () -> projectResourceAuthorizationService.revokeResource(
+                manager, PROJECT_CODE, ProjectResourceType.WORKER_GROUP, "default"));
+
+        projectAuthorizationService.replaceMemberPermissions(manager, PROJECT_CODE, member.getId(),
+                Collections.singleton(ProjectPermission.ADMIN));
+        projectAuthorizationService.replaceMemberPermissions(member, PROJECT_CODE, manager.getId(),
+                Collections.singleton(ProjectPermission.VIEW));
+        Assertions.assertThrows(ServiceException.class, () -> projectAuthorizationService.replaceMemberPermissions(
+                manager, PROJECT_CODE, manager.getId(), Collections.singleton(ProjectPermission.ADMIN)));
+        projectAuthorizationService.replaceMemberPermissions(member, PROJECT_CODE, member.getId(),
+                Collections.emptySet());
+        Assertions.assertThrows(ServiceException.class,
+                () -> projectAuthorizationService.requirePermission(member, PROJECT_CODE, ProjectPermission.VIEW));
     }
 
     @Test

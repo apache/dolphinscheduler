@@ -21,5 +21,5 @@ public enum ProjectPermission {
     VIEW,
     DEVELOP,
     EXECUTE,
-    MANAGE_MEMBERS
+    ADMIN
 }
