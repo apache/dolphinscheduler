@@ -39,6 +39,7 @@ import org.apache.dolphinscheduler.dao.repository.AccessTokenDao;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
+import org.apache.dolphinscheduler.dao.repository.ResourceAdminDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 
@@ -88,6 +89,9 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
 
     @Autowired
     private ProjectDao projectDao;
+
+    @Autowired
+    private ResourceAdminDao resourceAdminDao;
 
     @Autowired
     private ProjectUserPermissionDao projectUserPermissionDao;
@@ -427,6 +431,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             log.error("User delete error, userId:{}.", id);
             throw new ServiceException(Status.DELETE_USER_BY_ID_ERROR);
         }
+        resourceAdminDao.revokeByUser(id);
         log.info("User is deleted and id is :{}.", id);
     }
 
@@ -535,7 +540,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             throw new ServiceException(Status.PROJECT_NOT_FOUND, projectCode);
         }
 
-        projectAuthorizationService.replaceMemberPermissions(loginUser, projectCode, userId,
+        projectAuthorizationService.replaceLegacyMemberPermissions(loginUser, projectCode, userId,
                 writableProjectPermissions());
     }
 
@@ -549,7 +554,8 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
      */
     @Override
     public void revokeProject(User loginUser, int userId, long projectCode) {
-        projectAuthorizationService.replaceMemberPermissions(loginUser, projectCode, userId, Collections.emptySet());
+        projectAuthorizationService.replaceLegacyMemberPermissions(loginUser, projectCode, userId,
+                Collections.emptySet());
     }
 
     private void replaceProjectPermissionsByIds(User loginUser, int userId, String projectIds,
@@ -572,7 +578,8 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
             if (project == null) {
                 throw new ServiceException(Status.PROJECT_NOT_FOUND, projectId);
             }
-            projectAuthorizationService.replaceMemberPermissions(loginUser, project.getCode(), userId, permissions);
+            projectAuthorizationService.replaceLegacyMemberPermissions(loginUser, project.getCode(), userId,
+                    permissions);
         });
     }
 
@@ -603,7 +610,7 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
                 for (int i = 0; i < alertGroups.size() - 1; i++) {
                     sb.append(alertGroups.get(i).getGroupName()).append(",");
                 }
-                sb.append(alertGroups.get(alertGroups.size() - 1));
+                sb.append(alertGroups.get(alertGroups.size() - 1).getGroupName());
                 user.setAlertGroup(sb.toString());
             }
         }

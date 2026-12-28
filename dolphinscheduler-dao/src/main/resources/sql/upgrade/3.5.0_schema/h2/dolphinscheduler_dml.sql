@@ -13,13 +13,14 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- */
+*/
 
-.transfer {
-  width: 100%;
-}
-.pagination {
-  margin-top: 10px;
-  display: flex;
-  justify-content: center;
-}
+-- Historical permissions are retained in the legacy tables without migration.
+
+-- Store the project that owns the referenced workflow.
+UPDATE t_ds_workflow_task_lineage lineage
+SET dept_project_code = (SELECT upstream.project_code FROM t_ds_workflow_definition upstream
+                         WHERE upstream.code = lineage.dept_workflow_definition_code)
+WHERE EXISTS (SELECT 1 FROM t_ds_workflow_definition upstream
+              WHERE upstream.code = lineage.dept_workflow_definition_code
+                AND lineage.dept_project_code <> upstream.project_code);

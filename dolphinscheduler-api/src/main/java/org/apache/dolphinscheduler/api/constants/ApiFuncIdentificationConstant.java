@@ -75,11 +75,6 @@ public class ApiFuncIdentificationConstant {
     public static final String TASK_VERSION_VIEW = "project:task-definition:version";
     public static final String TASK_DEFINITION_DELETE = "project:task-definition:delete";
 
-    public static final String DATASOURCE = "datasource:view";
-    public static final String DATASOURCE_CREATE_DATASOURCE = "datasource:create";
-    public static final String DATASOURCE_UPDATE = "datasource:update";
-    public static final String DATASOURCE_DELETE = "datasource:delete";
-
     public static final String TASK_GROUP_VIEW = "resources:task-group:view";
     public static final String TASK_GROUP_CREATE = "resources:task-group:create";
     public static final String TASK_GROUP_CLOSE = "resources:task-group:close";

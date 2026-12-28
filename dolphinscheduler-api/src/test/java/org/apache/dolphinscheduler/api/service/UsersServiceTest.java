@@ -47,6 +47,7 @@ import org.apache.dolphinscheduler.dao.repository.DataSourceUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
+import org.apache.dolphinscheduler.dao.repository.ResourceAdminDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 
@@ -95,6 +96,8 @@ public class UsersServiceTest {
     @Mock
     private ProjectUserDao projectUserDao;
 
+    @Mock
+    private ResourceAdminDao resourceAdminDao;
     @Mock
     private ProjectUserPermissionDao projectUserPermissionDao;
 
@@ -381,6 +384,7 @@ public class UsersServiceTest {
         Mockito.when(projectDao.queryProjectCreatedByUser(1)).thenReturn(null);
         assertDoesNotThrow(() -> usersService.deleteUserById(loginUser, 1));
         Mockito.verify(projectUserPermissionDao).revokeAllPermissionsByUserId(1);
+        Mockito.verify(resourceAdminDao).revokeByUser(1);
     }
 
     @Test
@@ -406,10 +410,10 @@ public class UsersServiceTest {
         when(userDao.queryById(userId)).thenReturn(getUser());
         assertDoesNotThrow(() -> usersService.grantProject(loginUser, userId, projectIds));
 
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 10L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 10L, userId,
                 EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP,
                         ProjectPermission.EXECUTE));
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 20L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 20L, userId,
                 EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP,
                         ProjectPermission.EXECUTE));
         Mockito.verifyNoInteractions(projectUserDao);
@@ -445,9 +449,9 @@ public class UsersServiceTest {
         when(userDao.queryById(userId)).thenReturn(getUser());
         assertDoesNotThrow(() -> usersService.grantProjectWithReadPerm(loginUser, userId, projectIds));
 
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 10L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 10L, userId,
                 EnumSet.of(ProjectPermission.VIEW));
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 20L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 20L, userId,
                 EnumSet.of(ProjectPermission.VIEW));
         Mockito.verifyNoInteractions(projectUserDao);
 
@@ -465,7 +469,7 @@ public class UsersServiceTest {
         when(userDao.queryById(100)).thenReturn(getUser());
         when(projectDao.queryByCode(10L)).thenReturn(getProject());
         Mockito.doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM))
-                .when(projectAuthorizationService).replaceMemberPermissions(Mockito.eq(user), Mockito.eq(10L),
+                .when(projectAuthorizationService).replaceLegacyMemberPermissions(Mockito.eq(user), Mockito.eq(10L),
                         Mockito.eq(100), Mockito.anySet());
         assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
                 () -> usersService.grantProjectByCode(user, 100, 10L));
@@ -476,7 +480,8 @@ public class UsersServiceTest {
     public void testRevokeProject() {
         User user = getUser();
         usersService.revokeProject(user, 100, 10L);
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(user, 10L, 100, Collections.emptySet());
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(user, 10L, 100,
+                Collections.emptySet());
         Mockito.verifyNoInteractions(projectUserDao);
     }
 
@@ -489,7 +494,8 @@ public class UsersServiceTest {
         project.setCode(10L);
         when(projectDao.queryDetailById(5)).thenReturn(project);
         usersService.revokeProjectById(admin, 100, "5,5");
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(admin, 10L, 100, Collections.emptySet());
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(admin, 10L, 100,
+                Collections.emptySet());
         Mockito.verifyNoInteractions(projectUserDao);
     }
 
@@ -545,6 +551,29 @@ public class UsersServiceTest {
         when(alertGroupDao.queryByUserId(1)).thenReturn(getAlertGroups());
         User generalInfo = usersService.getUserInfo(loginUser);
         Assertions.assertEquals("userTest0001", generalInfo.getUserName());
+    }
+
+    @Test
+    public void getUserInfoReturnsOnlyAlertGroupNames() {
+        User loginUser = new User();
+        loginUser.setId(1);
+        loginUser.setUserType(UserType.GENERAL_USER);
+        when(userDao.queryDetailsById(1)).thenReturn(getGeneralUser());
+
+        AlertGroup singleGroup = new AlertGroup();
+        singleGroup.setId(1);
+        singleGroup.setGroupName("ops-team");
+        AlertGroup multiGroup1 = new AlertGroup();
+        multiGroup1.setId(2);
+        multiGroup1.setGroupName("ops-team");
+        AlertGroup multiGroup2 = new AlertGroup();
+        multiGroup2.setId(3);
+        multiGroup2.setGroupName("dev-team");
+        when(alertGroupDao.queryByUserId(1))
+                .thenReturn(Collections.singletonList(singleGroup), Lists.newArrayList(multiGroup1, multiGroup2));
+
+        Assertions.assertEquals("ops-team", usersService.getUserInfo(loginUser).getAlertGroup());
+        Assertions.assertEquals("ops-team,dev-team", usersService.getUserInfo(loginUser).getAlertGroup());
     }
 
     @Test
