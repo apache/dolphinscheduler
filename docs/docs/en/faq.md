@@ -456,7 +456,7 @@ sudo npm uninstall node-sass
 sudo npm i node-sass --sass_binary_site=https://npmmirror.com/mirrors/node-sass/
 ```
 
-3, if the 2nd step failure, please, [referer url](https://github.com/apache/dolphinscheduler/blob/dev/docs/docs/en/contribute/frontend-development.md)
+3. If step 2 fails, rebuild `node-sass` with the command below. For frontend setup instructions, see the [UI README](https://github.com/apache/dolphinscheduler/blob/dev/dolphinscheduler-ui/README.md).
 
 ```
 sudo npm rebuild node-sass

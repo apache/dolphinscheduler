@@ -702,10 +702,6 @@ export default {
                         title: 'Guidelines',
                         children: [
                             {
-                                title: 'Frontend Development',
-                                link: '/en-us/docs/dev/user_doc/contribute/frontend-development.html',
-                            },
-                            {
                                 title: 'API Standard',
                                 link: '/en-us/docs/dev/user_doc/contribute/api-standard.html',
                             },
@@ -1433,10 +1429,6 @@ export default {
                     {
                         title: '规范',
                         children: [
-                            {
-                                title: '前端开发',
-                                link: '/zh-cn/docs/dev/user_doc/contribute/frontend-development.html',
-                            },
                             {
                                 title: 'API规范',
                                 link: '/zh-cn/docs/dev/user_doc/contribute/api-standard.html',
