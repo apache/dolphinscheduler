@@ -583,15 +583,24 @@ class SqlTaskTest {
     }
 
     @Test
-    void testGetSqlAndSqlParamsMap_rawPlaceholderValueContainsDollarSign() throws Exception {
-        Assertions.assertEquals("select get_json_object(content, '$.price') from product",
-                replaceRawPlaceholder("select get_json_object(content, !{param}) from product", "'$.price'"));
+    void testGetSqlAndSqlParamsMap_rawSqlFragmentContainsDollarSign() throws Exception {
+        String fragment = "select id from product where get_json_object(content, '$.price') > 10";
+        Assertions.assertEquals("insert overwrite table result " + fragment,
+                replaceRawPlaceholder("insert overwrite table result !{param}", fragment));
     }
 
     @Test
-    void testGetSqlAndSqlParamsMap_rawPlaceholderValueContainsBackslash() throws Exception {
-        Assertions.assertEquals("select * from product where code rlike '\\d+'",
-                replaceRawPlaceholder("select * from product where code rlike !{param}", "'\\d+'"));
+    void testGetSqlAndSqlParamsMap_rawSqlFragmentContainsBackslash() throws Exception {
+        String fragment = "select id from product where code rlike '\\d+'";
+        Assertions.assertEquals("insert overwrite table result " + fragment,
+                replaceRawPlaceholder("insert overwrite table result !{param}", fragment));
+    }
+
+    @Test
+    void testGetSqlAndSqlParamsMap_rawSqlFragmentContainsConsecutiveBackslashes() throws Exception {
+        String fragment = "select id from product where code rlike '\\\\d+'";
+        Assertions.assertEquals("insert overwrite table result " + fragment,
+                replaceRawPlaceholder("insert overwrite table result !{param}", fragment));
     }
 
     private String replaceRawPlaceholder(String sql, String paramValue) throws Exception {
