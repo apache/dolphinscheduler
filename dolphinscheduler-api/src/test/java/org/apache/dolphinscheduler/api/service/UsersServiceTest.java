@@ -132,6 +132,15 @@ public class UsersServiceTest {
         Assertions.assertNotNull(user);
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void testCreateUserRejectsBlankUserId(String userId) {
+        assertThrowsServiceException(Status.USER_NAME_NULL,
+                () -> usersService.createUser(UserType.GENERAL_USER, userId, null));
+        verifyNoInteractions(userDao);
+    }
+
     @Test
     public void testCreateUser() throws Exception {
         User loginUser = new User();

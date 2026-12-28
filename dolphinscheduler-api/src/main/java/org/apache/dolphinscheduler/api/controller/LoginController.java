@@ -37,6 +37,7 @@ import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaderContentType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaders;
+import org.apache.dolphinscheduler.common.model.OkHttpResponse;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.common.utils.OkHttpUtils;
 import org.apache.dolphinscheduler.dao.entity.Session;
@@ -72,6 +73,8 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.fasterxml.jackson.databind.JsonNode;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -256,6 +259,7 @@ public class LoginController extends BaseController {
                              HttpServletRequest request, HttpServletResponse response) {
         OAuth2Configuration.OAuth2ClientProperties oAuth2ClientProperties =
                 oAuth2Configuration.getProvider().get(provider);
+        String errorUrl = oAuth2ClientProperties.getCallbackUrl() + "?authType=oauth2&error=oauth2 auth error";
         try {
             Map<String, String> tokenRequestHeader = new HashMap<>();
             tokenRequestHeader.put("Accept", "application/json");
@@ -271,10 +275,16 @@ public class LoginController extends BaseController {
             okHttpRequestHeadersPost.setHeaders(tokenRequestHeader);
             okHttpRequestHeadersPost.setOkHttpRequestHeaderContentType(OkHttpRequestHeaderContentType.APPLICATION_JSON);
 
-            String tokenJsonStr = OkHttpUtils.post(oAuth2ClientProperties.getTokenUri(), okHttpRequestHeadersPost,
+            OkHttpResponse tokenResponse = OkHttpUtils.post(oAuth2ClientProperties.getTokenUri(),
+                    okHttpRequestHeadersPost,
                     requestParamsMap, requestBody, Constants.HTTP_CONNECT_TIMEOUT, Constants.HTTP_CONNECT_TIMEOUT,
-                    Constants.HTTP_CONNECT_TIMEOUT).getBody();
-            String accessToken = JSONUtils.getNodeString(tokenJsonStr, "access_token");
+                    Constants.HTTP_CONNECT_TIMEOUT);
+            String accessToken = getOAuth2Field(tokenResponse, "access_token");
+            if (StringUtils.isBlank(accessToken)) {
+                response.sendRedirect(errorUrl);
+                return;
+            }
+
             Map<String, String> userInfoRequestHeaders = new HashMap<>();
             userInfoRequestHeaders.put("Accept", "application/json");
             Map<String, Object> userInfoQueryMap = new HashMap<>();
@@ -283,13 +293,18 @@ public class LoginController extends BaseController {
             OkHttpRequestHeaders okHttpRequestHeadersGet = new OkHttpRequestHeaders();
             okHttpRequestHeadersGet.setHeaders(userInfoRequestHeaders);
 
-            String userInfoJsonStr = OkHttpUtils.get(oAuth2ClientProperties.getUserInfoUri(),
+            OkHttpResponse userInfoResponse = OkHttpUtils.get(oAuth2ClientProperties.getUserInfoUri(),
                     okHttpRequestHeadersGet,
                     userInfoQueryMap,
                     Constants.HTTP_CONNECT_TIMEOUT,
                     Constants.HTTP_CONNECT_TIMEOUT,
-                    Constants.HTTP_CONNECT_TIMEOUT).getBody();
-            String username = JSONUtils.getNodeString(userInfoJsonStr, "login");
+                    Constants.HTTP_CONNECT_TIMEOUT);
+            String username = getOAuth2Field(userInfoResponse, "login");
+            if (StringUtils.isBlank(username)) {
+                response.sendRedirect(errorUrl);
+                return;
+            }
+
             User user = usersService.getUserByUserName(username);
             if (user == null) {
                 user = usersService.createUser(UserType.GENERAL_USER, username, null);
@@ -300,10 +315,22 @@ public class LoginController extends BaseController {
                     session.getId(), "oauth2"));
         } catch (Exception ex) {
             log.error(ex.getMessage(), ex);
-            response.setStatus(HttpStatus.SC_MOVED_TEMPORARILY);
-            response.sendRedirect(String.format("%s?authType=%s&error=%s", oAuth2ClientProperties.getCallbackUrl(),
-                    "oauth2", "oauth2 auth error"));
+            response.sendRedirect(errorUrl);
         }
+    }
+
+    private static String getOAuth2Field(OkHttpResponse response, String field) {
+        if (response.getStatusCode() != HttpStatus.SC_OK) {
+            return null;
+        }
+        JsonNode body;
+        try {
+            body = JSONUtils.parseObject(response.getBody());
+        } catch (RuntimeException e) {
+            // Provider responses may contain credentials. Do not log the payload.
+            return null;
+        }
+        return body == null || body.has("error") ? null : body.path(field).textValue();
     }
 
     /**
