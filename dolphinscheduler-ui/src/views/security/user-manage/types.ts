@@ -22,7 +22,6 @@ import { UserReq } from '@/service/modules/users/types'
 export type { UserInfoRes } from '@/service/modules/users/types'
 
 type TUserType = 'GENERAL_USER' | ''
-type TAuthType = 'authorize_project'
 
 interface IRecord {
   id: number
@@ -39,23 +38,4 @@ interface IRecord {
   confirmPassword?: string
 }
 
-interface IResourceOption {
-  id: number
-  fullName: string
-  type: string
-}
-
-interface IOption {
-  value: number
-  label: string
-}
-
-export {
-  IRecord,
-  IResourceOption,
-  IOption,
-  TAuthType,
-  UserReq,
-  TableColumns,
-  InternalRowData
-}
+export { IRecord, UserReq, TableColumns, InternalRowData }
