@@ -177,11 +177,7 @@ public class OkHttpUtils {
         String finalUrl = addUrlParams(requestParamsMap, url);
         Request.Builder requestBuilder = new Request.Builder().url(finalUrl);
         addHeader(okHttpRequestHeaders.getHeaders(), requestBuilder);
-        if (requestBodyMap != null) {
-            requestBuilder = requestBuilder.post(RequestBody.create(
-                    JSONUtils.toJsonString(requestBodyMap),
-                    MediaType.parse(okHttpRequestHeaders.getOkHttpRequestHeaderContentType().getValue())));
-        }
+        requestBuilder = requestBuilder.post(createRequestBody(requestBodyMap, okHttpRequestHeaders));
         try (Response response = client.newCall(requestBuilder.build()).execute()) {
             return new OkHttpResponse(response.code(), getResponseBody(response));
         } catch (Exception e) {
@@ -269,11 +265,7 @@ public class OkHttpUtils {
         String finalUrl = addUrlParams(requestParamsMap, url);
         Request.Builder requestBuilder = new Request.Builder().url(finalUrl);
         addHeader(okHttpRequestHeaders.getHeaders(), requestBuilder);
-        if (requestBodyMap != null) {
-            requestBuilder = requestBuilder.put(RequestBody.create(
-                    JSONUtils.toJsonString(requestBodyMap),
-                    MediaType.parse(okHttpRequestHeaders.getOkHttpRequestHeaderContentType().getValue())));
-        }
+        requestBuilder = requestBuilder.put(createRequestBody(requestBodyMap, okHttpRequestHeaders));
         try (Response response = client.newCall(requestBuilder.build()).execute()) {
             return new OkHttpResponse(response.code(), getResponseBody(response));
         } catch (Exception e) {
@@ -375,6 +367,19 @@ public class OkHttpUtils {
             urlBuilder.addQueryParameter(entry.getKey(), entry.getValue().toString());
         }
         return urlBuilder.toString();
+    }
+
+    /**
+     * A request without a method is sent as GET, so POST and PUT need an empty body when there is nothing to send.
+     */
+    private static RequestBody createRequestBody(@Nullable Map<String, Object> requestBodyMap,
+                                                 @NonNull OkHttpRequestHeaders okHttpRequestHeaders) {
+        if (requestBodyMap == null) {
+            return RequestBody.create("", null);
+        }
+        return RequestBody.create(
+                JSONUtils.toJsonString(requestBodyMap),
+                MediaType.parse(okHttpRequestHeaders.getOkHttpRequestHeaderContentType().getValue()));
     }
 
     private static void addHeader(@Nullable Map<String, String> headers, @NonNull Request.Builder requestBuilder) {

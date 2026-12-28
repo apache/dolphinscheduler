@@ -62,16 +62,19 @@ public class ResponseFuture {
      * @return command
      */
     public IRpcResponse waitResponse() throws InterruptedException {
-        if (!latch.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
-            log.warn("Wait response in {}/ms timeout, request id {}", timeoutMillis, opaque);
+        try {
+            if (!latch.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                log.warn("Wait response in {}/ms timeout, request id {}", timeoutMillis, opaque);
+            }
+            return this.iRpcResponse;
+        } finally {
+            FUTURE_TABLE.remove(opaque, this);
         }
-        return this.iRpcResponse;
     }
 
     public void putResponse(final IRpcResponse iRpcResponse) {
         this.iRpcResponse = iRpcResponse;
         this.latch.countDown();
-        FUTURE_TABLE.remove(opaque);
     }
 
     public static ResponseFuture getFuture(long opaque) {
