@@ -1075,6 +1075,32 @@ public class WorkflowInstanceServiceTest {
     }
 
     @Test
+    public void testUpdateWorkflowInstanceRejectsBlankGlobalParamsKey() {
+        long projectCode = 1L;
+        User loginUser = getAdminUser();
+        WorkflowInstance workflowInstance = getProcessInstance();
+        workflowInstance.setProjectCode(projectCode);
+        workflowInstance.setState(WorkflowExecutionStatus.SUCCESS);
+        WorkflowDefinition workflowDefinition = getProcessDefinition();
+        workflowDefinition.setProjectCode(projectCode);
+        when(projectDao.queryByCode(projectCode)).thenReturn(getProject(projectCode));
+        doNothing().when(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.DEVELOP);
+        when(processService.findWorkflowInstanceDetailById(1)).thenReturn(Optional.of(workflowInstance));
+        when(workflowDefinitionDao.queryByCode(46L)).thenReturn(Optional.of(workflowDefinition));
+        when(workflowDefinitionLogMapper.queryByDefinitionCodeAndVersion(46L, 1))
+                .thenReturn(new WorkflowDefinitionLog(workflowDefinition));
+        ReflectionTestUtils.setField(workflowInstanceService, "globalParamsValidator", new GlobalParamsValidator());
+        String blankKeyGlobalParams = "[{\"prop\":\"   \",\"value\":\"A\"}]";
+
+        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                () -> workflowInstanceService.updateWorkflowInstance(loginUser, projectCode, 1,
+                        taskRelationJson, taskDefinitionJson, null, true, blankKeyGlobalParams, "", 0));
+
+        verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), Mockito.anyList(), any());
+        verify(workflowInstanceDao, never()).updateById(any());
+    }
+
+    @Test
     public void testUpdateWorkflowInstanceShouldRejectUnavailableSubWorkflow() {
         stubInstanceDefinitions();
         long projectCode = 1L;
