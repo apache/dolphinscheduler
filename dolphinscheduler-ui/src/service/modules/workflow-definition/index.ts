@@ -73,17 +73,6 @@ export function batchDeleteByCodes(data: CodesReq, code: number): any {
   })
 }
 
-export function batchMoveByCodes(
-  data: TargetCodeReq & CodesReq,
-  code: CodeReq
-): any {
-  return axios({
-    url: `/projects/${code}/workflow-definition/batch-move`,
-    method: 'post',
-    data
-  })
-}
-
 export function getTaskListByDefinitionCodes(
   params: CodesReq,
   code: number
@@ -137,6 +126,17 @@ export function queryWorkflowDefinitionByCode(
 ): any {
   return axios({
     url: `/projects/${projectCode}/workflow-definition/${code}`,
+    method: 'get'
+  })
+}
+
+export function queryWorkflowDefinitionByVersion(
+  code: number,
+  projectCode: number,
+  version: number
+): any {
+  return axios({
+    url: `/projects/${projectCode}/workflow-definition/${code}/versions/${version}/detail`,
     method: 'get'
   })
 }

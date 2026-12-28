@@ -8,6 +8,12 @@ This chart bootstraps all the components needed to run Apache DolphinScheduler o
 
 Please refer to the [Quick Start in Kubernetes](../../../docs/docs/en/guide/installation/kubernetes.md)
 
+## Configuration updates
+
+Worker executor capacity is configured through `worker.env.WORKER_PHYSICALTASKCONFIG_TASKEXECUTORTHREADSIZE`, which binds to `worker.physical-task-config.task-executor-thread-size`. Replace the obsolete `worker.env.WORKER_EXEC_THREADS` setting when upgrading. KEDA uses the same value to calculate scaling demand; keep custom Worker configuration consistent with it.
+
+Set `conf.auto=true` to restart all servers when chart-managed ConfigMaps or Secrets change. Changes to externally managed ConfigMaps or Secrets, including those referenced through extra volumes or `envFromSecrets`, require a manual restart.
+
 ## HDFS HA configuration
 
 For deployments configured to use HDFS, mount an existing ConfigMap containing `core-site.xml` and `hdfs-site.xml` into both the API and Worker containers to supply HA settings. The ConfigMap must be in the same namespace as DolphinScheduler.

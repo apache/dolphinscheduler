@@ -38,7 +38,6 @@ import {
   WarningOutlined,
   InfoCircleOutlined,
   ControlOutlined,
-  SlackOutlined,
   EnvironmentOutlined,
   KeyOutlined,
   SafetyOutlined,
@@ -87,6 +86,8 @@ export function useDataList() {
   const changeMenuOption = (state: any) => {
     const projectCode = route.params.projectCode || ''
     const projectName = route.query.projectName || ''
+    const isAdmin =
+      (userStore.getUserInfo as UserInfoRes).userType === 'ADMIN_USER'
     state.menuOptions = [
       {
         label: () => h(NEllipsis, null, { default: () => t('menu.home') }),
@@ -207,20 +208,12 @@ export function useDataList() {
             icon: renderIcon(AppstoreOutlined),
             children: [
               {
-                label: t('menu.master'),
-                key: '/monitor/master'
-              },
-              {
-                label: t('menu.worker'),
-                key: '/monitor/worker'
+                label: t('menu.cluster_overview'),
+                key: '/monitor/cluster'
               },
               {
                 label: t('menu.alert_server'),
                 key: '/monitor/alert_server'
-              },
-              {
-                label: t('menu.db'),
-                key: '/monitor/db'
               }
             ]
           },
@@ -274,11 +267,6 @@ export function useDataList() {
                   icon: renderIcon(ControlOutlined)
                 },
                 {
-                  label: t('menu.yarn_queue_manage'),
-                  key: '/security/yarn-queue-manage',
-                  icon: renderIcon(SlackOutlined)
-                },
-                {
                   label: t('menu.environment_manage'),
                   key: '/security/environment-manage',
                   icon: renderIcon(EnvironmentOutlined)
@@ -307,7 +295,7 @@ export function useDataList() {
                 }
               ]
       }
-    ]
+    ].filter((item) => isAdmin || item.key !== 'datasource')
   }
 
   const changeHeaderMenuOptions = (state: any) => {

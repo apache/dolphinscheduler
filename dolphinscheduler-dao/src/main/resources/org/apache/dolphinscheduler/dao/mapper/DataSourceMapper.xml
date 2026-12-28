@@ -57,7 +57,8 @@
             )
         </if>
         <if test="name != null and name != ''">
-            and name like concat ('%', #{name}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(name)" />
+            and name like #{searchPattern} ESCAPE '!'
         </if>
         order by update_time desc
     </select>
@@ -112,24 +113,16 @@
         and rel.user_id = #{userId}
     </select>
 
-    <select id="selectPagingByIds" resultType="org.apache.dolphinscheduler.dao.entity.DataSource">
-        select
-        d.id, d.name, d.note, d.type, d.user_id, connection_params, d.create_time, d.update_time
-        ,
-        u.user_name as user_name
-        from t_ds_datasource d
-        join t_ds_user u on d.user_id = u.id
-        where 1 =1
-        <if test="name != null and name != ''">
-            and d.name like concat ('%', #{name}, '%')
-        </if>
-        <if test="dataSourceIds != null and dataSourceIds.size() > 0">
-            and d.id in
-            <foreach collection="dataSourceIds" item="i" open="(" close=")" separator=",">
-                #{i}
-            </foreach>
-        </if>
-        order by update_time desc
+    <select id="queryByProject" resultType="org.apache.dolphinscheduler.dao.entity.DataSource">
+        select resource.id, resource.name, resource.note, resource.type
+        from t_ds_datasource resource
+        where exists (
+            select 1 from t_ds_project_resource_authorization grant_auth
+            where grant_auth.project_code = #{projectCode}
+                and grant_auth.resource_type = 'DATASOURCE'
+                and grant_auth.resource_key = concat('', resource.id)
+        )
+        order by resource.id
     </select>
 
 </mapper>

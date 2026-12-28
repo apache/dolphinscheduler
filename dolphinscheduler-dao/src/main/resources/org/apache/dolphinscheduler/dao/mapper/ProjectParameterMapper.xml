@@ -65,8 +65,9 @@
             </foreach>
         </if>
         <if test="searchName!=null and searchName != ''">
-            AND (param_name LIKE concat('%', #{searchName}, '%')
-            OR param_value LIKE concat('%', #{searchName}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchName)" />
+            AND (param_name LIKE #{searchPattern} ESCAPE '!'
+            OR param_value LIKE #{searchPattern} ESCAPE '!'
             )
         </if>
         <if test="projectParameterDataType!=null and projectParameterDataType != ''">

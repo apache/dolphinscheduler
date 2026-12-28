@@ -17,13 +17,25 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ApiExceptionHandler;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.impl.ProjectPreferenceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.UserType;
+import org.apache.dolphinscheduler.dao.entity.ProjectPreference;
 import org.apache.dolphinscheduler.dao.entity.User;
 
+import java.util.Locale;
+
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -32,16 +44,31 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 public class ProjectPreferenceControllerTest {
+
+    private static final String REQUEST_PATH = "/projects/1/project-preference";
 
     @InjectMocks
     private ProjectPreferenceController projectPreferenceController;
 
     @Mock
     private ProjectPreferenceServiceImpl projectPreferenceService;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    public void setUp() {
+        mockMvc = MockMvcBuilders.standaloneSetup(projectPreferenceController)
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON).locale(Locale.US))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
 
     @Test
     public void testUpdateProjectPreference() {
@@ -55,13 +82,51 @@ public class ProjectPreferenceControllerTest {
     }
 
     @Test
-    public void testQueryProjectPreferenceByProjectCode() {
+    public void testQueryProjectPreferenceByProjectCode() throws Exception {
         User loginUser = getGeneralUser();
+        ProjectPreference projectPreference = ProjectPreference.builder()
+                .code(42L)
+                .projectCode(1L)
+                .preferences("value")
+                .state(1)
+                .build();
+        Mockito.when(projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, 1L))
+                .thenReturn(projectPreference);
 
-        Mockito.when(projectPreferenceService.queryProjectPreferenceByProjectCode(Mockito.any(), Mockito.anyLong()))
-                .thenReturn(getSuccessResult());
-        Result result = projectPreferenceController.queryProjectPreferenceByProjectCode(loginUser, 1);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
+        mockMvc.perform(get(REQUEST_PATH).requestAttr(Constants.SESSION_USER, loginUser))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.msg").value("success"))
+                .andExpect(jsonPath("$.data.code").value(42))
+                .andExpect(jsonPath("$.data.projectCode").value(1))
+                .andExpect(jsonPath("$.data.preferences").value("value"))
+                .andExpect(jsonPath("$.data.state").value(1));
+    }
+
+    @Test
+    public void testQueryProjectPreferenceByProjectCodeWhenUnconfigured() throws Exception {
+        User loginUser = getGeneralUser();
+        Mockito.when(projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, 1L)).thenReturn(null);
+
+        mockMvc.perform(get(REQUEST_PATH).requestAttr(Constants.SESSION_USER, loginUser))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.msg").value("success"))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    public void testQueryProjectPreferenceByProjectCodeWithoutViewPermission() throws Exception {
+        User loginUser = getGeneralUser();
+        ServiceException exception =
+                new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, loginUser.getUserName(), 1L);
+        Mockito.when(projectPreferenceService.queryProjectPreferenceByProjectCode(loginUser, 1L)).thenThrow(exception);
+
+        mockMvc.perform(get(REQUEST_PATH).requestAttr(Constants.SESSION_USER, loginUser))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PROJECT_PERM.getCode()))
+                .andExpect(jsonPath("$.msg").value(exception.getMessage()))
+                .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
     @Test

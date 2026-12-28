@@ -17,8 +17,6 @@
 
 package org.apache.dolphinscheduler.api.service.impl;
 
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.PROJECT;
-
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ProjectParameterService;
@@ -26,6 +24,7 @@ import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.utils.CodeGenerateUtils;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.ProjectParameter;
@@ -73,7 +72,7 @@ public class ProjectParameterServiceImpl extends BaseServiceImpl implements Proj
 
         // check if user have write perm for project
         Project project = projectDao.queryByCode(projectCode);
-        projectService.checkHasProjectWritePermissionThrowException(loginUser, project);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
 
         // check if project parameter name exists
         ProjectParameter projectParameter = projectParameterMapper.selectOne(new QueryWrapper<ProjectParameter>()
@@ -120,7 +119,7 @@ public class ProjectParameterServiceImpl extends BaseServiceImpl implements Proj
 
         // check if user have write perm for project
         Project project = projectDao.queryByCode(projectCode);
-        projectService.checkHasProjectWritePermissionThrowException(loginUser, project);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
 
         ProjectParameter projectParameter = projectParameterMapper.queryByCode(code);
         // check project parameter exists
@@ -166,7 +165,7 @@ public class ProjectParameterServiceImpl extends BaseServiceImpl implements Proj
 
         // check if user have write perm for project
         Project project = projectDao.queryByCode(projectCode);
-        projectService.checkHasProjectWritePermissionThrowException(loginUser, project);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
 
         ProjectParameter projectParameter = projectParameterMapper.queryByCode(code);
         // check project parameter exists
@@ -223,12 +222,12 @@ public class ProjectParameterServiceImpl extends BaseServiceImpl implements Proj
     }
 
     @Override
-    public Result queryProjectParameterListPaging(User loginUser, long projectCode, Integer pageSize, Integer pageNo,
-                                                  String searchVal, String projectParameterDataType) {
-        Result result = new Result();
-
+    public PageInfo<ProjectParameter> queryProjectParameterListPaging(User loginUser, long projectCode,
+                                                                      Integer pageSize, Integer pageNo,
+                                                                      String searchVal,
+                                                                      String projectParameterDataType) {
         Project project = projectDao.queryByCode(projectCode);
-        projectService.checkProjectAndAuthThrowException(loginUser, project, PROJECT);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
         PageInfo<ProjectParameter> pageInfo = new PageInfo<>(pageNo, pageSize);
         Page<ProjectParameter> page = new Page<>(pageNo, pageSize);
@@ -241,27 +240,19 @@ public class ProjectParameterServiceImpl extends BaseServiceImpl implements Proj
 
         pageInfo.setTotal((int) iPage.getTotal());
         pageInfo.setTotalList(projectParameterList);
-        result.setData(pageInfo);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return pageInfo;
     }
 
     @Override
-    public Result queryProjectParameterByCode(User loginUser, long projectCode, long code) {
-        Result result = new Result();
-
+    public ProjectParameter queryProjectParameterByCode(User loginUser, long projectCode, long code) {
         Project project = projectDao.queryByCode(projectCode);
-        projectService.checkProjectAndAuthThrowException(loginUser, project, PROJECT);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
         ProjectParameter projectParameter = projectParameterMapper.queryByCode(code);
         if (projectParameter == null || projectCode != projectParameter.getProjectCode()) {
-            log.error("Project parameter does not exist, code:{}.", code);
-            putMsg(result, Status.PROJECT_PARAMETER_NOT_EXISTS, String.valueOf(code));
-            return result;
+            throw new ServiceException(Status.PROJECT_PARAMETER_NOT_EXISTS, String.valueOf(code));
         }
 
-        result.setData(projectParameter);
-        putMsg(result, Status.SUCCESS);
-        return result;
+        return projectParameter;
     }
 }

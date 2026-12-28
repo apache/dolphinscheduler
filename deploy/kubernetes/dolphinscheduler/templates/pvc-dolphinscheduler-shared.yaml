@@ -29,7 +29,11 @@ spec:
   {{- range .Values.common.sharedStoragePersistence.accessModes }}
     - {{ . | quote }}
   {{- end }}
+  {{- if eq .Values.common.sharedStoragePersistence.storageClassName "-" }}
+  storageClassName: ""
+  {{- else if .Values.common.sharedStoragePersistence.storageClassName }}
   storageClassName: {{ .Values.common.sharedStoragePersistence.storageClassName | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .Values.common.sharedStoragePersistence.storage | quote }}

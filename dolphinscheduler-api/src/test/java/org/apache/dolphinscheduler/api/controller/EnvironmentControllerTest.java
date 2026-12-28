@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.api.controller;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -132,23 +133,32 @@ public class EnvironmentControllerTest extends AbstractControllerTest {
     }
 
     @Test
-    public void testQueryEnvironmentListPaging() throws Exception {
-        MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
-        paramsMap.add("searchVal", "test");
-        paramsMap.add("pageSize", "2");
-        paramsMap.add("pageNo", "2");
-
-        MvcResult mvcResult = mockMvc.perform(get("/environment/list-paging")
+    void testQueryEnvironmentListPaging() throws Exception {
+        mockMvc.perform(get("/environment/list-paging")
                 .header(SESSION_ID, sessionId)
-                .params(paramsMap))
+                .param("searchVal", environmentName)
+                .param("pageSize", "2")
+                .param("pageNo", "1"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.currentPage").value(1))
+                .andExpect(jsonPath("$.data.pageNo").value(0))
+                .andExpect(jsonPath("$.data.pageSize").value(2))
+                .andExpect(jsonPath("$.data.totalPage").value(1))
+                .andExpect(jsonPath("$.data.totalList[0].name").value(environmentName))
+                .andExpect(jsonPath("$.data.totalList[0].workerGroups").isArray());
+    }
 
-        Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        logger.info(result.toString());
-        Assertions.assertTrue(result != null && result.isSuccess());
-        logger.info("query list-paging environment return result:{}", mvcResult.getResponse().getContentAsString());
+    @Test
+    void rejectsZeroPageNumber() throws Exception {
+        mockMvc.perform(get("/environment/list-paging")
+                .header(SESSION_ID, sessionId)
+                .param("pageNo", "0")
+                .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
     }
 
     @Test

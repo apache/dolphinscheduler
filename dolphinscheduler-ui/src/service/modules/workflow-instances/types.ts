@@ -41,8 +41,6 @@ interface BatchDeleteReq {
   email?: string
   id?: number
   phone?: string
-  queue?: string
-  queueName?: string
   state?: number
   tenantCode?: string
   tenantId?: number

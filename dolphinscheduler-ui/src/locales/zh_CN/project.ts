@@ -16,6 +16,35 @@
  */
 
 export default {
+  authorization: {
+    members: '成员权限',
+    select_member: '选择用户',
+    save_permissions: '保存权限',
+    revoke_member: '撤销全部权限',
+    explicit_permissions:
+      '项目管理员可以编辑或删除项目、管理成员，并拥有以上三项操作权限。',
+    permissions: {
+      VIEW: '查看',
+      DEVELOP: '开发与发布',
+      EXECUTE: '执行与调度',
+      ADMIN: '项目管理员'
+    },
+    resources: '资源授权',
+    resource: '资源',
+    select_resource: '选择资源',
+    grant: '授权',
+    revoke: '撤权',
+    revoke_confirm: '确认撤销项目对该资源的使用权限？',
+    types: {
+      DATASOURCE: '数据源',
+      WORKER_GROUP: 'Worker Group',
+      TENANT: '租户',
+      ENVIRONMENT: '环境',
+      ALERT_GROUP: '告警组',
+      K8S_NAMESPACE: 'Kubernetes Namespace',
+      TASK_GROUP: '任务组'
+    }
+  },
   list: {
     create_project: '创建项目',
     edit_project: '编辑项目',
@@ -25,7 +54,7 @@ export default {
     username_tips: '请输入所属用户',
     project_name: '项目名称',
     project_description: '项目描述',
-    owned_users: '所属用户',
+    owned_users: '创建者',
     workflow_define_count: '工作流定义数',
     description: '描述',
     create_time: '创建时间',
@@ -36,10 +65,6 @@ export default {
     confirm: '确定',
     cancel: '取消',
     delete_confirm: '确定删除吗?',
-    authorize_level: '权限等级',
-    no_permission: '无权限',
-    read_permission: '读权限',
-    all_permission: '所有权限',
     assign_worker_group: '分配WorkerGroup',
     total_items: '总条目为'
   },
@@ -93,6 +118,8 @@ export default {
     tree_limit: '限制大小',
     batch_copy: '批量复制',
     batch_delete: '批量删除',
+    view_version: '查看',
+    version_preview: 'V{version}（只读）',
     version_info: '版本信息',
     version: '版本',
     file_upload: '文件上传',
@@ -245,6 +272,8 @@ export default {
       '下游存在依赖，你不能删除该任务.',
     warning_delete_scheduler_dependent_tasks_desc:
       '下游存在依赖, 删除定时可能会对下游任务产生影响. 你确定要删除该定时嘛?',
+    load_details_failed: '无法加载工作流详情',
+    back_to_workflow_list: '返回工作流列表',
     request_failed: '请求失败，请重试',
     warning_too_large_parallelism_number: '并行度设置太大了, 最好不要超过10.'
   },
@@ -442,6 +471,7 @@ export default {
     no_resources_tips: '请删除所有未授权或已删除资源',
     useless_resources_tips: '未授权或已删除资源',
     custom_parameters: '自定义参数',
+    copy_success: '复制成功',
     copy_failed: '该浏览器不支持自动复制',
     prop_tips: 'prop(必填)',
     prop_repeat: 'prop中有重复',
@@ -535,6 +565,7 @@ export default {
     body_not_contains: '内容不包含',
     http_parameters_position: '参数位置',
     target_task_name: '目标任务名',
+    target_task_name_tips: '请输入目标任务名',
     datasource_type: '数据源类型',
     datasource_instances: '数据源实例',
     sql_type: 'SQL类型',
@@ -937,6 +968,7 @@ export default {
     logic: '逻辑节点',
     di: '数据集成',
     ml: '机器学习',
+    dq: '数据质量',
     other: '其他'
   },
   parameter: {

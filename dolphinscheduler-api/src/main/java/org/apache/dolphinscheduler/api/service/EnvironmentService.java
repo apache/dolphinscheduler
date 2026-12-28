@@ -18,7 +18,7 @@
 package org.apache.dolphinscheduler.api.service;
 
 import org.apache.dolphinscheduler.api.dto.EnvironmentDto;
-import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.dao.entity.Environment;
 import org.apache.dolphinscheduler.dao.entity.User;
 
@@ -49,7 +49,7 @@ public interface EnvironmentService {
      *
      * @param code environment code
      */
-    EnvironmentDto queryEnvironmentByCode(Long code);
+    EnvironmentDto queryEnvironmentByCode(User loginUser, Long code, Long projectCode);
 
     /**
      * delete environment
@@ -80,7 +80,8 @@ public interface EnvironmentService {
      * @param pageSize page size
      * @return environment list page
      */
-    Result queryEnvironmentListPaging(User loginUser, Integer pageNo, Integer pageSize, String searchVal);
+    PageInfo<EnvironmentDto> queryEnvironmentListPaging(User loginUser, Integer pageNo, Integer pageSize,
+                                                        String searchVal);
 
     /**
      * query all environment
@@ -89,11 +90,13 @@ public interface EnvironmentService {
      */
     List<EnvironmentDto> queryAllEnvironmentList(User loginUser);
 
+    List<EnvironmentDto> queryAllEnvironmentList(User loginUser, Long projectCode);
+
     /**
      * verify environment name
      *
      * @param environmentName environment name
      */
-    void verifyEnvironment(String environmentName);
+    void verifyEnvironment(User loginUser, String environmentName);
 
 }

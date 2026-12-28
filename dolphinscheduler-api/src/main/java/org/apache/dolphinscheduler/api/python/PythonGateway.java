@@ -31,11 +31,13 @@ import org.apache.dolphinscheduler.api.service.TaskDefinitionService;
 import org.apache.dolphinscheduler.api.service.TenantService;
 import org.apache.dolphinscheduler.api.service.UsersService;
 import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
+import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.CommandType;
 import org.apache.dolphinscheduler.common.enums.FailureStrategy;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.Priority;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.TaskDependType;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -44,7 +46,6 @@ import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.common.utils.CodeGenerateUtils;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Project;
-import org.apache.dolphinscheduler.dao.entity.ProjectUser;
 import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
@@ -52,7 +53,6 @@ import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
-import org.apache.dolphinscheduler.dao.repository.ProjectUserDao;
 import org.apache.dolphinscheduler.dao.repository.ScheduleDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
@@ -68,7 +68,6 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -136,9 +135,6 @@ public class PythonGateway {
 
     @Autowired
     private ApiConfig apiConfig;
-
-    @Autowired
-    private ProjectUserDao projectUserDao;
 
     // TODO replace this user to build in admin user if we make sure build in one could not be change
     private final User dummyAdminUser = new User() {
@@ -378,25 +374,8 @@ public class PythonGateway {
         executorService.triggerWorkflowDefinition(workflowTriggerRequest);
     }
 
-    // side object
     /*
-     * Grant project's permission to user. Use when project's created user not current but Python API use it to change
-     * workflow.
-     */
-    private Integer grantProjectToUser(Project project, User user) {
-        Date now = new Date();
-        ProjectUser projectUser = new ProjectUser();
-        projectUser.setUserId(user.getId());
-        projectUser.setProjectId(project.getId());
-        projectUser.setPerm(Constants.AUTHORIZE_WRITABLE_PERM);
-        projectUser.setCreateTime(now);
-        projectUser.setUpdateTime(now);
-        return projectUserDao.insert(projectUser);
-    }
-
-    /*
-     * Grant or create project. Create a new project if project do not exists, and grant the project permission to user
-     * if project exists but without permission to this user.
+     * Create a project, or require development permission on an existing project.
      */
     public void createOrGrantProject(String userName, String name, String desc) {
         User user = usersService.queryUser(userName);
@@ -404,12 +383,12 @@ public class PythonGateway {
         Project project;
         project = projectDao.queryByName(name);
         if (project == null) {
-            projectService.createProject(user, name, desc);
-        } else if (project.getUserId() != user.getId()) {
-            ProjectUser projectUser = projectUserDao.queryProjectRelation(project.getId(), user.getId());
-            if (projectUser == null) {
-                grantProjectToUser(project, user);
+            Result<?> result = projectService.createProject(user, name, desc);
+            if (result.isFailed()) {
+                throw new ServiceException(result.getCode(), result.getMsg());
             }
+        } else {
+            projectService.checkProjectPermission(user, project, ProjectPermission.DEVELOP);
         }
     }
 
@@ -428,17 +407,27 @@ public class PythonGateway {
         projectService.deleteProject(user, projectCode);
     }
 
+    public Tenant createTenant(String tenantCode, String desc) {
+        return tenantService.createTenantIfNotExists(tenantCode, desc);
+    }
+
+    /**
+     * @deprecated Use {@link #createTenant(String, String)}. Older Python SDKs pass {@code queueName}
+     *             on every workflow submission, even for existing tenants. The argument is ignored.
+     *             Remove this overload once no supported Python SDK calls it.
+     */
+    @Deprecated
     public Tenant createTenant(String tenantCode, String desc, String queueName) {
-        return tenantService.createTenantIfNotExists(tenantCode, desc, queueName, queueName);
+        return createTenant(tenantCode, desc);
     }
 
     public Tenant queryTenantByCode(String tenantCode) {
         return tenantService.queryByTenantCode(tenantCode);
     }
 
-    public void updateTenant(String userName, int id, String tenantCode, int queueId, String desc) throws Exception {
+    public void updateTenant(String userName, int id, String tenantCode, String desc) throws Exception {
         User user = usersService.queryUser(userName);
-        tenantService.updateTenant(user, id, tenantCode, queueId, desc);
+        tenantService.updateTenant(user, id, tenantCode, desc);
     }
 
     public void deleteTenantById(String userName, Integer tenantId) throws Exception {
@@ -451,9 +440,24 @@ public class PythonGateway {
                            String email,
                            String phone,
                            String tenantCode,
+                           int state) throws IOException {
+        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, state);
+    }
+
+    /**
+     * @deprecated Use {@link #createUser(String, String, String, String, String, int)}. Older Python SDKs
+     *             pass {@code queue} on every workflow submission, even for existing users. The argument is ignored.
+     *             Remove this overload once no supported Python SDK calls it.
+     */
+    @Deprecated
+    public User createUser(String userName,
+                           String userPassword,
+                           String email,
+                           String phone,
+                           String tenantCode,
                            String queue,
                            int state) throws IOException {
-        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queue, state);
+        return createUser(userName, userPassword, email, phone, tenantCode, state);
     }
 
     public User queryUser(int id) {
@@ -465,8 +469,8 @@ public class PythonGateway {
     }
 
     public User updateUser(String userName, String userPassword, String email, String phone, String tenantCode,
-                           String queue, int state) throws Exception {
-        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queue, state);
+                           int state) throws Exception {
+        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, state);
     }
 
     public User deleteUser(String userName, int id) throws Exception {

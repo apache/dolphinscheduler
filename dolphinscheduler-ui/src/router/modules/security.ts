@@ -74,17 +74,6 @@ export default {
       }
     },
     {
-      path: '/security/yarn-queue-manage',
-      name: 'yarn-queue-manage',
-      component: components['security-yarn-queue-manage'],
-      meta: {
-        title: 'Yarn队列管理',
-        activeMenu: 'security',
-        showSide: true,
-        auth: ['ADMIN_USER']
-      }
-    },
-    {
       path: '/security/environment-manage',
       name: 'environment-manage',
       component: components['security-environment-manage'],

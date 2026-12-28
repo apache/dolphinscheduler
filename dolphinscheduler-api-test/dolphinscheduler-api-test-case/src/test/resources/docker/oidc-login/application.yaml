@@ -101,7 +101,6 @@ security:
       user:
         auto-create: true
         default-tenant-code: default
-        default-queue: default
         admin-group-mapping:
           - dolphinscheduler-admins
 
@@ -155,7 +154,6 @@ worker:
 alert:
   port: 50052
   wait-timeout: 0
-  max-heartbeat-interval: 60s
   sender-parallelism: 5
 
 api:

@@ -16,6 +16,7 @@
  */
 
 export default {
+  cluster_overview: '集群总览',
   home: '首页',
   project: '项目管理',
   resources: '资源中心',
@@ -49,7 +50,6 @@ export default {
   alarm_group_manage: '告警组管理',
   alarm_instance_manage: '告警实例管理',
   worker_group_manage: 'Worker分组管理',
-  yarn_queue_manage: 'Yarn队列管理',
   environment_manage: '环境管理',
   cluster_manage: '集群管理',
   k8s_namespace_manage: 'K8S命名空间管理',

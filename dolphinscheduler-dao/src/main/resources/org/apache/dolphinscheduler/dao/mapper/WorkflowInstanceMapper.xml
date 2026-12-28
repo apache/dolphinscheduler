@@ -132,7 +132,8 @@
             and workflow_definition_code = #{workflowDefinitionCode}
         </if>
         <if test="searchVal != null and searchVal != ''">
-            and name like concat('%', #{searchVal}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchVal)" />
+            and name like #{searchPattern} ESCAPE '!'
         </if>
         <if test="startTime != null">
             and start_time <![CDATA[ >= ]]> #{startTime}

@@ -29,6 +29,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 public interface TenantMapper extends BaseMapper<Tenant> {
 
+    List<Tenant> queryByProject(@Param("projectCode") long projectCode);
+
     /**
      * query tenant by id
      *
@@ -55,13 +57,6 @@ public interface TenantMapper extends BaseMapper<Tenant> {
      */
     Tenant queryByTenantCode(@Param("tenantCode") String tenantCode);
 
-    /**
-     * query tenants by queue id
-     *
-     * @param queueId queue id
-     * @return tenant list
-     */
-    List<Tenant> queryTenantListByQueueId(@Param("queueId") Integer queueId);
     /**
      * tenant page
      *

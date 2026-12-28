@@ -722,8 +722,9 @@ CREATE TABLE `t_ds_project_preference` (
 -- ----------------------------
 -- Table structure for t_ds_queue
 -- ----------------------------
-DROP TABLE IF EXISTS `t_ds_queue`;
-CREATE TABLE `t_ds_queue` (
+-- Upgrades preserve historical queue data. Create the same table on fresh installs
+-- for schema consistency, but leave it empty because queue management was removed.
+CREATE TABLE IF NOT EXISTS `t_ds_queue` (
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'key',
   `queue_name` varchar(64) DEFAULT NULL COMMENT 'queue name',
   `queue` varchar(64) DEFAULT NULL COMMENT 'yarn queue name',
@@ -732,11 +733,6 @@ CREATE TABLE `t_ds_queue` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `unique_queue_name`(`queue_name`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 COLLATE = utf8_bin;
-
--- ----------------------------
--- Records of t_ds_queue
--- ----------------------------
-INSERT IGNORE INTO `t_ds_queue` VALUES ('1', 'default', 'default', null, null);
 
 -- ----------------------------
 -- Table structure for t_ds_relation_datasource_user
@@ -970,7 +966,6 @@ CREATE TABLE `t_ds_tenant` (
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'key',
   `tenant_code` varchar(64) DEFAULT NULL COMMENT 'tenant code',
   `description` varchar(255) DEFAULT NULL,
-  `queue_id` int(11) DEFAULT NULL COMMENT 'queue id',
   `create_time` datetime DEFAULT NULL COMMENT 'create time',
   `update_time` datetime DEFAULT NULL COMMENT 'update time',
   PRIMARY KEY (`id`),
@@ -982,7 +977,7 @@ CREATE TABLE `t_ds_tenant` (
 -- ----------------------------
 
 INSERT IGNORE INTO `t_ds_tenant`
-VALUES ('-1', 'default', 'default tenant', '1', current_timestamp, current_timestamp);
+VALUES ('-1', 'default', 'default tenant', current_timestamp, current_timestamp);
 
 -- ----------------------------
 -- Table structure for t_ds_udfs
@@ -1023,7 +1018,6 @@ CREATE TABLE `t_ds_user` (
   `tenant_id` int(11) DEFAULT -1 COMMENT 'tenant id',
   `create_time` datetime DEFAULT NULL COMMENT 'create time',
   `update_time` datetime DEFAULT NULL COMMENT 'update time',
-  `queue` varchar(64) DEFAULT NULL COMMENT 'queue',
   `state` tinyint(4) DEFAULT '1' COMMENT 'state 0:disable 1:enable',
   `time_zone` varchar(32) DEFAULT NULL COMMENT 'time zone',
   PRIMARY KEY (`id`),
@@ -1067,7 +1061,7 @@ CREATE TABLE `t_ds_version` (
 -- ----------------------------
 -- Records of t_ds_version
 -- ----------------------------
-INSERT IGNORE INTO `t_ds_version` VALUES ('1', '3.3.0');
+INSERT IGNORE INTO `t_ds_version` VALUES ('1', '3.5.0');
 
 
 -- ----------------------------
@@ -1080,7 +1074,7 @@ VALUES (NULL, 1, 'default admin warning group', 'default admin warning group', c
 -- Records of t_ds_user
 -- ----------------------------
 INSERT IGNORE INTO `t_ds_user`
-VALUES ('1', 'admin', '7ad2410b2f4c074479a8937a28a22b8f', '0', 'xxx@qq.com', '', '-1', current_timestamp, current_timestamp, null, 1, null);
+VALUES ('1', 'admin', '7ad2410b2f4c074479a8937a28a22b8f', '0', 'xxx@qq.com', '', '-1', current_timestamp, current_timestamp, 1, null);
 
 -- ----------------------------
 -- Table structure for t_ds_plugin_define
@@ -1210,12 +1204,12 @@ CREATE TABLE `t_ds_audit_log` (
   `id` bigint(11) NOT NULL AUTO_INCREMENT COMMENT'key',
   `user_id` int(11) NOT NULL COMMENT 'user id',
   `model_id` bigint(20) DEFAULT NULL COMMENT 'model id',
-  `model_name` varchar(100) DEFAULT NULL COMMENT 'model name',
+  `model_name` varchar(255) DEFAULT NULL COMMENT 'model name',
   `model_type` varchar(100) NOT NULL COMMENT 'model type',
   `operation_type` varchar(100) NOT NULL COMMENT 'operation type',
   `description` varchar(100) DEFAULT NULL COMMENT 'api description',
   `latency` int(11) DEFAULT NULL COMMENT 'api cost milliseconds',
-  `detail` varchar(100) DEFAULT NULL COMMENT 'object change detail',
+  `detail` varchar(2048) DEFAULT NULL COMMENT 'object change detail',
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT 'operation time',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT= 1 DEFAULT CHARSET=utf8 COLLATE = utf8_bin;
@@ -1397,3 +1391,42 @@ CREATE TABLE `t_ds_jdbc_registry_data_change_event`
     PRIMARY KEY (`id`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8;
+
+
+-- Project-scoped operation permissions. Legacy authorization tables are retained.
+DROP TABLE IF EXISTS t_ds_project_user_permission;
+CREATE TABLE t_ds_project_user_permission (
+    id INT AUTO_INCREMENT NOT NULL,
+    project_code BIGINT NOT NULL,
+    user_id INT NOT NULL,
+    permission VARCHAR(32) NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_project_user_permission UNIQUE (project_code, user_id, permission)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+CREATE INDEX idx_user_permission_project ON t_ds_project_user_permission (user_id, permission, project_code);
+
+-- Presence of a row grants the project use of the resource.
+DROP TABLE IF EXISTS t_ds_project_resource_authorization;
+CREATE TABLE t_ds_project_resource_authorization (
+    id INT AUTO_INCREMENT NOT NULL,
+    project_code BIGINT NOT NULL,
+    resource_type VARCHAR(32) NOT NULL,
+    -- Up to 255 UTF-8 characters, preserving case and trailing spaces.
+    resource_key VARBINARY(1020) NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_project_resource_authorization UNIQUE (project_code, resource_type, resource_key)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+CREATE INDEX idx_resource_authorization_project ON t_ds_project_resource_authorization (resource_type, resource_key, project_code);
+
+DROP TABLE IF EXISTS t_ds_resource_admin;
+-- Resource administrators are independent of project permissions and project use grants.
+CREATE TABLE t_ds_resource_admin (
+    resource_type VARCHAR(32) NOT NULL,
+    resource_id INT NOT NULL,
+    user_id INT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (resource_type, resource_id, user_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+CREATE INDEX idx_resource_admin_user ON t_ds_resource_admin (user_id, resource_type, resource_id);

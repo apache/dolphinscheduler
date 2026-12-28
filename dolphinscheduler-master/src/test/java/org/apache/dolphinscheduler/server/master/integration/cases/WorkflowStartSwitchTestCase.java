@@ -23,6 +23,7 @@ import static org.awaitility.Awaitility.await;
 import org.apache.dolphinscheduler.common.enums.FailureStrategy;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
+import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.extract.master.command.RunWorkflowCommandParam;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
@@ -123,6 +124,79 @@ public class WorkflowStartSwitchTestCase extends AbstractMasterIntegrationTestCa
                                 assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
                             });
 
+                });
+
+        masterContainer.assertAllResourceReleased();
+    }
+
+    @Test
+    @DisplayName("Switch matches a global parameter when the string literal contains an apostrophe")
+    public void testSwitchWithApostropheInStringLiteral() {
+        final WorkflowTestCaseContext context = workflowTestCaseContextFactory
+                .initializeContextFromYaml("/it/start/workflow_with_switch_apostrophe.yaml");
+        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(WorkflowOperator.WorkflowTriggerDTO
+                .builder()
+                .workflowDefinition(context.getOneWorkflow())
+                .runWorkflowCommandParam(new RunWorkflowCommandParam())
+                .build());
+
+        await().atMost(Duration.ofMinutes(1))
+                .untilAsserted(() -> assertThat(repository.queryWorkflowInstance(workflowInstanceId).getState())
+                        .isEqualTo(WorkflowExecutionStatus.SUCCESS));
+        masterContainer.assertAllResourceReleased();
+
+        Assertions.assertThat(repository.queryTaskInstance(workflowInstanceId))
+                .allSatisfy(task -> assertThat(task.getState()).isEqualTo(TaskExecutionStatus.SUCCESS))
+                .extracting(TaskInstance::getName)
+                .containsExactlyInAnyOrder("switch_task", "success_branch");
+    }
+
+    @Test
+    @DisplayName("Switch matches a global parameter containing double quotes")
+    public void testSwitchWithDoubleQuotesInParameterValue() {
+        final WorkflowTestCaseContext context = workflowTestCaseContextFactory
+                .initializeContextFromYaml("/it/start/workflow_with_switch_double_quotes.yaml");
+        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(WorkflowOperator.WorkflowTriggerDTO
+                .builder()
+                .workflowDefinition(context.getOneWorkflow())
+                .runWorkflowCommandParam(new RunWorkflowCommandParam())
+                .build());
+
+        await().atMost(Duration.ofMinutes(1))
+                .untilAsserted(() -> assertThat(repository.queryWorkflowInstance(workflowInstanceId).getState())
+                        .isEqualTo(WorkflowExecutionStatus.SUCCESS));
+        masterContainer.assertAllResourceReleased();
+
+        Assertions.assertThat(repository.queryTaskInstance(workflowInstanceId))
+                .allSatisfy(task -> assertThat(task.getState()).isEqualTo(TaskExecutionStatus.SUCCESS))
+                .extracting(TaskInstance::getName)
+                .containsExactlyInAnyOrder("switch_task", "success_branch");
+    }
+
+    @Test
+    @DisplayName("Test that a workflow switch runs only the first matching branch")
+    public void testStartWorkflow_with_multipleMatchingSwitchConditions_runsFirstBranchOnly() {
+        final String yaml = "/it/start/workflow_with_switch_first_matching_branch.yaml";
+        final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
+        final WorkflowDefinition workflowDefinition = context.getOneWorkflow();
+
+        final WorkflowOperator.WorkflowTriggerDTO workflowTriggerDTO = WorkflowOperator.WorkflowTriggerDTO.builder()
+                .workflowDefinition(workflowDefinition)
+                .runWorkflowCommandParam(new RunWorkflowCommandParam())
+                .build();
+        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(workflowTriggerDTO);
+
+        await()
+                .atMost(Duration.ofMinutes(1))
+                .untilAsserted(() -> {
+                    assertThat(repository.queryWorkflowInstance(workflowInstanceId).getState())
+                            .isEqualTo(WorkflowExecutionStatus.SUCCESS);
+
+                    Assertions.assertThat(repository.queryTaskInstance(workflowInstanceId))
+                            .allSatisfy(taskInstance -> assertThat(taskInstance.getState())
+                                    .isEqualTo(TaskExecutionStatus.SUCCESS))
+                            .extracting(TaskInstance::getName)
+                            .containsExactlyInAnyOrder("switch_task", "first_matching_branch");
                 });
 
         masterContainer.assertAllResourceReleased();

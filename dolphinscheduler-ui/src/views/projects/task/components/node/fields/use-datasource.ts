@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { ref, onMounted, nextTick, Ref } from 'vue'
+import { inject, ref, onMounted, nextTick, Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queryDataSourceList } from '@/service/modules/data-source'
 import { indexOf, find } from 'lodash'
@@ -24,6 +24,7 @@ import type { TypeReq } from '@/service/modules/data-source/types'
 
 export function useDatasource(
   model: { [field: string]: any },
+  projectCode: number,
   params: {
     supportedDatasourceType?: string[]
     typeField?: string
@@ -32,6 +33,7 @@ export function useDatasource(
   } = {}
 ): IJsonItem[] {
   const { t } = useI18n()
+  const readonly = inject<Ref<boolean>>('readonly', ref(false))
 
   const options = ref([] as { label: string; value: string }[])
   const datasourceOptions = ref([] as { label: string; value: number }[])
@@ -185,6 +187,7 @@ export function useDatasource(
 
   const refreshOptions = async () => {
     const parameters = {
+      projectCode,
       type: model[params.typeField || 'type']
     } as TypeReq
     const res = await queryDataSourceList(parameters)
@@ -192,6 +195,7 @@ export function useDatasource(
       label: item.name,
       value: item.id
     }))
+    if (readonly.value) return
     const sourceField = params.sourceField || 'datasource'
     if (!res.length && model[sourceField]) model[sourceField] = null
     if (res.length && model[sourceField]) {

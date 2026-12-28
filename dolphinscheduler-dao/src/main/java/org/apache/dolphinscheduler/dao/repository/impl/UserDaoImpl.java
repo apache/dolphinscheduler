@@ -81,21 +81,6 @@ public class UserDaoImpl extends BaseDao<User, UserMapper> implements UserDao {
     }
 
     @Override
-    public List<User> queryUserListByQueue(String queueName) {
-        return mybatisMapper.queryUserListByQueue(queueName);
-    }
-
-    @Override
-    public Boolean existUser(String queue) {
-        return mybatisMapper.existUser(queue);
-    }
-
-    @Override
-    public Integer updateUserQueue(String oldQueue, String newQueue) {
-        return mybatisMapper.updateUserQueue(oldQueue, newQueue);
-    }
-
-    @Override
     public List<User> queryAuthedUserListByProjectId(int projectId) {
         return mybatisMapper.queryAuthedUserListByProjectId(projectId);
     }

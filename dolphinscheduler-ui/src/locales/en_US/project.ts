@@ -16,6 +16,35 @@
  */
 
 export default {
+  authorization: {
+    members: 'Member Permissions',
+    select_member: 'Select a user',
+    save_permissions: 'Save permissions',
+    revoke_member: 'Revoke all permissions',
+    explicit_permissions:
+      'Project administrators can edit or delete this project, manage members and perform all three operations.',
+    permissions: {
+      VIEW: 'View',
+      DEVELOP: 'Develop and publish',
+      EXECUTE: 'Execute and schedule',
+      ADMIN: 'Project administrator'
+    },
+    resources: 'Resource Authorization',
+    resource: 'Resource',
+    select_resource: 'Select a resource',
+    grant: 'Grant',
+    revoke: 'Revoke',
+    revoke_confirm: 'Revoke this resource from the project?',
+    types: {
+      DATASOURCE: 'Datasource',
+      WORKER_GROUP: 'Worker Group',
+      TENANT: 'Tenant',
+      ENVIRONMENT: 'Environment',
+      ALERT_GROUP: 'Alert Group',
+      K8S_NAMESPACE: 'Kubernetes Namespace',
+      TASK_GROUP: 'Task Group'
+    }
+  },
   list: {
     create_project: 'Create Project',
     edit_project: 'Edit Project',
@@ -25,7 +54,7 @@ export default {
     username_tips: 'Please enter your username',
     project_name: 'Project Name',
     project_description: 'Project Description',
-    owned_users: 'Owned Users',
+    owned_users: 'Created by',
     workflow_define_count: 'Workflow Define Count',
     description: 'Description',
     create_time: 'Create Time',
@@ -36,10 +65,6 @@ export default {
     confirm: 'Confirm',
     cancel: 'Cancel',
     delete_confirm: 'Delete?',
-    authorize_level: 'Authorize Level',
-    no_permission: 'No Permission',
-    read_permission: 'Read Permission',
-    all_permission: 'All Permission',
     assign_worker_group: 'Worker Group',
     total_items: 'Total Item is'
   },
@@ -93,6 +118,8 @@ export default {
     tree_limit: 'Limit Size',
     batch_copy: 'Batch Copy',
     batch_delete: 'Batch Delete',
+    view_version: 'View',
+    version_preview: 'V{version} (Read-only)',
     version_info: 'Version Info',
     version: 'Version',
     file_upload: 'File Upload',
@@ -249,6 +276,8 @@ export default {
       'The downstream dependent tasks exists. You can not delete the task.',
     warning_delete_scheduler_dependent_tasks_desc:
       'The downstream dependent tasks exists. Are you sure to delete the scheduler?',
+    load_details_failed: 'Unable to load workflow details',
+    back_to_workflow_list: 'Back to workflow list',
     request_failed: 'Request failed, please retry',
     warning_too_large_parallelism_number:
       'The parallelism number is too large. It is better not to be over 10.'
@@ -266,6 +295,7 @@ export default {
     task_code: 'Task Code',
     task_type: 'Task Type',
     create_task: 'Create Task',
+    workflow_name: 'Workflow Name',
     workflow_instance: 'Workflow Instance',
     workflow_name_tips: 'Please select workflow name',
     workflow_state: 'Workflow State',
@@ -553,6 +583,7 @@ export default {
     body_not_contains: 'Content does not contain',
     http_parameters_position: 'Http Parameters Position',
     target_task_name: 'Target Task Name',
+    target_task_name_tips: 'Please enter target task name',
     datasource_type: 'Datasource types',
     datasource_instances: 'Datasource instances',
     sql_type: 'SQL Type',
@@ -973,6 +1004,7 @@ export default {
     logic: 'Logic',
     di: 'Data Integration',
     ml: 'Machine Learning',
+    dq: 'Data Quality',
     other: 'Other'
   },
   parameter: {

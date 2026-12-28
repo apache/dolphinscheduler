@@ -28,7 +28,8 @@
         from t_ds_alertgroup
         where 1 = 1
         <if test="groupName != null and groupName != ''">
-            and group_name like concat('%', #{groupName}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(groupName)" />
+            and group_name like #{searchPattern} ESCAPE '!'
         </if>
         order by update_time desc
     </select>
@@ -39,7 +40,8 @@
         from t_ds_alertgroup
         where 1 = 1
         <if test="searchVal != null and searchVal != ''">
-            and group_name like concat('%', #{searchVal}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchVal)" />
+            and group_name like #{searchPattern} ESCAPE '!'
         </if>
         <if test="ids != null and ids.size() > 0">
             and id  in
@@ -104,4 +106,15 @@
             </foreach>
         </if>
     </select>
+    <select id="queryByProject" resultType="org.apache.dolphinscheduler.dao.entity.AlertGroup">
+        select resource.* from t_ds_alertgroup resource
+        where exists (
+            select 1 from t_ds_project_resource_authorization grant_auth
+            where grant_auth.project_code = #{projectCode}
+                and grant_auth.resource_type = 'ALERT_GROUP'
+                and grant_auth.resource_key = concat('', resource.id)
+        )
+        order by resource.id
+    </select>
+
 </mapper>

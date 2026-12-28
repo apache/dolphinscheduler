@@ -21,13 +21,6 @@ interface ListReq {
   searchVal?: string
 }
 
-interface ListIdReq {
-  userId?: number
-  pageNo: number
-  pageSize: number
-  searchVal?: string
-}
-
 interface ProjectsReq {
   description?: string
   projectName: string
@@ -46,6 +39,7 @@ interface ProjectList {
   description: string
   createTime: string
   updateTime: string
+  permissions: import('./authorization').ProjectPermission[]
   perm: number
   defCount: number
   instRunningCount: number
@@ -60,4 +54,4 @@ interface ProjectRes {
   start: number
 }
 
-export { ListReq, ListIdReq, ProjectsReq, UserIdReq, ProjectRes, ProjectList }
+export { ListReq, ProjectsReq, UserIdReq, ProjectRes, ProjectList }

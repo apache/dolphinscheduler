@@ -17,7 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service;
 
-import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.vo.ScheduleVO;
 import org.apache.dolphinscheduler.common.enums.FailureStrategy;
 import org.apache.dolphinscheduler.common.enums.Priority;
@@ -94,8 +94,8 @@ public interface SchedulerService {
      * @param searchVal search value
      * @return schedule list page
      */
-    Result querySchedule(User loginUser, long projectCode, long workflowDefinitionCode, String searchVal,
-                         Integer pageNo, Integer pageSize);
+    PageInfo<ScheduleVO> querySchedule(User loginUser, long projectCode, long workflowDefinitionCode, String searchVal,
+                                       Integer pageNo, Integer pageSize);
 
     List<Schedule> queryScheduleByWorkflowDefinitionCodes(List<Long> workflowDefinitionCodes);
 
@@ -157,9 +157,9 @@ public interface SchedulerService {
     void onlineScheduler(User loginUser, Long projectCode, Integer schedulerId);
 
     /**
-     * Do online scheduler by workflow code, this method will not do permission check.
+     * Online the scheduler by workflow code, validating nested workflow permissions and resource grants.
      */
-    void onlineSchedulerByWorkflowCode(Long workflowDefinitionCode);
+    void onlineSchedulerByWorkflowCode(User loginUser, Long workflowDefinitionCode);
 
     /**
      * Offline the scheduler by scheduler id, will not offline the related workflow definition.
@@ -167,7 +167,7 @@ public interface SchedulerService {
     void offlineScheduler(User loginUser, Long projectCode, Integer schedulerId);
 
     /**
-     * Do offline scheduler by workflow code, this method will not do permission check.
+     * Offline the scheduler by workflow code, requiring EXECUTE when an online schedule is changed.
      */
-    void offlineSchedulerByWorkflowCode(Long workflowDefinitionCode);
+    void offlineSchedulerByWorkflowCode(User loginUser, Long projectCode, Long workflowDefinitionCode);
 }

@@ -714,8 +714,9 @@ CREATE TABLE t_ds_project_preference
 -- ----------------------------
 -- Table structure for t_ds_queue
 -- ----------------------------
-DROP TABLE IF EXISTS t_ds_queue CASCADE;
-CREATE TABLE t_ds_queue
+-- Upgrades preserve historical queue data. Create the same table on fresh installs
+-- for schema consistency, but leave it empty because queue management was removed.
+CREATE TABLE IF NOT EXISTS t_ds_queue
 (
     id          int(11) NOT NULL AUTO_INCREMENT,
     queue_name  varchar(64) DEFAULT NULL,
@@ -725,12 +726,6 @@ CREATE TABLE t_ds_queue
     PRIMARY KEY (id),
     UNIQUE KEY unique_queue_name (queue_name)
 );
-
--- ----------------------------
--- Records of t_ds_queue
--- ----------------------------
-INSERT INTO t_ds_queue
-VALUES ('1', 'default', 'default', null, null);
 
 -- ----------------------------
 -- Table structure for t_ds_relation_datasource_user
@@ -969,7 +964,6 @@ CREATE TABLE t_ds_tenant
     id          int(11) NOT NULL AUTO_INCREMENT,
     tenant_code varchar(64)  DEFAULT NULL,
     description varchar(255) DEFAULT NULL,
-    queue_id    int(11)      DEFAULT NULL,
     create_time datetime     DEFAULT NULL,
     update_time datetime     DEFAULT NULL,
     PRIMARY KEY (id),
@@ -980,7 +974,7 @@ CREATE TABLE t_ds_tenant
 -- Records of t_ds_tenant
 -- ----------------------------
 INSERT IGNORE INTO `t_ds_tenant`
-VALUES ('-1', 'default', 'default tenant', '1', current_timestamp, current_timestamp);
+VALUES ('-1', 'default', 'default tenant', current_timestamp, current_timestamp);
 
 -- ----------------------------
 -- Table structure for t_ds_udfs
@@ -1023,7 +1017,6 @@ CREATE TABLE t_ds_user
     tenant_id     int(11) DEFAULT -1,
     create_time   datetime    DEFAULT NULL,
     update_time   datetime    DEFAULT NULL,
-    queue         varchar(64) DEFAULT NULL,
     state         int(1) DEFAULT 1,
     time_zone     varchar(32) DEFAULT NULL,
     PRIMARY KEY (id),
@@ -1085,7 +1078,7 @@ CREATE TABLE t_ds_version
 -- Records of t_ds_version
 -- ----------------------------
 INSERT INTO t_ds_version
-VALUES ('1', '3.3.0');
+VALUES ('1', '3.5.0');
 
 
 -- ----------------------------
@@ -1100,7 +1093,7 @@ VALUES (NULL, 1, 'default admin warning group', 'default admin warning group', '
 -- ----------------------------
 INSERT INTO t_ds_user
 VALUES ('1', 'admin', '7ad2410b2f4c074479a8937a28a22b8f', '0', 'xxx@qq.com', '', '-1', '2018-03-27 15:48:50',
-        '2018-10-24 17:40:22', null, 1, null);
+        '2018-10-24 17:40:22', 1, null);
 
 -- ----------------------------
 -- Table structure for t_ds_plugin_define
@@ -1217,7 +1210,7 @@ CREATE TABLE t_ds_audit_log
     operation_type      varchar(255) NOT NULL,
     description         varchar(255) NOT NULL,
     latency             int(11) NOT NULL,
-    detail              varchar(255) DEFAULT NULL,
+    detail              varchar(2048) DEFAULT NULL,
     create_time         timestamp NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
 );
@@ -1423,3 +1416,41 @@ CREATE TABLE `t_ds_jdbc_registry_data_change_event`
 -- ----------------------------
 -- Table structure for jdbc registry
 -- ----------------------------
+
+
+-- Project-scoped operation permissions. Legacy authorization tables are retained.
+DROP TABLE IF EXISTS t_ds_project_user_permission;
+CREATE TABLE t_ds_project_user_permission (
+    id INT AUTO_INCREMENT NOT NULL,
+    project_code BIGINT NOT NULL,
+    user_id INT NOT NULL,
+    permission VARCHAR(32) NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_project_user_permission UNIQUE (project_code, user_id, permission)
+);
+CREATE INDEX idx_user_permission_project ON t_ds_project_user_permission (user_id, permission, project_code);
+
+-- Presence of a row grants the project use of the resource.
+DROP TABLE IF EXISTS t_ds_project_resource_authorization;
+CREATE TABLE t_ds_project_resource_authorization (
+    id INT AUTO_INCREMENT NOT NULL,
+    project_code BIGINT NOT NULL,
+    resource_type VARCHAR(32) NOT NULL,
+    resource_key VARCHAR(255) NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_project_resource_authorization UNIQUE (project_code, resource_type, resource_key)
+);
+CREATE INDEX idx_resource_authorization_project ON t_ds_project_resource_authorization (resource_type, resource_key, project_code);
+
+DROP TABLE IF EXISTS t_ds_resource_admin;
+-- Resource administrators are independent of project permissions and project use grants.
+CREATE TABLE t_ds_resource_admin (
+    resource_type VARCHAR(32) NOT NULL,
+    resource_id INT NOT NULL,
+    user_id INT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (resource_type, resource_id, user_id)
+);
+CREATE INDEX idx_resource_admin_user ON t_ds_resource_admin (user_id, resource_type, resource_id);

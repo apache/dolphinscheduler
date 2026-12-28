@@ -95,10 +95,17 @@ master:
   listen-port: 5678
   # The number of workflow event bus fire worker used to fire the workflow event, default is 2*CPU core + 1.
   #  workflow-event-bus-fire-thread-count: 10
-  # logic-task-config:
+  logic-task-config:
     # The number of threads used to execute logic task.
     # task-executor-thread-count: 10
+    switch-sandbox:
+      # CPU time and approximate memory allocation per Switch expression.
+      max-cpu-time: 1s
+      max-memory: 32MB
+  # Interval between failover-mark checks; heartbeat data is built on RPC requests.
   max-heartbeat-interval: 10s
+  # Interval for fetching heartbeat data from other services over RPC.
+  heartbeat-fetch-interval: 3s
   # Whether to kill Yarn/K8s applications before regenerating a task instance during task failover.
   kill-application-when-task-failover: true
   server-load-protection:
@@ -146,8 +153,9 @@ server:
 management:
   security:
     enabled: false
-    username: username
-    password: password
+    # Username and password are required when enabled is true.
+    username: ""
+    password: ""
     exclude: [health,metrics]
   endpoints:
     web:

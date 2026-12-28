@@ -80,6 +80,21 @@ public class WorkflowInstanceMapMapperTest extends BaseDaoTest {
         Assertions.assertNotEquals(0, dataSources.size());
     }
 
+    @Test
+    public void testQueryBySubWorkflowIdAfterRecovery() {
+        Assertions.assertNull(workflowInstanceRelationMapper.queryBySubWorkflowId(20));
+
+        // Each recovery creates a new parent task for the same child workflow instance.
+        for (int taskId = 101; taskId <= 103; taskId++) {
+            WorkflowInstanceRelation relation = WorkflowInstanceRelation.builder()
+                    .parentWorkflowInstanceId(10).parentTaskInstanceId(taskId).workflowInstanceId(20).build();
+            workflowInstanceRelationMapper.insert(relation);
+            Assertions.assertEquals(relation, workflowInstanceRelationMapper.queryBySubWorkflowId(20));
+        }
+
+        Assertions.assertEquals(20, workflowInstanceRelationMapper.queryByParentId(10, 101).getWorkflowInstanceId());
+    }
+
     /**
      * test query by process instance parentId
      */

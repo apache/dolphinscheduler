@@ -19,11 +19,13 @@ package org.apache.dolphinscheduler.plugin.datasource.hive.param;
 
 import org.apache.dolphinscheduler.plugin.datasource.api.constants.DataSourceConstants;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.CommonUtils;
+import org.apache.dolphinscheduler.plugin.datasource.api.utils.DataSourceUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
@@ -113,5 +115,17 @@ public class HiveDataSourceProcessorTest {
         List<String> list = hiveDatasourceProcessor.splitAndRemoveComment(sql);
         Assertions.assertEquals(list.size(), 2);
 
+    }
+
+    @Test
+    public void testBuildDatasourceParamFromLowerCaseTypeIndependentOfDefaultLocale() {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            Assertions.assertInstanceOf(HiveDataSourceParamDTO.class,
+                    DataSourceUtils.buildDatasourceParam("{\"type\":\"hive\"}"));
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 }

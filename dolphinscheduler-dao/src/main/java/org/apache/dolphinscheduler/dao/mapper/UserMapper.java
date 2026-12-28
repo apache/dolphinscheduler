@@ -114,31 +114,6 @@ public interface UserMapper extends BaseMapper<User> {
     User queryUserByToken(@Param("token") String token, @Param("now") Date now);
 
     /**
-     * query user by queue name
-     *
-     * @param queueName queue name
-     * @return user list
-     */
-    List<User> queryUserListByQueue(@Param("queue") String queueName);
-
-    /**
-     * check the user exist
-     *
-     * @param queue queue name
-     * @return true if exist else return null
-     */
-    Boolean existUser(@Param("queue") String queue);
-
-    /**
-     * update user with old queue
-     *
-     * @param oldQueue old queue name
-     * @param newQueue new queue name
-     * @return update rows
-     */
-    Integer updateUserQueue(@Param("oldQueue") String oldQueue, @Param("newQueue") String newQueue);
-
-    /**
      * query user by ids
      *
      * @param ids id list

@@ -27,6 +27,7 @@ import org.apache.dolphinscheduler.common.config.ImmutablePropertyDelegate;
 import org.apache.dolphinscheduler.common.config.ImmutableYamlDelegate;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -57,7 +58,7 @@ public class PropertyUtils {
 
     public static String getUpperCaseString(String key) {
         String val = getString(key);
-        return Strings.isNullOrEmpty(val) ? val : val.toUpperCase();
+        return Strings.isNullOrEmpty(val) ? val : val.toUpperCase(Locale.ROOT);
     }
 
     public static Integer getInt(String key) {

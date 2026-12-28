@@ -242,19 +242,9 @@ A: We will add the kill task in 1.0.4 and kill all the various child processes g
 
 ---
 
-## Q ： How to use the queue in DolphinScheduler, what does the user queue and tenant queue mean?
+## Q: How do I specify a YARN queue?
 
-A ： The queue in the DolphinScheduler can be configured on the user or the tenant. **The priority of the queue specified by the user is higher than the priority of the tenant queue.** For example, to specify a queue for an MR task, the queue is specified by mapreduce.job.queuename.
-
-Note: When using the above method to specify the queue, the MR uses the following methods:
-
-```
-   Configuration conf = new Configuration();
-GenericOptionsParser optionParser = new GenericOptionsParser(conf, args);
-String[] remainingArgs = optionParser.getRemainingArgs();
-```
-
-If it is a Spark task --queue mode specifies the queue
+Spark, MapReduce, Flink and Flink Stream use the task’s `yarnQueue` parameter or the engine options in `others`. The target YARN cluster controls queue access. DolphinScheduler does not check these parameters against project resource grants. For example, Spark accepts `--queue analytics` and MapReduce accepts `-Dmapreduce.job.queuename=analytics` in `others`.
 
 ---
 

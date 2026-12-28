@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.spi.datasource.ConnectionParam;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 
 import java.sql.Connection;
+import java.util.Locale;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -90,7 +91,7 @@ public class DataSourceUtils {
     public static BaseDataSourceParamDTO buildDatasourceParam(String param) {
         JsonNode jsonNodes = JSONUtils.parseObject(param);
 
-        return getDatasourceProcessor(DbType.ofName(jsonNodes.get("type").asText().toUpperCase()))
+        return getDatasourceProcessor(DbType.ofName(jsonNodes.get("type").asText().toUpperCase(Locale.ROOT)))
                 .castDatasourceParamDTO(param);
     }
 }

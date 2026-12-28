@@ -17,13 +17,17 @@
 
 package org.apache.dolphinscheduler.dao.mapper;
 
+import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
-import org.apache.dolphinscheduler.dao.entity.Queue;
+import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
+import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -38,7 +42,7 @@ public class TenantMapperTest extends BaseDaoTest {
     private TenantMapper tenantMapper;
 
     @Autowired
-    private QueueMapper queueMapper;
+    private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     /**
      * insert
@@ -93,19 +97,11 @@ public class TenantMapperTest extends BaseDaoTest {
      */
     @Test
     public void testQueryById() {
-
-        Queue queue = new Queue();
-        queue.setQueueName("ut queue name");
-        queue.setQueue("ut queue");
-        queueMapper.insert(queue);
-
         Tenant tenant = insertOne();
-        tenant.setQueueId(queue.getId());
-        tenantMapper.updateById(tenant);
 
         Tenant tenant1 = tenantMapper.queryById(tenant.getId());
 
-        Assertions.assertNotEquals(null, tenant1);
+        Assertions.assertEquals(tenant.getTenantCode(), tenant1.getTenantCode());
     }
 
     /**
@@ -124,15 +120,8 @@ public class TenantMapperTest extends BaseDaoTest {
      */
     @Test
     public void testQueryTenantPaging() {
-
-        Queue queue = new Queue();
-        queue.setQueue("ut queue");
-        queue.setQueueName("ut queue name");
-        queueMapper.insert(queue);
-
         Tenant tenant = insertOne();
         tenant.setTenantCode("ut code");
-        tenant.setQueueId(queue.getId());
         tenantMapper.updateById(tenant);
         Page<Tenant> page = new Page(1, 3);
 
@@ -143,10 +132,40 @@ public class TenantMapperTest extends BaseDaoTest {
         Assertions.assertNotEquals(0, tenantIPage.getTotal());
     }
 
+    @Test
     public void testExistTenant() {
         String tenantCode = "test_code";
         Assertions.assertNull(tenantMapper.existTenant(tenantCode));
         insertOne();
         Assertions.assertTrue(tenantMapper.existTenant(tenantCode));
+    }
+
+    @Test
+    public void testQueryByProjectFollowsGrantsForNamedAndDefaultTenant() {
+        Tenant named = insertOne();
+        String namedKey = named.getId().toString();
+        String defaultKey = "-1";
+        Assertions.assertTrue(tenantMapper.queryByProject(100L).isEmpty());
+
+        grantTenant(100L, namedKey);
+        grantTenant(100L, defaultKey);
+        Assertions.assertEquals(Arrays.asList(-1, named.getId()),
+                tenantMapper.queryByProject(100L).stream().map(Tenant::getId).collect(Collectors.toList()));
+        Assertions.assertTrue(tenantMapper.queryByProject(200L).isEmpty());
+
+        resourceAuthorizationDao.revokeAuthorization(100L, ProjectResourceType.TENANT, defaultKey);
+        Assertions.assertEquals(Collections.singletonList(named.getId()),
+                tenantMapper.queryByProject(100L).stream().map(Tenant::getId).collect(Collectors.toList()));
+
+        resourceAuthorizationDao.revokeAuthorization(100L, ProjectResourceType.TENANT, namedKey);
+        Assertions.assertTrue(tenantMapper.queryByProject(100L).isEmpty());
+    }
+
+    private void grantTenant(long projectCode, String tenantKey) {
+        ProjectResourceAuthorization grant = new ProjectResourceAuthorization();
+        grant.setProjectCode(projectCode);
+        grant.setResourceType(ProjectResourceType.TENANT);
+        grant.setResourceKey(tenantKey);
+        resourceAuthorizationDao.insert(grant);
     }
 }

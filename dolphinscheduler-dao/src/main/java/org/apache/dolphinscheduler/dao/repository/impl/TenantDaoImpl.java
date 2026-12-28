@@ -39,6 +39,11 @@ public class TenantDaoImpl extends BaseDao<Tenant, TenantMapper> implements Tena
     }
 
     @Override
+    public List<Tenant> queryByProject(long projectCode) {
+        return mybatisMapper.queryByProject(projectCode);
+    }
+
+    @Override
     public Optional<Tenant> queryByCode(String tenantCode) {
         return Optional.ofNullable(mybatisMapper.queryByTenantCode(tenantCode));
     }
@@ -46,11 +51,6 @@ public class TenantDaoImpl extends BaseDao<Tenant, TenantMapper> implements Tena
     @Override
     public Tenant queryDetailById(int tenantId) {
         return mybatisMapper.queryById(tenantId);
-    }
-
-    @Override
-    public List<Tenant> queryTenantListByQueueId(Integer queueId) {
-        return mybatisMapper.queryTenantListByQueueId(queueId);
     }
 
     @Override

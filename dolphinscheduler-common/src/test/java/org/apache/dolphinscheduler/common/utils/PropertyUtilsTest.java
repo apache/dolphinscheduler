@@ -25,6 +25,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -50,6 +51,17 @@ public class PropertyUtilsTest {
             return Arrays.stream(value.split(",")).map(String::trim).collect(Collectors.toSet());
         }, Sets.newHashSet("docker0"));
         Assertions.assertEquals(Sets.newHashSet("docker0"), networkInterface);
+    }
+
+    @Test
+    void getUpperCaseStringIndependentOfDefaultLocale() {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            Assertions.assertEquals("MINIOADMIN", PropertyUtils.getUpperCaseString("resource.aws.access.key.id"));
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 
     @Test

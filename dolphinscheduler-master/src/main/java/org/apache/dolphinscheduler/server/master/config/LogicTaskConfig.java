@@ -17,6 +17,8 @@
 
 package org.apache.dolphinscheduler.server.master.config;
 
+import org.apache.dolphinscheduler.server.master.engine.executor.plugin.switchtask.SwitchSandboxConfig;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -30,4 +32,7 @@ public class LogicTaskConfig {
 
     @Builder.Default
     private int taskExecutorThreadCount = Runtime.getRuntime().availableProcessors() * 2 + 1;
+
+    @Builder.Default
+    private SwitchSandboxConfig switchSandbox = new SwitchSandboxConfig();
 }

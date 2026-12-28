@@ -29,7 +29,6 @@ interface UserReq {
   userName: string
   userPassword: string
   phone?: string
-  queue?: string
   state?: number
   timeZone?: string
 }
@@ -42,31 +41,18 @@ interface UserIdReq {
   userId: number
 }
 
-interface GrantDataSourceReq extends UserIdReq {
-  datasourceIds: string
-}
-
 interface GrantResourceReq extends UserIdReq {
   resourceIds: string
-}
-
-interface GrantProject extends UserIdReq {
-  projectIds: string
 }
 
 interface ProjectCodeReq {
   projectCode: string
 }
 
-interface GrantNamespaceReq {
-  namespaceIds: string
-}
-
 interface ListAllReq extends UserReq {
   alertGroup?: string
   createTime?: string
   id?: number
-  queueName?: string
   tenantCode?: string
   updateTime?: string
   userType?: 'ADMIN_USER' | 'GENERAL_USER'
@@ -88,7 +74,6 @@ interface RegisterUserReq {
 interface UserInfoRes extends UserReq, IdReq {
   userType: string
   tenantCode?: any
-  queueName?: any
   alertGroup?: any
   createTime: string
   updateTime: string
@@ -105,11 +90,8 @@ export {
   UserReq,
   IdReq,
   UserIdReq,
-  GrantDataSourceReq,
   GrantResourceReq,
-  GrantProject,
   ProjectCodeReq,
-  GrantNamespaceReq,
   ListAllReq,
   ListReq,
   RegisterUserReq,

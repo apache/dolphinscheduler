@@ -22,7 +22,6 @@ import java.util.Date;
 import lombok.Data;
 
 import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
@@ -37,35 +36,25 @@ public class Tenant {
 
     private String description;
 
-    private int queueId;
-
-    @TableField(exist = false)
-    private String queueName;
-
-    @TableField(exist = false)
-    private String queue;
-
     private Date createTime;
     private Date updateTime;
 
     public Tenant() {
     }
 
-    public Tenant(String tenantCode, String description, int queueId) {
+    public Tenant(String tenantCode, String description) {
         Date now = new Date();
         this.tenantCode = tenantCode;
         this.description = description;
-        this.queueId = queueId;
         this.createTime = now;
         this.updateTime = now;
     }
 
-    public Tenant(int id, String tenantCode, String description, int queueId) {
+    public Tenant(int id, String tenantCode, String description) {
         Date now = new Date();
         this.id = id;
         this.tenantCode = tenantCode;
         this.description = description;
-        this.queueId = queueId;
         this.createTime = now;
         this.updateTime = now;
     }

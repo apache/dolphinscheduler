@@ -21,6 +21,8 @@ import static com.github.stefanbirkner.systemlambda.SystemLambda.withEnvironment
 import static org.apache.dolphinscheduler.common.constants.Constants.COMMON_PROPERTIES_PATH;
 import static org.apache.dolphinscheduler.common.constants.Constants.REMOTE_LOGGING_YAML_PATH;
 
+import java.util.Locale;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +40,21 @@ class ImmutablePriorityPropertyDelegateTest {
                     String value = immutablePriorityPropertyDelegate.get("string.property");
                     Assertions.assertEquals("valueFromEnv", value);
                 });
+    }
+
+    @Test
+    void getOverrideFromUpperCaseEnvIndependentOfDefaultLocale() throws Exception {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            withEnvironmentVariable("LOCALE_SENSITIVE_PROPERTY", "valueFromEnv")
+                    .execute(() -> {
+                        String value = immutablePriorityPropertyDelegate.get("locale.sensitive.property");
+                        Assertions.assertEquals("valueFromEnv", value);
+                    });
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 
 }

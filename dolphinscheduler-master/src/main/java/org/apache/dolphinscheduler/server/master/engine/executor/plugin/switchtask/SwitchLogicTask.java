@@ -36,22 +36,27 @@ import org.apache.commons.collections4.CollectionUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import delight.nashornsandbox.exceptions.ScriptAbuseException;
 
 @Slf4j
 public class SwitchLogicTask extends AbstractLogicTask<SwitchParameters> {
 
     private final IWorkflowExecution workflowExecution;
     private final TaskInstance taskInstance;
+    private final SwitchExpressionEvaluator expressionEvaluator;
 
     public SwitchLogicTask(IWorkflowExecution workflowExecution,
-                           TaskExecutionContext taskExecutionContext) {
+                           TaskExecutionContext taskExecutionContext,
+                           SwitchExpressionEvaluator expressionEvaluator) {
         super(taskExecutionContext);
         this.workflowExecution = workflowExecution;
+        this.expressionEvaluator = expressionEvaluator;
         this.taskInstance = workflowExecution
                 .getWorkflowExecuteContext()
                 .getWorkflowExecutionGraph()
@@ -102,13 +107,16 @@ public class SwitchLogicTask extends AbstractLogicTask<SwitchParameters> {
                 String content = SwitchTaskUtils.generateContentWithTaskParams(switchResultVo.getCondition(),
                         globalParams, varParams);
                 log.info("Format condition sentence::{} successfully", content);
-                boolean conditionResult = SwitchTaskUtils.evaluate(content);
+                boolean conditionResult = expressionEvaluator.evaluate(content);
                 log.info("Execute condition sentence: {} successfully: {}", content, conditionResult);
                 if (conditionResult) {
                     // If matched, break the loop
                     nextBranch = switchResultVo.getNextNode();
                     break;
                 }
+            } catch (ScriptAbuseException | RejectedExecutionException e) {
+                // Fail the task instead of selecting a different branch after a resource limit is reached.
+                throw e;
             } catch (Exception e) {
                 log.info("Execute switch item: {} failed", switchResultVo, e);
             }

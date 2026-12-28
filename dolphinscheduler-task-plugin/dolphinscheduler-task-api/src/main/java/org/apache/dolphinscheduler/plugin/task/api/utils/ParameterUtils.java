@@ -313,20 +313,6 @@ public class ParameterUtils {
     }
 
     /**
-     * handle escapes
-     *
-     * @param inputString input string
-     * @return string filter escapes
-     */
-    public static String handleEscapes(String inputString) {
-
-        if (!StringUtils.isEmpty(inputString)) {
-            return inputString.replace("%", "////%").replaceAll("[\n|\r\t]", "_");
-        }
-        return inputString;
-    }
-
-    /**
      * get parameters map
      *
      * @param definedParams definedParams

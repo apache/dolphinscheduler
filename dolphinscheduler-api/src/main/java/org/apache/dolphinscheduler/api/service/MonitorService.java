@@ -44,6 +44,8 @@ public interface MonitorService {
      */
     List<Server> listServer(RegistryNodeType nodeType);
 
+    List<Server> listServerOrThrow(RegistryNodeType nodeType);
+
     List<WorkflowExecutorDTO> queryWorkflowExecutors(User loginUser, String masterAddress);
 
     List<TaskExecutorDTO> queryTaskExecutors(User loginUser, String serverAddress);

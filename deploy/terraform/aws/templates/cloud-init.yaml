@@ -65,6 +65,9 @@ write_files:
       Environment="SPRING_DATASOURCE_PASSWORD=${database_password}"
       Environment="REGISTRY_ZOOKEEPER_CONNECT_STRING=${zookeeper_connect_string}"
       Environment="WORKER_ALERT_LISTEN_HOST=${alert_server_host}"
+      %{~ if api_rpc_port != "" ~}
+      Environment="API_RPCPORT=${api_rpc_port}"
+      %{~ endif ~}
       User=ds
       WorkingDirectory=/opt/dolphinscheduler
       ExecStart=bash -l /opt/dolphinscheduler/${dolphinscheduler_component}/bin/start.sh

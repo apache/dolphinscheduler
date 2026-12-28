@@ -17,7 +17,7 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
-import static org.apache.dolphinscheduler.api.enums.Status.AUTHORIZED_DATA_SOURCE;
+import static org.apache.dolphinscheduler.api.configuration.SwaggerConfiguration.DATA_SOURCE_REQUEST_SCHEMA_REF;
 import static org.apache.dolphinscheduler.api.enums.Status.CONNECTION_TEST_FAILURE;
 import static org.apache.dolphinscheduler.api.enums.Status.CONNECT_DATASOURCE_FAILURE;
 import static org.apache.dolphinscheduler.api.enums.Status.CREATE_DATASOURCE_ERROR;
@@ -27,13 +27,11 @@ import static org.apache.dolphinscheduler.api.enums.Status.GET_DATASOURCE_TABLES
 import static org.apache.dolphinscheduler.api.enums.Status.GET_DATASOURCE_TABLE_COLUMNS_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.KERBEROS_STARTUP_STATE;
 import static org.apache.dolphinscheduler.api.enums.Status.QUERY_DATASOURCE_ERROR;
-import static org.apache.dolphinscheduler.api.enums.Status.UNAUTHORIZED_DATASOURCE;
 import static org.apache.dolphinscheduler.api.enums.Status.UPDATE_DATASOURCE_ERROR;
 import static org.apache.dolphinscheduler.api.enums.Status.VERIFY_DATASOURCE_NAME_FAILURE;
 
 import org.apache.dolphinscheduler.api.audit.OperatorLog;
 import org.apache.dolphinscheduler.api.audit.enums.AuditType;
-import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ApiException;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.DataSourceService;
@@ -44,17 +42,16 @@ import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
-import org.apache.dolphinscheduler.plugin.datasource.api.utils.CommonUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.DataSourceUtils;
-import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
-import org.apache.dolphinscheduler.spi.datasource.ConnectionParam;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 import org.apache.dolphinscheduler.spi.params.base.ParamsOptions;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -70,6 +67,8 @@ import org.springframework.web.bind.annotation.RestController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -77,6 +76,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RestController
 @RequestMapping("datasources")
 public class DataSourceController extends BaseController {
+
+    private static final String DATA_SOURCE_BODY_DESCRIPTION =
+            "The type field selects the data source plugin. Include plugin-specific fields at the top level.";
+    private static final String MYSQL_EXAMPLE =
+            "{\"type\":\"MYSQL\",\"name\":\"example\",\"host\":\"db.example.com\","
+                    + "\"port\":3306,\"database\":\"example\",\"userName\":\"example\",\"password\":\"example\"}";
+    private static final String K8S_EXAMPLE =
+            "{\"type\":\"K8S\",\"name\":\"example\",\"kubeConfig\":\"<kubeconfig YAML>\",\"namespace\":\"default\"}";
 
     @Autowired
     private DataSourceService dataSourceService;
@@ -90,13 +97,16 @@ public class DataSourceController extends BaseController {
      * @return the created DataSource object
      * @throws ServiceException if the data source name already exists or parameters are invalid
      */
-    @Operation(summary = "createDataSource", description = "CREATE_DATA_SOURCE_NOTES")
+    @Operation(summary = "createDataSource", description = "CREATE_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(ref = DATA_SOURCE_REQUEST_SCHEMA_REF), examples = {
+            @ExampleObject(name = "MySQL", value = MYSQL_EXAMPLE),
+            @ExampleObject(name = "K8S", value = K8S_EXAMPLE)
+    })))
     @PostMapping()
     @ResponseStatus(HttpStatus.CREATED)
     @ApiException(CREATE_DATASOURCE_ERROR)
     @OperatorLog(auditType = AuditType.DATASOURCE_CREATE)
     public Result<DataSource> createDataSource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                               @Parameter(name = "dataSourceParam", description = "DATA_SOURCE_PARAM", required = true) @RequestBody String jsonStr) {
+                                               @RequestBody String jsonStr) {
         BaseDataSourceParamDTO dataSourceParam = DataSourceUtils.buildDatasourceParam(jsonStr);
         DataSource dataSource = dataSourceService.createDataSource(loginUser, dataSourceParam);
         return Result.success(dataSource);
@@ -112,11 +122,11 @@ public class DataSourceController extends BaseController {
      * @return the updated DataSource object
      * @throws ServiceException if the data source does not exist or parameters are invalid
      */
-    @Operation(summary = "updateDataSource", description = "UPDATE_DATA_SOURCE_NOTES")
-    @Parameters({
-            @Parameter(name = "id", description = "DATA_SOURCE_ID", required = true, schema = @Schema(implementation = int.class)),
-            @Parameter(name = "jsonStr", description = "DATA_SOURCE_PARAM", required = true, schema = @Schema(implementation = BaseDataSourceParamDTO.class))
-    })
+    @Operation(summary = "updateDataSource", description = "UPDATE_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(ref = DATA_SOURCE_REQUEST_SCHEMA_REF), examples = {
+            @ExampleObject(name = "MySQL", value = MYSQL_EXAMPLE),
+            @ExampleObject(name = "K8S", value = K8S_EXAMPLE)
+    })))
+    @Parameter(name = "id", description = "DATA_SOURCE_ID")
     @PutMapping(value = "/{id}")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(UPDATE_DATASOURCE_ERROR)
@@ -142,11 +152,11 @@ public class DataSourceController extends BaseController {
             @Parameter(name = "id", description = "DATA_SOURCE_ID", required = true, schema = @Schema(implementation = int.class, example = "100"))
 
     })
-    @GetMapping(value = "/{id}")
+    @GetMapping(value = "/{id:[0-9]+}")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_DATASOURCE_ERROR)
-    public Result<Object> queryDataSource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                          @PathVariable("id") int id) {
+    public Result<BaseDataSourceParamDTO> queryDataSource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                          @PathVariable("id") int id) {
         BaseDataSourceParamDTO dataSource = dataSourceService.queryDataSource(id, loginUser);
         return Result.success(dataSource);
     }
@@ -165,9 +175,14 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/list")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_DATASOURCE_ERROR)
-    public Result<Object> queryDataSourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                              @RequestParam("type") DbType type) {
-        List<DataSource> datasourceList = dataSourceService.queryDataSourceList(loginUser, type.getCode());
+    public Result<List<?>> queryDataSourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                               @RequestParam("type") DbType type,
+                                               @RequestParam(value = "projectCode", required = false) Long projectCode) {
+        List<DataSource> datasourceList = dataSourceService.queryDataSourceList(loginUser, type.getCode(), projectCode);
+        if (projectCode != null) {
+            return Result
+                    .success(datasourceList.stream().map(DataSourceSimpleInfoVO::new).collect(Collectors.toList()));
+        }
         return Result.success(datasourceList);
     }
 
@@ -189,12 +204,11 @@ public class DataSourceController extends BaseController {
     @GetMapping()
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_DATASOURCE_ERROR)
-    public Result<Object> queryDataSourceListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                    @RequestParam(value = "searchVal", required = false) String searchVal,
-                                                    @RequestParam("pageNo") Integer pageNo,
-                                                    @RequestParam("pageSize") Integer pageSize) {
+    public Result<PageInfo<DataSource>> queryDataSourceListPaging(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                  @RequestParam(value = "searchVal", required = false) String searchVal,
+                                                                  @RequestParam("pageNo") Integer pageNo,
+                                                                  @RequestParam("pageSize") Integer pageSize) {
         checkPageParams(pageNo, pageSize);
-        searchVal = ParameterUtils.handleEscapes(searchVal);
         PageInfo<DataSource> pageInfo =
                 dataSourceService.queryDataSourceListPaging(loginUser, searchVal, pageNo, pageSize);
         return Result.success(pageInfo);
@@ -208,15 +222,17 @@ public class DataSourceController extends BaseController {
      * @return {@code true} if the connection test was successful
      * @throws ServiceException if the connection fails or parameters are invalid
      */
-    @Operation(summary = "connectDataSource", description = "CONNECT_DATA_SOURCE_NOTES")
+    @Operation(summary = "connectDataSource", description = "CONNECT_DATA_SOURCE_NOTES", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = DATA_SOURCE_BODY_DESCRIPTION, required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(ref = DATA_SOURCE_REQUEST_SCHEMA_REF), examples = {
+            @ExampleObject(name = "MySQL", value = MYSQL_EXAMPLE),
+            @ExampleObject(name = "K8S", value = K8S_EXAMPLE)
+    })))
     @PostMapping(value = "/connect")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(CONNECT_DATASOURCE_FAILURE)
-    public Result<Boolean> connectDataSource(@io.swagger.v3.oas.annotations.parameters.RequestBody(description = "dataSourceParam") @RequestBody String jsonStr) {
+    public Result<Boolean> connectDataSource(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                             @RequestBody String jsonStr) {
         BaseDataSourceParamDTO dataSourceParam = DataSourceUtils.buildDatasourceParam(jsonStr);
-        DataSourceUtils.checkDatasourceParam(dataSourceParam);
-        ConnectionParam connectionParams = DataSourceUtils.buildConnectionParams(dataSourceParam);
-        dataSourceService.checkConnection(dataSourceParam.getType(), connectionParams);
+        dataSourceService.checkConnection(loginUser, dataSourceParam);
         return Result.success(true);
     }
 
@@ -277,64 +293,19 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/verify-name")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(VERIFY_DATASOURCE_NAME_FAILURE)
-    public Result<Boolean> verifyDataSourceName(@RequestParam(value = "name") String name) {
-        dataSourceService.verifyDataSourceName(name);
+    public Result<Boolean> verifyDataSourceName(
+                                                @Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                @RequestParam(value = "name") String name) {
+        dataSourceService.verifyDataSourceName(loginUser, name);
         return Result.success(true);
     }
 
-    /**
-     * query the list of unauthorized data sources for a specific user
-     *
-     * @param loginUser login user
-     * @param userId user id
-     * @return a list of unauthorized data source summaries
-     */
-    @Operation(summary = "unauthorizedDatasource", description = "UNAUTHORIZED_DATA_SOURCE_NOTES")
-    @Parameters({
-            @Parameter(name = "userId", description = "USER_ID", required = true, schema = @Schema(implementation = int.class, example = "100"))
-    })
-    @GetMapping(value = "/unauth-datasource")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(UNAUTHORIZED_DATASOURCE)
-    public Result<List<DataSourceSimpleInfoVO>> getUnauthorizedDatasourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                                              @RequestParam("userId") Integer userId) {
-
-        List<DataSourceSimpleInfoVO> unAuthDatasourceList = dataSourceService.unAuthDatasource(loginUser, userId);
-        return Result.success(unAuthDatasourceList);
-    }
-
-    /**
-     * query the list of data sources authorized for a specific user
-     *
-     * @param loginUser login user
-     * @param userId user id
-     * @return a list of authorized data source summaries
-     */
-    @Operation(summary = "authedDatasource", description = "AUTHORIZED_DATA_SOURCE_NOTES")
-    @Parameters({
-            @Parameter(name = "userId", description = "USER_ID", required = true, schema = @Schema(implementation = int.class, example = "100"))
-    })
-    @GetMapping(value = "/authed-datasource")
-    @ResponseStatus(HttpStatus.OK)
-    @ApiException(AUTHORIZED_DATA_SOURCE)
-    public Result<List<DataSourceSimpleInfoVO>> getAuthorizedDatasourceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                                            @RequestParam("userId") Integer userId) {
-        List<DataSourceSimpleInfoVO> authedDatasourceList = dataSourceService.authedDatasource(loginUser, userId);
-        return Result.success(authedDatasourceList);
-    }
-
-    /**
-     * check the active status of Kerberos authentication
-     *
-     * @return {@code true} if Kerberos is active and configured for HDFS; {@code false} otherwise
-     */
     @Operation(summary = "getKerberosStartupState", description = "GET_KERBEROS_STARTUP_STATE")
     @GetMapping(value = "/kerberos-startup-state")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(KERBEROS_STARTUP_STATE)
-    public Result<Object> getKerberosStartupState() {
-        // if upload resource is HDFS and kerberos startup is true , else false
-        return success(Status.SUCCESS.getMsg(), CommonUtils.getKerberosStartupState());
+    public Result<Boolean> getKerberosStartupState(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
+        return Result.success(dataSourceService.getKerberosStartupState(loginUser));
     }
 
     /**
@@ -353,10 +324,11 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/tables")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(GET_DATASOURCE_TABLES_ERROR)
-    public Result<Object> getTables(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                    @RequestParam("datasourceId") Integer datasourceId,
-                                    @RequestParam("database") String database) {
-        List<ParamsOptions> options = dataSourceService.getTables(loginUser, datasourceId, database);
+    public Result<List<ParamsOptions>> getTables(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                 @RequestParam("datasourceId") Integer datasourceId,
+                                                 @RequestParam("database") String database,
+                                                 @RequestParam(value = "projectCode", required = false) Long projectCode) {
+        List<ParamsOptions> options = dataSourceService.getTables(loginUser, datasourceId, database, projectCode);
         return Result.success(options);
     }
 
@@ -378,11 +350,13 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/tableColumns")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(GET_DATASOURCE_TABLE_COLUMNS_ERROR)
-    public Result<Object> getTableColumns(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                          @RequestParam("datasourceId") Integer datasourceId,
-                                          @RequestParam("database") String database,
-                                          @RequestParam("tableName") String tableName) {
-        List<ParamsOptions> options = dataSourceService.getTableColumns(loginUser, datasourceId, database, tableName);
+    public Result<List<ParamsOptions>> getTableColumns(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                       @RequestParam("datasourceId") Integer datasourceId,
+                                                       @RequestParam("database") String database,
+                                                       @RequestParam("tableName") String tableName,
+                                                       @RequestParam(value = "projectCode", required = false) Long projectCode) {
+        List<ParamsOptions> options =
+                dataSourceService.getTableColumns(loginUser, datasourceId, database, tableName, projectCode);
         return Result.success(options);
     }
 
@@ -400,9 +374,10 @@ public class DataSourceController extends BaseController {
     @GetMapping(value = "/databases")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(GET_DATASOURCE_DATABASES_ERROR)
-    public Result<Object> getDatabases(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                       @RequestParam("datasourceId") Integer datasourceId) {
-        List<ParamsOptions> options = dataSourceService.getDatabases(loginUser, datasourceId);
+    public Result<List<ParamsOptions>> getDatabases(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                    @RequestParam("datasourceId") Integer datasourceId,
+                                                    @RequestParam(value = "projectCode", required = false) Long projectCode) {
+        List<ParamsOptions> options = dataSourceService.getDatabases(loginUser, datasourceId, projectCode);
         return Result.success(options);
     }
 }

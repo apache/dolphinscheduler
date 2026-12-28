@@ -17,7 +17,9 @@
 
 package org.apache.dolphinscheduler.api.service;
 
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.dao.entity.ProjectParameter;
 import org.apache.dolphinscheduler.dao.entity.User;
 
 public interface ProjectParameterService {
@@ -32,8 +34,9 @@ public interface ProjectParameterService {
 
     Result batchDeleteProjectParametersByCodes(User loginUser, long projectCode, String codes);
 
-    Result queryProjectParameterListPaging(User loginUser, long projectCode, Integer pageSize, Integer pageNo,
-                                           String searchVal, String projectParameterDataType);
+    PageInfo<ProjectParameter> queryProjectParameterListPaging(User loginUser, long projectCode, Integer pageSize,
+                                                               Integer pageNo, String searchVal,
+                                                               String projectParameterDataType);
 
-    Result queryProjectParameterByCode(User loginUser, long projectCode, long code);
+    ProjectParameter queryProjectParameterByCode(User loginUser, long projectCode, long code);
 }

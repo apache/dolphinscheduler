@@ -37,6 +37,9 @@ public class SwitchLogicTaskPluginFactory implements ILogicTaskPluginFactory<Swi
     @Autowired
     private IWorkflowRepository IWorkflowRepository;
 
+    @Autowired
+    private SwitchExpressionEvaluator expressionEvaluator;
+
     @Override
     public SwitchLogicTask createLogicTask(final ITaskExecutor taskExecutor) throws LogicTaskInitializeException {
         final TaskExecutionContext taskExecutionContext = taskExecutor.getTaskExecutionContext();
@@ -47,7 +50,7 @@ public class SwitchLogicTaskPluginFactory implements ILogicTaskPluginFactory<Swi
             throw new LogicTaskInitializeException(
                     "Cannot find the WorkflowExecuteRunnable by : " + workflowInstanceId);
         }
-        return new SwitchLogicTask(workflowExecution, taskExecutionContext);
+        return new SwitchLogicTask(workflowExecution, taskExecutionContext, expressionEvaluator);
     }
 
     @Override

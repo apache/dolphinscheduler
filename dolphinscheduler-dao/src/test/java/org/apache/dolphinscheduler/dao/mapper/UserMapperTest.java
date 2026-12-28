@@ -22,7 +22,6 @@ import org.apache.dolphinscheduler.common.utils.DateUtils;
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
 import org.apache.dolphinscheduler.dao.entity.AccessToken;
 import org.apache.dolphinscheduler.dao.entity.AlertGroup;
-import org.apache.dolphinscheduler.dao.entity.Queue;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.UserWithWorkflowDefinitionCode;
@@ -55,9 +54,6 @@ public class UserMapperTest extends BaseDaoTest {
     private TenantMapper tenantMapper;
 
     @Autowired
-    private QueueMapper queueMapper;
-
-    @Autowired
     private WorkflowDefinitionMapper workflowDefinitionMapper;
 
     @Autowired
@@ -77,8 +73,6 @@ public class UserMapperTest extends BaseDaoTest {
         user.setCreateTime(new Date());
         user.setTenantId(1);
         user.setUpdateTime(new Date());
-        user.setQueueName("test_queue");
-        user.setQueue("queue");
         userMapper.insert(user);
         return user;
     }
@@ -92,27 +86,6 @@ public class UserMapperTest extends BaseDaoTest {
         user.setCreateTime(new Date());
         user.setTenantId(tenant.getId());
         user.setTenantCode(tenant.getTenantCode());
-        user.setUpdateTime(new Date());
-        userMapper.insert(user);
-        return user;
-    }
-
-    /**
-     * insert one user
-     *
-     * @param queue  queue
-     * @param tenant tenant
-     * @return User
-     */
-    private User insertOne(Queue queue, Tenant tenant) {
-        User user = new User();
-        user.setUserName("user1");
-        user.setUserPassword("1");
-        user.setEmail("xx@123.com");
-        user.setUserType(UserType.GENERAL_USER);
-        user.setCreateTime(new Date());
-        user.setTenantId(tenant.getId());
-        user.setQueue(queue.getQueueName());
         user.setUpdateTime(new Date());
         userMapper.insert(user);
         return user;
@@ -162,43 +135,10 @@ public class UserMapperTest extends BaseDaoTest {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("dolphin");
         tenant.setDescription("dolphin user use");
-        tenant.setQueue("1");
         tenant.setCreateTime(new Date());
         tenant.setUpdateTime(new Date());
         tenantMapper.insert(tenant);
         return tenant;
-    }
-
-    /**
-     * insert one Tenant
-     *
-     * @return Tenant
-     */
-    private Tenant insertOneTenant(Queue queue) {
-        Tenant tenant = new Tenant();
-        tenant.setTenantCode("dolphin");
-        tenant.setDescription("dolphin user use");
-        tenant.setQueueId(queue.getId());
-        tenant.setQueue(queue.getQueue());
-        tenant.setCreateTime(new Date());
-        tenant.setUpdateTime(new Date());
-        tenantMapper.insert(tenant);
-        return tenant;
-    }
-
-    /**
-     * insert one Queue
-     *
-     * @return Queue
-     */
-    private Queue insertOneQueue() {
-        Queue queue = new Queue();
-        queue.setQueue("dolphin");
-        queue.setQueueName("dolphin queue");
-        queue.setCreateTime(new Date());
-        queue.setUpdateTime(new Date());
-        queueMapper.insert(queue);
-        return queue;
     }
 
     /**
@@ -257,12 +197,10 @@ public class UserMapperTest extends BaseDaoTest {
      */
     @Test
     public void testQueryUserPaging() {
-        // insertOneQueue
-        Queue queue = insertOneQueue();
         // insertOneTenant
         Tenant tenant = insertOneTenant();
         // insertOne
-        User user = insertOne(queue, tenant);
+        User user = insertOneUser(tenant);
         // queryUserPaging
         Page<User> page = new Page(1, 3);
         IPage<User> userIPage = userMapper.queryUserPaging(page, user.getUserName());
@@ -274,12 +212,11 @@ public class UserMapperTest extends BaseDaoTest {
      */
     @Test
     public void testQueryDetailsById() {
-        // insertOneQueue and insertOneTenant
-        Queue queue = insertOneQueue();
-        Tenant tenant = insertOneTenant(queue);
-        User user = insertOne(queue, tenant);
+        Tenant tenant = insertOneTenant();
+        User user = insertOneUser(tenant);
         // queryDetailsById
         User queryUser = userMapper.queryDetailsById(user.getId());
+        Assertions.assertEquals(tenant.getTenantCode(), queryUser.getTenantCode());
         Assertions.assertEquals(user.getUserName(), queryUser.getUserName());
     }
 
@@ -320,14 +257,6 @@ public class UserMapperTest extends BaseDaoTest {
         userIds.add(user.getId());
         List<User> users = userMapper.selectByIds(userIds);
         Assertions.assertFalse(users.isEmpty());
-    }
-
-    @Test
-    public void testExistUser() {
-        String queueName = "queue";
-        Assertions.assertNull(userMapper.existUser(queueName));
-        insertOne();
-        Assertions.assertTrue(userMapper.existUser(queueName));
     }
 
     @Test

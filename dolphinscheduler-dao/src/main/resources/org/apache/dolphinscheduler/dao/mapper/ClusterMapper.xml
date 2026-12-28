@@ -39,7 +39,8 @@
         from t_ds_cluster
         where 1=1
         <if test="searchName!=null and searchName != ''">
-            and name like concat('%', #{searchName}, '%')
+            <bind name="searchPattern" value="@org.apache.dolphinscheduler.dao.utils.LikeUtils@containsPattern(searchName)" />
+            and name like #{searchPattern} ESCAPE '!'
         </if>
         order by create_time desc
     </select>

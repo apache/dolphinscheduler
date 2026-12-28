@@ -19,16 +19,13 @@ package org.apache.dolphinscheduler.api.service;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertDoesNotThrow;
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.DATASOURCE;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
-import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
-import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.DataSourceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.vo.DataSourceSimpleInfoVO;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
+import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.common.utils.PropertyUtils;
@@ -36,6 +33,7 @@ import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.DataSourceUserDao;
+import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 import org.apache.dolphinscheduler.plugin.datasource.api.constants.DataSourceConstants;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.DataSourceProcessor;
@@ -70,8 +68,6 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -79,12 +75,13 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 @ExtendWith(MockitoExtension.class)
 public class DataSourceServiceTest {
 
-    private static final Logger baseServiceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
-    private static final Logger logger = LoggerFactory.getLogger(DataSourceServiceTest.class);
-    private static final Logger dataSourceServiceLogger = LoggerFactory.getLogger(DataSourceServiceImpl.class);
-
     @InjectMocks
     private DataSourceServiceImpl dataSourceService;
+
+    @Mock
+    private ResourceAdminService resourceAdminService;
+    @Mock
+    private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     @Mock
     private DataSourceDao dataSourceDao;
@@ -93,22 +90,12 @@ public class DataSourceServiceTest {
     private DataSourceUserDao datasourceUserDao;
 
     @Mock
-    private ResourcePermissionCheckService resourcePermissionCheckService;
-
-    @Mock
     private IPage<DataSource> dataSourceList;
 
     private String randomStringWithLengthN(int n) {
         byte[] bitArray = new byte[n];
         new Random().nextBytes(bitArray);
         return new String(bitArray, StandardCharsets.UTF_8);
-    }
-
-    private void passResourcePermissionCheckService() {
-        when(resourcePermissionCheckService.operationPermissionCheck(Mockito.any(), Mockito.anyInt(),
-                Mockito.anyString(), Mockito.any())).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(Mockito.any(), Mockito.any(),
-                Mockito.anyInt(), Mockito.any())).thenReturn(true);
     }
 
     @Test
@@ -129,7 +116,7 @@ public class DataSourceServiceTest {
 
         // USER_NO_OPERATION_PERM
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
-                () -> dataSourceService.createDataSource(loginUser, postgreSqlDatasourceParam));
+                () -> dataSourceService.createDataSource(getGeneralUser(), postgreSqlDatasourceParam));
 
         // DATASOURCE_EXIST
         List<DataSource> dataSourceList = new ArrayList<>();
@@ -137,7 +124,6 @@ public class DataSourceServiceTest {
         dataSource.setName(dataSourceName);
         dataSourceList.add(dataSource);
         when(dataSourceDao.queryDataSourceByName(dataSourceName.trim())).thenReturn(dataSourceList);
-        passResourcePermissionCheckService();
 
         // DATASOURCE_EXIST
         assertThrowsServiceException(Status.DATASOURCE_EXIST,
@@ -156,7 +142,12 @@ public class DataSourceServiceTest {
             postgreSqlDatasourceParam.setNote(dataSourceDesc);
 
             // SUCCESS
+            when(dataSourceDao.insert(Mockito.any(DataSource.class))).thenAnswer(call -> {
+                call.getArgument(0, DataSource.class).setId(1);
+                return 1;
+            });
             assertDoesNotThrow(() -> dataSourceService.createDataSource(loginUser, postgreSqlDatasourceParam));
+            Mockito.verify(resourceAdminService).assignCreator(loginUser, ProjectResourceType.DATASOURCE, 1);
 
             // Duplicated Key Exception
             when(dataSourceDao.insert(Mockito.any(DataSource.class))).thenThrow(DuplicateKeyException.class);
@@ -191,13 +182,11 @@ public class DataSourceServiceTest {
                 () -> dataSourceService.updateDataSource(loginUser, postgreSqlDatasourceParam));
 
         // USER_NO_OPERATION_PERM
-        DataSource dataSource = new DataSource();
-        dataSource.setUserId(0);
-        when(dataSourceDao.queryById(dataSourceId)).thenReturn(dataSource);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
-                () -> dataSourceService.updateDataSource(loginUser, postgreSqlDatasourceParam));
+                () -> dataSourceService.updateDataSource(getGeneralUser(), postgreSqlDatasourceParam));
 
         // DATASOURCE_EXIST
+        DataSource dataSource = new DataSource();
         dataSource.setName(dataSourceName);
         dataSource.setType(DbType.POSTGRESQL);
         dataSource.setConnectionParams(
@@ -210,7 +199,6 @@ public class DataSourceServiceTest {
         when(dataSourceDao.queryById(dataSourceId)).thenReturn(dataSource);
         when(dataSourceDao.queryDataSourceByName(postgreSqlDatasourceParam.getName()))
                 .thenReturn(dataSourceList);
-        passResourcePermissionCheckService();
         assertThrowsServiceException(Status.DATASOURCE_EXIST,
                 () -> dataSourceService.updateDataSource(loginUser, postgreSqlDatasourceParam));
 
@@ -245,27 +233,25 @@ public class DataSourceServiceTest {
         int pageNo = 1;
         int pageSize = 10;
 
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> dataSourceService.queryDataSourceListPaging(generalUser, searchVal, pageNo, pageSize));
+        Mockito.verifyNoInteractions(dataSourceDao);
+
+        when(dataSourceDao.queryDataSourcePaging(Mockito.any(), Mockito.eq(0), Mockito.eq(searchVal)))
+                .thenReturn(dataSourceList);
+        when(dataSourceList.getRecords()).thenReturn(getSingleDataSourceList());
         PageInfo<DataSource> pageInfo =
                 dataSourceService.queryDataSourceListPaging(adminUser, searchVal, pageNo, pageSize);
-        Assertions.assertNotNull(pageInfo);
-
-        // test query datasource as general user with no datasource authed
-        when(dataSourceList.getRecords()).thenReturn(getSingleDataSourceList());
-        when(dataSourceDao.queryDataSourcePagingByIds(Mockito.any(), Mockito.any(), Mockito.any()))
-                .thenReturn(dataSourceList);
-        assertDoesNotThrow(() -> dataSourceService.queryDataSourceListPaging(generalUser, searchVal, pageNo, pageSize));
-
-        // test query datasource as general user with datasource authed
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.DATASOURCE,
-                generalUser.getId(), dataSourceServiceLogger)).thenReturn(Collections.singleton(1));
-
-        assertDoesNotThrow(() -> dataSourceService.queryDataSourceListPaging(generalUser, searchVal, pageNo, pageSize));
+        Assertions.assertEquals(Constants.XXXXXX,
+                JSONUtils.parseObject(pageInfo.getTotalList().get(0).getConnectionParams()).get("password").asText());
     }
 
     @Test
     public void testConnectionTest() {
         User loginUser = getAdminUser();
         int dataSourceId = -1;
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> dataSourceService.connectionTest(getGeneralUser(), dataSourceId));
         when(dataSourceDao.queryById(dataSourceId)).thenReturn(null);
         assertThrowsServiceException(Status.RESOURCE_NOT_EXIST,
                 () -> dataSourceService.connectionTest(loginUser, dataSourceId));
@@ -279,7 +265,6 @@ public class DataSourceServiceTest {
 
             when(DataSourceUtils.getDatasourceProcessor(Mockito.any())).thenReturn(dataSourceProcessor);
             when(dataSourceProcessor.checkDataSourceConnectivity(Mockito.any())).thenReturn(true);
-            passResourcePermissionCheckService();
             assertDoesNotThrow(() -> dataSourceService.connectionTest(loginUser, dataSource.getId()));
 
             when(dataSourceProcessor.checkDataSourceConnectivity(Mockito.any())).thenReturn(false);
@@ -299,85 +284,26 @@ public class DataSourceServiceTest {
                 () -> dataSourceService.delete(loginUser, dataSourceId));
 
         // user no operation perm
-        DataSource dataSource = new DataSource();
-        dataSource.setUserId(0);
-        when(dataSourceDao.queryById(dataSourceId)).thenReturn(dataSource);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
-                () -> dataSourceService.delete(loginUser, dataSourceId));
+                () -> dataSourceService.delete(getGeneralUser(), dataSourceId));
 
         // success
-        dataSource.setUserId(-1);
-        loginUser.setUserType(UserType.ADMIN_USER);
-        loginUser.setId(1);
-        dataSource.setId(22);
-        passResourcePermissionCheckService();
+        DataSource dataSource = new DataSource();
+        dataSource.setId(dataSourceId);
         when(dataSourceDao.queryById(dataSourceId)).thenReturn(dataSource);
         assertDoesNotThrow(() -> dataSourceService.delete(loginUser, dataSourceId));
         Mockito.verify(datasourceUserDao).deleteByDatasourceId(dataSourceId);
+        Mockito.verify(resourceAuthorizationDao).revokeByResource(ProjectResourceType.DATASOURCE, "1");
+        Mockito.verify(resourceAdminService).removeAll(ProjectResourceType.DATASOURCE, 1);
 
-    }
-
-    @Test
-    public void testUnAuthDatasource() {
-        int userId = 3;
-
-        User generalUser = getGeneralUser();
-        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
-                () -> dataSourceService.unAuthDatasource(generalUser, userId));
-        Mockito.verifyNoInteractions(dataSourceDao);
-
-        User adminUser = getAdminUser();
-        when(dataSourceDao.queryAuthedDatasource(userId)).thenReturn(getSingleDataSourceList());
-        when(dataSourceDao.queryDatasourceExceptUserId(userId)).thenReturn(getDataSourceList());
-        List<DataSourceSimpleInfoVO> dataSources = dataSourceService.unAuthDatasource(adminUser, userId);
-
-        Assertions.assertEquals(2, dataSources.size());
-        Assertions.assertTrue(dataSources.stream().noneMatch(dataSource -> dataSource.getId() == 3));
-        dataSources.forEach(this::assertDataSourceSimpleInfo);
-    }
-
-    @Test
-    public void testAuthedDatasource() {
-        int userId = 3;
-
-        User generalUser = getGeneralUser();
-        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
-                () -> dataSourceService.authedDatasource(generalUser, userId));
-        Mockito.verifyNoInteractions(dataSourceDao);
-
-        User adminUser = getAdminUser();
-        when(dataSourceDao.queryAuthedDatasource(userId)).thenReturn(getSingleDataSourceList());
-        List<DataSourceSimpleInfoVO> dataSources = dataSourceService.authedDatasource(adminUser, userId);
-
-        Assertions.assertEquals(1, dataSources.size());
-        Assertions.assertEquals(3, dataSources.get(0).getId());
-        assertDataSourceSimpleInfo(dataSources.get(0));
     }
 
     @Test
     public void testQueryDataSourceList() {
         User adminUser = getAdminUser();
         assertDoesNotThrow(() -> dataSourceService.queryDataSourceList(adminUser, DbType.MYSQL.ordinal()));
-
-        User generalUser = getGeneralUser();
-
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.DATASOURCE,
-                generalUser.getId(), dataSourceServiceLogger)).thenReturn(Collections.emptySet());
-        List<DataSource> emptyList = dataSourceService.queryDataSourceList(generalUser, DbType.MYSQL.ordinal());
-        Assertions.assertEquals(emptyList.size(), 0);
-
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.DATASOURCE,
-                generalUser.getId(), dataSourceServiceLogger)).thenReturn(Collections.singleton(1));
-
-        DataSource dataSource = new DataSource();
-        dataSource.setId(1);
-        dataSource.setType(DbType.MYSQL);
-        when(dataSourceDao.queryByIds(Collections.singleton(1)))
-                .thenReturn(Collections.singletonList(dataSource));
-
-        List<DataSource> list =
-                dataSourceService.queryDataSourceList(generalUser, DbType.MYSQL.ordinal());
-        Assertions.assertNotNull(list);
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> dataSourceService.queryDataSourceList(getGeneralUser(), DbType.MYSQL.ordinal()));
     }
 
     @Test
@@ -385,38 +311,25 @@ public class DataSourceServiceTest {
         User loginUser = new User();
         loginUser.setUserType(UserType.GENERAL_USER);
         String dataSourceName = "dataSource1";
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> dataSourceService.verifyDataSourceName(loginUser, dataSourceName));
         when(dataSourceDao.queryDataSourceByName(dataSourceName)).thenReturn(getDataSourceList());
         assertThrowsServiceException(Status.DATASOURCE_EXIST,
-                () -> dataSourceService.verifyDataSourceName(dataSourceName));
+                () -> dataSourceService.verifyDataSourceName(getAdminUser(), dataSourceName));
     }
 
     @Test
     public void testQueryDataSource() {
-        // datasource not exists
-        when(dataSourceDao.queryById(999)).thenReturn(null);
-        User loginUser = new User();
-        loginUser.setUserType(UserType.GENERAL_USER);
-        loginUser.setId(2);
-
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> dataSourceService.queryDataSource(999, getGeneralUser()));
+        Mockito.verifyNoInteractions(dataSourceDao);
         assertThrowsServiceException(Status.RESOURCE_NOT_EXIST,
-                () -> dataSourceService.queryDataSource(999, loginUser));
+                () -> dataSourceService.queryDataSource(999, getAdminUser()));
 
         DataSource dataSource = getOracleDataSource(1);
         when(dataSourceDao.queryById(dataSource.getId())).thenReturn(dataSource);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.DATASOURCE,
-                loginUser.getId(), DATASOURCE, baseServiceLogger)).thenReturn(true);
-
-        // no perm
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.DATASOURCE,
-                new Object[]{dataSource.getId()}, loginUser.getId(), baseServiceLogger)).thenReturn(false);
-        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
-                () -> dataSourceService.queryDataSource(dataSource.getId(), loginUser));
-
-        // success
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.DATASOURCE,
-                new Object[]{dataSource.getId()}, loginUser.getId(), baseServiceLogger)).thenReturn(true);
-        BaseDataSourceParamDTO paramDTO = dataSourceService.queryDataSource(dataSource.getId(), loginUser);
-        Assertions.assertNotNull(paramDTO);
+        BaseDataSourceParamDTO paramDTO = dataSourceService.queryDataSource(dataSource.getId(), getAdminUser());
+        Assertions.assertEquals(Constants.XXXXXX, paramDTO.getPassword());
     }
 
     private List<DataSource> getDataSourceList() {
@@ -430,12 +343,6 @@ public class DataSourceServiceTest {
 
     private List<DataSource> getSingleDataSourceList() {
         return Collections.singletonList(getOracleDataSource(3));
-    }
-
-    private void assertDataSourceSimpleInfo(DataSourceSimpleInfoVO dataSource) {
-        Assertions.assertNotNull(dataSource.getId());
-        Assertions.assertEquals("test", dataSource.getName());
-        Assertions.assertEquals(2, JSONUtils.parseObject(JSONUtils.toJsonString(dataSource)).size());
     }
 
     private DataSource getOracleDataSource() {
@@ -567,34 +474,31 @@ public class DataSourceServiceTest {
      * test check connection
      */
     @Test
-    public void testCheckConnection() throws Exception {
-        DbType dataSourceType = DbType.POSTGRESQL;
-        String dataSourceName = "dataSource01";
-        String dataSourceDesc = "test dataSource";
-
+    public void testCheckConnection() {
         PostgreSQLDataSourceParamDTO postgreSqlDatasourceParam = new PostgreSQLDataSourceParamDTO();
-        postgreSqlDatasourceParam.setDatabase(dataSourceName);
-        postgreSqlDatasourceParam.setNote(dataSourceDesc);
-        postgreSqlDatasourceParam.setHost("172.16.133.200");
-        postgreSqlDatasourceParam.setPort(5432);
-        postgreSqlDatasourceParam.setDatabase("dolphinscheduler");
-        postgreSqlDatasourceParam.setUserName("postgres");
-        postgreSqlDatasourceParam.setPassword("");
-        ConnectionParam connectionParam = DataSourceUtils.buildConnectionParams(postgreSqlDatasourceParam);
-
-        try (
-                MockedStatic<DataSourceUtils> mockedStaticDataSourceClientProvider =
-                        Mockito.mockStatic(DataSourceUtils.class)) {
+        ConnectionParam connectionParam = Mockito.mock(ConnectionParam.class);
+        try (MockedStatic<DataSourceUtils> utils = Mockito.mockStatic(DataSourceUtils.class)) {
             DataSourceProcessor dataSourceProcessor = Mockito.mock(DataSourceProcessor.class);
-
-            when(DataSourceUtils.getDatasourceProcessor(Mockito.any())).thenReturn(dataSourceProcessor);
-            when(dataSourceProcessor.checkDataSourceConnectivity(Mockito.any())).thenReturn(false);
+            utils.when(() -> DataSourceUtils.buildConnectionParams(postgreSqlDatasourceParam))
+                    .thenReturn(connectionParam);
+            utils.when(() -> DataSourceUtils.getDatasourceProcessor(DbType.POSTGRESQL)).thenReturn(dataSourceProcessor);
+            when(dataSourceProcessor.checkDataSourceConnectivity(connectionParam)).thenReturn(false);
 
             assertThrowsServiceException(Status.CONNECTION_TEST_FAILURE,
-                    () -> dataSourceService.checkConnection(dataSourceType, connectionParam));
+                    () -> dataSourceService.checkConnection(getAdminUser(), postgreSqlDatasourceParam));
 
-            when(dataSourceProcessor.checkDataSourceConnectivity(Mockito.any())).thenReturn(true);
-            assertDoesNotThrow(() -> dataSourceService.checkConnection(dataSourceType, connectionParam));
+            when(dataSourceProcessor.checkDataSourceConnectivity(connectionParam)).thenReturn(true);
+            assertDoesNotThrow(
+                    () -> dataSourceService.checkConnection(getAdminUser(), postgreSqlDatasourceParam));
+        }
+    }
+
+    @Test
+    public void customConnectionTestRequiresAdministratorBeforeConnecting() {
+        try (MockedStatic<DataSourceUtils> dataSourceUtils = Mockito.mockStatic(DataSourceUtils.class)) {
+            assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                    () -> dataSourceService.checkConnection(getGeneralUser(), new PostgreSQLDataSourceParamDTO()));
+            dataSourceUtils.verifyNoInteractions();
         }
     }
 
@@ -620,7 +524,6 @@ public class DataSourceServiceTest {
         dataSourceUtils.when(() -> DataSourceUtils.getConnection(Mockito.any(), Mockito.any())).thenReturn(connection);
         dataSourceUtils.when(() -> DataSourceUtils.buildConnectionParams(Mockito.any(), Mockito.any()))
                 .thenReturn(connectionParam);
-        passResourcePermissionCheckService();
 
         try {
             dataSourceService.getDatabases(loginUser, datasourceId);

@@ -227,6 +227,38 @@ The default configuration is as follows:
 | sql.task.alert.max.row.value.length           | 100                                              | max chars of a single string value kept in the SQL task-result alert content, longer values are truncated with an ellipsis. Takes effect after restarting Worker Server                                                                                                                                                                                                                                                              |
 | sql.task.alert.max.content.bytes              | 60000                                            | max serialized UTF-8 bytes of the SQL task-result alert content, kept below the 65535-byte capacity of the MySQL TEXT column that stores alert content. Takes effect after restarting Worker Server                                                                                                                                                                                                                                  |
 
+### AWS Authentication
+
+DolphinScheduler groups AWS authentication settings by service in `aws.yaml`. For Amazon EMR tasks, configure the `aws.emr` section on every Worker that can run the task. In a binary deployment, use `worker-server/conf/aws.yaml`. In standalone mode, use `standalone-server/conf/aws.yaml`. In a container, make the file available in the corresponding service’s `conf` directory inside the container. Restart the service after changing the configuration.
+
+#### EC2 instance role
+
+If the Worker runs on EC2, attach an instance profile with an IAM role that can call the required AWS APIs. The Worker process must be able to reach the EC2 Instance Metadata Service to obtain credentials.
+
+```yaml
+aws:
+  emr:
+    credentials.provider.type: InstanceProfileCredentialsProvider
+    region: us-east-1
+```
+
+#### Static access keys
+
+`AWSStaticCredentialsProvider` is the default provider type. Replace the placeholders with an active access key ID and its matching secret access key. This provider accepts only the key pair. Temporary credentials that require a session token cannot be configured with these fields.
+
+```yaml
+aws:
+  emr:
+    credentials.provider.type: AWSStaticCredentialsProvider
+    access.key.id: your-access-key-id
+    access.key.secret: your-secret-access-key
+    region: us-east-1
+```
+
+For both methods, replace `us-east-1` with the Region of the target EMR resources. For Amazon EMR on EC2, remove or clear the sample `aws.emr.endpoint` value `http://localhost:9000` to use the standard AWS endpoint. Check for an endpoint override if the Worker still uses a custom endpoint.
+
+For an existing `aws.emr` key, DolphinScheduler checks the process environment, JVM system properties, `common.properties`, then `aws.yaml`. To override a key through the environment, you can use its original name or replace dots and hyphens with underscores and use uppercase. For example, `AWS_EMR_REGION` overrides `aws.emr.region`, and `AWS_EMR_ENDPOINT` overrides `aws.emr.endpoint` if that key is present in the configuration.
+
 ### Api-server related configuration
 
 Location: `api-server/conf/application.yaml`
@@ -279,7 +311,8 @@ Location: `master-server/conf/application.yaml`
 | master.listen-port                                                          | 5678                         | master listen port                                                                                                                                                                            |
 | master.logic-task-config.task-executor-thread-count                         | 2 * CPU +1                   | The thread size used to execute logic task                                                                                                                                                    |
 | master.worker-load-balancer-configuration-properties.type                   | DYNAMIC_WEIGHTED_ROUND_ROBIN | Master will use the worker's cpu/memory/threadPool usage to calculate the worker load, the lower load will have more change to be dispatched task                                             |
-| master.max-heartbeat-interval                                               | 10s                          | master max heartbeat interval                                                                                                                                                                 |
+| master.max-heartbeat-interval                                               | 10s                          | Maximum interval between failover-mark checks                                                                                                                                                 |
+| master.heartbeat-fetch-interval                                             | 3s                           | Interval for fetching heartbeat data from other services over RPC; must be positive                                                                                                           |
 | master.server-load-protection.enabled                                       | true                         | If set true, will open master overload protection                                                                                                                                             |
 | master.server-load-protection.max-system-cpu-usage-percentage-thresholds    | 0.8                          | Master max system cpu usage, when the master's system cpu usage is smaller then this value, master server can execute workflow.                                                               |
 | master.server-load-protection.max-jvm-cpu-usage-percentage-thresholds       | 0.8                          | Master max JVM cpu usage, when the master's jvm cpu usage is smaller then this value, master server can execute workflow.                                                                     |
@@ -302,7 +335,7 @@ Location: `worker-server/conf/application.yaml`
 |                                 Parameters                                  | Default value |                                                                                                                                                    Description                                                                                                                                                    |
 |-----------------------------------------------------------------------------|---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | worker.listen-port                                                          | 1234          | worker-service listen port                                                                                                                                                                                                                                                                                        |
-| worker.max-heartbeat-interval                                               | 10s           | worker-service max heartbeat interval                                                                                                                                                                                                                                                                             |
+| worker.max-heartbeat-interval                                               | 10s           | Maximum interval between failover-mark checks                                                                                                                                                                                                                                                                     |
 | worker.host-weight                                                          | 100           | worker host weight to dispatch tasks                                                                                                                                                                                                                                                                              |
 | worker.server-load-protection.enabled                                       | true          | If set true will open worker overload protection                                                                                                                                                                                                                                                                  |
 | worker.server-load-protection.max-system-cpu-usage-percentage-thresholds    | 0.8           | Worker max system cpu usage, when the worker's system cpu usage is smaller then this value, master server can execute workflow.                                                                                                                                                                                   |

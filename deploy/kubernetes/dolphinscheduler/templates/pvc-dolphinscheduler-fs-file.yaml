@@ -29,7 +29,11 @@ spec:
   {{- range .Values.common.fsFileResourcePersistence.accessModes }}
     - {{ . | quote }}
   {{- end }}
+  {{- if eq .Values.common.fsFileResourcePersistence.storageClassName "-" }}
+  storageClassName: ""
+  {{- else if .Values.common.fsFileResourcePersistence.storageClassName }}
   storageClassName: {{ .Values.common.fsFileResourcePersistence.storageClassName | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .Values.common.fsFileResourcePersistence.storage | quote }}

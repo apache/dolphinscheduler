@@ -17,23 +17,24 @@
 
 package org.apache.dolphinscheduler.api.service.impl;
 
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TASK_DEFINITION;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TASK_VERSION_VIEW;
-
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.PermissionCheck;
-import org.apache.dolphinscheduler.api.permission.TaskDatasourcePermissionChecker;
+import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
 import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.service.TaskDefinitionService;
+import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
 import org.apache.dolphinscheduler.api.service.WorkflowTaskRelationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
+import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
 import org.apache.dolphinscheduler.api.vo.TaskDefinitionVO;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.Flag;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.utils.CodeGenerateUtils;
 import org.apache.dolphinscheduler.dao.entity.Project;
@@ -46,6 +47,7 @@ import org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelationLog;
 import org.apache.dolphinscheduler.dao.mapper.TaskDefinitionLogMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowTaskRelationDao;
 import org.apache.dolphinscheduler.service.process.ProcessService;
@@ -59,6 +61,8 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -89,6 +93,12 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
     private TaskDefinitionLogMapper taskDefinitionLogMapper;
 
     @Autowired
+    private TaskDefinitionLogDao taskDefinitionLogDao;
+
+    @Autowired
+    private WorkflowDefinitionService workflowDefinitionService;
+
+    @Autowired
     private WorkflowTaskRelationDao workflowTaskRelationDao;
 
     @Autowired
@@ -101,7 +111,13 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
     private ProcessService processService;
 
     @Autowired
-    private TaskDatasourcePermissionChecker taskDatasourcePermissionChecker;
+    private TaskProjectValidator taskProjectValidator;
+
+    @Autowired
+    private WorkflowRelationValidator workflowRelationValidator;
+
+    @Autowired
+    private TaskResourcePermissionChecker taskResourcePermissionChecker;
 
     @Autowired
     private TaskSubWorkflowPermissionChecker taskSubWorkflowPermissionChecker;
@@ -119,7 +135,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
                                                     String taskName) {
         Project project = projectDao.queryByCode(projectCode);
         // check user access for project
-        projectService.checkProjectAndAuthThrowException(loginUser, project, TASK_DEFINITION);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
         TaskDefinition taskDefinition =
                 taskDefinitionDao.queryByName(project.getCode(), workflowDefinitionCode, taskName);
@@ -138,6 +154,11 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
             log.error("workflow definition does not exist, workflowDefinitionCode:{}.", workflowDefinitionCode);
             throw new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST);
         }
+        taskProjectValidator
+                .validate(new TaskProjectValidator.Context(workflowDefinition.getProjectCode(), taskDefinitionLogs));
+        workflowRelationValidator.validate(
+                new WorkflowRelationValidator.Context(workflowDefinition.getProjectCode(), workflowDefinitionCode,
+                        workflowTaskRelationList));
         int insertVersion =
                 processService.saveWorkflowDefine(loginUser, workflowDefinition, Boolean.TRUE, Boolean.TRUE);
         if (insertVersion <= 0) {
@@ -162,6 +183,18 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
                     workflowDefinition.getProjectCode(), workflowDefinitionCode);
             throw new ServiceException(Status.UPDATE_WORKFLOW_DEFINITION_ERROR);
         }
+
+        // saveTaskRelation resolves each relation's task versions, including the switched task.
+        List<TaskDefinitionLog> dagTasks = taskDefinitionLogDao.queryTaskDefineLogList(new ArrayList<>(relationLogs));
+        Map<Long, Integer> taskVersions = dagTasks.stream()
+                .collect(Collectors.toMap(TaskDefinitionLog::getCode, TaskDefinitionLog::getVersion));
+        for (WorkflowTaskRelationLog relation : relationLogs) {
+            if (relation.getPostTaskCode() > 0
+                    && !Objects.equals(taskVersions.get(relation.getPostTaskCode()), relation.getPostTaskVersion())) {
+                throw new ServiceException(Status.TASK_DEFINE_NOT_EXIST, relation.getPostTaskCode());
+            }
+        }
+        workflowDefinitionService.saveWorkflowLineage(workflowDefinitionCode, insertVersion, relationLogs, dagTasks);
     }
 
     /**
@@ -179,7 +212,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
             throw new ServiceException(Status.TASK_DEFINE_NOT_EXIST, taskCode);
         }
         Project project = projectDao.queryByCode(taskDefinition.getProjectCode());
-        projectService.checkProjectAndAuthThrowException(loginUser, project, TASK_DEFINITION);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
         return taskDefinition;
     }
 
@@ -195,7 +228,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
     @Override
     public void switchVersion(User loginUser, long projectCode, long taskCode, int version) {
         Project project = projectDao.queryByCode(projectCode);
-        projectService.checkHasProjectWritePermissionThrowException(loginUser, project);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
 
         if (processService.isTaskOnline(taskCode)) {
             log.warn(
@@ -210,8 +243,31 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
         }
         TaskDefinitionLog taskDefinitionUpdate =
                 taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(taskCode, version);
-        taskDatasourcePermissionChecker.checkPermission(loginUser, Collections.singletonList(taskDefinitionUpdate));
+        if (taskDefinitionUpdate == null) {
+            throw new ServiceException(Status.TASK_DEFINE_NOT_EXIST, String.valueOf(taskCode));
+        }
+        if (projectCode != taskDefinitionUpdate.getProjectCode()) {
+            throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
+        }
+        taskProjectValidator.validate(
+                new TaskProjectValidator.Context(projectCode, Collections.singletonList(taskDefinitionUpdate)));
+        taskResourcePermissionChecker.checkPermission(projectCode, Collections.singletonList(taskDefinitionUpdate));
         taskSubWorkflowPermissionChecker.checkPermission(loginUser, Collections.singletonList(taskDefinitionUpdate));
+        List<WorkflowTaskRelation> taskRelationList =
+                workflowTaskRelationDao.queryUpstreamByCode(projectCode, taskCode);
+        for (WorkflowTaskRelation relation : taskRelationList) {
+            if (projectCode != relation.getProjectCode()) {
+                throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
+            }
+            WorkflowDefinition workflow = workflowDefinitionDao.queryByCode(relation.getWorkflowDefinitionCode())
+                    .orElseThrow(() -> new ServiceException(Status.WORKFLOW_DEFINITION_NOT_EXIST,
+                            relation.getWorkflowDefinitionCode()));
+            if (projectCode != workflow.getProjectCode()) {
+                throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
+            }
+            workflowRelationValidator.validate(new WorkflowRelationValidator.Context(projectCode, workflow.getCode(),
+                    workflowTaskRelationDao.queryByWorkflowDefinitionCode(workflow.getCode())));
+        }
         taskDefinitionUpdate.setUserId(loginUser.getId());
         taskDefinitionUpdate.setUpdateTime(new Date());
         taskDefinitionUpdate.setId(taskDefinition.getId());
@@ -220,8 +276,6 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
             log.error("Task definition version switch error, taskDefinitionCode:{}.", taskCode);
             throw new ServiceException(Status.SWITCH_TASK_DEFINITION_VERSION_ERROR);
         }
-        List<WorkflowTaskRelation> taskRelationList =
-                workflowTaskRelationDao.queryUpstreamByCode(projectCode, taskCode);
         if (CollectionUtils.isNotEmpty(taskRelationList)) {
             log.info(
                     "Task definition has upstream tasks, start handle them after switch task, taskDefinitionCode:{}.",
@@ -247,7 +301,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
         Result<PageInfo<TaskDefinitionLog>> result = new Result<>();
         Project project = projectDao.queryByCode(projectCode);
         // check user access for project
-        projectService.checkProjectAndAuthThrowException(loginUser, project, TASK_VERSION_VIEW);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
         PageInfo<TaskDefinitionLog> pageInfo = new PageInfo<>(pageNo, pageSize);
         Page<TaskDefinitionLog> page = new Page<>(pageNo, pageSize);
@@ -266,7 +320,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
     public void deleteByCodeAndVersion(User loginUser, long projectCode, long taskCode, int version) {
         Project project = projectDao.queryByCode(projectCode);
         // check if user have write perm for project
-        projectService.checkHasProjectWritePermissionThrowException(loginUser, project);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
 
         TaskDefinition taskDefinition = taskDefinitionDao.queryByCode(taskCode);
         if (taskDefinition == null || projectCode != taskDefinition.getProjectCode()) {
@@ -278,6 +332,12 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
                     "Task definition can not be deleted due to version is being used, projectCode:{}, taskDefinitionCode:{}, version:{}.",
                     projectCode, taskCode, version);
             throw new ServiceException(Status.MAIN_TABLE_USING_VERSION);
+        }
+        TaskDefinitionLog versionToDelete = taskDefinitionLogMapper.queryByDefinitionCodeAndVersion(taskCode, version);
+        if (versionToDelete != null) {
+            if (projectCode != versionToDelete.getProjectCode()) {
+                throw new ServiceException(Status.PROJECT_WORKFLOW_NOT_MATCH);
+            }
         }
         int delete = taskDefinitionLogMapper.deleteByCodeAndVersion(taskCode, version);
         if (delete <= 0) {
@@ -294,7 +354,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
     public TaskDefinitionVO queryTaskDefinitionDetail(User loginUser, long projectCode, long taskCode) {
         Project project = projectDao.queryByCode(projectCode);
         // check user access for project
-        projectService.checkProjectAndAuthThrowException(loginUser, project, TASK_DEFINITION);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
         TaskDefinition taskDefinition = taskDefinitionDao.queryByCode(taskCode);
         if (taskDefinition == null || projectCode != taskDefinition.getProjectCode()) {
@@ -337,7 +397,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
     @Override
     public void releaseTaskDefinition(User loginUser, long projectCode, long code, ReleaseState releaseState) {
         Project project = projectDao.queryByCode(projectCode);
-        projectService.checkHasProjectWritePermissionThrowException(loginUser, project);
+        projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
 
         if (null == releaseState) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, Constants.RELEASE_STATE);
@@ -358,7 +418,7 @@ public class TaskDefinitionServiceImpl extends BaseServiceImpl implements TaskDe
                 taskDefinitionLog.setFlag(Flag.NO);
                 break;
             case ONLINE:
-                taskDatasourcePermissionChecker.checkPermission(loginUser,
+                taskResourcePermissionChecker.checkPermission(projectCode,
                         Collections.singletonList(taskDefinitionLog));
                 taskSubWorkflowPermissionChecker.checkPermission(loginUser,
                         Collections.singletonList(taskDefinitionLog));

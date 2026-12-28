@@ -17,6 +17,7 @@
 
 import { axios } from '@/service/service'
 import { ListReq, WorkerGroupReq, IdReq } from './types'
+import type { WorkerGroupMembership } from './types'
 
 export function queryAllWorkerGroupsPaging(params: ListReq): any {
   return axios({
@@ -53,5 +54,14 @@ export function deleteById(id: IdReq): any {
     url: `/worker-groups/${id.id}`,
     method: 'delete',
     params: id
+  })
+}
+
+export function queryWorkerGroupMemberships(): Promise<
+  WorkerGroupMembership[]
+> {
+  return axios({
+    url: '/worker-groups/memberships',
+    method: 'get'
   })
 }

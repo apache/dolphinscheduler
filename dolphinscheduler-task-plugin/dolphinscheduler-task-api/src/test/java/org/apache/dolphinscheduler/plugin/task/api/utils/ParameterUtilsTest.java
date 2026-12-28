@@ -109,15 +109,4 @@ public class ParameterUtilsTest {
                 ParameterUtils.convertParameterPlaceholders(sql, paramsMap));
     }
 
-    /**
-     * Test handleEscapes
-     */
-    @Test
-    public void testHandleEscapes() {
-        Assertions.assertNull(ParameterUtils.handleEscapes(null));
-        assertEquals("", ParameterUtils.handleEscapes(""));
-        assertEquals("test Parameter", ParameterUtils.handleEscapes("test Parameter"));
-        assertEquals("////%test////%Parameter", ParameterUtils.handleEscapes("%test%Parameter"));
-    }
-
 }

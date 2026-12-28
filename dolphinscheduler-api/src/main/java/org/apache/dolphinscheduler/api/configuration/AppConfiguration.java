@@ -21,6 +21,8 @@ import org.apache.dolphinscheduler.api.interceptor.LocaleChangeInterceptor;
 import org.apache.dolphinscheduler.api.interceptor.LoginHandlerInterceptor;
 import org.apache.dolphinscheduler.api.interceptor.RateLimitInterceptor;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +50,13 @@ public class AppConfiguration implements WebMvcConfigurer {
     public static final String REGISTER_PATH_PATTERN = "/users/register";
     public static final String PATH_PATTERN = "/**";
     public static final String LOCALE_LANGUAGE_COOKIE = "language";
+
+    static final List<String> LOGIN_INTERCEPTOR_EXCLUSIONS = Arrays.asList(
+            LOGIN_PATH_PATTERN, REGISTER_PATH_PATTERN,
+            "/swagger-resources/**", "/webjars/**", "/v3/api-docs/**", "/api-docs/**", "/swagger-ui.html",
+            "/doc.html", "/swagger-ui/**", "*.html", "/ui/**", "/error", "/oauth2-provider",
+            "/redirect/login/oauth2", "/cookies", "/oidc-providers", "/oauth2/authorization/**",
+            "/login/oauth2/code/**");
 
     @Autowired
     private ApiConfig apiConfig;
@@ -103,11 +112,7 @@ public class AppConfiguration implements WebMvcConfigurer {
         }
         registry.addInterceptor(loginInterceptor())
                 .addPathPatterns(LOGIN_INTERCEPTOR_PATH_PATTERN)
-                .excludePathPatterns(LOGIN_PATH_PATTERN, REGISTER_PATH_PATTERN,
-                        "/swagger-resources/**", "/webjars/**", "/v3/api-docs/**", "/api-docs/**", "/swagger-ui.html",
-                        "/doc.html", "/swagger-ui/**", "*.html", "/ui/**", "/error", "/oauth2-provider",
-                        "/redirect/login/oauth2", "/cookies", "/oidc-providers", "/oauth2/authorization/**",
-                        "/login/oauth2/code/**");
+                .excludePathPatterns(LOGIN_INTERCEPTOR_EXCLUSIONS);
     }
 
     @Override

@@ -27,12 +27,15 @@ import org.apache.dolphinscheduler.api.service.impl.TaskGroupServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.Flag;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
+import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskGroup;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.mapper.TaskGroupMapper;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
+import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +61,18 @@ public class TaskGroupServiceTest {
 
     @InjectMocks
     private TaskGroupServiceImpl taskGroupService;
+
+    @Mock
+    private ResourceAdminService resourceAdminService;
+    @Mock
+    private ProjectResourceAuthorizationDao resourceAuthorizationDao;
+
+    @Mock
+    private ProjectAuthorizationService projectAuthorizationService;
+    @Mock
+    private ExecutorService executorService;
+    @Mock
+    private TaskGroupQueueService taskGroupQueueService;
 
     @Mock
     private TaskGroupMapper taskGroupMapper;
@@ -115,21 +130,21 @@ public class TaskGroupServiceTest {
     @Test
     public void forceStartTask() {
         User loginUser = getLoginUser();
-        Mockito.when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TASK_GROUP,
-                loginUser.getId(), ApiFuncIdentificationConstant.TASK_GROUP_QUEUE_START, serviceLogger))
-                .thenReturn(false);
-        assertThrowsServiceException(Status.NO_CURRENT_OPERATING_PERMISSION,
-                () -> taskGroupService.forceStartTask(loginUser, 1));
+        loginUser.setUserType(UserType.GENERAL_USER);
+        taskGroupService.forceStartTask(loginUser, 1);
+        Mockito.verify(executorService).forceStartTaskInstance(loginUser, 1);
+        Mockito.verifyNoInteractions(resourcePermissionCheckService);
+
     }
 
     @Test
     public void modifyPriority() {
         User loginUser = getLoginUser();
-        Mockito.when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TASK_GROUP,
-                loginUser.getId(), ApiFuncIdentificationConstant.TASK_GROUP_QUEUE_PRIORITY, serviceLogger))
-                .thenReturn(false);
-        assertThrowsServiceException(Status.NO_CURRENT_OPERATING_PERMISSION,
-                () -> taskGroupService.modifyPriority(loginUser, 1, 1));
+        loginUser.setUserType(UserType.GENERAL_USER);
+        taskGroupService.modifyPriority(loginUser, 1, 2);
+        Mockito.verify(taskGroupQueueService).modifyPriority(loginUser, 1, 2);
+        Mockito.verifyNoInteractions(resourcePermissionCheckService);
+
     }
 
     @Test
@@ -138,10 +153,14 @@ public class TaskGroupServiceTest {
         TaskGroup taskGroup = getTaskGroup();
         Mockito.when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TASK_GROUP,
                 loginUser.getId(), ApiFuncIdentificationConstant.TASK_GROUP_CREATE, serviceLogger)).thenReturn(true);
-        Mockito.when(taskGroupMapper.insert(Mockito.any(TaskGroup.class))).thenReturn(1);
+        Mockito.when(taskGroupMapper.insert(Mockito.any(TaskGroup.class))).thenAnswer(call -> {
+            call.getArgument(0, TaskGroup.class).setId(42);
+            return 1;
+        });
         Mockito.when(taskGroupMapper.queryByName(loginUser.getId(), taskGroupName)).thenReturn(null);
         Mockito.when(projectDao.queryByCode(taskGroup.getProjectCode())).thenReturn(getProject());
         TaskGroup created = taskGroupService.createTaskGroup(loginUser, 0L, taskGroupName, taskGroupDesc, 100);
+        Mockito.verify(resourceAdminService).assignCreator(loginUser, ProjectResourceType.TASK_GROUP, 42);
         Assertions.assertNotNull(created);
         Assertions.assertEquals(taskGroupName, created.getName());
     }
@@ -172,6 +191,18 @@ public class TaskGroupServiceTest {
         PageInfo<TaskGroup> pageInfo = taskGroupService.queryAllTaskGroup(loginUser, null, null, 1, 10);
         Assertions.assertNotNull(pageInfo.getTotalList());
         Assertions.assertEquals(1, pageInfo.getTotalList().size());
+    }
+
+    @Test
+    public void deletingProjectTaskGroupsRevokesGrantsFromEveryProject() {
+        TaskGroup group = getTaskGroup();
+        group.setId(42);
+        Mockito.when(taskGroupMapper.selectByProjectCode(100L)).thenReturn(java.util.Collections.singletonList(group));
+
+        taskGroupService.deleteTaskGroupByProjectCode(100L);
+
+        Mockito.verify(resourceAuthorizationDao).revokeByResource(ProjectResourceType.TASK_GROUP, "42");
+        Mockito.verify(resourceAdminService).removeAll(ProjectResourceType.TASK_GROUP, 42);
     }
 
     @Test
@@ -220,4 +251,34 @@ public class TaskGroupServiceTest {
         assertThrowsServiceException(Status.TASK_GROUP_STATUS_OPENED,
                 () -> taskGroupService.startTaskGroup(loginUser, 1));
     }
+    @Test
+    public void ordinaryProjectMembersCannotManageSharedTaskGroups() {
+        User user = getLoginUser();
+        user.setUserType(UserType.GENERAL_USER);
+        for (org.junit.jupiter.api.function.Executable operation : java.util.Arrays.<org.junit.jupiter.api.function.Executable>asList(
+                () -> taskGroupService.createTaskGroup(user, 100L, "name", "", 1),
+                () -> taskGroupService.updateTaskGroup(user, 1, "name", "", 1),
+                () -> taskGroupService.startTaskGroup(user, 1),
+                () -> taskGroupService.closeTaskGroup(user, 1),
+                () -> taskGroupService.queryTaskGroupById(user, 1),
+                () -> taskGroupService.queryAllTaskGroup(user, null, null, 1, 10))) {
+            assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, operation::execute);
+        }
+        Mockito.verifyNoInteractions(taskGroupMapper, projectDao);
+    }
+
+    @Test
+    public void projectTaskGroupSelectionRequiresViewPermission() {
+        User user = getLoginUser();
+        user.setUserType(UserType.GENERAL_USER);
+        Page<TaskGroup> page = new Page<>(1, 10);
+        page.setTotal(1);
+        page.setRecords(getList());
+        Mockito.when(taskGroupMapper.queryTaskGroupPagingByProjectCode(Mockito.any(), Mockito.eq(100L)))
+                .thenReturn(page);
+        Assertions.assertEquals(1, taskGroupService.queryTaskGroupByProjectCode(user, 1, 10, 100L).getTotal());
+        Mockito.verify(projectAuthorizationService).requirePermission(user, 100L, ProjectPermission.VIEW);
+        Mockito.verifyNoInteractions(projectDao, resourcePermissionCheckService);
+    }
+
 }
