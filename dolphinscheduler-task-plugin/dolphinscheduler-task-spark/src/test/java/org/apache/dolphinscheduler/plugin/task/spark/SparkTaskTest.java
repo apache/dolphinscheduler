@@ -21,6 +21,7 @@ import static org.apache.dolphinscheduler.plugin.task.spark.SparkConstants.TYPE_
 import static org.mockito.ArgumentMatchers.any;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
+import org.apache.dolphinscheduler.plugin.task.api.K8sTaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.resource.ResourceContext;
@@ -108,6 +109,59 @@ public class SparkTaskTest {
                         "--name spark " +
                         "/lib/dolphinscheduler-task-spark.jar",
                 sparkTask.getScript());
+    }
+
+    @Test
+    public void authorizedNamespaceWorksWithoutExplicitMaster() {
+        SparkParameters sparkParameters = new SparkParameters();
+        sparkParameters.setLocalParams(Collections.emptyList());
+        sparkParameters.setProgramType(ProgramType.SCALA);
+        sparkParameters.setMainClass("org.apache.dolphinscheduler.plugin.task.spark.SparkTaskTest");
+        sparkParameters.setDeployMode("cluster");
+        sparkParameters.setAppName("spark");
+        sparkParameters.setNamespace("{\"name\":\"jobs\",\"cluster\":\"production\"}");
+        sparkParameters.setDriverCores(1);
+        sparkParameters.setDriverMemory("512M");
+        sparkParameters.setNumExecutors(2);
+        sparkParameters.setExecutorMemory("1G");
+        sparkParameters.setExecutorCores(2);
+        ResourceInfo resourceInfo = new ResourceInfo();
+        resourceInfo.setResourceName("/lib/dolphinscheduler-task-spark.jar");
+        sparkParameters.setMainJar(resourceInfo);
+
+        TaskExecutionContext taskExecutionContext = Mockito.mock(TaskExecutionContext.class);
+        ResourceContext.ResourceItem resourceItem = new ResourceContext.ResourceItem();
+        resourceItem.setResourceAbsolutePathInStorage("/lib/dolphinscheduler-task-spark.jar");
+        resourceItem.setResourceAbsolutePathInLocal("/lib/dolphinscheduler-task-spark.jar");
+        ResourceContext resourceContext = new ResourceContext();
+        resourceContext.addResourceItem(resourceItem);
+        Mockito.when(taskExecutionContext.getTaskParams()).thenReturn(JSONUtils.toJsonString(sparkParameters));
+        Mockito.when(taskExecutionContext.getResourceContext()).thenReturn(resourceContext);
+        Mockito.when(taskExecutionContext.getTaskAppId()).thenReturn("5536");
+        Mockito.when(taskExecutionContext.getK8sTaskExecutionContext())
+                .thenReturn(new K8sTaskExecutionContext(
+                        "apiVersion: v1\n"
+                                + "kind: Config\n"
+                                + "clusters:\n"
+                                + "- cluster:\n"
+                                + "    server: https://127.0.0.1:6443\n"
+                                + "  name: production\n"
+                                + "contexts:\n"
+                                + "- context:\n"
+                                + "    cluster: production\n"
+                                + "    user: production\n"
+                                + "  name: production\n"
+                                + "current-context: production\n"
+                                + "users:\n"
+                                + "- name: production\n"
+                                + "  user: {}\n",
+                        "jobs"));
+
+        SparkTask sparkTask = Mockito.spy(new SparkTask(taskExecutionContext));
+        sparkTask.init();
+        String script = sparkTask.getScript();
+        Assertions.assertTrue(script.contains("--master k8s://https://127.0.0.1:6443"));
+        Assertions.assertTrue(script.contains("--conf spark.kubernetes.namespace=jobs"));
     }
 
     @Test

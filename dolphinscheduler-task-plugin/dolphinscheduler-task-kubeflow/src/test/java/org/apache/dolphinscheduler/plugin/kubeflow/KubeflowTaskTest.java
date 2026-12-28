@@ -99,6 +99,29 @@ public class KubeflowTaskTest {
     }
 
     @Test
+    public void missingNamespaceIsRejected() throws IOException {
+        KubeflowParameters kubeflowParameters = createKubeflowParameters();
+        kubeflowParameters.setNamespace(null);
+        Assertions.assertThrows(TaskException.class, () -> createTask(kubeflowParameters));
+    }
+
+    @Test
+    public void yamlNamespaceIsRewrittenToAuthorizedNamespace() throws IOException {
+        KubeflowParameters kubeflowParameters = createKubeflowParameters();
+        kubeflowParameters.setNamespace("{\"name\":\"jobs\",\"cluster\":\"production\"}");
+        TaskExecutionContext taskExecutionContext = createTaskExecutionContext(kubeflowParameters);
+        Mockito.when(taskExecutionContext.getK8sTaskExecutionContext().getNamespace()).thenReturn("jobs");
+        KubeflowTask task = new KubeflowTask(taskExecutionContext);
+        task.init();
+
+        String writtenYaml = new String(Files.readAllBytes(
+                Paths.get("/tmp/dolphinscheduler/kubeflow", KubeflowHelper.CONSTANTS.YAML_FILE_PATH)),
+                StandardCharsets.UTF_8);
+        Assertions.assertTrue(writtenYaml.contains("namespace: jobs"));
+        Assertions.assertFalse(writtenYaml.contains("namespace: kubeflow-user-example-com"));
+    }
+
+    @Test
     public void TestCancel() throws IOException {
         KubeflowParameters kubeflowParameters = createKubeflowParameters();
         KubeflowTask task = Mockito.spy(createTask(kubeflowParameters));
@@ -126,6 +149,9 @@ public class KubeflowTaskTest {
         }
         Mockito.when(taskExecutionContext.getK8sTaskExecutionContext().getConfigYaml())
                 .thenReturn(kubeflowParameters.getClusterYAML());
+        if (kubeflowParameters.getNamespace() != null) {
+            Mockito.when(taskExecutionContext.getK8sTaskExecutionContext().getNamespace()).thenReturn("jobs");
+        }
 
         return taskExecutionContext;
     }
@@ -134,6 +160,7 @@ public class KubeflowTaskTest {
         KubeflowParameters kubeflowParameters = new KubeflowParameters();
         kubeflowParameters.setClusterYAML(readFile(clusterConfigName));
         kubeflowParameters.setYamlContent(readFile(jobConfigName));
+        kubeflowParameters.setNamespace("{\"name\":\"jobs\",\"cluster\":\"production\"}");
         return kubeflowParameters;
     }
 

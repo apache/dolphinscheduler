@@ -19,10 +19,12 @@ package org.apache.dolphinscheduler.api.permission;
 
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
+import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Environment;
 import org.apache.dolphinscheduler.dao.entity.K8sNamespace;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
+import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.IEnvironmentDao;
 import org.apache.dolphinscheduler.dao.repository.K8sNamespaceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
@@ -57,6 +59,8 @@ class TaskResourcePermissionCheckerTest {
     private TenantDao tenantDao;
     @Mock
     private K8sNamespaceDao namespaceDao;
+    @Mock
+    private DataSourceDao dataSourceDao;
     @InjectMocks
     private TaskResourcePermissionChecker checker;
 
@@ -121,15 +125,23 @@ class TaskResourcePermissionCheckerTest {
             "resourceList|[{\"resourceName\":\"file.txt\"}]",
             "customizedLabels|[{\"key\":\"app\",\"value\":\"demo\"}]"
     }, delimiter = '|')
-    void k8sObjectArraysWithNullNamespaceStillCheckWorkerGroup(String field, String value) {
+    void k8sObjectArraysWithNullNamespaceAreRejected(String field, String value) {
         task.setTaskType("K8S");
         task.setTaskParams("{\"namespace\":null,\"" + field + "\":" + value + "}");
-        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers"))
-                .thenReturn(true);
 
-        checker.checkPermission(100L, Collections.singletonList(task));
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Mockito.verifyNoInteractions(namespaceDao);
+    }
 
-        Mockito.verify(resourceAuthorizationDao).isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers");
+    @ParameterizedTest
+    @ValueSource(strings = {"K8S", "KUBEFLOW"})
+    void k8sAndKubeflowRequireSelectedNamespace(String taskType) {
+        task.setTaskType(taskType);
+        task.setTaskParams("{\"datasource\":12,\"type\":\"K8S\"}");
+
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
         Mockito.verifyNoInteractions(namespaceDao);
     }
 
@@ -205,6 +217,48 @@ class TaskResourcePermissionCheckerTest {
         namespace.setNamespace("jobs");
         namespace.setClusterName("production");
         Mockito.when(namespaceDao.queryByProject(100L)).thenReturn(Collections.singletonList(namespace));
+        checker.checkPermission(100L, Collections.singletonList(task));
+
+        Mockito.when(namespaceDao.queryByProject(100L)).thenReturn(Collections.emptyList());
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+    }
+
+    @Test
+    void k8sDatasourceNamespaceConflictIsRejectedEvenWhenTaskNamespaceIsGranted() {
+        task.setTaskType("K8S");
+        task.setTaskParams("{\"namespace\":\"{\\\"name\\\":\\\"jobs\\\",\\\"cluster\\\":\\\"production\\\"}\","
+                + "\"datasource\":12,\"type\":\"K8S\"}");
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers"))
+                .thenReturn(true);
+        K8sNamespace namespace = new K8sNamespace();
+        namespace.setNamespace("jobs");
+        namespace.setClusterName("production");
+        Mockito.when(namespaceDao.queryByProject(100L)).thenReturn(Collections.singletonList(namespace));
+        DataSource dataSource = new DataSource();
+        dataSource.setId(12);
+        dataSource.setConnectionParams("{\"kubeConfig\":\"{}\",\"namespace\":\"kube-system\"}");
+        Mockito.when(dataSourceDao.queryById(12)).thenReturn(dataSource);
+
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+    }
+
+    @Test
+    void revokedNamespaceGrantCannotBeBypassedByDatasourceNamespace() {
+        task.setTaskType("K8S");
+        task.setTaskParams("{\"namespace\":\"{\\\"name\\\":\\\"jobs\\\",\\\"cluster\\\":\\\"production\\\"}\","
+                + "\"datasource\":12,\"type\":\"K8S\"}");
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers"))
+                .thenReturn(true);
+        K8sNamespace namespace = new K8sNamespace();
+        namespace.setNamespace("jobs");
+        namespace.setClusterName("production");
+        Mockito.when(namespaceDao.queryByProject(100L)).thenReturn(Collections.singletonList(namespace));
+        DataSource dataSource = new DataSource();
+        dataSource.setId(12);
+        dataSource.setConnectionParams("{\"kubeConfig\":\"{}\",\"namespace\":\"jobs\"}");
+        Mockito.when(dataSourceDao.queryById(12)).thenReturn(dataSource);
         checker.checkPermission(100L, Collections.singletonList(task));
 
         Mockito.when(namespaceDao.queryByProject(100L)).thenReturn(Collections.emptyList());

@@ -58,4 +58,21 @@ public class KubeflowHelperTest {
                 String.format("kubectl delete -f %s", yamlFilePATH);
         Assertions.assertEquals(expectCommand, command);
     }
+
+    @Test
+    public void authorizedNamespaceIsAppliedToSubmitGetAndDelete() {
+        KubeflowHelper helper = new KubeflowHelper(clusterConfigPath, "jobs");
+        String yamlFilePATH = "/tmp/dolphinscheduler/test.yaml";
+        Assertions.assertEquals(
+                String.format("export KUBECONFIG=%s\n", clusterConfigPath) + "kubectl apply -n jobs -f " + yamlFilePATH,
+                helper.buildSubmitCommand(yamlFilePATH));
+        Assertions.assertEquals(
+                String.format("export KUBECONFIG=%s\n", clusterConfigPath) + "kubectl get -n jobs -f " + yamlFilePATH
+                        + " -o json",
+                helper.buildGetCommand(yamlFilePATH));
+        Assertions.assertEquals(
+                String.format("export KUBECONFIG=%s\n", clusterConfigPath) + "kubectl delete -n jobs -f "
+                        + yamlFilePATH,
+                helper.buildDeleteCommand(yamlFilePATH));
+    }
 }

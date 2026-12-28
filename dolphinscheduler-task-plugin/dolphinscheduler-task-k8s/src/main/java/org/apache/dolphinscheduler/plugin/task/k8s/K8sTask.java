@@ -69,19 +69,61 @@ public class K8sTask extends AbstractK8sTask {
             throw new TaskException("K8S task params is not valid");
         }
 
-        k8sTaskExecutionContext =
+        Map<String, String> selectedNamespace = parseSelectedNamespace(k8sTaskParameters.getNamespace());
+        if (selectedNamespace == null) {
+            throw new TaskException("K8S task namespace is not valid");
+        }
+        initWithSelectedNamespace(selectedNamespace);
+        log.info("Initialize k8s task params:{}", JSONUtils.toPrettyJsonString(k8sTaskParameters));
+    }
+
+    private void initWithSelectedNamespace(Map<String, String> selectedNamespace) {
+        K8sTaskExecutionContext selectedContext = taskExecutionContext.getK8sTaskExecutionContext();
+        if (selectedContext == null || StringUtils.isBlank(selectedContext.getConfigYaml())) {
+            throw new TaskException("K8S task kubernetes context is not valid");
+        }
+        String namespaceName = selectedNamespace.get("name");
+        rejectConflictingDatasourceNamespace(namespaceName);
+        k8sTaskParameters.setNamespace(namespaceName);
+        k8sTaskParameters.setKubeConfig(selectedContext.getConfigYaml());
+        selectedContext.setNamespace(namespaceName);
+        k8sTaskExecutionContext = selectedContext;
+        taskExecutionContext.setK8sTaskExecutionContext(k8sTaskExecutionContext);
+    }
+
+    private void rejectConflictingDatasourceNamespace(String selectedNamespace) {
+        if (k8sTaskParameters.getDatasource() <= 0) {
+            return;
+        }
+        K8sTaskExecutionContext datasourceContext =
                 k8sTaskParameters.generateK8sTaskExecutionContext(taskExecutionContext.getResourceParametersHelper(),
                         k8sTaskParameters.getDatasource());
+        if (datasourceContext == null || StringUtils.isBlank(datasourceContext.getConnectionParams())) {
+            throw new TaskException("K8S datasource connection params are not valid");
+        }
         k8sConnectionParam =
                 (K8sConnectionParam) DataSourceUtils.buildConnectionParams(DbType.valueOf(k8sTaskParameters.getType()),
-                        k8sTaskExecutionContext.getConnectionParams());
-        String kubeConfig = k8sConnectionParam.getKubeConfig();
-        k8sTaskParameters.setNamespace(k8sConnectionParam.getNamespace());
-        k8sTaskParameters.setKubeConfig(kubeConfig);
-        k8sTaskExecutionContext.setConfigYaml(kubeConfig);
-        k8sTaskExecutionContext.setNamespace(k8sConnectionParam.getNamespace());
-        taskRequest.setK8sTaskExecutionContext(k8sTaskExecutionContext);
-        log.info("Initialize k8s task params:{}", JSONUtils.toPrettyJsonString(k8sTaskParameters));
+                        datasourceContext.getConnectionParams());
+        if (k8sConnectionParam != null && StringUtils.isNotBlank(k8sConnectionParam.getNamespace())
+                && !selectedNamespace.equals(k8sConnectionParam.getNamespace())) {
+            throw new TaskException("K8S datasource namespace conflicts with the authorized namespace");
+        }
+    }
+
+    private Map<String, String> parseSelectedNamespace(String namespace) {
+        if (StringUtils.isBlank(namespace) || !JSONUtils.checkJsonValid(namespace, false)) {
+            return null;
+        }
+        try {
+            Map<String, String> selection = JSONUtils.toMap(namespace);
+            if (selection == null || StringUtils.isBlank(selection.get("name"))
+                    || StringUtils.isBlank(selection.get("cluster"))) {
+                return null;
+            }
+            return selection;
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     @Override
