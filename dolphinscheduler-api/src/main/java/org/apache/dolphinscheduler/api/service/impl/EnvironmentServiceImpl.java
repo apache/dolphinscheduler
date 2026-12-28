@@ -17,20 +17,14 @@
 
 package org.apache.dolphinscheduler.api.service.impl;
 
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ENVIRONMENT_CREATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ENVIRONMENT_DELETE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ENVIRONMENT_UPDATE;
-
 import org.apache.dolphinscheduler.api.dto.EnvironmentDto;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.EnvironmentService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
-import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.CodeGenerateUtils;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.Environment;
@@ -107,7 +101,7 @@ public class EnvironmentServiceImpl extends BaseServiceImpl implements Environme
                                   String config,
                                   String desc,
                                   String workerGroups) {
-        if (!canOperatorPermissions(loginUser, null, AuthorizationType.ENVIRONMENT, ENVIRONMENT_CREATE)) {
+        if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
         if (checkDescriptionLength(desc)) {
@@ -166,19 +160,12 @@ public class EnvironmentServiceImpl extends BaseServiceImpl implements Environme
     @Override
     public PageInfo<EnvironmentDto> queryEnvironmentListPaging(User loginUser, Integer pageNo, Integer pageSize,
                                                                String searchVal) {
+        if (isNotAdmin(loginUser)) {
+            throw new ServiceException(Status.USER_NO_OPERATION_PERM);
+        }
         Page<Environment> page = new Page<>(pageNo, pageSize);
         PageInfo<EnvironmentDto> pageInfo = new PageInfo<>(pageNo, pageSize);
-        IPage<Environment> environmentIPage;
-        if (loginUser.getUserType().equals(UserType.ADMIN_USER)) {
-            environmentIPage = environmentMapper.queryEnvironmentListPaging(page, searchVal);
-        } else {
-            Set<Integer> ids = resourcePermissionCheckService
-                    .userOwnedResourceIdsAcquisition(AuthorizationType.ENVIRONMENT, loginUser.getId(), log);
-            if (ids.isEmpty()) {
-                return pageInfo;
-            }
-            environmentIPage = environmentMapper.queryEnvironmentListPagingByIds(page, new ArrayList<>(ids), searchVal);
-        }
+        IPage<Environment> environmentIPage = environmentMapper.queryEnvironmentListPaging(page, searchVal);
 
         pageInfo.setTotal((int) environmentIPage.getTotal());
 
@@ -305,7 +292,7 @@ public class EnvironmentServiceImpl extends BaseServiceImpl implements Environme
     @Transactional
     @Override
     public void deleteEnvironmentByCode(User loginUser, Long code) {
-        if (!canOperatorPermissions(loginUser, null, AuthorizationType.ENVIRONMENT, ENVIRONMENT_DELETE)) {
+        if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
@@ -344,7 +331,7 @@ public class EnvironmentServiceImpl extends BaseServiceImpl implements Environme
     @Override
     public Environment updateEnvironmentByCode(User loginUser, Long code, String name, String config,
                                                String desc, String workerGroups) {
-        if (!canOperatorPermissions(loginUser, null, AuthorizationType.ENVIRONMENT, ENVIRONMENT_UPDATE)) {
+        if (isNotAdmin(loginUser)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
 
