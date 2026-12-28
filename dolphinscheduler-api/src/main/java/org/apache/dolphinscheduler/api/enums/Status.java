@@ -312,6 +312,10 @@ public enum Status {
     USER_NO_WRITE_PROJECT_PERM(30003, "user [{0}] does not have write permission for project [{1}]",
             "当前用户[{0}]没有[{1}]项目的写权限"),
 
+    PROJECT_ADMIN_REQUIRES_MEMBER_API(30004,
+            "Use PUT /projects/{0}/members/{1}/permissions to change project administrator permissions",
+            "请使用 PUT /projects/{0}/members/{1}/permissions 修改项目管理员权限"),
+
     WORKFLOW_INSTANCE_NOT_EXIST(50001, "workflow instance {0} does not exist", "工作流实例[{0}]不存在"),
     WORKFLOW_INSTANCE_EXIST(50002, "workflow instance {0} already exists", "工作流实例[{0}]已存在"),
     WORKFLOW_DEFINITION_NOT_EXIST(50003, "workflow definition {0} does not exist", "工作流定义[{0}]不存在"),
