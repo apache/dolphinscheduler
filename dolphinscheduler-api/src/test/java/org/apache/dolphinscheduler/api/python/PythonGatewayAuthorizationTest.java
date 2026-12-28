@@ -21,6 +21,7 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.service.UsersService;
+import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -66,9 +67,22 @@ class PythonGatewayAuthorizationTest {
     }
 
     @Test
-    void missingProjectUsesProjectCreationPermissionInitialization() {
+    void missingProjectReportsCreationDenial() {
         User user = new User();
         Mockito.when(usersService.queryUser("user")).thenReturn(user);
+        Mockito.when(projectService.createProject(user, "project", "description"))
+                .thenReturn(Result.error(Status.USER_NO_OPERATION_PERM));
+
+        ServiceException denied = Assertions.assertThrows(ServiceException.class,
+                () -> gateway.createOrGrantProject("user", "project", "description"));
+        Assertions.assertEquals(Status.USER_NO_OPERATION_PERM.getCode(), denied.getCode());
+    }
+
+    @Test
+    void missingProjectUsesProjectCreationPermission() {
+        User user = new User();
+        Mockito.when(usersService.queryUser("user")).thenReturn(user);
+        Mockito.when(projectService.createProject(user, "project", "description")).thenReturn(Result.success());
         gateway.createOrGrantProject("user", "project", "description");
         Mockito.verify(projectService).createProject(user, "project", "description");
         Mockito.verifyNoInteractions(legacyProjectUserDao);

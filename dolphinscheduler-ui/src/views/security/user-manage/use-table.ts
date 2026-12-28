@@ -19,7 +19,7 @@ import { reactive, onMounted } from 'vue'
 import { queryUserList, delUserById } from '@/service/modules/users'
 import { format } from 'date-fns'
 import { parseTime } from '@/common/common'
-import type { IRecord, TAuthType } from './types'
+import type { IRecord } from './types'
 
 export function useTable() {
   const state = reactive({
@@ -30,9 +30,7 @@ export function useTable() {
     list: [],
     loading: false,
     currentRecord: {} as IRecord | null,
-    authorizeType: 'authorize_project' as TAuthType,
     detailModalShow: false,
-    authorizeModalShow: false,
     passwordModalShow: false
   })
 
@@ -74,16 +72,12 @@ export function useTable() {
   }
 
   const onOperationClick = (
-    data: { rowData: IRecord; key?: TAuthType },
-    type: 'authorize' | 'edit' | 'delete' | 'resetPassword'
+    data: { rowData: IRecord },
+    type: 'edit' | 'delete' | 'resetPassword'
   ) => {
     state.currentRecord = data.rowData
     if (type === 'edit') {
       state.detailModalShow = true
-    }
-    if (type === 'authorize' && data.key) {
-      state.authorizeModalShow = true
-      state.authorizeType = data.key
     }
     if (type === 'delete') {
       deleteUser(data.rowData.id)
