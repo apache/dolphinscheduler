@@ -21,11 +21,11 @@ Flink 任务类型，用于执行 Flink 程序。对于 Flink 节点：
 |-----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | 程序类型            | 支持 Java、Scala、 Python 和 SQL 四种语言                                                                                                                                                                                                           |
 | 主函数的 Class      | Flink 程序的入口 Main Class 的**全路径**                                                                                                                                                                                                            |
-| 主程序包            | 执行 Flink 程序的 jar 包（通过资源中心上传）                                                                                                                                                                                                               |
-| 部署方式            | 支持 cluster、 local 和 application （Flink 1.11和之后的版本支持，参见 [Run an application in Application Mode](https://nightlies.apache.org/flink/flink-docs-release-1.11/ops/deployment/yarn_setup.html#run-an-application-in-application-mode)） 三种模式的部署 |
+| 主程序包            | 从资源中心选择 JAR 包（Java、Scala）或 `.py` 脚本（Python）                                                                                                                                                                                                |
+| 部署方式            | Flink 1.x 支持 `cluster`、`local` 和 `application`（1.11 起）。使用 Flink 2.x 时，在 YARN 上运行选 `application`，本地运行选 `local`                                                                                                                              |
 | 初始化脚本           | 用于初始化会话上下文的脚本文件                                                                                                                                                                                                                            |
 | 脚本              | 用户开发的应该执行的 SQL 脚本文件                                                                                                                                                                                                                        |
-| Flink 版本        | 根据所需环境选择对应的版本即可                                                                                                                                                                                                                            |
+| Flink 版本        | 选择与 Worker 上的 Flink 客户端匹配的版本。`2.x` 适用于 Java、Scala 和 Python 任务                                                                                                                                                                              |
 | 任务名称（选填）        | Flink 程序的名称                                                                                                                                                                                                                                |
 | jobManager 内存数  | 用于设置 jobManager 内存数，可根据实际生产环境设置对应的内存数                                                                                                                                                                                                      |
 | Slot 数量         | 用于设置 Slot 的数量，可根据实际生产环境设置对应的数量                                                                                                                                                                                                             |
@@ -71,7 +71,9 @@ Flink 任务类型，用于执行 Flink 程序。对于 Flink 节点：
 
 ## 注意事项：
 
-- Java 和 Scala 只是用来标识，没有区别，如果是 Python 开发的 Flink 则没有主函数的 class，其余的都一样。
+- Java 和 Scala 任务的配置相同。Python 任务无需填写主函数的 Class。
+
+- 使用 Flink 2.x 在 YARN 上运行 Python 任务时，请确保集群已配置 Python 环境。主脚本名应符合 Python 模块命名规则且只用 ASCII 字符（如 `word_count.py`），路径中不能含分号。
 
 - 使用 SQL 执行 Flink SQL 任务，目前只支持 Flink 1.13及以上版本。
 

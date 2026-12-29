@@ -26,10 +26,13 @@ import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class FlinkArgsUtils {
 
@@ -41,6 +44,11 @@ public class FlinkArgsUtils {
     private static final String FLINK_VERSION_BEFORE_1_10 = "<1.10";
     private static final String FLINK_VERSION_AFTER_OR_EQUALS_1_12 = ">=1.12";
     private static final String FLINK_VERSION_AFTER_OR_EQUALS_1_13 = ">=1.13";
+    private static final Pattern PYTHON_MODULE_FILE = Pattern.compile("([A-Za-z_]\\w*)\\.py");
+    // Keep quoted values and escaped spaces in the same argument.
+    private static final Pattern CLI_ARGUMENT = Pattern.compile(
+            "(?:[^\\s'\"\\\\]++|'[^']*'|\"(?:[^\"\\\\]++|\\\\.)*+\"|\\\\.)++");
+
     /**
      *  default flink deploy mode
      */
@@ -198,7 +206,8 @@ public class FlinkArgsUtils {
                 }
                 break;
             case APPLICATION:
-                args.add(FlinkConstants.FLINK_RUN_APPLICATION); // run-application
+                args.add(flinkParameters.usesFlink2Cli() ? FlinkConstants.FLINK_RUN
+                        : FlinkConstants.FLINK_RUN_APPLICATION);
                 args.add(FlinkConstants.FLINK_EXECUTION_TARGET); // -t
                 args.add(FlinkConstants.FLINK_YARN_APPLICATION); // yarn-application
                 break;
@@ -216,6 +225,10 @@ public class FlinkArgsUtils {
         switch (deployMode) {
             case CLUSTER:
             case APPLICATION:
+                if (flinkParameters.usesFlink2Cli()) {
+                    addFlink2ApplicationOptions(args, flinkParameters);
+                    break;
+                }
                 int slot = flinkParameters.getSlot();
                 if (slot > 0) {
                     args.add(FlinkConstants.FLINK_YARN_SLOT);
@@ -261,8 +274,8 @@ public class FlinkArgsUtils {
             args.add(String.format("%d", parallelism)); // -p
         }
 
-        // -s -yqu -yat -yD -D
-        if (StringUtils.isNotEmpty(others)) {
+        boolean pythonApplication = flinkParameters.usesFlink2PythonApplication();
+        if (!pythonApplication && StringUtils.isNotEmpty(others)) {
             args.add(others);
         }
 
@@ -277,21 +290,125 @@ public class FlinkArgsUtils {
 
         ResourceInfo mainJar = flinkParameters.getMainJar();
         if (mainJar != null) {
-            // -py
-            if (ProgramType.PYTHON == programType) {
-                args.add(FlinkConstants.FLINK_PYTHON);
-            }
             ResourceContext resourceContext = taskExecutionContext.getResourceContext();
-            args.add(resourceContext.getResourceItem(mainJar.getResourceName()).getResourceAbsolutePathInLocal());
+            String mainFile =
+                    resourceContext.getResourceItem(mainJar.getResourceName()).getResourceAbsolutePathInLocal();
+            if (pythonApplication) {
+                addPythonApplicationEntryPoint(args, mainFile, StringUtils.defaultString(others));
+            } else {
+                if (ProgramType.PYTHON == programType) {
+                    args.add(FlinkConstants.FLINK_PYTHON);
+                }
+                args.add(flinkParameters.usesFlink2Cli() && !mainFile.matches("[\\w./-]+")
+                        ? quotePath(mainFile)
+                        : mainFile);
+            }
         }
 
         String mainArgs = flinkParameters.getMainArgs();
         if (StringUtils.isNotEmpty(mainArgs)) {
+            if (pythonApplication) {
+                // Each Flink parser consumes one separator before passing the remaining arguments on.
+                args.add("--"); // CliFrontend on the Worker
+                args.add("--"); // ProgramOptionsUtils.configurePythonExecution on the JobManager
+                args.add("--"); // PythonDriver
+            }
             Map<String, Property> paramsMap = taskExecutionContext.getPrepareParamsMap();
             args.add(ParameterUtils.convertParameterPlaceholders(mainArgs, ParameterUtils.convert(paramsMap)));
         }
 
         return args;
+    }
+
+    private static String quotePath(String path) {
+        return ArgsUtils.wrapperSingleQuotes(path.replace("'", "'\\''"));
+    }
+
+    private static void addPythonApplicationEntryPoint(List<String> args, String script, String others) {
+        String fileName = new File(script).getName();
+        Matcher module = PYTHON_MODULE_FILE.matcher(fileName);
+        if (!module.matches() || script.contains(";")) {
+            throw new IllegalArgumentException(
+                    "Use a Python module file such as word_count.py in a path without semicolons: " + script);
+        }
+        // YARN localizes the file by name. The JobManager cannot use the Worker's absolute path.
+        args.add(FlinkConstants.FLINK_YARN_SHIP_FILES + "=" + quotePath(script));
+        addPythonFiles(args, fileName, others);
+        args.add(FlinkConstants.FLINK_PYTHON_MODULE);
+        args.add(module.group(1));
+    }
+
+    private static void addPythonFiles(List<String> args, String fileName, String others) {
+        // Flink takes only the first -pyfs and it overrides -Dpython.files. Keep one combined list.
+        Matcher arguments = CLI_ARGUMENT.matcher(others);
+        String combined = null;
+        while (arguments.find()) {
+            int start = arguments.start();
+            String argument = arguments.group();
+            if ("-D".equals(unquoteOption(argument)) && arguments.find()) {
+                argument = "-D" + arguments.group();
+            }
+            String key = StringUtils.substringBefore(argument, "=");
+            String option = unquoteOption(key);
+            if (StringUtils.equalsAny(option, FlinkConstants.FLINK_PYTHON, "--python",
+                    FlinkConstants.FLINK_PYTHON_MODULE, "--pyModule", FlinkConstants.FLINK_YARN_SHIP_FILES)) {
+                throw new IllegalArgumentException("Remove " + option
+                        + " from optional parameters. The selected Python file defines the YARN application entry point.");
+            }
+            if (!StringUtils.equalsAny(option, FlinkConstants.FLINK_PYTHON_FILES, "--pyFiles", "-Dpython.files")) {
+                continue;
+            }
+            if (combined != null) {
+                throw new IllegalArgumentException(
+                        "Specify Python dependencies in a single comma-separated -pyfs list.");
+            }
+            String files;
+            if (key.length() < argument.length()) {
+                // Retain quotes around the whole assignment, e.g. -D'python.files=lib one.zip'.
+                files = key.replaceAll("[^'\"]", "") + argument.substring(key.length() + 1);
+            } else {
+                files = arguments.find() ? arguments.group() : "";
+            }
+            String value = unquoteOption(files);
+            if (StringUtils.isBlank(value) || value.startsWith("-")) {
+                throw new IllegalArgumentException("Missing file list for " + option);
+            }
+            combined = others.substring(0, start) + FlinkConstants.FLINK_PYTHON_FILES + " "
+                    + fileName + "," + files + others.substring(arguments.end());
+        }
+        if (combined != null) {
+            args.add(combined);
+            return;
+        }
+        if (StringUtils.isNotEmpty(others)) {
+            args.add(others);
+        }
+        args.add(FlinkConstants.FLINK_PYTHON_FILES);
+        args.add(fileName);
+    }
+
+    private static String unquoteOption(String token) {
+        return StringUtils.replaceChars(token, "'\"\\", null);
+    }
+
+    // Flink 2 uses the generic CLI for -t yarn-application. Pass resource settings as dynamic properties.
+    private static void addFlink2ApplicationOptions(List<String> args, FlinkParameters parameters) {
+        if (parameters.getSlot() > 0) {
+            args.add("-Dtaskmanager.numberOfTaskSlots=" + parameters.getSlot());
+        }
+        if (StringUtils.isNotEmpty(parameters.getAppName())) {
+            args.add("-Dyarn.application.name=" + ArgsUtils.escape(parameters.getAppName()));
+        }
+        addProcessMemory(args, "jobmanager.memory.process.size", parameters.getJobManagerMemory());
+        addProcessMemory(args, "taskmanager.memory.process.size", parameters.getTaskManagerMemory());
+    }
+
+    private static void addProcessMemory(List<String> args, String key, String memory) {
+        String size = StringUtils.trimToEmpty(memory);
+        if (!size.isEmpty()) {
+            // The legacy YARN CLI interprets a unitless value as MiB.
+            args.add("-D" + key + "=" + (StringUtils.isNumeric(size) ? size + "m" : ArgsUtils.escape(size)));
+        }
     }
 
     private static void determinedYarnQueue(List<String> args, FlinkParameters flinkParameters,
