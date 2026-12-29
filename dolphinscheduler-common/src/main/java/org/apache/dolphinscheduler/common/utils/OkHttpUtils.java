@@ -388,10 +388,9 @@ public class OkHttpUtils {
     }
 
     private static OkHttpRequestHeaderContentType getContentType(@Nullable OkHttpRequestHeaders okHttpRequestHeaders) {
-        if (okHttpRequestHeaders == null || okHttpRequestHeaders.getOkHttpRequestHeaderContentType() == null) {
-            return OkHttpRequestHeaderContentType.APPLICATION_JSON;
-        }
-        return okHttpRequestHeaders.getOkHttpRequestHeaderContentType();
+        return okHttpRequestHeaders == null
+                ? OkHttpRequestHeaderContentType.APPLICATION_JSON
+                : okHttpRequestHeaders.getOkHttpRequestHeaderContentType();
     }
 
     private static void addHeader(@Nullable Map<String, String> headers, @NonNull Request.Builder requestBuilder) {
