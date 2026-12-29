@@ -27,6 +27,18 @@ Refer to [datasource-setting](../installation/datasource-setting.md) `DataSource
 | Pre-SQL           | Pre-SQL executes before the SQL statement.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Post-SQL          | Post-SQL executes after the SQL statement.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
+### Use Parameters in SQL
+
+Custom parameters can be referenced in the SQL statement in two ways:
+
+- `${param}`: use it for values. It is replaced with a `?` and the value is bound through JDBC, so the value cannot change the structure of the SQL. Prefer this whenever possible. For example, `select * from product where id = ${id}`.
+- `!{param}`: use it only for parts of the SQL that JDBC cannot bind, such as a table name, a condition or a whole `SELECT` statement. The value is put into the SQL as is, before the statement is prepared. For example, with the SQL `insert overwrite table result !{query}` and `query` set to `select id from product where get_json_object(content, '$.price') > 10`, the executed SQL is `insert overwrite table result select id from product where get_json_object(content, '$.price') > 10`.
+
+Notes on `!{param}`:
+
+- The value is not escaped or validated. Do not use it with values from untrusted sources, as this can lead to SQL injection.
+- Quotes directly around the placeholder are removed: `'!{param}'` is handled the same as `!{param}`. If the SQL needs quotes, include them in the parameter value.
+
 ## Task Example
 
 ### Hive Table Create Example
