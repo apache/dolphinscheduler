@@ -27,13 +27,15 @@ function test(name, run) {
 }
 
 const node = 'views/projects/task/components/node/'
-function load(file, mocks = {}) {
+function load(file, mocks = {}, message = { success() {} }) {
+  const tsx = file.endsWith('.tsx')
   const source = fs.readFileSync(
-    path.join(__dirname, '../src', file + '.ts'),
+    path.join(__dirname, '../src', tsx ? file : file + '.ts'),
     'utf8'
   )
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
+      jsx: tsx ? ts.JsxEmit.React : undefined,
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2020
     }
@@ -42,7 +44,7 @@ function load(file, mocks = {}) {
   new Function('exports', 'require', 'window', outputText)(
     exports,
     (id) => mocks[id] || require(id),
-    { $message: { success() {} } }
+    { $message: message }
   )
   return exports
 }
@@ -59,6 +61,65 @@ function edit(taskType, taskParams, changes = {}) {
   form.setValues(changes)
   return formatParams(form.getValues()).taskDefinitionJsonObj.taskParams
 }
+
+test('a revoked directory bookmark never falls back to a writable tenant', async () => {
+  const root = {
+    tenantCode: 'tenantB',
+    fullName: '/tenantB/resources',
+    permissions: ['VIEW', 'DEVELOP']
+  }
+  const open = async (path) => {
+    const variables = vue.reactive({
+      fullName: path,
+      tenantCode: path.split('/')[1],
+      permissions: []
+    })
+    let mount
+    let currentDir = '/previous/resources'
+    const errors = []
+    const page = load(
+      'views/resource/components/resource/index.tsx',
+      {
+        vue: { ...vue, onMounted: (fn) => (mount = fn), onUnmounted() {} },
+        'vue-router': { useRouter: () => ({}) },
+        'vue-i18n': {
+          useI18n: () => ({ locale: vue.ref('en'), t: (key) => key })
+        },
+        './table/use-table': {
+          useTable: () => ({ variables, createColumns() {}, requestData() {} }),
+          useDetailPageStore: () => ({ $reset() {} })
+        },
+        './edit/use-edit': { useIsDetailPageStore: () => ({ $reset() {} }) },
+        '@/store/file/file': {
+          useFileStore: () => ({ setCurrentDir: (dir) => (currentDir = dir) })
+        },
+        '@/service/modules/resources': {
+          queryResourceRoots: async () => [root]
+        },
+        '@/components/card': {},
+        './folder': {},
+        './upload': {},
+        './rename': {},
+        './index.module.scss': {},
+        '@/components/input-search': {}
+      },
+      { error: (message) => errors.push(message) }
+    ).default
+    page.setup({ resourceType: 'FILE' })
+    await mount()
+    return { variables, currentDir, errors }
+  }
+
+  const revoked = await open('/tenantA/resources/scripts')
+  assert.equal(revoked.variables.tenantCode, '')
+  assert.deepEqual(revoked.variables.permissions, [])
+  assert.equal(revoked.currentDir, '')
+  assert.deepEqual(revoked.errors, ['resource.file.directory_unavailable'])
+  assert.equal((await open('')).currentDir, root.fullName)
+  const valid = await open('/tenantB/resources/scripts')
+  assert.equal(valid.currentDir, '/tenantB/resources/scripts')
+  assert.deepEqual(valid.variables.permissions, root.permissions)
+})
 
 test('editing a DMS task retains both files until switching to restart', () => {
   const task = {
@@ -192,10 +253,14 @@ const listing = () => [
   ])
 ]
 
-function picker(queryResourceList, copy) {
+function picker(queryResourceList, copy, initializing = vue.ref(false)) {
   const mounted = []
   const mocks = {
-    vue: { ...vue, onMounted: (fn) => mounted.push(fn) },
+    vue: {
+      ...vue,
+      inject: () => initializing,
+      onMounted: (fn) => mounted.push(fn)
+    },
     'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
     './use-resource-project': { useResourceProject: () => 123 },
     '@/service/modules/resources': { queryResourceList },
@@ -371,6 +436,46 @@ test('DataX allows manual removal of a stale JSON dependency in datasource mode'
     formatParams(model).taskDefinitionJsonObj.taskParams.resourceList,
     files('scripts/job.sh')
   )
+})
+
+test('DataX keeps datasource dependencies after a round trip through custom mode', async () => {
+  const model = vue.reactive(
+    formatModel({
+      taskType: 'DATAX',
+      taskParams: {
+        customConfig: 0,
+        resourceList: files('aux.json', 'core-site.xml')
+      }
+    })
+  )
+  const form = picker(() => [])
+  form.fields('datax', 'DataX', model)
+  await form.mount()
+  model.customConfig = true
+  await vue.nextTick()
+  model.customConfig = false
+  await vue.nextTick()
+  const saved = formatParams(model).taskDefinitionJsonObj.taskParams
+  const reopened = formatModel({ taskType: 'DATAX', taskParams: saved })
+  assert.deepEqual(reopened.resourceList, [
+    root + '/aux.json',
+    root + '/core-site.xml'
+  ])
+})
+
+test('loading a saved custom DataX job does not mark it as a datasource dependency', async () => {
+  const initializing = vue.ref(true)
+  const form = picker(() => [], undefined, initializing)
+  const model = vue.reactive({ taskType: 'DATAX', customConfig: false })
+  form.fields('datax', 'DataX', model)
+  await form.mount()
+  model.customConfig = true
+  model.resourceList = [root + '/job.json']
+  await vue.nextTick()
+  initializing.value = false
+  model.customConfig = false
+  await vue.nextTick()
+  assert.deepEqual(model.resourceList, [])
 })
 
 test('DataX removes only a file used as the custom job on switching modes', async () => {

@@ -33,9 +33,11 @@ import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.AbstractResourceParameters;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.ResourceParametersHelper;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -69,6 +71,7 @@ public class TaskParameterPermissionChecker {
             AbstractParameters taskParameters = TaskPluginManager.parseTaskParameters(
                     taskDefinition.getTaskType(), taskDefinition.getTaskParams());
             List<ResourceInfo> files = taskParameters.getResourceFilesList();
+            Set<Path> destinations = Collections.emptySet();
             if (files != null && !files.isEmpty()) {
                 if (grantedRoots == null) {
                     grantedRoots = tenantDao.queryByProject(projectCode).stream()
@@ -76,7 +79,17 @@ public class TaskParameterPermissionChecker {
                                     org.apache.dolphinscheduler.spi.enums.ResourceType.FILE))
                             .collect(Collectors.toSet());
                 }
-                checkResourceFiles(files, grantedRoots);
+                destinations = checkResourceFiles(files, grantedRoots);
+            }
+            for (String reference : taskParameters.requiredResourcePaths()) {
+                try {
+                    if (!destinations.contains(Paths.get(reference).normalize())) {
+                        throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                                "Task resource is not selected: " + reference);
+                    }
+                } catch (InvalidPathException e) {
+                    throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, reference);
+                }
             }
             ResourceParametersHelper resources = taskParameters.getResources();
             if (resources == null) {
@@ -108,7 +121,7 @@ public class TaskParameterPermissionChecker {
         }
     }
 
-    private void checkResourceFiles(List<ResourceInfo> files, Set<String> grantedRoots) {
+    private Set<Path> checkResourceFiles(List<ResourceInfo> files, Set<String> grantedRoots) {
         // The Worker downloads all files of one task into the same working directory.
         Map<Path, String> sources = new HashMap<>();
         for (ResourceInfo file : files) {
@@ -132,5 +145,6 @@ public class TaskParameterPermissionChecker {
                 }
             }
         }
+        return sources.keySet();
     }
 }

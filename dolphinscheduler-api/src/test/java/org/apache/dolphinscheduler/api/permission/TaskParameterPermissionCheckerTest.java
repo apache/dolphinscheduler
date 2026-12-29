@@ -248,6 +248,51 @@ public class TaskParameterPermissionCheckerTest {
         checker.checkPermission(100L, Collections.singletonList(task));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"tableMappings", "replicationTaskSettings"})
+    void dmsRequiresSelectedFileForStaticReferences(String field) {
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType("DMS");
+        String reference = "{\"" + field + "\":\"file://config/old.json\"";
+        task.setTaskParams(reference + "}");
+        ServiceException missing = Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), missing.getCode());
+
+        Tenant tenant = grantedTenant("a", "other/old.json");
+        Mockito.when(tenantDao.queryByProject(100L)).thenReturn(Collections.singletonList(tenant));
+        String files = ",\"resourceList\":[{\"resourceName\":\"/a/resources/other/old.json\"}]}";
+        task.setTaskParams(reference + files);
+        ServiceException mismatch = Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), mismatch.getCode());
+
+        task.setTaskParams("{\"" + field + "\":\"file://./other/old.json\"" + files);
+        checker.checkPermission(100L, Collections.singletonList(task));
+    }
+
+    @Test
+    void dmsChecksOnlyStaticReferencesInTheActiveConfiguration() {
+        TaskDefinition task = new TaskDefinition();
+        task.setTaskType("DMS");
+        task.setTaskParams("{\"tableMappings\":\"{}\",\"replicationTaskSettings\":\"{}\"}");
+        checker.checkPermission(100L, Collections.singletonList(task));
+
+        String json = "{\"isJsonFormat\":true,\"tableMappings\":\"file://inactive.json\",\"jsonData\":"
+                + "\"{\\\"TableMappings\\\":\\\"file://${mapping}\\\","
+                + "\\\"ReplicationTaskSettings\\\":\\\"file://settings-$[yyyyMMdd].json\\\"}\"}";
+        task.setTaskParams(json);
+        checker.checkPermission(100L, Collections.singletonList(task));
+        task.setTaskParams(json.replace("${mapping}", "mapping.json"));
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        task.setTaskParams(json.replace("$[yyyyMMdd]", "today"));
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        task.setTaskParams("{\"isRestartTask\":true,\"tableMappings\":\"file://mapping.json\"}");
+        checker.checkPermission(100L, Collections.singletonList(task));
+    }
+
     @Test
     void restartingDmsIgnoresThePreviousSettingsFile() {
         checkModeSwitch("DMS", "settings.json",

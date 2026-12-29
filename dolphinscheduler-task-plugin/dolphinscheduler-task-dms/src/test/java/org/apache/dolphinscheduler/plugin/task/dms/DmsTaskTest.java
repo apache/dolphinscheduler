@@ -24,6 +24,7 @@ import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
+import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.resource.ResourceContext;
 
@@ -116,8 +117,11 @@ public class DmsTaskTest {
         context.setResourceContext(new ResourceContext());
         DmsParameters params = new DmsParameters();
         params.setIsJsonFormat(true);
-        params.setJsonData("{\"TableMappings\":\"file://config/mapping.json\","
+        context.setPrepareParamsMap(
+                Collections.singletonMap("mapping", Property.builder().value("mapping.json").build()));
+        params.setJsonData("{\"TableMappings\":\"file://config/${mapping}\","
                 + "\"ReplicationTaskSettings\":\"file://settings.json\"}");
+        Assertions.assertEquals(Collections.singletonList("settings.json"), params.requiredResourcePaths());
         params.setResourceList(Arrays.asList(
                 downloadedResource(context, directory.resolve("config/mapping.json"), "{\"rules\":[]}"),
                 downloadedResource(context, directory.resolve("settings.json"), "{\"Logging\":{}}")));

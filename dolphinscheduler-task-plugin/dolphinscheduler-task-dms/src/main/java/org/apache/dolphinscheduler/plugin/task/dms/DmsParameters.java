@@ -17,16 +17,20 @@
 
 package org.apache.dolphinscheduler.plugin.task.dms;
 
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters;
 
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import lombok.Data;
 
 import com.amazonaws.services.databasemigrationservice.model.Tag;
+import com.fasterxml.jackson.databind.JsonNode;
 
 @Data
 public class DmsParameters extends AbstractParameters {
@@ -55,6 +59,34 @@ public class DmsParameters extends AbstractParameters {
     @Override
     public List<ResourceInfo> getResourceFilesList() {
         return Boolean.TRUE.equals(isRestartTask) ? Collections.emptyList() : resourceList;
+    }
+
+    @Override
+    public List<String> requiredResourcePaths() {
+        if (Boolean.TRUE.equals(isRestartTask)) {
+            return Collections.emptyList();
+        }
+        String mappings = tableMappings;
+        String settings = replicationTaskSettings;
+        if (Boolean.TRUE.equals(isJsonFormat) && jsonData != null) {
+            JsonNode request;
+            try {
+                request = JSONUtils.parseObject(jsonData, JsonNode.class);
+            } catch (IllegalArgumentException e) {
+                // A template may only become valid JSON after the Worker substitutes parameters.
+                return Collections.emptyList();
+            }
+            if (request == null) {
+                return Collections.emptyList();
+            }
+            mappings = request.path("TableMappings").asText();
+            settings = request.path("ReplicationTaskSettings").asText();
+        }
+        return Stream.of(mappings, settings)
+                .filter(value -> value != null && value.startsWith("file://"))
+                .filter(value -> !value.contains("${") && !value.contains("$["))
+                .map(value -> value.substring("file://".length()))
+                .collect(Collectors.toList());
     }
 
     @Override

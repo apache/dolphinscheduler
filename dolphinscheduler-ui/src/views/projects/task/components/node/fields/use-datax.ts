@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ref, onMounted, watch } from 'vue'
+import { inject, ref, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCustomParams, useDatasource, useResources } from '.'
 import type { IJsonItem } from '../types'
@@ -122,6 +122,8 @@ export function useDataX(
     }
   ]
 
+  const formInitializing = inject('taskFormInitializing', ref(false))
+  let datasourceFiles = new Set<string>()
   const sqlEditorSpan = ref(24)
   const jsonEditorSpan = ref(0)
   const datasourceSpan = ref(12)
@@ -175,9 +177,13 @@ export function useDataX(
   watch(
     () => model.customConfig,
     (custom, previous) => {
-      if (previous && !custom && isInlineJsonAbsent()) {
+      if (formInitializing.value) {
+        datasourceFiles.clear()
+      } else if (custom) {
+        datasourceFiles = new Set(model.resourceList)
+      } else if (previous && isInlineJsonAbsent()) {
         const job = getJobDefinitionResource()
-        if (job) {
+        if (job && !datasourceFiles.has(job)) {
           model.resourceList = model.resourceList.filter(
             (name: string) => name !== job
           )

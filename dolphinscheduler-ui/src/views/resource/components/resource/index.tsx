@@ -67,6 +67,7 @@ export default defineComponent({
   props,
   setup(props) {
     const router: Router = useRouter()
+    const { t, locale } = useI18n()
     const fileStore = useFileStore()
     const breadListRef = ref<Array<string>>()
 
@@ -154,9 +155,16 @@ export default defineComponent({
           path === item.fullName ||
           path.startsWith(item.fullName.replace(/\/$/, '') + '/')
       )
-      if (root) openDirectory(root, path)
-      else if (roots.value.length)
+      if (root) {
+        openDirectory(root, path)
+      } else if (path) {
+        variables.tenantCode = ''
+        variables.fullName = ''
+        fileStore.setCurrentDir('')
+        window.$message.error(t('resource.file.directory_unavailable'))
+      } else if (roots.value.length) {
         openDirectory(roots.value[0], roots.value[0].fullName)
+      }
     })
 
     const trim = getCurrentInstance()?.appContext.config.globalProperties.trim
@@ -185,7 +193,7 @@ export default defineComponent({
       goDirectory(prefix, root.tenantCode)
     }
 
-    watch(useI18n().locale, () => {
+    watch(locale, () => {
       createColumns(variables)
     })
 

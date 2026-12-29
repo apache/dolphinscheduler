@@ -28,6 +28,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -56,6 +57,13 @@ public abstract class AbstractParameters implements IParameters {
     @Override
     public List<ResourceInfo> getResourceFilesList() {
         return new ArrayList<>();
+    }
+
+    /**
+     * Static references to files relative to the task working directory.
+     */
+    public List<String> requiredResourcePaths() {
+        return Collections.emptyList();
     }
 
     public void dealOutParam(Map<String, String> taskOutputParams) {
