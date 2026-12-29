@@ -34,6 +34,10 @@ spec:
       imagePullSecrets:
       - name: {{ .Values.image.pullSecret }}
       {{- end }}
+      {{- if .Values.hostAliases }}
+      hostAliases:
+        {{- toYaml .Values.hostAliases | nindent 8 }}
+      {{- end }}
       restartPolicy: Never
       initContainers:
         {{- include "dolphinscheduler.database.wait-for-ready" . | nindent 6 }}
@@ -53,4 +57,12 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "dolphinscheduler.fullname" . }}-common
+          {{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) .Values.externalDatabase.ssl.enabled }}
+          volumeMounts:
+            {{- include "dolphinscheduler.database.ssl.volumeMount" . | nindent 12 }}
+          {{- end }}
+      {{- if and (not .Values.postgresql.enabled) (not .Values.mysql.enabled) .Values.externalDatabase.ssl.enabled }}
+      volumes:
+        {{- include "dolphinscheduler.database.ssl.volume" . | nindent 8 }}
+      {{- end }}
 {{- end }}

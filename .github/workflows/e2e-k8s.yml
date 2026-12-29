@@ -72,6 +72,48 @@ jobs:
             helm lint . --strict -f "${values}"
             helm template dolphinscheduler . -f "${values}" > /dev/null
           done
+      - name: Validate external database TLS configurations
+        working-directory: deploy/kubernetes/dolphinscheduler
+        run: |
+          assert_template_fails() {
+            local values="$1" expected="$2" output
+            if output=$(helm template dolphinscheduler . -f "${values}" 2>&1); then
+              echo "Expected ${values} to fail"
+              exit 1
+            fi
+            if [[ "${output}" != *"${expected}"* ]]; then
+              echo "Expected ${values} to fail with: ${expected}"
+              echo "${output}"
+              exit 1
+            fi
+          }
+          assert_template_fails ../ci/invalid/external-postgresql-tls-missing-material.yaml \
+            "externalDatabase.ssl.postgresql.caCertContent is required when externalDatabase.ssl.enabled is true and externalDatabase.ssl.existingSecret is empty"
+          assert_template_fails ../ci/invalid/external-mysql-tls-missing-material.yaml \
+            "externalDatabase.ssl.mysql.truststoreBase64Content is required when externalDatabase.ssl.enabled is true and externalDatabase.ssl.existingSecret is empty"
+          assert_template_fails ../ci/invalid/external-mysql-tls-keda.yaml \
+            "externalDatabase.ssl for MySQL is not supported with worker.keda.enabled"
+
+          mysql_manifest="${RUNNER_TEMP}/external-mysql-tls.yaml"
+          helm template dolphinscheduler . -f ../ci/external-mysql-tls.yaml > "${mysql_manifest}"
+          grep -Fq 'trustCertificateKeyStorePassword=${MYSQL_TRUSTSTORE_PASSWORD}' "${mysql_manifest}"
+          grep -Fq 'name: dolphinscheduler-externaldb-ssl' "${mysql_manifest}"
+          grep -Fq 'key: truststore-password' "${mysql_manifest}"
+          grep -Fq 'truststore-password: "czNjcjN0JTI2cGFzcw=="' "${mysql_manifest}"
+          if grep -Fq -e 's3cr3t' -e 's3cr3t%26pass' "${mysql_manifest}"; then
+            echo "MySQL truststore password must not be rendered into pod specifications"
+            exit 1
+          fi
+
+          pg_docs_example="${RUNNER_TEMP}/external-postgresql-tls-docs.yaml"
+          awk '/^For PostgreSQL/ {found=1} found && /^```yaml/ {inblock=1; next} inblock && /^```/ {exit} inblock' \
+            README.md > "${pg_docs_example}"
+          grep -Fq 'postgresql:' "${pg_docs_example}"
+          pg_manifest="${RUNNER_TEMP}/external-postgresql-tls.yaml"
+          helm template dolphinscheduler . -f "${pg_docs_example}" > "${pg_manifest}"
+          grep -Fq 'jdbc:postgresql://db.internal.example.com:5432/dolphinscheduler?characterEncoding=utf8&sslmode=verify-full&sslrootcert=/opt/dolphinscheduler/db-ssl/ca.crt' "${pg_manifest}"
+          grep -Fq 'mountPath: /opt/dolphinscheduler/db-ssl' "${pg_manifest}"
+          grep -Fq 'secretName: external-db-tls' "${pg_manifest}"
       - name: Validate authenticated probes with empty exclusions
         working-directory: deploy/kubernetes/dolphinscheduler
         run: |
