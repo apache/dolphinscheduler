@@ -65,7 +65,9 @@ public class HttpParameters extends AbstractParameters {
     @Override
     public boolean checkParameters() {
         return StringUtils.isNotEmpty(url) && httpRequestMethod != null
-                && connectTimeout > 0;
+                && connectTimeout > 0
+                && (httpRequestParams == null || httpRequestParams.stream()
+                        .allMatch(httpProperty -> httpProperty.getHttpParametersType() != null));
     }
 
 }

@@ -72,6 +72,15 @@ public class HttpParametersTest {
     }
 
     @Test
+    public void testCheckParametersRejectsUntypedParam() {
+        String paramData = "{\"httpParams\":[{\"prop\":\"untyped\",\"value\":\"value\"}],"
+                + "\"url\":\"https://example.com/\",\"httpMethod\":\"GET\",\"connectTimeout\":\"10000\"}";
+        HttpParameters httpParameters = JSONUtils.parseObject(paramData, HttpParameters.class);
+
+        Assertions.assertFalse(httpParameters.checkParameters());
+    }
+
+    @Test
     public void testSocketKeepAliveDefaultFalse() {
         // historical task-params without the field must retain previous behaviour (disabled)
         String paramData = "{\"localParams\":[],\"httpParams\":[],\"url\":\"https://example.com/\","
