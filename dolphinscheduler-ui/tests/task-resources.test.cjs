@@ -118,7 +118,7 @@ test('a revoked directory bookmark never falls back to a writable tenant', async
   assert.equal((await open('')).currentDir, root.fullName)
   const valid = await open('/tenantB/resources/scripts')
   assert.equal(valid.currentDir, '/tenantB/resources/scripts')
-  assert.deepEqual(valid.variables.permissions, root.permissions)
+  assert.deepEqual([...valid.variables.permissions], root.permissions)
 })
 
 test('editing a DMS task retains both files until switching to restart', () => {
