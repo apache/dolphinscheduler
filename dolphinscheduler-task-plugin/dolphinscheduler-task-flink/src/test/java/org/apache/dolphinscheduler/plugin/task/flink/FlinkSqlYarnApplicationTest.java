@@ -56,6 +56,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -75,28 +76,34 @@ class FlinkSqlYarnApplicationTest {
     @TempDir
     Path tempDir;
     private final TaskExecutionContext context = new TaskExecutionContext();
-    private final FlinkTask task = new FlinkTask(context);
+    private final FlinkTask task = Mockito.spy(new FlinkTask(context));
     private final TaskCallBack callback = mock(TaskCallBack.class);
     private final YarnClient client = mock(YarnClient.class);
     private final IShellInterceptor shell = mock(IShellInterceptor.class);
 
+    @BeforeEach
+    void skipPollingDelay() throws InterruptedException {
+        Mockito.doNothing().when(task).waitForNextPoll();
+    }
+
     @Test
     void waitsForTheSubmittedApplicationAfterSqlClientExits() throws Exception {
-        submit(BATCH + "SET 'execution.target' = '${target}';", 0,
-                "previous application_1234567890123_0002\n\u001B[34;1m[INFO] Deploy script in application mode: \u001B[0m\n"
-                        + CLUSTER_ID);
-        verify(callback).updateRemoteApplicationInfo(17, new ApplicationInfo(ID));
-        assertEquals(ID, context.getAppIds());
-        assertEquals(0, context.getProcessId());
-
         ApplicationReport accepted = report(YarnApplicationState.ACCEPTED, FinalApplicationStatus.UNDEFINED);
         ApplicationReport running = report(YarnApplicationState.RUNNING, FinalApplicationStatus.UNDEFINED);
         ApplicationReport finished = report(YarnApplicationState.FINISHED, FinalApplicationStatus.SUCCEEDED);
         when(client.getApplicationReport(ApplicationId.fromString(ID))).thenReturn(accepted, running, finished);
         try (MockedStatic<YarnClient> yarn = mockStatic(YarnClient.class)) {
             yarn.when(YarnClient::createYarnClient).thenReturn(client);
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
+            submit(BATCH + "SET 'execution.target' = '${target}';", 0,
+                    "previous application_1234567890123_0002\n\u001B[34;1m[INFO] Deploy script in application mode: \u001B[0m\n"
+                            + CLUSTER_ID);
+            verify(callback).updateRemoteApplicationInfo(17, new ApplicationInfo(ID));
+            assertEquals(ID, context.getAppIds());
+            assertEquals(0, context.getProcessId());
+            verify(task).submitApplication();
+            verify(task).trackApplicationStatus();
+            verify(task, times(2)).waitForNextPoll();
+            // The Worker reads the final result for both alerts and state mapping.
             assertEquals(TaskExecutionStatus.SUCCESS, task.getExitStatus());
             assertEquals(TaskExecutionStatus.SUCCESS, task.getExitStatus());
             verify(client, times(3)).getApplicationReport(ApplicationId.fromString(ID));
@@ -136,19 +143,15 @@ class FlinkSqlYarnApplicationTest {
 
     @Test
     void retryAfterResourceManagerOutageTracksTheOriginalApplication() throws Exception {
-        submit(TARGET, "SET execution.runtime-mode='${mode}'; SELECT 1;", 0, CLUSTER_ID);
         ApplicationReport running = report(YarnApplicationState.RUNNING, FinalApplicationStatus.UNDEFINED);
         ApplicationReport success = report(YarnApplicationState.FINISHED, FinalApplicationStatus.SUCCEEDED);
         when(client.getApplicationReport(ApplicationId.fromString(ID)))
                 .thenThrow(new IOException(), new IOException(), new IOException(), new IOException())
                 .thenReturn(running, success);
-        try (
-                MockedStatic<YarnClient> yarn = mockStatic(YarnClient.class);
-                MockedStatic<ShellInterceptorBuilderFactory> factory =
-                        mockStatic(ShellInterceptorBuilderFactory.class)) {
+        try (MockedStatic<YarnClient> yarn = mockStatic(YarnClient.class)) {
             yarn.when(YarnClient::createYarnClient).thenReturn(client);
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
+            submit(TARGET, "SET execution.runtime-mode='${mode}'; SELECT 1;", 0, CLUSTER_ID);
+            verify(task, times(2)).waitForNextPoll();
             assertEquals(TaskExecutionStatus.FAILURE, task.getExitStatus());
 
             // The Master creates a new instance and copies the previous appLink into appIds.
@@ -157,14 +160,15 @@ class FlinkSqlYarnApplicationTest {
             retry.setTaskParams(context.getTaskParams());
             retry.setPrepareParamsMap(context.getPrepareParamsMap());
             retry.setAppIds(context.getAppIds());
-            FlinkTask next = new FlinkTask(retry);
+            FlinkTask next = Mockito.spy(new FlinkTask(retry));
+            Mockito.doNothing().when(next).waitForNextPoll();
             next.init();
             next.handle(callback);
             assertEquals(ID, next.getAppIds());
             assertEquals(Collections.singletonList(ID), next.getApplicationIds());
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, next.getExitStatus());
             assertEquals(TaskExecutionStatus.SUCCESS, next.getExitStatus());
-            factory.verifyNoInteractions();
+            verify(next, Mockito.never()).submitApplication();
+            verify(next, times(2)).waitForNextPoll();
             verify(shell).execute();
         }
     }
@@ -227,7 +231,6 @@ class FlinkSqlYarnApplicationTest {
 
     @Test
     void failedKillLeavesTheApplicationRunningAndCanBeRetried() throws Exception {
-        submit(BATCH + TARGET, 0, CLUSTER_ID);
         ApplicationReport running = report(YarnApplicationState.RUNNING, FinalApplicationStatus.UNDEFINED);
         ApplicationReport killed = report(YarnApplicationState.KILLED, FinalApplicationStatus.KILLED);
         when(client.getApplicationReport(ApplicationId.fromString(ID))).thenReturn(running, running, killed);
@@ -237,11 +240,15 @@ class FlinkSqlYarnApplicationTest {
             yarn.when(YarnClient::createYarnClient).thenReturn(client);
             os.when(() -> OSUtils.getSudoCmd(Mockito.eq("tenant"), Mockito.anyString())).thenReturn("kill-command");
             os.when(() -> OSUtils.exeCmd("kill-command")).thenThrow(new IOException("kill rejected")).thenReturn("");
-            assertThrows(TaskException.class, task::cancelApplication);
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
-            task.cancelApplication();
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
-            verify(client, Mockito.never()).stop();
+            Mockito.doAnswer(invocation -> {
+                assertThrows(TaskException.class, task::cancelApplication);
+                return null;
+            }).doAnswer(invocation -> {
+                task.cancelApplication();
+                verify(client, Mockito.never()).stop();
+                return null;
+            }).when(task).waitForNextPoll();
+            submit(BATCH + TARGET, 0, CLUSTER_ID);
             assertEquals(TaskExecutionStatus.KILL, task.getExitStatus());
             verify(client).stop();
             os.verify(() -> OSUtils.exeCmd("kill-command"), times(2));
@@ -268,6 +275,34 @@ class FlinkSqlYarnApplicationTest {
     }
 
     @Test
+    void closesYarnClientWhenTrackingIsInterrupted() throws Exception {
+        ApplicationReport running = report(YarnApplicationState.RUNNING, FinalApplicationStatus.UNDEFINED);
+        when(client.getApplicationReport(ApplicationId.fromString(ID))).thenReturn(running);
+        Mockito.doThrow(new InterruptedException()).when(task).waitForNextPoll();
+        try (MockedStatic<YarnClient> yarn = mockStatic(YarnClient.class)) {
+            yarn.when(YarnClient::createYarnClient).thenReturn(client);
+            assertThrows(TaskException.class, () -> submit(BATCH + TARGET, 0, CLUSTER_ID));
+            assertTrue(Thread.interrupted());
+            verify(client).stop();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void killedClientDoesNotImplyKilledApplication() throws Exception {
+        ApplicationReport running = report(YarnApplicationState.RUNNING, FinalApplicationStatus.UNDEFINED);
+        ApplicationReport finished = report(YarnApplicationState.FINISHED, FinalApplicationStatus.SUCCEEDED);
+        when(client.getApplicationReport(ApplicationId.fromString(ID))).thenReturn(running, finished);
+        try (MockedStatic<YarnClient> yarn = mockStatic(YarnClient.class)) {
+            yarn.when(YarnClient::createYarnClient).thenReturn(client);
+            submit(BATCH + TARGET, 137, CLUSTER_ID);
+            assertEquals(TaskExecutionStatus.SUCCESS, task.getExitStatus());
+            verify(client).stop();
+        }
+    }
+
+    @Test
     void handlesCancellationBeforeTheClientFinishesReportingTheId() throws Exception {
         Mockito.doAnswer(invocation -> {
             task.cancelApplication();
@@ -284,16 +319,15 @@ class FlinkSqlYarnApplicationTest {
             processes.when(() -> ProcessUtils.getApplicationStatus(null, "17")).thenReturn(TaskExecutionStatus.SUCCESS);
             submit(BATCH + TARGET, 137, CLUSTER_ID);
             processes.verify(() -> ProcessUtils.kill(context));
-            processes.verify(() -> ProcessUtils.cancelYarnApplication(context, ID));
+            processes.verify(() -> ProcessUtils.cancelApplication(context, ID));
             assertEquals(ID, context.getAppIds());
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
+            verify(task).waitForNextPoll();
             assertEquals(TaskExecutionStatus.KILL, task.getExitStatus());
         }
     }
 
     @Test
     void cancelsOnlyThisApplicationOnce() throws Exception {
-        submit(BATCH + TARGET, 0, CLUSTER_ID);
         ApplicationReport running = report(YarnApplicationState.RUNNING, FinalApplicationStatus.UNDEFINED);
         ApplicationReport killed = report(YarnApplicationState.KILLED, FinalApplicationStatus.KILLED);
         when(client.getApplicationReport(ApplicationId.fromString(ID))).thenReturn(running, running, killed);
@@ -301,14 +335,15 @@ class FlinkSqlYarnApplicationTest {
                 MockedStatic<ProcessUtils> processes = mockStatic(ProcessUtils.class);
                 MockedStatic<YarnClient> yarn = mockStatic(YarnClient.class)) {
             yarn.when(YarnClient::createYarnClient).thenReturn(client);
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
-            task.cancelApplication();
-            task.cancelApplication();
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
-            verify(client, Mockito.never()).stop();
+            processes.when(() -> ProcessUtils.getApplicationStatus(null, "17")).thenReturn(TaskExecutionStatus.SUCCESS);
+            Mockito.doAnswer(invocation -> {
+                task.cancelApplication();
+                return null;
+            }).when(task).waitForNextPoll();
+            submit(BATCH + TARGET, 0, CLUSTER_ID);
+            verify(task, times(2)).waitForNextPoll();
             assertEquals(ID, context.getAppIds());
-            processes.verify(() -> ProcessUtils.cancelYarnApplication(context, ID));
-            processes.verifyNoMoreInteractions();
+            processes.verify(() -> ProcessUtils.cancelApplication(context, ID));
             assertEquals(TaskExecutionStatus.KILL, task.getExitStatus());
             verify(client).stop();
         }
@@ -319,17 +354,22 @@ class FlinkSqlYarnApplicationTest {
     void cancellationDoesNotOverrideAConcurrentTerminalResult(YarnApplicationState state,
                                                               FinalApplicationStatus result,
                                                               TaskExecutionStatus expected) throws Exception {
-        submit(BATCH + TARGET, 0, CLUSTER_ID);
+        ApplicationReport running = report(YarnApplicationState.RUNNING, FinalApplicationStatus.UNDEFINED);
         ApplicationReport terminal = report(state, result);
-        when(client.getApplicationReport(ApplicationId.fromString(ID))).thenReturn(terminal);
+        when(client.getApplicationReport(ApplicationId.fromString(ID))).thenReturn(running, terminal);
         try (
                 MockedStatic<ProcessUtils> processes = mockStatic(ProcessUtils.class);
                 MockedStatic<YarnClient> yarn = mockStatic(YarnClient.class)) {
             yarn.when(YarnClient::createYarnClient).thenReturn(client);
-            task.cancelApplication();
+            processes.when(() -> ProcessUtils.getApplicationStatus(null, "17")).thenReturn(TaskExecutionStatus.SUCCESS);
+            Mockito.doAnswer(invocation -> {
+                task.cancelApplication();
+                return null;
+            }).when(task).waitForNextPoll();
+            submit(BATCH + TARGET, 0, CLUSTER_ID);
             assertEquals(expected, task.getExitStatus());
             task.cancelApplication();
-            processes.verify(() -> ProcessUtils.cancelYarnApplication(context, ID));
+            processes.verify(() -> ProcessUtils.cancelApplication(context, ID));
         }
     }
 
@@ -338,19 +378,20 @@ class FlinkSqlYarnApplicationTest {
             "RESET 'execution.target';", "RESET;", "SET execution.runtime-mode=streaming;"})
     void respectsOverridesAndLeavesOtherTargetsAlone(String override) throws Exception {
         submit(BATCH + TARGET + override, 0, "Connected to " + ID);
+        verify(task, Mockito.never()).submitApplication();
+        verify(task, Mockito.never()).trackApplicationStatus();
         assertEquals(TaskExecutionStatus.SUCCESS, task.getExitStatus());
     }
 
     @Test
     void tracksBatchDeclaredOnlyInTheMainScriptAfterParameterReplacement() throws Exception {
-        submit(TARGET, "SET 'execution.runtime-mode' = '${mode}'; SELECT 1;", 0, CLUSTER_ID);
-        verify(callback).updateRemoteApplicationInfo(17, new ApplicationInfo(ID));
         ApplicationReport running = report(YarnApplicationState.RUNNING, FinalApplicationStatus.UNDEFINED);
         ApplicationReport failed = report(YarnApplicationState.FAILED, FinalApplicationStatus.FAILED);
         when(client.getApplicationReport(ApplicationId.fromString(ID))).thenReturn(running, failed);
         try (MockedStatic<YarnClient> yarn = mockStatic(YarnClient.class)) {
             yarn.when(YarnClient::createYarnClient).thenReturn(client);
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, task.getExitStatus());
+            submit(TARGET, "SET 'execution.runtime-mode' = '${mode}'; SELECT 1;", 0, CLUSTER_ID);
+            verify(callback).updateRemoteApplicationInfo(17, new ApplicationInfo(ID));
             assertEquals(TaskExecutionStatus.FAILURE, task.getExitStatus());
         }
     }

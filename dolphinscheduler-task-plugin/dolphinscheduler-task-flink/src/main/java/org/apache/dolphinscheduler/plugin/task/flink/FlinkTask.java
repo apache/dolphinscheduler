@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.plugin.task.flink;
 
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.task.api.AbstractYarnTask;
+import org.apache.dolphinscheduler.plugin.task.api.ShellCommandExecutor;
 import org.apache.dolphinscheduler.plugin.task.api.TaskCallBack;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
@@ -26,7 +27,10 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 import org.apache.dolphinscheduler.plugin.task.api.model.ApplicationInfo;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
+import org.apache.dolphinscheduler.plugin.task.api.model.TaskResponse;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters;
+import org.apache.dolphinscheduler.plugin.task.api.shell.IShellInterceptorBuilder;
+import org.apache.dolphinscheduler.plugin.task.api.shell.ShellInterceptorBuilderFactory;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ProcessUtils;
 
@@ -48,6 +52,8 @@ public class FlinkTask extends AbstractYarnTask {
     private TaskExecutionContext taskExecutionContext;
 
     private volatile FlinkSqlYarnApplication sqlApplication;
+    private TaskCallBack taskCallBack;
+    private int clientExitCode = TaskConstants.EXIT_CODE_SUCCESS;
     private volatile boolean cancelDuringSubmission;
     private boolean submissionFinished;
     private boolean killRequested;
@@ -88,13 +94,6 @@ public class FlinkTask extends AbstractYarnTask {
     }
 
     @Override
-    protected void onProcessOutput(String line) {
-        if (sqlApplication != null) {
-            sqlApplication.collectClusterId(line);
-        }
-    }
-
-    @Override
     public List<String> getApplicationIds() {
         return sqlApplication == null ? super.getApplicationIds() : sqlApplication.getClusterIds();
     }
@@ -105,27 +104,54 @@ public class FlinkTask extends AbstractYarnTask {
             super.handle(taskCallBack);
             return;
         }
-        String previousId = taskExecutionContext.getAppIds();
-        if (StringUtils.isNotEmpty(previousId) && sqlApplication.resume(previousId)) {
-            log.info("Resuming Flink SQL application {} without resubmitting the script", previousId);
-            setAppIds(previousId);
-            setExitStatusCode(TaskConstants.EXIT_CODE_SUCCESS);
-        } else {
-            if (cancelDuringSubmission) {
-                setExitStatusCode(TaskConstants.EXIT_CODE_KILL);
-                return;
+        // AbstractYarnTask.handle runs the shell directly and bypasses the remote task hooks.
+        this.taskCallBack = taskCallBack;
+        try {
+            String previousId = taskExecutionContext.getAppIds();
+            if (StringUtils.isNotEmpty(previousId) && sqlApplication.resume(previousId)) {
+                log.info("Resuming Flink SQL application {} without resubmitting the script", previousId);
+                setAppIds(previousId);
+            } else {
+                if (cancelDuringSubmission) {
+                    setExitStatusCode(TaskConstants.EXIT_CODE_KILL);
+                    return;
+                }
+                if (StringUtils.isNotEmpty(previousId)) {
+                    log.info("Previous Flink SQL application {} failed on YARN, submitting a new application",
+                            previousId);
+                    taskExecutionContext.setAppIds(null);
+                    sqlApplication = new FlinkSqlYarnApplication();
+                }
+                submitApplication();
             }
-            if (StringUtils.isNotEmpty(previousId)) {
-                log.info("Previous Flink SQL application {} failed on YARN, submitting a new application", previousId);
-                taskExecutionContext.setAppIds(null);
-                sqlApplication = new FlinkSqlYarnApplication();
+            if (finishSubmission()) {
+                trackApplicationStatus();
             }
-            super.handle(taskCallBack);
+        } finally {
+            this.taskCallBack = null;
+            sqlApplication.close();
         }
-        finishSubmission(taskCallBack);
     }
 
-    private synchronized void finishSubmission(TaskCallBack taskCallBack) {
+    @Override
+    public void submitApplication() {
+        try {
+            IShellInterceptorBuilder<?, ?> builder = ShellInterceptorBuilderFactory.newBuilder()
+                    .properties(ParameterUtils.convert(taskExecutionContext.getPrepareParamsMap()))
+                    .appendScript(getScript().replace("\r\n", System.lineSeparator()));
+            TaskResponse response = new ShellCommandExecutor(taskExecutionContext)
+                    .run(builder, taskCallBack, sqlApplication::collectClusterId);
+            setAppIds(String.join(TaskConstants.COMMA, getApplicationIds()));
+            clientExitCode = response.getExitStatusCode();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new TaskException("Flink SQL submission interrupted", e);
+        } catch (Exception e) {
+            throw new TaskException("Failed to submit Flink SQL application", e);
+        }
+    }
+
+    private synchronized boolean finishSubmission() {
         submissionFinished = true;
         // The SQL client has exited. Its PID must not be used to cancel a detached application.
         taskExecutionContext.setProcessId(0);
@@ -134,7 +160,7 @@ public class FlinkTask extends AbstractYarnTask {
         if (StringUtils.isEmpty(getAppIds())) {
             log.error("Expected exactly one YARN Cluster ID from the Flink SQL client");
             setExitStatusCode(TaskConstants.EXIT_CODE_FAILURE);
-            return;
+            return false;
         }
         if (taskCallBack != null) {
             taskCallBack.updateRemoteApplicationInfo(taskExecutionContext.getTaskInstanceId(),
@@ -142,20 +168,39 @@ public class FlinkTask extends AbstractYarnTask {
         }
         if (cancelDuringSubmission) {
             requestApplicationKill();
+        } else if (clientExitCode != TaskConstants.EXIT_CODE_SUCCESS
+                && clientExitCode != TaskConstants.EXIT_CODE_KILL
+                && clientExitCode != TaskConstants.EXIT_CODE_HARD_KILL
+                && clientExitCode != TaskConstants.EXIT_CODE_SIGINT_KILL) {
+            setExitStatusCode(clientExitCode);
+            return false;
         }
+        return true;
     }
 
     @Override
-    public TaskExecutionStatus getExitStatus() {
-        TaskExecutionStatus clientStatus = super.getExitStatus();
-        if (sqlApplication == null || StringUtils.isEmpty(getAppIds())) {
-            return clientStatus;
+    public void trackApplicationStatus() {
+        try {
+            TaskExecutionStatus status = sqlApplication.initialStatus(getAppIds());
+            while (status.isRunning()) {
+                waitForNextPoll();
+                status = sqlApplication.poll(getAppIds());
+            }
+            if (status.isSuccess()) {
+                setExitStatusCode(TaskConstants.EXIT_CODE_SUCCESS);
+            } else if (status.isKill()) {
+                setExitStatusCode(TaskConstants.EXIT_CODE_KILL);
+            } else {
+                setExitStatusCode(TaskConstants.EXIT_CODE_FAILURE);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new TaskException("Interrupted while tracking Flink SQL application " + getAppIds(), e);
         }
-        // The local SQL client may have been killed after it submitted the application.
-        if (clientStatus.isFailure() && !cancelDuringSubmission) {
-            return clientStatus;
-        }
-        return sqlApplication.poll(getAppIds());
+    }
+
+    void waitForNextPoll() throws InterruptedException {
+        Thread.sleep(TaskConstants.DEFAULT_LOOP_STATUS_INTERVAL.toMillis());
     }
 
     @Override
@@ -177,7 +222,7 @@ public class FlinkTask extends AbstractYarnTask {
         if (killRequested || sqlApplication.isTerminated()) {
             return;
         }
-        ProcessUtils.cancelYarnApplication(taskExecutionContext, getAppIds());
+        ProcessUtils.cancelApplication(taskExecutionContext, getAppIds());
         // A successful request is not a terminal state. Keep polling until YARN confirms it.
         killRequested = true;
     }

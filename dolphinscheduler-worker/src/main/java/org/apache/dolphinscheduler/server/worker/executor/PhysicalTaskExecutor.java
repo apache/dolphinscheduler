@@ -92,15 +92,14 @@ public class PhysicalTaskExecutor extends AbstractTaskExecutor {
 
     @Override
     protected TaskExecutorState doTrackTaskPluginStatus() {
-        final TaskExecutionStatus status = physicalTask.getExitStatus();
-        if (status == TaskExecutionStatus.SUCCESS) {
+        if (physicalTask.getExitStatus() == TaskExecutionStatus.SUCCESS) {
             // Synchronize the legacy needAlert/taskAlertInfo fields written directly
             // by AbstractTask subclasses into the context, so that the success
             // lifecycle event carries the alert info of third-party plugins.
             taskExecutionContext.setNeedAlert(physicalTask.getNeedAlert());
             taskExecutionContext.setTaskAlertInfo(physicalTask.getTaskAlertInfo());
         }
-        return TaskExecutorStateMappings.mapState(status);
+        return TaskExecutorStateMappings.mapState(physicalTask.getExitStatus());
     }
 
     @Override

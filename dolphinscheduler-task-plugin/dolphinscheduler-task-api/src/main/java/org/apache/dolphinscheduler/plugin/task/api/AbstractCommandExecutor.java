@@ -70,8 +70,11 @@ public abstract class AbstractCommandExecutor {
         return run(iShellInterceptorBuilder, taskCallBack, null);
     }
 
-    TaskResponse run(IShellInterceptorBuilder iShellInterceptorBuilder, TaskCallBack taskCallBack,
-                     Consumer<String> outputConsumer) throws Exception {
+    /**
+     * The optional consumer observes each line on the log reader thread and must not block.
+     */
+    public TaskResponse run(IShellInterceptorBuilder iShellInterceptorBuilder, TaskCallBack taskCallBack,
+                            Consumer<String> outputConsumer) throws Exception {
         TaskResponse result = new TaskResponse();
         int taskInstanceId = taskRequest.getTaskInstanceId();
         // todo: we need to use state like JDK Thread to make sure the killed task should not be executed

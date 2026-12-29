@@ -341,17 +341,20 @@ public final class ProcessUtils {
     }
 
     /**
-     * Cancel a known YARN application as the task tenant. Do not scan logs for other IDs or
-     * suppress errors: the caller is responsible for checking the remote terminal state.
+     * Cancel one known YARN application without scanning logs or swallowing cancellation errors.
      */
-    public static void cancelYarnApplication(TaskExecutionContext context, String applicationId) {
-        if (applicationId == null || !applicationId.matches(TaskConstants.YARN_APPLICATION_REGEX)) {
+    public static void cancelApplication(TaskExecutionContext context, String appId) {
+        if (appId == null || !appId.matches(TaskConstants.YARN_APPLICATION_REGEX)) {
             throw new TaskException("Expected a single YARN application ID");
         }
+        cancelApplication(context, Collections.singletonList(appId));
+    }
+
+    private static void cancelApplication(TaskExecutionContext context, List<String> appIds) {
         ApplicationManager manager = applicationManagerMap.get(ResourceManagerType.YARN);
         if (manager == null || !manager.killApplication(new YarnApplicationManagerContext(
-                context.getExecutePath(), context.getTenantCode(), Collections.singletonList(applicationId)))) {
-            throw new TaskException("Could not cancel YARN application " + applicationId);
+                context.getExecutePath(), context.getTenantCode(), appIds))) {
+            throw new TaskException("Could not cancel YARN applications " + appIds);
         }
     }
 
@@ -397,8 +400,7 @@ public final class ProcessUtils {
                     log.info("The appId is empty");
                     return;
                 }
-                ApplicationManager applicationManager = applicationManagerMap.get(ResourceManagerType.YARN);
-                applicationManager.killApplication(new YarnApplicationManagerContext(executePath, tenantCode, appIds));
+                cancelApplication(taskExecutionContext, appIds);
                 log.info("yarn application [{}] is killed or already finished", appIds);
             }
         } catch (Exception e) {

@@ -152,7 +152,7 @@ final class FlinkSqlYarnApplication {
     }
 
     /** A retry inherits the previous application ID, even when only monitoring failed. */
-    synchronized boolean resume(String id) {
+    boolean resume(String id) {
         if (!id.matches(TaskConstants.YARN_APPLICATION_REGEX)) {
             throw new TaskException("Cannot reconcile an invalid or ambiguous YARN application ID");
         }
@@ -164,12 +164,17 @@ final class FlinkSqlYarnApplication {
         return true;
     }
 
-    synchronized TaskExecutionStatus poll(String id) {
+    // A retry already queried YARN to decide whether the previous application could be resumed.
+    TaskExecutionStatus initialStatus(String id) {
+        return client == null ? poll(id) : status.taskStatus;
+    }
+
+    TaskExecutionStatus poll(String id) {
         if (status != Status.RUNNING) {
             return status.taskStatus;
         }
         try {
-            // Keep the active ResourceManager connection across Worker status checks.
+            // Reuse the ResourceManager connection across polls.
             if (client == null) {
                 client = YarnClient.createYarnClient();
                 client.init(configuration());
@@ -192,11 +197,15 @@ final class FlinkSqlYarnApplication {
             status = Status.MONITORING_FAILED;
         } finally {
             if (status != Status.RUNNING) {
-                ServiceOperations.stopQuietly(client);
-                client = null;
+                close();
             }
         }
         return status.taskStatus;
+    }
+
+    void close() {
+        ServiceOperations.stopQuietly(client);
+        client = null;
     }
 
     boolean isTerminated() {
@@ -238,7 +247,7 @@ final class FlinkSqlYarnApplication {
                         new Path(Paths.get(directory, YarnConfiguration.YARN_SITE_CONFIGURATION_FILE).toUri()));
             }
         }
-        // The Worker schedules retries. Avoid the YARN client's default 15 minute reconnect loop.
+        // Retry on the next poll instead of waiting for the YARN client's default 15 minute reconnect loop.
         conf.setInt(YarnConfiguration.RESOURCEMANAGER_CONNECT_MAX_WAIT_MS, 5000);
         conf.setInt(YarnConfiguration.RESOURCEMANAGER_CONNECT_RETRY_INTERVAL_MS, 1000);
         conf.setInt(CommonConfigurationKeys.IPC_CLIENT_CONNECT_TIMEOUT_KEY, 3000);
