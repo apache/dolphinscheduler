@@ -28,8 +28,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.AlertPluginInstanceService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
@@ -56,7 +59,7 @@ public class AlertPluginInstanceControllerTest extends AbstractControllerTest {
     private static final AlertPluginInstanceType pluginInstanceType = AlertPluginInstanceType.NORMAL;
     private static final WarningType warningType = WarningType.ALL;
     private static final Result expectResponseContent = JSONUtils.parseObject(
-            "{\"code\":0,\"msg\":\"success\",\"data\":\"null\",\"success\":true,\"failed\":false}", Result.class);
+            "{\"code\":\"0\",\"msg\":\"success\",\"data\":\"null\",\"success\":true,\"failed\":false}", Result.class);
 
     @MockBean(name = "alertPluginInstanceServiceImpl")
     private AlertPluginInstanceService alertPluginInstanceService;
@@ -226,7 +229,7 @@ public class AlertPluginInstanceControllerTest extends AbstractControllerTest {
                 .thenReturn(false);
 
         Result expectResponseContent = JSONUtils.parseObject(
-                "{\"code\":0,\"msg\":\"success\",\"data\":null,\"failed\":false,\"success\":true}", Result.class);
+                "{\"code\":\"0\",\"msg\":\"success\",\"data\":null,\"failed\":false,\"success\":true}", Result.class);
 
         // When
         final MvcResult mvcResult = mockMvc.perform(get("/alert-plugin-instances/verify-name")
@@ -239,6 +242,7 @@ public class AlertPluginInstanceControllerTest extends AbstractControllerTest {
         // Then
         final Result actualResponseContent =
                 JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
+        assertThat(actualResponseContent.getData()).isNull();
         assertThat(actualResponseContent.getMsg()).isEqualTo(expectResponseContent.getMsg());
         assertThat(actualResponseContent.getCode()).isEqualTo(expectResponseContent.getCode());
     }
@@ -254,7 +258,7 @@ public class AlertPluginInstanceControllerTest extends AbstractControllerTest {
                 .thenReturn(true);
 
         Result expectResponseContent = JSONUtils.parseObject(
-                "{\"code\":110010,\"msg\":\"plugin instance already exists\",\"data\":null,\"failed\":true,\"success\":false}",
+                "{\"code\":\"110010\",\"msg\":\"plugin instance already exists\",\"data\":null,\"failed\":true,\"success\":false}",
                 Result.class);
 
         // When
@@ -268,8 +272,21 @@ public class AlertPluginInstanceControllerTest extends AbstractControllerTest {
         // Then
         final Result actualResponseContent =
                 JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
+        assertThat(actualResponseContent.getData()).isNull();
         assertThat(actualResponseContent.getMsg()).isEqualTo(expectResponseContent.getMsg());
         assertThat(actualResponseContent.getCode()).isEqualTo(expectResponseContent.getCode());
+    }
+
+    @Test
+    void verifyGroupNamePreservesPermissionError() throws Exception {
+        when(alertPluginInstanceService.checkExistPluginInstanceName(any(User.class), eq(instanceName)))
+                .thenThrow(new ServiceException(Status.USER_NO_OPERATION_PERM));
+
+        mockMvc.perform(get("/alert-plugin-instances/verify-name")
+                .header(SESSION_ID, sessionId)
+                .param("alertInstanceName", instanceName))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PERM.getCode()));
     }
 
     @Test
@@ -303,7 +320,7 @@ public class AlertPluginInstanceControllerTest extends AbstractControllerTest {
     public void testListPagingResultFalse() throws Exception {
         // Given
         final Result expectResponseContent = JSONUtils.parseObject(
-                "{\"code\":10001,\"msg\":\"request parameter pageNo is not valid\",\"data\":null,\"success\":false,\"failed\":true}",
+                "{\"code\":\"10001\",\"msg\":\"request parameter pageNo is not valid\",\"data\":null,\"success\":false,\"failed\":true}",
                 Result.class);
 
         final MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();

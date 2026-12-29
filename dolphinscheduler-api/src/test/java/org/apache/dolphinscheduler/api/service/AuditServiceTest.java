@@ -61,6 +61,7 @@ public class AuditServiceTest {
 
         IPage<AuditLog> page = new Page<>(1, 10);
         page.setRecords(getLists());
+        page.getRecords().get(0).setModelType("YarnQueue");
         page.setTotal(1L);
         when(auditLogMapper.queryAuditLog(Mockito.any(Page.class), Mockito.any(), Mockito.any(), Mockito.isNull(),
                 Mockito.eq(""),

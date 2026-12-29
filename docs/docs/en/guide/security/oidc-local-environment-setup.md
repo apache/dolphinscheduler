@@ -56,7 +56,6 @@ security:
             user:
                 auto-create: true
                 default-tenant-code: "default"
-                default-queue: "default"
                 user-type: "ADMIN_USER"
 ```
 

@@ -292,7 +292,6 @@ public class TaskSubWorkflowPermissionCheckerTest {
                 IEnvironmentDao.class);
         Tenant tenant = new Tenant();
         tenant.setId(5);
-        tenant.setQueueId(6);
         Environment environment =
                 new Environment();
         environment.setId(8);

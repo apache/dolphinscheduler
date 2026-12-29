@@ -275,8 +275,6 @@ security:
         auto-create: true
         # The default tenant to assign to newly created users.
         default-tenant-code: "default"
-        # The default queue to assign to newly created users.
-        default-queue: "default"
         # A list of group names from the OIDC provider that will grant a user ADMIN privileges in DolphinScheduler.
         # The user's groups are read from the claim specified in "groups-claim".
         admin-group-mapping:

@@ -32,8 +32,6 @@ public interface TenantDao extends IDao<Tenant> {
 
     Tenant queryDetailById(int tenantId);
 
-    List<Tenant> queryTenantListByQueueId(Integer queueId);
-
     IPage<Tenant> queryTenantPaging(IPage<Tenant> page, List<Integer> ids, String searchVal);
 
     boolean existTenant(String tenantCode);

@@ -36,11 +36,5 @@ public class TenantListPagingResponseTotalList {
 
     private Integer id;
 
-    private String queue;
-
-    private Integer queueId;
-
-    private String queueName;
-
     private String tenantCode;
 }

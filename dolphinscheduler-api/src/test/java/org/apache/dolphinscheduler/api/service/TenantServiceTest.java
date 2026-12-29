@@ -19,22 +19,15 @@ package org.apache.dolphinscheduler.api.service;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertDoesNotThrow;
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_CREATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_DELETE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.TENANT_UPDATE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
-import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
-import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TenantServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
-import org.apache.dolphinscheduler.dao.entity.Queue;
 import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -49,10 +42,8 @@ import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -63,8 +54,6 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -73,17 +62,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 @MockitoSettings(strictness = Strictness.LENIENT)
 public class TenantServiceTest {
 
-    private static final Logger baseServiceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
-    private static final Logger tenantServiceImplLogger = LoggerFactory.getLogger(TenantServiceImpl.class);
-
     @InjectMocks
     private TenantServiceImpl tenantService;
 
     @Mock
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
-
-    @Mock
-    private QueueService queueService;
 
     @Mock
     private TenantDao tenantDao;
@@ -97,44 +80,35 @@ public class TenantServiceTest {
     @Mock
     private UserDao userDao;
 
-    @Mock
-    private ResourcePermissionCheckService resourcePermissionCheckService;
-
     private static final String tenantCode = "hayden";
     private static final String tenantDesc = "This is the tenant desc";
-    private static final String queue = "queue";
-    private static final String queueName = "queue_name";
 
     @Test
     public void testCreateTenant() {
 
         User loginUser = getLoginUser();
         when(tenantDao.existTenant(tenantCode)).thenReturn(true);
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TENANT, loginUser.getId(),
-                TENANT_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.TENANT, null, 0,
-                baseServiceLogger)).thenReturn(true);
         // check exist
         String emptyTenantCode = "";
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
-                () -> tenantService.createTenant(loginUser, emptyTenantCode, 1, tenantDesc));
+                () -> tenantService.createTenant(loginUser, emptyTenantCode, tenantDesc));
 
         // check tenant code too long
         String longStr =
                 "this_is_a_very_long_string_this_is_a_very_long_string_this_is_a_very_long_string_this_is_a_very_long_string";
         assertThrowsServiceException(Status.TENANT_FULL_NAME_TOO_LONG_ERROR,
-                () -> tenantService.createTenant(loginUser, longStr, 1, tenantDesc));
+                () -> tenantService.createTenant(loginUser, longStr, tenantDesc));
 
         // check tenant code invalid
         assertThrowsServiceException(Status.CHECK_OS_TENANT_CODE_ERROR,
-                () -> tenantService.createTenant(getLoginUser(), "%!1111", 1, tenantDesc));
+                () -> tenantService.createTenant(getLoginUser(), "%!1111", tenantDesc));
 
         // check exist
         assertThrowsServiceException(Status.OS_TENANT_CODE_EXIST,
-                () -> tenantService.createTenant(loginUser, tenantCode, 1, tenantDesc));
+                () -> tenantService.createTenant(loginUser, tenantCode, tenantDesc));
 
         // success
-        assertDoesNotThrow(() -> tenantService.createTenant(loginUser, "test", 1, tenantDesc));
+        assertDoesNotThrow(() -> tenantService.createTenant(loginUser, "test", tenantDesc));
     }
 
     @Test
@@ -156,11 +130,7 @@ public class TenantServiceTest {
         IPage<Tenant> page = new Page<>(1, 10);
         page.setRecords(getList());
         page.setTotal(1L);
-        Set<Integer> ids = new HashSet<>();
-        ids.add(1);
-        when(resourcePermissionCheckService.userOwnedResourceIdsAcquisition(AuthorizationType.TENANT,
-                getLoginUser().getId(), tenantServiceImplLogger)).thenReturn(ids);
-        when(tenantDao.queryTenantPaging(any(Page.class), Mockito.anyList(), Mockito.eq(tenantDesc)))
+        when(tenantDao.queryTenantPaging(any(Page.class), Mockito.isNull(), Mockito.eq(tenantDesc)))
                 .thenReturn(page);
         PageInfo<Tenant> pageInfo = tenantService.queryTenantList(getLoginUser(), tenantDesc, 1, 10);
         Assertions.assertTrue(CollectionUtils.isNotEmpty(pageInfo.getTotalList()));
@@ -170,29 +140,21 @@ public class TenantServiceTest {
     @Test
     public void testUpdateTenant() {
         when(tenantDao.queryDetailById(1)).thenReturn(getTenant());
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TENANT, getLoginUser().getId(),
-                TENANT_UPDATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.TENANT, null, 0,
-                baseServiceLogger)).thenReturn(true);
         when(tenantDao.updateById(any())).thenReturn(true);
 
         // update not exists tenant
         assertThrowsServiceException(Status.TENANT_NOT_EXIST,
-                () -> tenantService.updateTenant(getLoginUser(), 912222, tenantCode, 1, tenantDesc));
+                () -> tenantService.updateTenant(getLoginUser(), 912222, tenantCode, tenantDesc));
 
         // success
-        assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, 1, tenantDesc));
+        assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, tenantDesc));
 
         // success update with same tenant code
-        assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, 1, tenantDesc));
+        assertDoesNotThrow(() -> tenantService.updateTenant(getLoginUser(), 1, tenantCode, tenantDesc));
     }
 
     @Test
     public void testDeleteTenantById() {
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.TENANT,
-                getLoginUser().getId(), TENANT_DELETE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.TENANT, null, 0,
-                baseServiceLogger)).thenReturn(true);
         when(tenantDao.queryDetailById(1)).thenReturn(getTenant());
         when(workflowInstanceDao.queryByTenantCodeAndStatus(tenantCode,
                 WorkflowExecutionStatus.NOT_TERMINAL_STATES))
@@ -227,6 +189,22 @@ public class TenantServiceTest {
     }
 
     @Test
+    public void globalTenantManagementRequiresAdministrator() {
+        User user = new User();
+        user.setUserType(UserType.GENERAL_USER);
+
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> tenantService.createTenant(user, "test", tenantDesc));
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> tenantService.updateTenant(user, 1, tenantCode, tenantDesc));
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> tenantService.deleteTenantById(user, 1));
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> tenantService.queryTenantList(user, tenantDesc, 1, 10));
+        Mockito.verifyNoInteractions(tenantDao, resourceAuthorizationDao);
+    }
+
+    @Test
     public void testVerifyTenantCode() {
         when(tenantDao.existTenant(tenantCode)).thenReturn(true);
         // tenantCode exist
@@ -244,16 +222,14 @@ public class TenantServiceTest {
         // Tenant exists
         when(tenantDao.existTenant(tenantCode)).thenReturn(true);
         when(tenantDao.queryByCode(tenantCode)).thenReturn(Optional.of(getTenant()));
-        tenant = tenantService.createTenantIfNotExists(tenantCode, tenantDesc, queue, queueName);
+        tenant = tenantService.createTenantIfNotExists(tenantCode, tenantDesc);
         Assertions.assertEquals(getTenant(), tenant);
 
         // Tenant not exists
         when(tenantDao.existTenant(tenantCode)).thenReturn(false);
-        when(queueService.createQueueIfNotExists(queue, queueName)).thenReturn(getQueue());
-        tenant = tenantService.createTenantIfNotExists(tenantCode, tenantDesc, queue, queueName);
+        tenant = tenantService.createTenantIfNotExists(tenantCode, tenantDesc);
         Assertions.assertEquals(tenantCode, tenant.getTenantCode());
         Assertions.assertEquals(tenantDesc, tenant.getDescription());
-        Assertions.assertEquals(getQueue().getId(), tenant.getQueueId());
     }
 
     /**
@@ -309,12 +285,6 @@ public class TenantServiceTest {
         Schedule schedule = new Schedule();
         schedules.add(schedule);
         return schedules;
-    }
-
-    private Queue getQueue() {
-        Queue queue = new Queue();
-        queue.setId(1);
-        return queue;
     }
 
 }

@@ -47,6 +47,7 @@ import org.apache.dolphinscheduler.dao.repository.DataSourceUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
+import org.apache.dolphinscheduler.dao.repository.ResourceAdminDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 
@@ -96,6 +97,8 @@ public class UsersServiceTest {
     private ProjectUserDao projectUserDao;
 
     @Mock
+    private ResourceAdminDao resourceAdminDao;
+    @Mock
     private ProjectUserPermissionDao projectUserPermissionDao;
 
     @Mock
@@ -118,8 +121,6 @@ public class UsersServiceTest {
 
     @Mock
     private SessionService sessionService;
-
-    private String queueName = "UsersServiceTestQueue";
 
     private static final Logger serviceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
 
@@ -149,7 +150,7 @@ public class UsersServiceTest {
         final String phoneInitial = phone;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameInvalid, passwordInitial, emailInitial, tenantId,
-                        phoneInitial, queueName, state));
+                        phoneInitial, state));
 
         // password error
         userName = "userTest0001";
@@ -158,7 +159,7 @@ public class UsersServiceTest {
         final String passwordInvalid = userPassword;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordInvalid, emailInitial, tenantId,
-                        phoneInitial, queueName, state));
+                        phoneInitial, state));
 
         // email error
         userPassword = "userTest0001";
@@ -167,7 +168,7 @@ public class UsersServiceTest {
         final String emailInvalid = email;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailInvalid, tenantId, phoneInitial,
-                        queueName, state));
+                        state));
 
         // phone error
         email = "122222@qq.com";
@@ -176,19 +177,19 @@ public class UsersServiceTest {
         final String phoneInvalid = phone;
         assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                 () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneInvalid,
-                        queueName, state));
+                        state));
 
         // tenantId not exists
         phone = "13456432345";
         final String phoneOk = phone;
         assertThrowsServiceException(Status.TENANT_NOT_EXIST,
-                () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneOk, queueName,
+                () -> usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, tenantId, phoneOk,
                         state));
 
         // success
         Mockito.when(tenantDao.queryDetailById(1)).thenReturn(getTenant());
         User created =
-                usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, 1, phoneOk, queueName, state);
+                usersService.createUser(loginUser, userNameOk, passwordOk, emailOk, 1, phoneOk, state);
         Assertions.assertNotNull(created);
     }
 
@@ -303,7 +304,6 @@ public class UsersServiceTest {
                         "3443@qq.com",
                         1,
                         "13457864543",
-                        "queue",
                         1,
                         "Asia/Shanghai"));
 
@@ -317,11 +317,10 @@ public class UsersServiceTest {
                 "32222s@qq.com",
                 1,
                 "13457864543",
-                "queue",
                 1,
                 "Asia/Shanghai"));
 
-        // non-admin should not modify tenantId and queue
+        // non-admin should not modify tenantId
         when(userDao.queryById(2)).thenReturn(getNonAdminUser());
         User user = userDao.queryById(2);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, () -> usersService.updateUser(user,
@@ -329,9 +328,8 @@ public class UsersServiceTest {
                 userName,
                 userPassword,
                 "abc@qq.com",
-                null,
+                1,
                 "13457864543",
-                "offline",
                 1,
                 "Asia/Shanghai"));
     }
@@ -386,6 +384,7 @@ public class UsersServiceTest {
         Mockito.when(projectDao.queryProjectCreatedByUser(1)).thenReturn(null);
         assertDoesNotThrow(() -> usersService.deleteUserById(loginUser, 1));
         Mockito.verify(projectUserPermissionDao).revokeAllPermissionsByUserId(1);
+        Mockito.verify(resourceAdminDao).revokeByUser(1);
     }
 
     @Test
@@ -411,10 +410,10 @@ public class UsersServiceTest {
         when(userDao.queryById(userId)).thenReturn(getUser());
         assertDoesNotThrow(() -> usersService.grantProject(loginUser, userId, projectIds));
 
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 10L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 10L, userId,
                 EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP,
                         ProjectPermission.EXECUTE));
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 20L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 20L, userId,
                 EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP,
                         ProjectPermission.EXECUTE));
         Mockito.verifyNoInteractions(projectUserDao);
@@ -450,9 +449,9 @@ public class UsersServiceTest {
         when(userDao.queryById(userId)).thenReturn(getUser());
         assertDoesNotThrow(() -> usersService.grantProjectWithReadPerm(loginUser, userId, projectIds));
 
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 10L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 10L, userId,
                 EnumSet.of(ProjectPermission.VIEW));
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 20L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 20L, userId,
                 EnumSet.of(ProjectPermission.VIEW));
         Mockito.verifyNoInteractions(projectUserDao);
 
@@ -470,7 +469,7 @@ public class UsersServiceTest {
         when(userDao.queryById(100)).thenReturn(getUser());
         when(projectDao.queryByCode(10L)).thenReturn(getProject());
         Mockito.doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM))
-                .when(projectAuthorizationService).replaceMemberPermissions(Mockito.eq(user), Mockito.eq(10L),
+                .when(projectAuthorizationService).replaceLegacyMemberPermissions(Mockito.eq(user), Mockito.eq(10L),
                         Mockito.eq(100), Mockito.anySet());
         assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
                 () -> usersService.grantProjectByCode(user, 100, 10L));
@@ -481,7 +480,8 @@ public class UsersServiceTest {
     public void testRevokeProject() {
         User user = getUser();
         usersService.revokeProject(user, 100, 10L);
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(user, 10L, 100, Collections.emptySet());
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(user, 10L, 100,
+                Collections.emptySet());
         Mockito.verifyNoInteractions(projectUserDao);
     }
 
@@ -494,7 +494,8 @@ public class UsersServiceTest {
         project.setCode(10L);
         when(projectDao.queryDetailById(5)).thenReturn(project);
         usersService.revokeProjectById(admin, 100, "5,5");
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(admin, 10L, 100, Collections.emptySet());
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(admin, 10L, 100,
+                Collections.emptySet());
         Mockito.verifyNoInteractions(projectUserDao);
     }
 
@@ -550,6 +551,29 @@ public class UsersServiceTest {
         when(alertGroupDao.queryByUserId(1)).thenReturn(getAlertGroups());
         User generalInfo = usersService.getUserInfo(loginUser);
         Assertions.assertEquals("userTest0001", generalInfo.getUserName());
+    }
+
+    @Test
+    public void getUserInfoReturnsOnlyAlertGroupNames() {
+        User loginUser = new User();
+        loginUser.setId(1);
+        loginUser.setUserType(UserType.GENERAL_USER);
+        when(userDao.queryDetailsById(1)).thenReturn(getGeneralUser());
+
+        AlertGroup singleGroup = new AlertGroup();
+        singleGroup.setId(1);
+        singleGroup.setGroupName("ops-team");
+        AlertGroup multiGroup1 = new AlertGroup();
+        multiGroup1.setId(2);
+        multiGroup1.setGroupName("ops-team");
+        AlertGroup multiGroup2 = new AlertGroup();
+        multiGroup2.setId(3);
+        multiGroup2.setGroupName("dev-team");
+        when(alertGroupDao.queryByUserId(1))
+                .thenReturn(Collections.singletonList(singleGroup), Lists.newArrayList(multiGroup1, multiGroup2));
+
+        Assertions.assertEquals("ops-team", usersService.getUserInfo(loginUser).getAlertGroup());
+        Assertions.assertEquals("ops-team,dev-team", usersService.getUserInfo(loginUser).getAlertGroup());
     }
 
     @Test
@@ -705,19 +729,17 @@ public class UsersServiceTest {
         int stat = 1;
 
         // User exists
-        when(userDao.existUser(userName)).thenReturn(true);
         when(userDao.queryById(getUser().getId())).thenReturn(getUser());
         when(userDao.queryDetailsById(getUser().getId())).thenReturn(getUser());
         when(userDao.queryByUserNameAccurately(userName)).thenReturn(getUser());
         when(userDao.updateById(any())).thenReturn(true);
-        when(tenantDao.queryByCode(tenantCode)).thenReturn(Optional.of(getTenant()));
-        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queueName, stat);
+        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, stat);
         Assertions.assertEquals(getUser(), user);
 
         // User not exists
-        Mockito.when(userDao.existUser(userName)).thenReturn(false);
+        when(userDao.queryByUserNameAccurately(userName)).thenReturn(null);
         Mockito.when(tenantDao.queryByCode(tenantCode)).thenReturn(Optional.of(getTenant()));
-        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queueName, stat);
+        user = usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, stat);
         Assertions.assertNotNull(user);
     }
 
@@ -787,7 +809,6 @@ public class UsersServiceTest {
         user.setUserName("userTest0001");
         user.setUserPassword("userTest0001");
         user.setTenantId(2);
-        user.setQueue("queue");
         return user;
     }
 

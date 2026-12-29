@@ -27,6 +27,7 @@ import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
@@ -390,16 +391,30 @@ public class ProjectMapperTest extends BaseDaoTest {
     }
 
     @Test
+    public void testProjectAdminIsVisibleAndHasFullAccessWithoutExplicitView() {
+        Project project = insertVisibleProject("admin-only", 101);
+        insertNewPermission(project, 102, ProjectPermission.ADMIN);
+
+        Assertions.assertEquals(Collections.singletonList(project.getCode()),
+                projectMapper.queryVisibleProjectCodes(102, false));
+        Assertions.assertEquals(Constants.ALL_PERMISSIONS,
+                projectMapper.queryVisibleProjectListPaging(new Page<>(1, 10), 102, false, "admin-only")
+                        .getRecords().get(0).getPerm());
+        Assertions.assertEquals(Constants.ALL_PERMISSIONS,
+                projectMapper.queryProjectAuthorizationLevels(102, false, 102).get(0).getPerm());
+    }
+
+    @Test
     public void testMemberManagementScopeAndPermissionLevelsBeforePagination() {
         Project readable = insertVisibleProject("manageable-reader", 101);
-        insertNewPermission(readable, 101, ProjectPermission.MANAGE_MEMBERS);
+        insertNewPermission(readable, 101, ProjectPermission.ADMIN);
         insertNewPermission(readable, 102, ProjectPermission.VIEW);
         Project hidden = insertVisibleProject("unmanageable-owner", 101);
         insertProjectPermission(hidden, 101, Constants.ALL_PERMISSIONS);
         Project writable = insertVisibleProject("manageable-writer", 103);
-        insertNewPermission(writable, 101, ProjectPermission.MANAGE_MEMBERS);
+        insertNewPermission(writable, 101, ProjectPermission.ADMIN);
         for (ProjectPermission permission : ProjectPermission.values()) {
-            if (permission == ProjectPermission.MANAGE_MEMBERS) {
+            if (permission == ProjectPermission.ADMIN) {
                 continue;
             }
             insertNewPermission(writable, 102, permission);
