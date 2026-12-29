@@ -170,7 +170,7 @@ public class BaseController {
      * @param msg result message
      * @return error result code
      */
-    public Result error(Integer code, String msg) {
+    public Result error(String code, String msg) {
         Result result = new Result();
         result.setCode(code);
         result.setMsg(msg);
