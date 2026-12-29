@@ -457,11 +457,7 @@ public class WorkflowInstanceServiceImpl extends BaseServiceImpl implements Work
             timezoneId = commandParam.getTimeZone();
         }
 
-        try {
-            globalParamsValidator.validate(globalParams);
-        } catch (IllegalArgumentException e) {
-            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, e.getMessage());
-        }
+        globalParamsValidator.validate(globalParams);
         List<Property> submittedGlobalParams = GlobalParameterUtils.deserializeGlobalParameter(globalParams);
         if (CollectionUtils.isNotEmpty(submittedGlobalParams)) {
             globalParams = GlobalParameterUtils.serializeGlobalParameter(

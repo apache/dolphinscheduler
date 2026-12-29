@@ -1066,9 +1066,10 @@ public class WorkflowInstanceServiceTest {
         String duplicateGlobalParams =
                 "[{\"prop\":\"app_name\",\"value\":\"A\"},{\"prop\":\"app_name\",\"value\":\"B\"}]";
 
-        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> workflowInstanceService.updateWorkflowInstance(loginUser, projectCode, 1,
                         taskRelationJson, taskDefinitionJson, null, true, duplicateGlobalParams, "", 0));
+        Assertions.assertTrue(exception.getMessage().contains("Duplicate global param key: app_name"));
 
         verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), Mockito.anyList(), any());
         verify(workflowInstanceDao, never()).updateById(any());
@@ -1092,9 +1093,10 @@ public class WorkflowInstanceServiceTest {
         ReflectionTestUtils.setField(workflowInstanceService, "globalParamsValidator", new GlobalParamsValidator());
         String blankKeyGlobalParams = "[{\"prop\":\"   \",\"value\":\"A\"}]";
 
-        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> workflowInstanceService.updateWorkflowInstance(loginUser, projectCode, 1,
                         taskRelationJson, taskDefinitionJson, null, true, blankKeyGlobalParams, "", 0));
+        Assertions.assertTrue(exception.getMessage().contains("Global param key cannot be empty"));
 
         verify(processService, never()).saveTaskDefine(any(), Mockito.anyLong(), Mockito.anyList(), any());
         verify(workflowInstanceDao, never()).updateById(any());
