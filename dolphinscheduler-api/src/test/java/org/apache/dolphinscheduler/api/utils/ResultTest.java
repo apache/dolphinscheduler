@@ -31,18 +31,29 @@ public class ResultTest {
         HashMap<String, String> map = new HashMap<>();
         map.put("testdata", "test");
         Result ret = Result.success(map);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), ret.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), ret.getCode());
+    }
+
+    @Test
+    public void statusIsComparedByValue() {
+        Result<Void> result = new Result<>(new String("0"), "success");
+        Assertions.assertTrue(result.isSuccess());
+        Assertions.assertFalse(result.isFailed());
+        result.setCode(new String("10009"));
+        Assertions.assertTrue(result.isStatus(Status.OS_TENANT_CODE_EXIST));
+        Assertions.assertTrue(result.isFailed());
+        Assertions.assertFalse(new Result<>().isSuccess());
     }
 
     @Test
     public void error() {
         Result ret = Result.error(Status.ACCESS_TOKEN_NOT_EXIST);
-        Assertions.assertEquals(Status.ACCESS_TOKEN_NOT_EXIST.getCode(), ret.getCode().intValue());
+        Assertions.assertEquals(Status.ACCESS_TOKEN_NOT_EXIST.getCode(), ret.getCode());
     }
 
     @Test
     public void errorWithArgs() {
         Result ret = Result.errorWithArgs(Status.INTERNAL_SERVER_ERROR_ARGS, "test internal server error");
-        Assertions.assertEquals(Status.INTERNAL_SERVER_ERROR_ARGS.getCode(), ret.getCode().intValue());
+        Assertions.assertEquals(Status.INTERNAL_SERVER_ERROR_ARGS.getCode(), ret.getCode());
     }
 }

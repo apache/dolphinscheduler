@@ -75,7 +75,7 @@ public class ProjectControllerTest {
         String desc = "";
         Mockito.when(projectService.update(user, projectCode, projectName, desc)).thenReturn(result);
         Result response = projectController.updateProject(user, projectCode, projectName, desc);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
 
     @Test
@@ -152,7 +152,7 @@ public class ProjectControllerTest {
         putMsg(result, Status.SUCCESS);
         Mockito.when(projectService.queryUnauthorizedProject(user, 2)).thenReturn(result);
         Result response = projectController.queryUnauthorizedProject(user, 2);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
 
     @Test
@@ -161,7 +161,7 @@ public class ProjectControllerTest {
         putMsg(result, Status.SUCCESS);
         Mockito.when(projectService.queryAuthorizedProject(user, 2)).thenReturn(result);
         Result response = projectController.queryAuthorizedProject(user, 2);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
 
     @Test
@@ -171,7 +171,7 @@ public class ProjectControllerTest {
 
         Mockito.when(this.projectService.queryAuthorizedUser(this.user, 3682329499136L)).thenReturn(result);
         Result response = this.projectController.queryAuthorizedUser(this.user, 3682329499136L);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
 
     @Test
@@ -182,7 +182,7 @@ public class ProjectControllerTest {
         putMsg(result, Status.SUCCESS);
         Mockito.when(projectService.queryAllProjectList(user)).thenReturn(result);
         Result response = projectController.queryAllProjectList(user);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
     @Test
     public void testQueryAllProjectListForDependent() {
@@ -192,7 +192,7 @@ public class ProjectControllerTest {
         putMsg(result, Status.SUCCESS);
         Mockito.when(projectService.queryAllProjectListForDependent(user)).thenReturn(result);
         Result response = projectController.queryAllProjectListForDependent(user);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
     private Project getProject() {
         Project project = new Project();

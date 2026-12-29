@@ -138,14 +138,14 @@ public class ProjectServiceTest {
         Mockito.when(projectDao.queryByName(projectName)).thenReturn(getProject());
         result = projectService.createProject(loginUser, projectName, projectName);
         logger.info(result.toString());
-        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode());
 
         // success
         Mockito.when(projectDao.insert(Mockito.any(Project.class))).thenReturn(1);
         Mockito.when(projectUserPermissionDao.insert(any(ProjectUserPermission.class))).thenReturn(1);
         result = projectService.createProject(loginUser, "test", "test");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         Project created = (Project) result.getData();
         Mockito.verify(projectUserPermissionDao)
                 .insert(Mockito.argThat(grant -> grant.getPermission() == ProjectPermission.ADMIN
@@ -418,12 +418,12 @@ public class ProjectServiceTest {
         // PROJECT_ALREADY_EXISTS
         Result result = projectService.update(loginUser, 2L, projectName, "desc");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode());
 
         // USER_NOT_EXIST
         Mockito.when(userDao.queryById(Mockito.any())).thenReturn(null);
         result = projectService.update(loginUser, 2L, "test", "desc");
-        Assertions.assertEquals(Status.USER_NOT_EXIST.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.USER_NOT_EXIST.getCode(), result.getCode());
 
         // success
         Mockito.when(userDao.queryById(Mockito.any())).thenReturn(new User());
@@ -431,7 +431,7 @@ public class ProjectServiceTest {
         Mockito.when(projectDao.updateById(Mockito.any(Project.class))).thenReturn(true);
         result = projectService.update(loginUser, 2L, "test", "desc");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
 
     }
 

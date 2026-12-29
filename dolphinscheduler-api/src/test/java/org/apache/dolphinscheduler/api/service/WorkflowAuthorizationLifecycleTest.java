@@ -208,8 +208,7 @@ public class WorkflowAuthorizationLifecycleTest extends AbstractControllerTest {
         projectAuthorizationService.replaceMemberPermissions(user, PROJECT_CODE, manager.getId(),
                 Collections.singleton(ProjectPermission.ADMIN));
 
-        PageInfo<Project> page =
-                (PageInfo<Project>) projectService.queryProjectListPaging(manager, 10, 1, null).getData();
+        PageInfo<Project> page = projectService.queryProjectListPaging(manager, 10, 1, null);
         Assertions.assertEquals(1, page.getTotal());
         Assertions.assertEquals(EnumSet.allOf(ProjectPermission.class), page.getTotalList().get(0).getPermissions());
         Assertions.assertTrue(projectService.update(manager, PROJECT_CODE, "renamed", "desc").isSuccess());
