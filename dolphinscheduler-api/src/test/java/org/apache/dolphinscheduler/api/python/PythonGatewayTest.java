@@ -17,17 +17,28 @@
 
 package org.apache.dolphinscheduler.api.python;
 
+import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
+import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.service.ResourcesService;
+import org.apache.dolphinscheduler.api.service.TenantService;
+import org.apache.dolphinscheduler.api.service.UsersService;
+import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
+import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
+import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
+import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.TaskDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
+import org.apache.dolphinscheduler.spi.enums.DbType;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Map;
 
@@ -59,6 +70,66 @@ public class PythonGatewayTest {
 
     @Mock
     private ResourcesService resourcesService;
+
+    @Mock
+    private TenantService tenantService;
+
+    @Mock
+    private UsersService usersService;
+
+    @Mock
+    private DataSourceDao dataSourceDao;
+
+    @Mock
+    private ProjectService projectService;
+
+    @Mock
+    private WorkflowDefinitionService workflowDefinitionService;
+
+    @Test
+    void datasourceLookupRequiresAnUnambiguousNameAndOptionalType() {
+        DataSource mysql = new DataSource();
+        mysql.setType(DbType.MYSQL);
+        DataSource postgres = new DataSource();
+        postgres.setType(DbType.POSTGRESQL);
+        Mockito.when(dataSourceDao.queryDataSourceByName("example")).thenReturn(Arrays.asList(mysql, postgres));
+
+        Assertions.assertSame(mysql, pythonGateway.getDatasource("example", "mysql"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> pythonGateway.getDatasource("example", null));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> pythonGateway.getDatasource("example", "oracle"));
+    }
+
+    @Test
+    public void testGetWorkflowInfoWithExistingName() {
+        User user = getTestUser();
+        Project project = getTestProject();
+        WorkflowDefinition workflow = getTestProcessDefinition();
+        Mockito.when(usersService.queryUser(user.getUserName())).thenReturn(user);
+        Mockito.when(projectService.queryByName(user, project.getName())).thenReturn(project);
+        Status status = Status.WORKFLOW_DEFINITION_NAME_EXIST;
+        Mockito.doThrow(new ServiceException(new String(status.getCode()), status.getMsg()))
+                .when(workflowDefinitionService)
+                .verifyWorkflowDefinitionName(user, project.getCode(), workflow.getName(), 0L);
+        Mockito.when(workflowDefinitionDao.queryByDefineName(project.getCode(), workflow.getName()))
+                .thenReturn(workflow);
+
+        Map<String, Object> info =
+                pythonGateway.getWorkflowInfo(user.getUserName(), project.getName(), workflow.getName());
+        Assertions.assertEquals(workflow.getCode(), info.get("code"));
+    }
+
+    @Test
+    public void testLegacySdkQueueArgumentsAreIgnored() throws Exception {
+        Tenant tenant = new Tenant("tenant", "description");
+        User user = getTestUser();
+        Mockito.when(tenantService.createTenantIfNotExists("tenant", "description")).thenReturn(tenant);
+        Mockito.when(usersService.createUserIfNotExists("ut-user", "password", "email", "phone", "tenant", 1))
+                .thenReturn(user);
+
+        Assertions.assertSame(tenant, pythonGateway.createTenant("tenant", "description", "legacy-queue"));
+        Assertions.assertSame(user,
+                pythonGateway.createUser("ut-user", "password", "email", "phone", "tenant", "legacy-queue", 1));
+    }
 
     @Test
     public void testGetCodeAndVersion() {

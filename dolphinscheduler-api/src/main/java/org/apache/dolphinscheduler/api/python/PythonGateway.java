@@ -31,6 +31,7 @@ import org.apache.dolphinscheduler.api.service.TaskDefinitionService;
 import org.apache.dolphinscheduler.api.service.TenantService;
 import org.apache.dolphinscheduler.api.service.UsersService;
 import org.apache.dolphinscheduler.api.service.WorkflowDefinitionService;
+import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.CommandType;
 import org.apache.dolphinscheduler.common.enums.FailureStrategy;
@@ -292,7 +293,7 @@ public class PythonGateway {
             // name available -> workflow does not exist yet
             return null;
         } catch (ServiceException e) {
-            if (e.getCode() == Status.WORKFLOW_DEFINITION_NAME_EXIST.getCode()) {
+            if (Status.WORKFLOW_DEFINITION_NAME_EXIST.getCode().equals(e.getCode())) {
                 return workflowDefinitionDao.queryByDefineName(projectCode, workflowName);
             }
             throw e;
@@ -382,7 +383,10 @@ public class PythonGateway {
         Project project;
         project = projectDao.queryByName(name);
         if (project == null) {
-            projectService.createProject(user, name, desc);
+            Result<?> result = projectService.createProject(user, name, desc);
+            if (result.isFailed()) {
+                throw new ServiceException(result.getCode(), result.getMsg());
+            }
         } else {
             projectService.checkProjectPermission(user, project, ProjectPermission.DEVELOP);
         }
@@ -403,17 +407,27 @@ public class PythonGateway {
         projectService.deleteProject(user, projectCode);
     }
 
+    public Tenant createTenant(String tenantCode, String desc) {
+        return tenantService.createTenantIfNotExists(tenantCode, desc);
+    }
+
+    /**
+     * @deprecated Use {@link #createTenant(String, String)}. Older Python SDKs pass {@code queueName}
+     *             on every workflow submission, even for existing tenants. The argument is ignored.
+     *             Remove this overload once no supported Python SDK calls it.
+     */
+    @Deprecated
     public Tenant createTenant(String tenantCode, String desc, String queueName) {
-        return tenantService.createTenantIfNotExists(tenantCode, desc, queueName, queueName);
+        return createTenant(tenantCode, desc);
     }
 
     public Tenant queryTenantByCode(String tenantCode) {
         return tenantService.queryByTenantCode(tenantCode);
     }
 
-    public void updateTenant(String userName, int id, String tenantCode, int queueId, String desc) throws Exception {
+    public void updateTenant(String userName, int id, String tenantCode, String desc) throws Exception {
         User user = usersService.queryUser(userName);
-        tenantService.updateTenant(user, id, tenantCode, queueId, desc);
+        tenantService.updateTenant(user, id, tenantCode, desc);
     }
 
     public void deleteTenantById(String userName, Integer tenantId) throws Exception {
@@ -426,9 +440,24 @@ public class PythonGateway {
                            String email,
                            String phone,
                            String tenantCode,
+                           int state) throws IOException {
+        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, state);
+    }
+
+    /**
+     * @deprecated Use {@link #createUser(String, String, String, String, String, int)}. Older Python SDKs
+     *             pass {@code queue} on every workflow submission, even for existing users. The argument is ignored.
+     *             Remove this overload once no supported Python SDK calls it.
+     */
+    @Deprecated
+    public User createUser(String userName,
+                           String userPassword,
+                           String email,
+                           String phone,
+                           String tenantCode,
                            String queue,
                            int state) throws IOException {
-        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queue, state);
+        return createUser(userName, userPassword, email, phone, tenantCode, state);
     }
 
     public User queryUser(int id) {
@@ -440,8 +469,8 @@ public class PythonGateway {
     }
 
     public User updateUser(String userName, String userPassword, String email, String phone, String tenantCode,
-                           String queue, int state) throws Exception {
-        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, queue, state);
+                           int state) throws Exception {
+        return usersService.createUserIfNotExists(userName, userPassword, email, phone, tenantCode, state);
     }
 
     public User deleteUser(String userName, int id) throws Exception {

@@ -215,19 +215,9 @@ export PATH=$HADOOP_HOME/bin:$SPARK_HOME/bin:$PYTHON_LAUNCHER:$JAVA_HOME/bin:$HI
 
 A： 我们会在 1.0.4 中增加 kill 任务同时，kill 掉任务产生的各种所有子进程
 
-## Q：DolphinScheduler 中的队列怎么用，用户队列和租户队列是什么意思
+## Q：如何指定任务的 YARN 队列？
 
-A ： DolphinScheduler 中的队列可以在用户或者租户上指定队列，**用户指定的队列优先级是高于租户队列的优先级的。**，例如：对 MR 任务指定队列，是通过 mapreduce.job.queuename 来指定队列的。
-
-注意：MR 在用以上方法指定队列的时候，传递参数请使用如下方式：
-
-```
-Configuration conf = new Configuration();
-   GenericOptionsParser optionParser = new GenericOptionsParser(conf, args);
-   String[] remainingArgs = optionParser.getRemainingArgs();
-```
-
-如果是 Spark 任务 --queue 方式指定队列
+Spark、MapReduce、Flink 和 Flink Stream 通过任务参数 `yarnQueue` 或 `others` 中的引擎选项指定队列。队列访问由目标 YARN 集群控制，DolphinScheduler 不对这些参数校验项目资源授权。例如，在 `others` 中，Spark 可填写 `--queue analytics`，MapReduce 可填写 `-Dmapreduce.job.queuename=analytics`。
 
 ## Q：Master 或者 Worker 报如下告警
 

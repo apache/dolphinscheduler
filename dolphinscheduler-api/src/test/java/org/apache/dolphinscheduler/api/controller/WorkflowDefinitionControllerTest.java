@@ -109,7 +109,7 @@ public class WorkflowDefinitionControllerTest {
         Result<WorkflowDefinition> response = workflowDefinitionController.createWorkflowDefinition(user, projectCode,
                 name, description, globalParams, locations, timeout, relationJson, taskDefinitionJson, "",
                 WorkflowExecutionTypeEnum.PARALLEL);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
         assertMaskedAndOriginalUnchanged(workflowDefinition.getGlobalParams(),
                 response.getData().getGlobalParams());
     }
@@ -149,7 +149,7 @@ public class WorkflowDefinitionControllerTest {
         Result<WorkflowDefinition> response = workflowDefinitionController.updateWorkflowDefinition(user, projectCode,
                 name, code, description, globalParams, locations, timeout, relationJson, taskDefinitionJson,
                 WorkflowExecutionTypeEnum.PARALLEL, ReleaseState.OFFLINE);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
         assertMaskedAndOriginalUnchanged(workflowDefinition.getGlobalParams(),
                 response.getData().getGlobalParams());
     }
@@ -183,7 +183,7 @@ public class WorkflowDefinitionControllerTest {
                 .thenReturn(dagData);
         Result<DagData> response = workflowDefinitionController.queryWorkflowDefinitionByCode(user, projectCode, code);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
         assertMaskedAndOriginalUnchanged(workflowDefinition.getGlobalParams(),
                 response.getData().getWorkflowDefinition().getGlobalParams());
         assertMaskedAndOriginalUnchanged(taskDefinition.getTaskParams(),
@@ -353,7 +353,7 @@ public class WorkflowDefinitionControllerTest {
         Result<PageInfo<WorkflowDefinitionLog>> result = workflowDefinitionController.queryWorkflowDefinitionVersions(
                 user, projectCode, 1, 10, 1);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         Assertions.assertEquals(Status.SUCCESS.getMsg(), result.getMsg());
         PageInfo<WorkflowDefinitionLog> maskedPage = result.getData();
         Assertions.assertEquals(21, maskedPage.getTotal());
@@ -415,7 +415,7 @@ public class WorkflowDefinitionControllerTest {
         doNothing().when(processDefinitionService).switchWorkflowDefinitionVersion(user, projectCode, 1, 10);
         Result result = workflowDefinitionController.switchWorkflowDefinitionVersion(user, projectCode, 1, 10);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 
     @Test
@@ -442,7 +442,7 @@ public class WorkflowDefinitionControllerTest {
 
         Result result = workflowDefinitionController.viewVariables(user, projectCode, 1L);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         WorkflowDefinitionVariablesDTO masked = (WorkflowDefinitionVariablesDTO) result.getData();
         Assertions.assertEquals(TaskConstants.SENSITIVE_DATA_MASK, masked.getGlobalParams().get(0).getValue());
         Assertions.assertEquals("Secret123", variables.getGlobalParams().get(0).getValue());

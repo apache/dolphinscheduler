@@ -11,12 +11,11 @@ See the SQL files in `dolphinscheduler-dao/src/main/resources/sql`, which are th
 
 ## E-R Diagram
 
-### User Queue DataSource
+### Users, Tenants and Data Sources
 
-![image.png](../../../img/metadata-erd/user-queue-datasource.png)
+![image.png](../../../img/metadata-erd/user-tenant-datasource.png)
 
 - One tenant can own multiple users. `t_ds_user.tenant_id` is `-1` when the user has no tenant.
-- The queue field in the `t_ds_user` table stores the `queue_name` information in the `t_ds_queue` table, `t_ds_tenant` stores queue information using `queue_id` column. When the queue of a user is empty, the user page shows the queue of the tenant instead. The YARN queue used by a task is set by the parameters of the task itself, e.g. `yarnQueue` of SPARK, MR and FLINK.
 - The `user_id` field in the `t_ds_datasource` table shows the user who create the data source. The user_id in `t_ds_relation_datasource_user` shows the user who has permission to the data source.
 
 ### Project Resource Alert

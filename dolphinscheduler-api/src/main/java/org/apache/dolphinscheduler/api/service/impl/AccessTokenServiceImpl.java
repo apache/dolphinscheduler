@@ -36,6 +36,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.security.SecureRandom;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -88,7 +89,7 @@ public class AccessTokenServiceImpl extends BaseServiceImpl implements AccessTok
     @Override
     public List<AccessToken> queryAccessTokenByUser(User loginUser, Integer userId) {
         // no permission
-        if (loginUser.getUserType().equals(UserType.GENERAL_USER) && loginUser.getId() != userId) {
+        if (loginUser.getUserType().equals(UserType.GENERAL_USER) && !Objects.equals(loginUser.getId(), userId)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
         }
         userId = loginUser.getUserType().equals(UserType.ADMIN_USER) ? 0 : userId;

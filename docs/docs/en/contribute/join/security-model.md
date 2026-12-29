@@ -4,13 +4,13 @@ This document is mainly used to describe the scope of work, responsibilities and
 
 ## Project authorization boundaries (from 3.5.0)
 
-The four project operation permissions are `VIEW`, `DEVELOP` (including definition publishing), `EXECUTE` (including schedule management) and `MANAGE_MEMBERS`. Users receive independent operation permissions within projects, and projects receive use grants for seven shared-resource types. Operations using these resources check both dimensions. Use grants do not grant resource modification, deletion or re-granting rights, and member management does not include project resource authorization. System administrators pass project operation checks, but the relevant projects still need resource grants. Executing users do not need personal resource grants; resource files retain their existing authorization mechanism.
+The four project operation permissions are `VIEW`, `DEVELOP` (including definition publishing), `EXECUTE` (including schedule management) and `ADMIN`. Any signed-in user can create a project and receives `ADMIN` on that project. Project `ADMIN` includes all three other permissions and allows editing or deleting the project and managing members, including other project administrators. Only system administrators can grant or revoke use of the seven shared resource types. Operations using these resources check both dimensions. Use grants do not grant resource modification, deletion or re-granting rights, and member management does not include project resource authorization. System administrators pass project operation checks, but the relevant projects still need resource grants. Executing users do not need personal resource grants; resource files retain their existing authorization mechanism.
 
-Queue metadata and task-level YARN queue parameters are outside project resource-use authorization. Legacy queue management and tenant associations remain for compatibility; `yarnQueue` and queue options in `others` are governed by the target cluster's policy.
+Spark, MapReduce, Flink and Flink Stream use the task’s `yarnQueue` parameter or the engine options in `others`. The target YARN cluster controls queue access. DolphinScheduler does not check these parameters against project resource grants.
 
 Lineage queries expose related cross-project nodes, edges and summaries without requiring `VIEW` on every related project; accessing related workflow details and operations still requires permission on their actual projects.
 
-Revocation affects subsequent manual operations, but does not retroactively stop running or queued instances or recheck background triggers of existing schedules and automatic retries. Project authorization does not sandbox task code. See [Security (Authorization System)](../../guide/security/security.md#granted-permissions) for the full permission list, project creators' separate lifecycle permissions, cross-project checks and revocation rules.
+Revocation affects subsequent manual operations, but does not retroactively stop running or queued instances or recheck background triggers of existing schedules and automatic retries. Project authorization does not sandbox task code. See [Security (Authorization System)](../../guide/security/security.md#granted-permissions) for the full permission list, project administration rules, cross-project checks and revocation rules.
 
 ## Apache DolphinScheduler Workflow
 
@@ -42,7 +42,7 @@ Service deployment personnel need to have the authority to operate the server. S
 ### 2. System administrator
 
 System administrators manage global settings and pass project operation checks; operations using project resources still require project resource grants. In actual use, the scope of use of the administrator user should be ensured, and the administrator user should be highly trusted not to abuse this function.
-(1). The administrator user can operate queue management, tenant management, user management, alarm group management, worker group management, token management and other functions. The administrator user can operate all configurations, including important information such as sensitive credentials required to connect to resources. It is necessary to ensure that the person using the administrator user can operate the corresponding resources. Administrators also assign project member permissions and project resource-use grants in Project Management and must understand the scope of these grants.
+(1). The administrator user can operate tenant management, user management, alarm group management, worker group management, token management and other functions. The administrator user can operate all configurations, including important information such as sensitive credentials required to connect to resources. It is necessary to ensure that the person using the administrator user can operate the corresponding resources. Administrators also assign project member permissions and project resource-use grants in Project Management and must understand the scope of these grants.
 (2). System administrators have all the operational permissions that ordinary users have
 
 ### 3. Ordinary system users
@@ -77,7 +77,7 @@ Apache DolphinScheduler supports four authentication methods: login with your ow
 
 ## Security Center
 
-Administrator users can configure resources such as queues, tenants, users, alarm groups, worker groups, tokens, k8s clusters, k8s namespaces, etc. It is necessary to trust that the user's permission allocation, use, and maintenance of resources will not affect the platform and service itself.
+Administrator users can configure resources such as tenants, users, alarm groups, worker groups, tokens, k8s clusters, k8s namespaces, etc. It is necessary to trust that the user's permission allocation, use, and maintenance of resources will not affect the platform and service itself.
 
 ## Network Environment
 

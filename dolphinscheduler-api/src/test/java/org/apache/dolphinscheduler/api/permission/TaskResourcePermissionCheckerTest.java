@@ -288,7 +288,6 @@ class TaskResourcePermissionCheckerTest {
         task.setTaskParams("{\"yarnQueue\":\"external-queue\",\"others\":\"" + others + "\"}");
         Tenant tenant = new Tenant();
         tenant.setId(3);
-        tenant.setQueueId(42);
         Mockito.when(tenantDao.queryByCode("tenant")).thenReturn(Optional.of(tenant));
         Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers"))
                 .thenReturn(true);
@@ -308,7 +307,6 @@ class TaskResourcePermissionCheckerTest {
     void executionSettingsRequireTenantAndAlertGrants() {
         Tenant tenant = new Tenant();
         tenant.setId(3);
-        tenant.setQueueId(4);
         Mockito.when(tenantDao.queryByCode("tenant")).thenReturn(Optional.of(tenant));
         Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers"))
                 .thenReturn(true);
@@ -337,7 +335,6 @@ class TaskResourcePermissionCheckerTest {
         Tenant tenant = new Tenant();
         tenant.setId(-1);
         tenant.setTenantCode("default");
-        tenant.setQueueId(42);
         Mockito.when(tenantDao.queryByCode("default")).thenReturn(Optional.of(tenant));
         Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "default"))
                 .thenReturn(true);

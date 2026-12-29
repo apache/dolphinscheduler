@@ -95,6 +95,12 @@ public class ResourcePermissionCheckServiceTest {
         Mockito.when(userDao.queryById(user.getId())).thenReturn(user);
         Assertions.assertTrue(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.PROJECTS,
                 user.getId(), ApiFuncIdentificationConstant.PROJECT, logger));
+        Assertions.assertTrue(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.PROJECTS,
+                user.getId(), ApiFuncIdentificationConstant.PROJECT_CREATE, logger));
+        User admin = getAdminUser();
+        Mockito.when(userDao.queryById(admin.getId())).thenReturn(admin);
+        Assertions.assertTrue(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.PROJECTS,
+                admin.getId(), ApiFuncIdentificationConstant.PROJECT_CREATE, logger));
     }
 
     @Test
@@ -149,7 +155,7 @@ public class ResourcePermissionCheckServiceTest {
         User user = getGeneralUser();
         Mockito.when(userDao.queryById(user.getId())).thenReturn(user);
         for (AuthorizationType type : java.util.Arrays.asList(AuthorizationType.DATASOURCE,
-                AuthorizationType.WORKER_GROUP, AuthorizationType.TENANT, AuthorizationType.QUEUE,
+                AuthorizationType.WORKER_GROUP, AuthorizationType.TENANT,
                 AuthorizationType.ENVIRONMENT, AuthorizationType.ALERT_GROUP,
                 AuthorizationType.K8S_NAMESPACE, AuthorizationType.TASK_GROUP)) {
             Assertions.assertTrue(resourcePermissionCheckService

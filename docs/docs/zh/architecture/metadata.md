@@ -8,12 +8,11 @@
 
 ## E-R图
 
-### 用户	队列	数据源
+### 用户、租户与数据源
 
-![image.png](../../../img/metadata-erd/user-queue-datasource.png)
+![image.png](../../../img/metadata-erd/user-tenant-datasource.png)
 
 - 一个租户下可以有多个用户，用户未绑定租户时 `t_ds_user.tenant_id` 为 `-1`；<br />
-- `t_ds_user`中的queue字段存储的是队列表中的`queue_name`信息，`t_ds_tenant`下存的是`queue_id`，用户队列为空时，用户页面显示租户的队列；任务实际使用的 YARN 队列由任务自身参数（如 SPARK、MR、FLINK 的 `yarnQueue`）决定；<br />
 - `t_ds_datasource`表中的`user_id`字段表示创建该数据源的用户，`t_ds_relation_datasource_user`中的`user_id`表示对数据源有权限的用户；<br />
 
 ### 项目	资源	告警

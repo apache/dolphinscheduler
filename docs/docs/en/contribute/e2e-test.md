@@ -74,7 +74,7 @@ During the test process, we only test the elements we need to focus on, not all 
 
 In addition, during the testing process, the elements are not manipulated directly. The general choice is to package the corresponding methods to achieve the effect of reuse. For example, if you want to log in, you input your username and password through the `public TenantPage login()` method to manipulate the elements you pass in to achieve the effect of logging in. That is, when the user finishes logging in, he or she jumps to the Security Centre (which goes to the Tenant Management page by default).
 
-The SecurityPage provides goToTab methods to test the corresponding sidebar jumps, mainly including TenantPage, UserPage, WorkerGroupPage and QueuePage. These pages are implemented in the same way, mainly to test whether the input, add and delete buttons of the form can return to the corresponding page.
+The SecurityPage provides goToTab methods to test the corresponding sidebar jumps, mainly including TenantPage, UserPage and WorkerGroupPage. These pages are implemented in the same way, mainly to test whether the input, add and delete buttons of the form can return to the corresponding page.
 
 ```java
 public <T extends SecurityPage.Tab> T goToTab(Class<T> tab) {
@@ -95,10 +95,6 @@ public <T extends SecurityPage.Tab> T goToTab(Class<T> tab) {
                    .until(ExpectedConditions.elementToBeClickable(menWorkerGroupManage));
            ((JavascriptExecutor)driver).executeScript("arguments[0].click();", menWorkerGroupManageElement);
            return tab.cast(new WorkerGroupPage(driver));
-       }
-       if (tab == QueuePage.class) {
-           menuQueueManage().click();
-           return tab.cast(new QueuePage(driver));
        }
        throw new UnsupportedOperationException("Unknown tab: " + tab.getName());
    }
@@ -137,7 +133,7 @@ For navigation bar options jumping, the goToNav method is provided in `org/apach
 
 ### E2E-Cases
 
-Current E2E test cases supported include: File Management, Project Management, Queue Management, Tenant Management, User Management, Worker Group Management and Workflow Test.
+Current E2E test cases supported include: File Management, Project Management, Tenant Management, User Management, Worker Group Management and Workflow Test.
 
 ![E2E_Cases](../../../img/e2e-test/E2E_Cases.png)
 

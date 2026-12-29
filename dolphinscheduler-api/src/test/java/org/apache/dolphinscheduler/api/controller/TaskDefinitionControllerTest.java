@@ -78,7 +78,7 @@ public class TaskDefinitionControllerTest {
 
         Result<TaskDefinitionVO> response = taskDefinitionController.queryTaskDefinitionDetail(user, 1L, 2L);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
         Assertions.assertTrue(response.getData().getTaskParams().contains(TaskConstants.SENSITIVE_DATA_MASK));
         Assertions.assertFalse(response.getData().getTaskParams().contains("abc"));
         Assertions.assertTrue(taskDefinitionVO.getTaskParams().contains("abc"));
@@ -98,7 +98,7 @@ public class TaskDefinitionControllerTest {
         Result<PageInfo<TaskDefinitionLog>> response =
                 taskDefinitionController.queryTaskDefinitionVersions(user, 1L, 2L, 1, 10);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
         Assertions.assertEquals(Status.SUCCESS.getMsg(), response.getMsg());
         PageInfo<TaskDefinitionLog> maskedPage = response.getData();
         Assertions.assertEquals(21, maskedPage.getTotal());

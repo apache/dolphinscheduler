@@ -1,17 +1,8 @@
 # Security (Authorization System)
 
-System administrators use the Security Center to manage queues, tenants, users, alert groups, worker groups, tokens and other global settings. Project member permissions and project resource-use grants are configured in Project Management; their boundaries are described under Granted Permissions below.
+System administrators use the Security Center to manage tenants, users, alert groups, worker groups, tokens and other global settings. Project member permissions and project resource-use grants are configured in Project Management; their boundaries are described under Granted Permissions below.
 
 Administrator login, default username/password: admin/dolphinscheduler123
-
-## Create Queue
-
-- The queue is used when executing programs such as spark and mapreduce, and the "queue" parameter needs to be used.
-- The administrator enters the `Security Center->Queue Management` page and clicks the "Create Queue" button to create a new queue.
-
-> Note: Currently, only admin users can modify queues.
-
-![create-queue](../../../../img/new_ui/dev/security/create-queue.png)
 
 ## Add Tenant
 
@@ -109,20 +100,18 @@ The following rules apply to project authorization introduced in 3.5.0. Authoriz
 
 ### User permissions within a project
 
-|    Permission    |                                                        Operations                                                        |
-|------------------|--------------------------------------------------------------------------------------------------------------------------|
-| `VIEW`           | View projects, definitions, instances, logs and authorized project resource selectors                                    |
-| `DEVELOP`        | Create, edit, delete, import, copy definitions, switch versions, and take workflow/task definitions online or offline    |
-| `EXECUTE`        | Manually run, backfill, rerun, recover, pause or stop instances, and create, update, enable, disable or delete schedules |
-| `MANAGE_MEMBERS` | Assign or revoke the above permissions within the project                                                                |
+| Permission |                                                          Operations                                                          |
+|------------|------------------------------------------------------------------------------------------------------------------------------|
+| `VIEW`     | View projects, definitions, instances, logs and authorized project resource selectors                                        |
+| `DEVELOP`  | Create, edit, delete, import, copy definitions, switch versions, and take workflow/task definitions online or offline        |
+| `EXECUTE`  | Manually run, backfill, rerun, recover, pause or stop instances, and create, update, enable, disable or delete schedules     |
+| `ADMIN`    | Includes all three permissions above. Edit or delete the project and manage members, including other project administrators. |
 
-Permissions are independent. For example, `DEVELOP` does not include `EXECUTE`. Granting an operation permission does not automatically add `VIEW`; using the project through the UI generally also requires an explicit `VIEW` grant.
+`VIEW`, `DEVELOP` and `EXECUTE` are independent. For example, a developer needs `VIEW` to find the project in the UI. A member with only `ADMIN` already has all three permissions in that project.
 
 Taking a workflow definition offline also requires `EXECUTE` when it disables an online schedule. Deleting a workflow definition also requires `EXECUTE` when it deletes an associated offline schedule. When no schedule is changed, these definition operations require only `DEVELOP`. The dependency checks inside workflow deletion and task removal use the authorization for the enclosing operation. A standalone lineage query requires `VIEW`.
 
-These four capabilities are operation permissions assigned directly to project members, not separate roles. This change does not introduce role entities or custom role management.
-
-A project creator receives all four explicit permissions at project creation, and these can subsequently be revoked. Ordinary users cannot bypass project operation checks through creator status, legacy authorization records or resource ownership. **Project metadata updates and project deletion are separate lifecycle operations restricted to system administrators or the recorded project creator**, subject to business constraints such as whether the project can be deleted. Neither `DEVELOP` nor `MANAGE_MEMBERS` grants these operations. Revoking a creator's member permissions does not change the recorded creator, and editing project metadata does not transfer ownership.
+Any signed-in user can create a project. Creation grants the creator a single explicit `ADMIN` permission on that project. The creator field confers no additional access. System administrators and project administrators can edit or delete the project. Delete its workflow definitions first.
 
 System administrators pass project operation permission checks. However, when saving, taking definitions online or executing workflows, the project must still hold the required resource grants.
 
@@ -130,7 +119,17 @@ System administrators pass project operation permission checks. However, when sa
 
 System administrators can grant projects access to seven resource types: datasources, worker groups, tenants, environments, alert groups, Kubernetes namespaces and task groups. Grants belong to the project and are used by members within their operation permissions; individual resource grants for each member are not required.
 
-Resource-use grants **do not grant permission to modify, delete or re-grant resources**. `MANAGE_MEMBERS` only manages member operation permissions within the current project. It cannot grant or revoke project resources or promote a user to system administrator. Only system administrators can grant or revoke project resources or query global resource catalogs without project context.
+A project use grant allows members to use the resource within their project permissions. Neither this grant nor project `ADMIN` allows members to modify, delete or re-grant the resource. Project `ADMIN` does not grant system administrator privileges. Only system administrators can browse the global resource catalogs.
+
+For data sources, alert groups and task groups, the creator receives an explicit administrator grant on the new resource. System administrators and administrators of that resource can appoint or remove its administrators and grant or revoke project use. The resource grant gives no access to project membership, workflows or credentials. Existing configuration and creation checks still apply.
+
+|                  Resource administration API                   |           Action            |
+|----------------------------------------------------------------|-----------------------------|
+| `GET /resource-admins/{resourceType}/{resourceId}`             | List administrator user IDs |
+| `PUT /resource-admins/{resourceType}/{resourceId}/{userId}`    | Appoint an administrator    |
+| `DELETE /resource-admins/{resourceType}/{resourceId}/{userId}` | Revoke an appointment       |
+
+Use `DATASOURCE`, `ALERT_GROUP` or `TASK_GROUP` as the resource type. Removing a creator's grant removes their delegated rights. System administrators can always appoint a replacement. Granting a project use of a resource does not require membership in that project. Listing the project's grants still requires `VIEW`.
 
 Project resource selectors require `projectCode` and filter results by the user's `VIEW` permission and the project's resource grants. Datasource selections omit connection parameters; environment selections omit environment configuration. Resource files are outside these seven types and retain their existing authorization mechanism.
 
@@ -138,7 +137,7 @@ Default resources also require explicit grants, including the `default` worker g
 
 Datasource management is restricted to system administrators, including creation, global listing, details and sensitive configuration access, modification, connection testing and deletion. Ordinary users cannot perform these management operations even if they created the datasource. A project resource-use grant allows members to configure or execute tasks within their project operation permissions, and to query selectable granted datasources in projects where they hold `VIEW`.
 
-Queues are outside project resource-use authorization. Legacy queue management and tenant queue associations are retained for compatibility; they do not select the task submission queue. Task-level `yarnQueue` and queue options in `others` are not checked against project resource grants. Queue access is governed by the target cluster's policy. Legacy queue-management deprecation is tracked in [#18784](https://github.com/apache/dolphinscheduler/issues/18784).
+Spark, MapReduce, Flink and Flink Stream use the task’s `yarnQueue` parameter or the engine options in `others`. The target YARN cluster controls queue access. DolphinScheduler does not check these parameters against project resource grants.
 
 ### Checks for each operation
 
@@ -180,23 +179,25 @@ Workflow copying, within or across projects, copies definitions and tasks withou
 
 Deleting a workflow instance or a definition that cascades to instances requires `DEVELOP` in every affected instance project, including cross-project subworkflow instances. All instances must be terminal. Deletion checks project ownership against the recorded definition version log. If that log is missing, deletion uses the instance's persisted project for authorization and checks ownership against the current definition if it exists. The entire instance tree must pass the permission, state and ownership checks before deletion begins.
 
-Deleting a user removes that user's explicit permissions from all projects in the same transaction.
+Deleting a user removes their explicit project permissions and resource administrator grants in the same transaction.
 
-Deleting a resource removes all project use grants for that resource in the same transaction. Worker groups use their names as grant keys; renaming is rejected while tasks, schedules or environments reference the old name. An allowed rename revokes old-name grants; an administrator must explicitly grant the new name.
+Deleting a resource removes its administrator grants and all project use grants in the same transaction. Worker groups use their names as grant keys; renaming is rejected while tasks, schedules or environments reference the old name. An allowed rename revokes old-name grants; an administrator must explicitly grant the new name.
 
 ### When revocation takes effect
 
-- After a user's project operation permission is revoked, subsequent requests requiring it are rejected. Permissions are revoked independently: revoking only `VIEW` does not revoke other operation permissions. Revoking `VIEW` removes access through project lists, batch task queries and other project views. The creator's separate lifecycle permissions are described above.
+- Subsequent requests use the current grants. Removing `ADMIN` leaves any separately granted permissions in effect. Removing explicit `VIEW` hides a project from lists and batch queries only when the user also lacks `ADMIN` and is not a system administrator.
 - After a project resource grant is revoked, subsequent saves, taking definitions online, manual starts, backfills, reruns and recoveries, as well as schedule creation, updates and enabling, check the current grants. In the example above, after P loses access to R, B cannot manually start a workflow using R even if B still has `EXECUTE`.
 - **Revocation does not retroactively stop running or queued instances, disable existing schedules, or recheck these project authorizations on subsequent background triggers of existing schedules or automatic retries.** Revoking permission alone therefore does not ensure existing workloads stop. Disable schedules separately to stop future scheduled triggers, and request instance stops separately to stop existing instances; these actions still require their corresponding permissions.
 
 Project authorization controls DolphinScheduler operations and resource selection. Tasks still run on Workers using the configured tenants and resource credentials. Access to files, networks and database objects also depends on the operating system, deployment environment and datasource credentials. Project authorization does not sandbox task code or provide database table-level authorization.
 
-Global existence checks for datasource names, tenants, queues, environments, namespaces and alert groups are administrator-only. Member-permission replacement and project resource grant/revoke operations write to the existing audit table, recording the operator, project, target user or resource, and before/after state without credentials or resource configuration. Authorization changes and audit records share the same transaction; rollback leaves no successful audit.
+Global existence checks for datasource names, tenants, environments, namespaces and alert groups are administrator-only. Member-permission replacement and project resource grant/revoke operations write to the existing audit table, recording the operator, project, target user or resource, and before/after state without credentials or resource configuration. Authorization changes and audit records share the same transaction; rollback leaves no successful audit.
 
 ### Configuration and upgrades
 
-In Project Management, system administrators or users with `MANAGE_MEMBERS` use the member-permissions action to select and save permissions for a member. Saving replaces that member's permission set in the current project; an empty set revokes all member permissions. System administrators use resource authorization to select a resource type and resource, then grant or revoke project access. Member managers can assign all four project permissions to themselves or other users, including `MANAGE_MEMBERS`, so choose trusted member managers with that scope in mind.
+In **Project Management → Member Permissions**, system administrators and project administrators can grant or revoke any project permission, including `ADMIN`, for themselves or others. Saving replaces the member's explicit grants. An empty set revokes all of them. Selecting `ADMIN` checks and disables the three included permissions. Clearing `ADMIN` restores the explicit selections. If no project administrators remain, a system administrator can appoint one.
+
+The project list reflects effective access. The authorization queries report explicit grants. `/projects/authed-project` and `/projects/unauth-project` check whether the target user has an explicit `VIEW` or `ADMIN` grant within the caller's scope. `/projects/authed-user` lists members with any explicit permission. A system administrator can still access a project after all explicit grants are revoked.
 
 Upgrades retain legacy authorization tables and data without automatic migration or fallback. Administrators must reassign project member permissions and project resource grants, including default resources that are used. See the [incompatible changes](../upgrade/incompatible.md#350).
 

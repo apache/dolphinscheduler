@@ -39,8 +39,6 @@ public class ApiFuncIdentificationConstant {
     public static final String ALERT_PLUGIN_DELETE = "security:alert-plugin:delete";
     public static final String WORKER_GROUP_CREATE = "security:worker-group:create";
     public static final String WORKER_GROUP_DELETE = "security:worker-group:delete";
-    public static final String YARN_QUEUE_CREATE = "security:queue:create";
-    public static final String YARN_QUEUE_UPDATE = "security:queue:update";
     public static final String ENVIRONMENT_CREATE = "security:environment:create";
     public static final String ENVIRONMENT_UPDATE = "security:environment:update";
     public static final String ENVIRONMENT_DELETE = "security:environment:delete";
@@ -76,11 +74,6 @@ public class ApiFuncIdentificationConstant {
     public static final String TASK_DEFINITION = "project:task-definition:view";
     public static final String TASK_VERSION_VIEW = "project:task-definition:version";
     public static final String TASK_DEFINITION_DELETE = "project:task-definition:delete";
-
-    public static final String DATASOURCE = "datasource:view";
-    public static final String DATASOURCE_CREATE_DATASOURCE = "datasource:create";
-    public static final String DATASOURCE_UPDATE = "datasource:update";
-    public static final String DATASOURCE_DELETE = "datasource:delete";
 
     public static final String TASK_GROUP_VIEW = "resources:task-group:view";
     public static final String TASK_GROUP_CREATE = "resources:task-group:create";

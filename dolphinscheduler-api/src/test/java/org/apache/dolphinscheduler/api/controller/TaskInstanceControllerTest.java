@@ -88,7 +88,7 @@ public class TaskInstanceControllerTest extends AbstractControllerTest {
         Result<PageInfo<TaskInstance>> taskResult = taskInstanceController.queryTaskListPaging(
                 user, 1L, 1, "instance", "definition", searchVal, "task", 8L, "admin", TaskExecutionStatus.SUCCESS,
                 "host", "2020-01-01 00:00:00", "2020-01-02 00:00:00", TaskExecuteType.BATCH, pageNo, pageSize);
-        Assertions.assertEquals(Integer.valueOf(Status.SUCCESS.getCode()), taskResult.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), taskResult.getCode());
         Assertions.assertEquals(Status.SUCCESS.getMsg(), taskResult.getMsg());
         PageInfo<TaskInstance> maskedPage = taskResult.getData();
         Assertions.assertEquals(21, maskedPage.getTotal());
@@ -168,7 +168,7 @@ public class TaskInstanceControllerTest extends AbstractControllerTest {
                 .andReturn();
 
         Result result = JSONUtils.parseObject(mvcResult.getResponse().getContentAsString(), Result.class);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 
 }

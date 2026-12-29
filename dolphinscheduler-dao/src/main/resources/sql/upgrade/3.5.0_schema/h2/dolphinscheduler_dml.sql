@@ -13,38 +13,14 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- */
+*/
 
-interface ListReq {
-  pageNo: number
-  pageSize: number
-  searchVal?: string
-}
+-- Historical permissions are retained in the legacy tables without migration.
 
-interface QueueReq {
-  queue: string
-  queueName: string
-}
-
-interface IdReq {
-  id: number
-}
-
-interface QueueList {
-  id: number
-  queueName: string
-  queue: string
-  createTime: string
-  updateTime: string
-}
-
-interface QueueRes {
-  totalList: QueueList[]
-  total: number
-  totalPage: number
-  pageSize: number
-  currentPage: number
-  start: number
-}
-
-export { ListReq, QueueReq, IdReq, QueueRes }
+-- Store the project that owns the referenced workflow.
+UPDATE t_ds_workflow_task_lineage lineage
+SET dept_project_code = (SELECT upstream.project_code FROM t_ds_workflow_definition upstream
+                         WHERE upstream.code = lineage.dept_workflow_definition_code)
+WHERE EXISTS (SELECT 1 FROM t_ds_workflow_definition upstream
+              WHERE upstream.code = lineage.dept_workflow_definition_code
+                AND lineage.dept_project_code <> upstream.project_code);

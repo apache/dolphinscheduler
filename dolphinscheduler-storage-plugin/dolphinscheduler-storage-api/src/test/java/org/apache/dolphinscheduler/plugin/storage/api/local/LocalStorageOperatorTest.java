@@ -29,6 +29,7 @@ import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 
@@ -42,11 +43,15 @@ class LocalStorageOperatorTest {
 
     private StorageOperator storageOperator;
 
-    private static final String STORAGE_BASE_DIR =
-            Paths.get(LocalStorageOperatorTest.class.getResource("/").getFile(), "localStorage").toString();
+    private static final String STORAGE_BASE_DIR = resolveStorageBaseDir();
     private static final String TENANT_CODE = "default";
     private static final String TENANT_BASE_DIR =
             Paths.get(STORAGE_BASE_DIR, TENANT_CODE, StorageOperator.FILE_FOLDER_NAME).toString();
+
+    @SneakyThrows
+    private static String resolveStorageBaseDir() {
+        return Paths.get(LocalStorageOperatorTest.class.getResource("/").toURI()).resolve("localStorage").toString();
+    }
 
     @SneakyThrows
     @BeforeEach
@@ -86,7 +91,8 @@ class LocalStorageOperatorTest {
         assertThat(resourceMetaData.getResourceBaseDirectory()).isEqualTo(STORAGE_BASE_DIR);
         assertThat(resourceMetaData.getTenant()).isEqualTo("default");
         assertThat(resourceMetaData.getResourceType()).isEqualTo(ResourceType.FILE);
-        assertThat(resourceMetaData.getResourceRelativePath()).isEqualTo("sqlDirectory/demo.sql");
+        assertThat(resourceMetaData.getResourceRelativePath())
+                .isEqualTo(Paths.get("sqlDirectory", "demo.sql").toString());
     }
 
     @Test
@@ -250,7 +256,8 @@ class LocalStorageOperatorTest {
                 .filter(v -> v.getFileName().contains("emptyDirectory"))
                 .findFirst()
                 .orElse(null);
-        assertThat(storageEntity1.getFullName()).isEqualTo(TENANT_BASE_DIR + "/emptyDirectory");
+        assertThat(storageEntity1.getFullName())
+                .isEqualTo(Paths.get(TENANT_BASE_DIR, "emptyDirectory").toString());
         assertThat(storageEntity1.getFileName()).isEqualTo("emptyDirectory");
         assertThat(storageEntity1.getPfullName()).isEqualTo(TENANT_BASE_DIR);
         assertThat(storageEntity1.isDirectory()).isTrue();
@@ -260,7 +267,8 @@ class LocalStorageOperatorTest {
                 .filter(v -> v.getFileName().contains("sqlDirectory"))
                 .findFirst()
                 .orElse(null);
-        assertThat(storageEntity2.getFullName()).isEqualTo(TENANT_BASE_DIR + "/sqlDirectory");
+        assertThat(storageEntity2.getFullName())
+                .isEqualTo(Paths.get(TENANT_BASE_DIR, "sqlDirectory").toString());
         assertThat(storageEntity2.getFileName()).isEqualTo("sqlDirectory");
         assertThat(storageEntity2.getPfullName()).isEqualTo(TENANT_BASE_DIR);
         assertThat(storageEntity2.isDirectory()).isTrue();
@@ -269,14 +277,14 @@ class LocalStorageOperatorTest {
 
     @Test
     void testListStorageEntity_directoryEmpty() {
-        String resourceFileAbsolutePath = TENANT_BASE_DIR + "/emptyDirectory";
+        String resourceFileAbsolutePath = Paths.get(TENANT_BASE_DIR, "emptyDirectory").toString();
         List<StorageEntity> storageEntities = storageOperator.listStorageEntity(resourceFileAbsolutePath);
         assertThat(storageEntities.size()).isEqualTo(0);
     }
 
     @Test
     void testListStorageEntity_directoryNotExist() {
-        String resourceFileAbsolutePath = TENANT_BASE_DIR + "/notExistDirectory";
+        String resourceFileAbsolutePath = Paths.get(TENANT_BASE_DIR, "notExistDirectory").toString();
         assertThat(storageOperator.listStorageEntity(resourceFileAbsolutePath)).isEmpty();
     }
 
@@ -311,6 +319,56 @@ class LocalStorageOperatorTest {
         assertThat(storageEntity2.getPfullName()).isEqualTo(Paths.get(TENANT_BASE_DIR, "sqlDirectory").toString());
         assertThat(storageEntity2.isDirectory()).isFalse();
         assertThat(storageEntity2.getType()).isEqualTo(ResourceType.FILE);
+    }
+
+    @SneakyThrows
+    @Test
+    void testCopyDirectory_withDeleteSourceCopiesContentsIntoRenamedTarget() {
+        String sourcePath = Paths.get(TENANT_BASE_DIR, "sqlDirectory").toString();
+        String targetPath = Paths.get(TENANT_BASE_DIR, "renamedSqlDirectory").toString();
+
+        storageOperator.copy(sourcePath, targetPath, true, false);
+
+        assertThat(storageOperator.exists(sourcePath)).isFalse();
+        assertThat(storageOperator.exists(targetPath)).isTrue();
+        assertThat(storageOperator.exists(Paths.get(targetPath, "demo.sql").toString())).isTrue();
+        assertThat(storageOperator.exists(Paths.get(targetPath, "sqlDirectory").toString())).isFalse();
+        assertThat(storageOperator.fetchFileContent(Paths.get(targetPath, "demo.sql").toString(), 0, 10))
+                .containsExactly("select * from demo");
+    }
+
+    @SneakyThrows
+    @Test
+    void testCopyDirectory_withoutDeleteSourceKeepsSourceAndCopiesContents() {
+        String sourcePath = Paths.get(TENANT_BASE_DIR, "sqlDirectory").toString();
+        String targetPath = Paths.get(TENANT_BASE_DIR, "copiedSqlDirectory").toString();
+
+        storageOperator.copy(sourcePath, targetPath, false, false);
+
+        assertThat(storageOperator.exists(sourcePath)).isTrue();
+        assertThat(storageOperator.fetchFileContent(Paths.get(sourcePath, "demo.sql").toString(), 0, 10))
+                .containsExactly("select * from demo");
+        assertThat(storageOperator.fetchFileContent(Paths.get(targetPath, "demo.sql").toString(), 0, 10))
+                .containsExactly("select * from demo");
+        assertThat(storageOperator.exists(Paths.get(targetPath, "sqlDirectory").toString())).isFalse();
+    }
+
+    @SneakyThrows
+    @Test
+    void testCopyDirectory_withOverwriteReplacesExistingTargetContents() {
+        String sourcePath = Paths.get(TENANT_BASE_DIR, "sqlDirectory").toString();
+        String targetPath = Paths.get(TENANT_BASE_DIR, "overwrittenSqlDirectory").toString();
+        Path marker = Paths.get(targetPath, "old.txt");
+        Files.createDirectories(Paths.get(targetPath));
+        Files.write(marker, "old".getBytes());
+
+        storageOperator.copy(sourcePath, targetPath, true, true);
+
+        assertThat(storageOperator.exists(sourcePath)).isFalse();
+        assertThat(storageOperator.exists(marker.toString())).isFalse();
+        assertThat(storageOperator.fetchFileContent(Paths.get(targetPath, "demo.sql").toString(), 0, 10))
+                .containsExactly("select * from demo");
+        assertThat(storageOperator.exists(Paths.get(targetPath, "sqlDirectory").toString())).isFalse();
     }
 
     @SneakyThrows
