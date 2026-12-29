@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { defineComponent, PropType, h, ref, watch } from 'vue'
+import { defineComponent, PropType, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NEllipsis, NModal, NSpace } from 'naive-ui'
 import { IDefinitionData } from '@/views/projects/workflow/definition/types'
@@ -52,14 +52,12 @@ export default defineComponent({
   setup(props, ctx) {
     const { t } = useI18n()
 
-    const showRef = ref(props.show)
-
     const confirmToHandle = () => {
       ctx.emit('confirm')
     }
 
     const cancelToHandle = () => {
-      ctx.emit('update:show', showRef.value)
+      ctx.emit('update:show', false)
     }
 
     const renderDownstreamDependencies = () => {
@@ -87,18 +85,10 @@ export default defineComponent({
       )
     }
 
-    watch(
-      () => props.show,
-      () => {
-        showRef.value = props.show
-      }
-    )
-
     return {
       renderDownstreamDependencies,
       confirmToHandle,
-      cancelToHandle,
-      showRef
+      cancelToHandle
     }
   },
 
@@ -107,16 +97,18 @@ export default defineComponent({
 
     return (
       <NModal
-        v-model:show={this.showRef}
+        show={this.$props.show}
+        closeOnEsc={true}
+        onUpdateShow={(value: boolean) => {
+          if (!value) this.cancelToHandle()
+        }}
         preset={'dialog'}
         type={this.$props.required ? 'error' : 'warning'}
         title={t('project.workflow.warning_dependent_tasks_title')}
         positiveText={this.$props.required ? '' : t('project.workflow.confirm')}
         negativeText={t('project.workflow.cancel')}
         maskClosable={false}
-        onNegativeClick={this.cancelToHandle}
         onPositiveClick={this.confirmToHandle}
-        onClose={this.cancelToHandle}
       >
         {{
           default: () => this.renderDownstreamDependencies()

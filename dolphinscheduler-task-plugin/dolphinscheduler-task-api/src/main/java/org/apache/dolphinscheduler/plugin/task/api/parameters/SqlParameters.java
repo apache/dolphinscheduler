@@ -94,7 +94,11 @@ public class SqlParameters extends AbstractParameters {
     private List<String> preStatements;
     private List<String> postStatements;
 
+    /** @deprecated Routing belongs to TASK_RESULT alert rules. */
+    @Deprecated
     private int groupId;
+    /** @deprecated Titles belong to alert templates. */
+    @Deprecated
     private String title;
 
     private int limit;

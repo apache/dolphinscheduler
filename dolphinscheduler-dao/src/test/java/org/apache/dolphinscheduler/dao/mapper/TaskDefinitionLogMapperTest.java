@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.dao.mapper;
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -33,6 +34,9 @@ public class TaskDefinitionLogMapperTest extends BaseDaoTest {
 
     @Autowired
     private TaskDefinitionLogMapper taskDefinitionLogMapper;
+
+    @Autowired
+    private TaskDefinitionLogDao taskDefinitionLogDao;
 
     public TaskDefinitionLog insertOne() {
         return insertOne(99);
@@ -74,6 +78,10 @@ public class TaskDefinitionLogMapperTest extends BaseDaoTest {
         TaskDefinitionLog tdl = taskDefinitionLogMapper
                 .queryByDefinitionCodeAndVersion(taskDefinitionLog.getCode(), taskDefinitionLog.getVersion());
         Assertions.assertNotNull(tdl);
+        TaskDefinitionLog recorded = taskDefinitionLogDao.queryByDefinitionCodeAndVersion(
+                taskDefinitionLog.getCode(), taskDefinitionLog.getVersion());
+        Assertions.assertEquals(taskDefinitionLog.getId(), recorded.getId());
+        Assertions.assertNull(taskDefinitionLogDao.queryByDefinitionCodeAndVersion(taskDefinitionLog.getCode(), 99));
     }
 
     @Test

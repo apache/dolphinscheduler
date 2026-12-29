@@ -114,7 +114,7 @@ export default defineComponent({
         title={t('project.authorization.members')}
         confirmShow={false}
         onCancel={() => {
-          if (!saving.value) emit('cancelModal')
+          emit('cancelModal')
         }}
       >
         <NSpace vertical>

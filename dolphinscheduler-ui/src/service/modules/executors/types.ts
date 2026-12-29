@@ -58,8 +58,8 @@ interface WorkflowInstanceReq extends WorkflowDefinitionCodeReq {
   failureStrategy: 'END' | 'CONTINUE'
   workflowInstancePriority: 'HIGHEST' | 'HIGH' | 'MEDIUM' | 'LOW' | 'LOWEST'
   scheduleTime: string
-  warningGroupId: number
-  warningType: 'NONE' | 'SUCCESS' | 'FAILURE' | 'ALL'
+  warningGroupId?: number
+  warningType?: 'NONE' | 'SUCCESS' | 'FAILURE' | 'ALL'
   dryRun?: number
   environmentCode?: number
   execType?: Exec

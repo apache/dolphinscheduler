@@ -65,10 +65,14 @@ public class ProjectPreferenceServiceImpl extends BaseServiceImpl
         // check if the user has the writing permission for project
         Project project = projectDao.queryByCode(projectCode);
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
+        if (preferences.contains("\"warningType\"") || preferences.contains("\"warningGroupId\"")
+                || preferences.contains("\"alertGroups\"")) {
+            log.warn("Deprecated warning settings accepted in project preference for project {}; use Alert Rules",
+                    projectCode);
+        }
 
         ProjectPreference projectPreference = projectPreferenceMapper
-                .selectOne(new QueryWrapper<ProjectPreference>().lambda().eq(ProjectPreference::getProjectCode,
-                        projectCode));
+                .selectOne(new QueryWrapper<ProjectPreference>().eq("project_code", projectCode));
 
         Date now = new Date();
         if (Objects.isNull(projectPreference)) {
@@ -122,8 +126,7 @@ public class ProjectPreferenceServiceImpl extends BaseServiceImpl
         projectService.checkProjectPermission(loginUser, project, ProjectPermission.DEVELOP);
 
         ProjectPreference projectPreference = projectPreferenceMapper
-                .selectOne(new QueryWrapper<ProjectPreference>().lambda().eq(ProjectPreference::getProjectCode,
-                        projectCode));
+                .selectOne(new QueryWrapper<ProjectPreference>().eq("project_code", projectCode));
 
         putMsg(result, Status.SUCCESS);
         if (Objects.nonNull(projectPreference) && projectPreference.getState() != state) {

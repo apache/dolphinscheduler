@@ -28,6 +28,7 @@ import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.common.alert.AlertMetadataChangedEvent;
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
@@ -36,6 +37,7 @@ import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.ProjectUserPermission;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
+import org.apache.dolphinscheduler.dao.repository.AlertRuleDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserDao;
@@ -61,6 +63,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -81,6 +84,12 @@ public class ProjectServiceTest {
 
     @Mock
     private ProjectDao projectDao;
+
+    @Mock
+    private AlertRuleDao alertRuleDao;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private ProjectUserDao projectUserDao;
@@ -310,6 +319,9 @@ public class ProjectServiceTest {
         Mockito.when(workflowDefinitionDao.queryAllDefinitionList(1L)).thenReturn(Collections.emptyList());
         result = projectService.deleteProject(loginUser, 1L);
         Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
+        Mockito.verify(alertRuleDao).deleteByProjectCode(1L);
+        Mockito.verify(eventPublisher)
+                .publishEvent(Mockito.any(AlertMetadataChangedEvent.class));
         Mockito.verify(projectUserPermissionDao)
                 .deleteByCondition(Mockito.argThat(grant -> grant.getProjectCode() == 1L));
         Mockito.verify(projectResourceAuthorizationDao)

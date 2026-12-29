@@ -17,107 +17,101 @@
 
 package org.apache.dolphinscheduler.service.alert;
 
-import org.apache.dolphinscheduler.common.enums.AlertStatus;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import org.apache.dolphinscheduler.common.alert.AlertFieldSchemaRegistry;
 import org.apache.dolphinscheduler.common.enums.AlertType;
-import org.apache.dolphinscheduler.common.enums.WarningType;
-import org.apache.dolphinscheduler.dao.AlertDao;
 import org.apache.dolphinscheduler.dao.entity.Alert;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
-import org.apache.dolphinscheduler.dao.repository.ProjectDao;
-import org.apache.dolphinscheduler.dao.repository.UserDao;
-import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionLogDao;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskAlertInfo;
 
-import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.mockito.junit.jupiter.MockitoExtension;
+import java.util.Collections;
 
-@ExtendWith(MockitoExtension.class)
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+
 class WorkflowAlertManagerTest {
 
-    @Mock
-    private AlertDao alertDao;
-
-    @Mock
-    private WorkflowDefinitionLogDao workflowDefinitionLogDao;
-
-    @Mock
-    private UserDao userDao;
-
-    @Mock
-    private ProjectDao projectDao;
-
-    @InjectMocks
-    private WorkflowAlertManager workflowAlertManager;
-
     @Test
-    void testSendTaskResultAlertSetsWaitExecutionStatus() {
-        WorkflowInstance workflowInstance = new WorkflowInstance();
-        workflowInstance.setId(1001);
-        workflowInstance.setName("test-workflow");
-        workflowInstance.setProjectCode(2001L);
-        workflowInstance.setWorkflowDefinitionCode(3001L);
-
-        TaskInstance taskInstance = new TaskInstance();
-        taskInstance.setId(5001);
-        taskInstance.setName("sql-query-task");
-
-        TaskAlertInfo taskAlertInfo = new TaskAlertInfo();
-        taskAlertInfo.setTitle("SQL Task Result");
-        taskAlertInfo.setContent("[{\"taskName\":\"sql-query-task\",\"result\":\"ok\"}]");
-        taskAlertInfo.setAlertGroupId(1);
-        taskAlertInfo.setAlertType(AlertType.TASK_RESULT);
-
-        Mockito.when(alertDao.addTaskResultAlert(Mockito.any(Alert.class))).thenReturn(1);
-
-        workflowAlertManager.sendTaskResultAlert(workflowInstance, taskInstance, taskAlertInfo);
-
-        ArgumentCaptor<Alert> alertCaptor = ArgumentCaptor.forClass(Alert.class);
-        Mockito.verify(alertDao).addTaskResultAlert(alertCaptor.capture());
-
-        Alert captured = alertCaptor.getValue();
-        Assertions.assertEquals(AlertStatus.WAIT_EXECUTION, captured.getAlertStatus());
-        Assertions.assertEquals("SQL Task Result", captured.getTitle());
-        Assertions.assertEquals(WarningType.SUCCESS, captured.getWarningType());
-        Assertions.assertEquals(AlertType.TASK_RESULT, captured.getAlertType());
-        Assertions.assertEquals(1001, captured.getWorkflowInstanceId());
-        Assertions.assertEquals(2001L, captured.getProjectCode());
-        Assertions.assertEquals(3001L, captured.getWorkflowDefinitionCode());
-        Assertions.assertEquals(1, captured.getAlertGroupId());
-        Assertions.assertNotNull(captured.getCreateTime());
-        Assertions.assertEquals(5001, captured.getTaskInstanceId());
+    void taskResultsUseRulesEvenWithoutLegacyInlineGroup() {
+        AlertContextBuilder builder = mock(AlertContextBuilder.class);
+        AlertRuleEvaluator evaluator = mock(AlertRuleEvaluator.class);
+        WorkflowAlertManager manager = new WorkflowAlertManager(builder, evaluator);
+        WorkflowInstance workflow = new WorkflowInstance();
+        TaskInstance task = new TaskInstance();
+        when(builder.build(AlertType.TASK_RESULT, workflow, task))
+                .thenReturn(AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT));
+        TaskAlertInfo result = new TaskAlertInfo();
+        result.setContent("[{\"result\":\"ok\"}]");
+        manager.sendTaskResultAlert(workflow, task, result);
+        ArgumentCaptor<AlertTriggerEvent> event = ArgumentCaptor.forClass(AlertTriggerEvent.class);
+        verify(evaluator).fire(event.capture());
+        assertEquals(AlertType.TASK_RESULT, event.getValue().getAlertType());
+        assertEquals(result.getContent(), event.getValue().getContext().get("taskResult"));
     }
 
     @Test
-    void testSendTaskResultAlertNullTaskAlertInfoDoesNothing() {
-        WorkflowInstance workflowInstance = new WorkflowInstance();
-        workflowInstance.setId(1001);
-        TaskInstance taskInstance = new TaskInstance();
-
-        workflowAlertManager.sendTaskResultAlert(workflowInstance, taskInstance, null);
-
-        Mockito.verifyNoInteractions(alertDao);
+    void legacySqlRoutingIsUsedOnlyWhenNoRuleMatches() {
+        AlertContextBuilder builder = mock(AlertContextBuilder.class);
+        AlertRuleEvaluator evaluator = mock(AlertRuleEvaluator.class);
+        WorkflowAlertManager manager = new WorkflowAlertManager(builder, evaluator);
+        WorkflowInstance workflow = new WorkflowInstance();
+        TaskInstance task = new TaskInstance();
+        when(builder.build(AlertType.TASK_RESULT, workflow, task))
+                .thenReturn(AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT));
+        TaskAlertInfo result = new TaskAlertInfo();
+        result.setAlertGroupId(99);
+        result.setTitle("Legacy query");
+        result.setContent("[]");
+        when(evaluator.fire(ArgumentMatchers.any())).thenReturn(Collections.emptyList());
+        manager.sendTaskResultAlert(workflow, task, result);
+        verify(evaluator).fireLegacyTaskResult(ArgumentMatchers.any(), ArgumentMatchers.eq(99),
+                ArgumentMatchers.eq("Legacy query"));
     }
 
     @Test
-    void testSendTaskResultAlertNullAlertGroupIdDoesNothing() {
-        WorkflowInstance workflowInstance = new WorkflowInstance();
-        workflowInstance.setId(1001);
-        TaskInstance taskInstance = new TaskInstance();
+    void matchingTaskResultRuleSuppressesDeprecatedInlineDelivery() {
+        AlertContextBuilder builder = mock(AlertContextBuilder.class);
+        AlertRuleEvaluator evaluator = mock(AlertRuleEvaluator.class);
+        WorkflowAlertManager manager = new WorkflowAlertManager(builder, evaluator);
+        WorkflowInstance workflow = new WorkflowInstance();
+        TaskInstance task = new TaskInstance();
+        when(builder.build(AlertType.TASK_RESULT, workflow, task))
+                .thenReturn(AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT));
+        TaskAlertInfo result = new TaskAlertInfo();
+        result.setAlertGroupId(99);
+        result.setTitle("Legacy query");
+        result.setContent("[]");
+        when(evaluator.fire(ArgumentMatchers.any())).thenReturn(Collections.singletonList(
+                Alert.builder().alertGroupId(2).build()));
+        manager.sendTaskResultAlert(workflow, task, result);
+        Mockito.verify(evaluator, Mockito.never()).fireLegacyTaskResult(
+                ArgumentMatchers.any(), ArgumentMatchers.anyInt(),
+                ArgumentMatchers.any());
+    }
 
-        TaskAlertInfo taskAlertInfo = new TaskAlertInfo();
-        taskAlertInfo.setTitle("SQL Task Result");
-        taskAlertInfo.setContent("[]");
-        taskAlertInfo.setAlertGroupId(null);
-
-        workflowAlertManager.sendTaskResultAlert(workflowInstance, taskInstance, taskAlertInfo);
-
-        Mockito.verifyNoInteractions(alertDao);
+    @Test
+    void absentTaskResultDoesNotEmitAndRetryUsesUpcomingAttempt() {
+        AlertContextBuilder builder = mock(AlertContextBuilder.class);
+        AlertRuleEvaluator evaluator = mock(AlertRuleEvaluator.class);
+        WorkflowAlertManager manager = new WorkflowAlertManager(builder, evaluator);
+        WorkflowInstance workflow = new WorkflowInstance();
+        TaskInstance task = new TaskInstance();
+        task.setRetryTimes(1);
+        manager.sendTaskResultAlert(workflow, task, null);
+        verifyNoInteractions(evaluator);
+        when(builder.build(AlertType.TASK_RETRY, workflow, task))
+                .thenReturn(AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RETRY));
+        manager.sendTaskRetryAlert(workflow, task);
+        ArgumentCaptor<AlertTriggerEvent> event = ArgumentCaptor.forClass(AlertTriggerEvent.class);
+        verify(evaluator).fire(event.capture());
+        assertEquals(2, event.getValue().getContext().get("retryTimes"));
     }
 }

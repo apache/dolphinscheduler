@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.server.master.engine.workflow.trigger;
 
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.dao.entity.Command;
@@ -27,6 +28,7 @@ import org.apache.dolphinscheduler.dao.repository.CommandDao;
 import org.apache.dolphinscheduler.dao.repository.SerialCommandDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
+import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -37,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 public abstract class AbstractWorkflowInstanceTrigger<TriggerRequest, TriggerResponse>
         implements
             IWorkflowTrigger<TriggerRequest, TriggerResponse> {
+
+    @Autowired
+    private WorkflowAlertManager workflowAlertManager;
 
     @Autowired
     private WorkflowInstanceDao workflowInstanceDao;
@@ -71,6 +76,7 @@ public abstract class AbstractWorkflowInstanceTrigger<TriggerRequest, TriggerRes
             workflowInstance.setState(WorkflowExecutionStatus.SERIAL_WAIT);
             workflowInstanceDao.updateById(workflowInstance);
             serialCommandDao.insert(SerialCommandDto.newSerialCommand(command).toEntity());
+            workflowAlertManager.emit(AlertType.WORKFLOW_INSTANCE_BLOCKED, workflowInstance, null);
         }
 
         return onTriggerSuccess(workflowInstance);

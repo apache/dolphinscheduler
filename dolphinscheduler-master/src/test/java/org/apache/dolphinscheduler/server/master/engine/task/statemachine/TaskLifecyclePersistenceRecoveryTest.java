@@ -70,6 +70,7 @@ import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.handler.T
 import org.apache.dolphinscheduler.server.master.engine.workflow.execution.IWorkflowExecution;
 import org.apache.dolphinscheduler.server.master.engine.workflow.lifecycle.WorkflowLifecycleEventType;
 import org.apache.dolphinscheduler.server.master.runner.IWorkflowExecuteContext;
+import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 import org.apache.dolphinscheduler.task.executor.eventbus.ITaskExecutorLifecycleEventReporter;
 
 import java.util.ArrayList;
@@ -83,6 +84,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.BeanUtils;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -183,6 +186,25 @@ class TaskLifecyclePersistenceRecoveryTest {
         assertThat(fixture.attempts).hasValue(1);
         fixture.assertAck(2);
         verify(fixture.bus, times(type == EventType.DISPATCHED ? 0 : 1)).publish(any(AbstractLifecycleEvent.class));
+    }
+
+    @Test
+    void alertFailureReplaysFailureAndSchedulesExactlyOneRetry() {
+        Fixture fixture = new Fixture(EventType.FAILED);
+        fixture.shared.setMaxRetryTimes(1);
+        when(fixture.task.isTaskInstanceCanRetry()).thenReturn(true);
+        TaskRunningStateAction action =
+                (TaskRunningStateAction) fixture.factory.getTaskStateAction(TaskExecutionStatus.RUNNING_EXECUTION);
+        Mockito.doThrow(new DataAccessResourceFailureException("alert insert failed"))
+                .doNothing().when(action.workflowAlertManager).emit(any(), any(), any());
+        assertThatThrownBy(fixture.deliver::run).isInstanceOf(DataAccessResourceFailureException.class);
+        assertThat(fixture.shared.getState()).isEqualTo(TaskExecutionStatus.RUNNING_EXECUTION);
+        verify(fixture.bus, never()).publish(any(AbstractLifecycleEvent.class));
+        fixture.assertAck(0);
+        fixture.deliver.run();
+        assertThat(fixture.shared.getState()).isEqualTo(TaskExecutionStatus.FAILURE);
+        verify(fixture.bus).publish(any(TaskRetryLifecycleEvent.class));
+        fixture.assertAck(1);
     }
 
     @ParameterizedTest
@@ -391,6 +413,12 @@ class TaskLifecyclePersistenceRecoveryTest {
                         .findFirst().orElse(null);
                 if (real != null) {
                     real.taskInstanceDao = dao;
+                    real.workflowAlertManager =
+                            mock(WorkflowAlertManager.class);
+                    Mockito.lenient().doCallRealMethod().when(real.workflowAlertManager)
+                            .persistTaskCompletion(
+                                    ArgumentMatchers.any(), ArgumentMatchers.any(),
+                                    ArgumentMatchers.any(), ArgumentMatchers.any());
                     real.taskGroupCoordinator = taskGroup;
                     if (real instanceof TaskSubmittedStateAction) {
                         // Also initialize the shadowing field on the unmodified implementation for the red test.

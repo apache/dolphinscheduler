@@ -17,38 +17,70 @@
 
 package org.apache.dolphinscheduler.common.utils;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import org.apache.http.HttpVersion;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.HttpGet;
+import org.apache.http.entity.StringEntity;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.message.BasicStatusLine;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+
+import javax.net.ssl.SSLHandshakeException;
 
 import org.junit.jupiter.api.Test;
+
+import com.sun.net.httpserver.HttpServer;
 
 public class HttpUtilsTest {
 
     @Test
-    void testGetRequest() {
-        // test HTTP URL
-        String response1 = HttpUtils.get("http://www.bing.com/");
-        assertNotNull(response1, "Response should not be null for a http URL");
+    void testGetRequest() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        byte[] body = "local response".getBytes(StandardCharsets.UTF_8);
+        server.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            assertEquals("local response", HttpUtils.get("http://127.0.0.1:" + server.getAddress().getPort() + "/"));
+        } finally {
+            server.stop(0);
+        }
     }
 
     /**
-     * test invalid certification HTTPS URL
+     * Certificate validation errors from the HTTP transport return null.
      */
     @Test
-    void testGetInvalidRequest() {
-        // test invalid certification HTTPS URL
-        String response2 = HttpUtils.get("https://poc.bzzt.net");
-        assertNull(response2,
-                "Response should be null for an invalid certification https URL and throw exception in console");
+    void testGetInvalidRequest() throws Exception {
+        CloseableHttpClient client = mock(CloseableHttpClient.class);
+        HttpGet request = new HttpGet("https://localhost/");
+        when(client.execute(request)).thenThrow(new SSLHandshakeException("untrusted test certificate"));
+        assertNull(HttpUtils.getResponseContentString(request, client),
+                "Certificate validation failures must return null");
     }
 
     /**
-     * test valid certification HTTPS URL
+     * Successful HTTPS response bodies are decoded without depending on a public server.
      */
     @Test
-    void testGetValidRequest() {
-        String response3 = HttpUtils.get("https://www.bing.com/");
-        assertNotNull(response3, "Response should not be null for a valid certification https URL");
+    void testGetValidRequest() throws Exception {
+        CloseableHttpClient client = mock(CloseableHttpClient.class);
+        CloseableHttpResponse response = mock(CloseableHttpResponse.class);
+        HttpGet request = new HttpGet("https://localhost/");
+        when(client.execute(request)).thenReturn(response);
+        when(response.getStatusLine()).thenReturn(new BasicStatusLine(HttpVersion.HTTP_1_1, 200, "OK"));
+        when(response.getEntity()).thenReturn(new StringEntity("secure response", StandardCharsets.UTF_8));
+        assertEquals("secure response", HttpUtils.getResponseContentString(request, client));
     }
 
     /**

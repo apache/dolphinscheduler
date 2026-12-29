@@ -18,8 +18,10 @@
 package org.apache.dolphinscheduler.plugin.alert.telegram;
 
 import org.apache.dolphinscheduler.alert.api.AlertData;
+import org.apache.dolphinscheduler.alert.api.AlertEndpointConfig;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.api.HttpServiceRetryStrategy;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import org.apache.commons.lang3.StringUtils;
@@ -56,7 +58,7 @@ public final class TelegramSender {
 
     private final String chatId;
 
-    private final String parseMode;
+    private String parseMode;
 
     private final Boolean enableProxy;
 
@@ -78,7 +80,8 @@ public final class TelegramSender {
         chatId = config.get(TelegramParamsConstants.NAME_TELEGRAM_CHAT_ID);
         parseMode = config.get(TelegramParamsConstants.NAME_TELEGRAM_PARSE_MODE);
         if (url == null || url.isEmpty()) {
-            url = TelegramAlertConstants.TELEGRAM_PUSH_URL.replace(BOT_TOKEN_REGEX, botToken);
+            url = (AlertEndpointConfig.endpoint("telegram", "https://api.telegram.org") + "/bot{botToken}/sendMessage")
+                    .replace(BOT_TOKEN_REGEX, botToken);
         } else {
             url = url.replace(BOT_TOKEN_REGEX, botToken);
         }
@@ -101,7 +104,12 @@ public final class TelegramSender {
     AlertResult sendMessage(AlertData alertData) {
         AlertResult result;
         try {
-            String resp = sendInvoke(alertData.getTitle(), alertData.getContent());
+            if (alertData.isPreRendered()) {
+                parseMode = alertData.getFormatType() == AlertFormatType.HTML ? "HTML"
+                        : alertData.getFormatType() == AlertFormatType.MARKDOWN ? "Markdown" : null;
+            }
+            String resp = sendInvoke(alertData.isPreRendered() ? alertData.getRenderedTitle() : alertData.getTitle(),
+                    alertData.isPreRendered() ? alertData.getRenderedContent() : alertData.getContent());
             result = parseRespToResult(resp);
         } catch (Exception e) {
             log.warn("send telegram alert msg exception : {}", e.getMessage());

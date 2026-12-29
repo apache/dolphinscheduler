@@ -23,8 +23,11 @@ import static org.apache.dolphinscheduler.plugin.alert.wechat.WeChatAlertConstan
 import static org.apache.dolphinscheduler.plugin.alert.wechat.WeChatAlertConstants.WE_CHAT_MESSAGE_SAFE_PUBLICITY;
 
 import org.apache.dolphinscheduler.alert.api.AlertConstants;
+import org.apache.dolphinscheduler.alert.api.AlertData;
+import org.apache.dolphinscheduler.alert.api.AlertEndpointConfig;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.api.HttpServiceRetryStrategy;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import org.apache.commons.lang3.StringUtils;
@@ -64,14 +67,16 @@ public final class WeChatSender {
     private final String weChatTokenUrlReplace;
     private final String weChatToken;
     private final String sendType;
-    private final String showType;
+    private String showType;
+    private boolean preRendered;
 
     WeChatSender(Map<String, String> config) {
         weChatAgentIdChatId = config.get(WeChatAlertParamsConstants.NAME_ENTERPRISE_WE_CHAT_AGENT_ID);
         weChatUsers = config.get(WeChatAlertParamsConstants.NAME_ENTERPRISE_WE_CHAT_USERS);
         String weChatCorpId = config.get(WeChatAlertParamsConstants.NAME_ENTERPRISE_WE_CHAT_CORP_ID);
         String weChatSecret = config.get(WeChatAlertParamsConstants.NAME_ENTERPRISE_WE_CHAT_SECRET);
-        String weChatTokenUrl = WeChatAlertConstants.WE_CHAT_TOKEN_URL;
+        String weChatTokenUrl = WeChatAlertConstants.WE_CHAT_TOKEN_URL.replace("https://qyapi.weixin.qq.com",
+                AlertEndpointConfig.endpoint("wechat", "https://qyapi.weixin.qq.com"));
         sendType = config.get(WeChatAlertParamsConstants.NAME_ENTERPRISE_WE_CHAT_SEND_TYPE);
         showType = config.get(AlertConstants.NAME_SHOW_TYPE);
         requireNonNull(showType, AlertConstants.NAME_SHOW_TYPE + MUST_NOT_NULL);
@@ -186,9 +191,18 @@ public final class WeChatSender {
      *
      * @return Enterprise WeChat resp, demo: {"errcode":0,"errmsg":"ok","invaliduser":""}
      */
+    AlertResult sendEnterpriseWeChat(AlertData alert) {
+        if (!alert.isPreRendered()) {
+            return sendEnterpriseWeChat(alert.getTitle(), alert.getContent());
+        }
+        preRendered = true;
+        showType = alert.getFormatType() == AlertFormatType.MARKDOWN ? "markdown" : "text";
+        return sendEnterpriseWeChat(alert.getRenderedTitle(), alert.getRenderedContent());
+    }
+
     AlertResult sendEnterpriseWeChat(String title, String content) {
         AlertResult alertResult;
-        String data = markdownByAlert(title, content);
+        String data = preRendered ? content : markdownByAlert(title, content);
         if (null == weChatToken) {
             alertResult = new AlertResult();
             alertResult.setMessage("send we chat alert fail,get weChat token error");
@@ -200,14 +214,20 @@ public final class WeChatSender {
         contentMap.put(WeChatAlertConstants.WE_CHAT_CONTENT_KEY, data);
         String msgJson = "";
         if (sendType.equals(WeChatType.APP.getDescp())) {
-            enterpriseWeChatPushUrlReplace = WeChatAlertConstants.WE_CHAT_PUSH_URL.replace(TOKEN_REGEX, weChatToken);
+            enterpriseWeChatPushUrlReplace = WeChatAlertConstants.WE_CHAT_PUSH_URL
+                    .replace("https://qyapi.weixin.qq.com",
+                            AlertEndpointConfig.endpoint("wechat", "https://qyapi.weixin.qq.com"))
+                    .replace(TOKEN_REGEX, weChatToken);
             WechatAppMessage wechatAppMessage = new WechatAppMessage(weChatUsers, showType,
                     Integer.valueOf(weChatAgentIdChatId), contentMap, WE_CHAT_MESSAGE_SAFE_PUBLICITY,
                     WE_CHAT_ENABLE_ID_TRANS, WE_CHAT_DUPLICATE_CHECK_INTERVAL_ZERO);
             msgJson = JSONUtils.toJsonString(wechatAppMessage);
         } else if (sendType.equals(WeChatType.APPCHAT.getDescp())) {
             enterpriseWeChatPushUrlReplace =
-                    WeChatAlertConstants.WE_CHAT_APP_CHAT_PUSH_URL.replace(TOKEN_REGEX, weChatToken);
+                    WeChatAlertConstants.WE_CHAT_APP_CHAT_PUSH_URL
+                            .replace("https://qyapi.weixin.qq.com",
+                                    AlertEndpointConfig.endpoint("wechat", "https://qyapi.weixin.qq.com"))
+                            .replace(TOKEN_REGEX, weChatToken);
             WechatAppChatMessage wechatAppChatMessage =
                     new WechatAppChatMessage(weChatAgentIdChatId, showType, contentMap, WE_CHAT_MESSAGE_SAFE_PUBLICITY);
             msgJson = JSONUtils.toJsonString(wechatAppChatMessage);

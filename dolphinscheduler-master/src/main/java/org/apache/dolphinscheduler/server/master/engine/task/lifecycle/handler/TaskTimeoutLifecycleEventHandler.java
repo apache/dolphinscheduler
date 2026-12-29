@@ -17,8 +17,6 @@
 
 package org.apache.dolphinscheduler.server.master.engine.task.lifecycle.handler;
 
-import org.apache.dolphinscheduler.dao.entity.TaskInstance;
-import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskTimeoutStrategy;
 import org.apache.dolphinscheduler.server.master.engine.ILifecycleEventType;
 import org.apache.dolphinscheduler.server.master.engine.graph.IWorkflowExecutionGraph;
@@ -61,46 +59,14 @@ public class TaskTimeoutLifecycleEventHandler extends AbstractTaskLifecycleEvent
             return;
         }
 
-        final WorkflowInstance workflowInstance = workflowExecution.getWorkflowInstance();
-        final boolean shouldSendAlert = workflowInstance.getWarningGroupId() != null;
-
-        switch (timeoutNotifyStrategy) {
-            case WARN:
-                log.info("The task {} TimeoutStrategy is WARN, try to send a timeout alert.", taskName);
-                if (shouldSendAlert) {
-                    doTaskTimeoutAlert(taskExecution);
-                } else {
-                    log.info("Skipped sending timeout alert for task {} because warningGroupId is null.", taskName);
-                }
-                break;
-            case FAILED:
-                log.info("The task {} TimeoutStrategy is FAILED, try to publish a kill event.", taskName);
-                doTaskTimeoutKill(taskExecution);
-                break;
-            case WARNFAILED:
-                log.info(
-                        "The task {} TimeoutStrategy is WARNFAILED, try to publish a kill event and send a timeout alert.",
-                        taskName);
-                doTaskTimeoutKill(taskExecution);
-                if (shouldSendAlert) {
-                    doTaskTimeoutAlert(taskExecution);
-                } else {
-                    log.info("Skipped sending timeout alert for task {} because warningGroupId is null.", taskName);
-                }
-            default:
-                log.warn("The task {} TimeoutStrategy is invalided.", taskName);
-                break;
+        // Preserve timeout termination even if persisting the notification fails.
+        if (timeoutNotifyStrategy == TaskTimeoutStrategy.FAILED
+                || timeoutNotifyStrategy == TaskTimeoutStrategy.WARNFAILED) {
+            taskExecution.getWorkflowEventBus().publish(TaskKillLifecycleEvent.of(taskExecution));
         }
-    }
-
-    private void doTaskTimeoutKill(final ITaskExecution taskExecution) {
-        taskExecution.getWorkflowEventBus().publish(TaskKillLifecycleEvent.of(taskExecution));
-    }
-
-    private void doTaskTimeoutAlert(final ITaskExecution taskExecution) {
-        final WorkflowInstance workflowInstance = taskExecution.getWorkflowInstance();
-        final TaskInstance taskInstance = taskExecution.getTaskInstance();
-        workflowAlertManager.sendTaskTimeoutAlert(workflowInstance, taskInstance);
+        // Rules decide whether to notify, independently of the deprecated inline warning group/strategy.
+        workflowAlertManager.sendTaskTimeoutAlert(workflowExecution.getWorkflowInstance(),
+                taskExecution.getTaskInstance());
     }
 
     @Override

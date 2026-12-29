@@ -32,6 +32,17 @@ export default {
   component: () => import('@/layouts/content'),
   children: [
     {
+      path: '/projects/:projectCode/alert-rules',
+      name: 'project-alert-rules',
+      component: components['projects-alert-rules'],
+      meta: {
+        title: '项目告警规则',
+        activeMenu: 'projects',
+        showSide: true,
+        auth: []
+      }
+    },
+    {
       path: '/projects/list',
       name: 'projects-list',
       component: components['projects-list'],

@@ -17,7 +17,14 @@
 
 import { computed, defineComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NDataTable, NPopconfirm, NSelect, NSpace } from 'naive-ui'
+import {
+  NAlert,
+  NButton,
+  NDataTable,
+  NPopconfirm,
+  NSelect,
+  NSpace
+} from 'naive-ui'
 import Modal from '@/components/modal'
 import {
   projectResourceTypes,
@@ -208,10 +215,13 @@ export default defineComponent({
         title={t('project.authorization.resources')}
         confirmShow={false}
         onCancel={() => {
-          if (!saving.value) emit('cancelModal')
+          emit('cancelModal')
         }}
       >
         <NSpace vertical>
+          {resourceType.value === 'ALERT_GROUP' && (
+            <NAlert type='info'>{t('alerts.group_grant_hint')}</NAlert>
+          )}
           <NSelect
             class='select-resource-type'
             value={resourceType.value}

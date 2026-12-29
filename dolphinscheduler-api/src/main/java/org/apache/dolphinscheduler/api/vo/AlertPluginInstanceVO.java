@@ -50,4 +50,8 @@ public class AlertPluginInstanceVO {
     private Date updateTime;
 
     private String alertPluginName;
+
+    private Integer defaultTemplateId;
+
+    private String defaultTemplateName;
 }

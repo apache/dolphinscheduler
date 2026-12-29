@@ -270,6 +270,11 @@ casdoor:
   redirect-url: ""
 
 
+# Links embedded in alert event snapshots. Empty disables UI links.
+alert:
+  ui-base-url: ""
+  rule-cache-ttl-seconds: 60
+
 # Override by profile
 
 ---

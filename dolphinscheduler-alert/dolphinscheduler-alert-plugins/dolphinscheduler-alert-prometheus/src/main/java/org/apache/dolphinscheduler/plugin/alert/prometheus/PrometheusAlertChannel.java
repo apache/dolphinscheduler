@@ -36,4 +36,10 @@ public final class PrometheusAlertChannel implements AlertChannel {
         return new PrometheusAlertSender(paramsMap).sendMessage(alertData);
 
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertInfo;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.plugin.AlertPluginManager;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.enums.AlertStatus;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.AlertPluginInstance;
@@ -38,6 +39,7 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -69,7 +71,19 @@ public abstract class AbstractEventSender<T> implements EventSender<T> {
         AlertData alertData = getAlertData(event);
         List<AlertSendStatus> alertSendStatuses = new ArrayList<>();
         for (AlertPluginInstance instance : alertPluginInstanceList) {
-            AlertResult alertResult = doSendEvent(instance, alertData);
+            AlertResult alertResult;
+            try {
+                AlertData channelData = prepareAlertData(event, instance, alertData);
+                alertResult = doSendEvent(instance, channelData);
+                if (channelData.getLog() != null && channelData.isPreRendered()) {
+                    alertResult.setMessage(channelData.getLog()
+                            + (alertResult.getMessage() == null ? "" : "; " + alertResult.getMessage()));
+                }
+            } catch (RuntimeException exception) {
+                log.error("Prepare alert {} for plugin instance {} failed", getEventId(event), instance.getId(),
+                        exception);
+                alertResult = AlertResult.fail(ExceptionUtils.getMessage(exception));
+            }
             AlertStatus alertStatus =
                     alertResult.isSuccess() ? AlertStatus.EXECUTION_SUCCESS : AlertStatus.EXECUTION_FAILURE;
             AlertSendStatus alertSendStatus = AlertSendStatus.builder()
@@ -102,6 +116,10 @@ public abstract class AbstractEventSender<T> implements EventSender<T> {
 
     public abstract AlertData getAlertData(T event);
 
+    protected AlertData prepareAlertData(T event, AlertPluginInstance instance, AlertData alertData) {
+        return alertData;
+    }
+
     public abstract Integer getEventId(T event);
 
     public abstract void onError(T event, String log);
@@ -124,6 +142,10 @@ public abstract class AbstractEventSender<T> implements EventSender<T> {
                 .alertParams(JSONUtils.toMap(instance.getPluginInstanceParams()))
                 .alertPluginInstanceId(instance.getId())
                 .build();
+        return sendAlertInfo(alertChannel, alertInfo);
+    }
+
+    private AlertResult sendAlertInfo(AlertChannel alertChannel, AlertInfo alertInfo) {
         try {
             AlertResult alertResult;
             if (sendEventTimeout <= 0) {
@@ -138,7 +160,7 @@ public abstract class AbstractEventSender<T> implements EventSender<T> {
             Thread.currentThread().interrupt();
             return AlertResult.fail(ExceptionUtils.getMessage(interruptedException));
         } catch (Exception e) {
-            log.error("Send alert data {} failed", alertData, e);
+            log.error("Send alert data {} failed", alertInfo.getAlertData(), e);
             return AlertResult.fail(ExceptionUtils.getMessage(e));
         }
     }
@@ -178,4 +200,37 @@ public abstract class AbstractEventSender<T> implements EventSender<T> {
         }
 
     }
+
+    public AlertSendResponse syncTemplateTestSend(int pluginDefineId, String pluginInstanceParams,
+                                                  String title, String content,
+                                                  AlertFormatType format) {
+        return syncTemplateTestSend(pluginDefineId, pluginInstanceParams, title, content, format, null);
+    }
+
+    public AlertSendResponse syncTemplateTestSend(int pluginDefineId, String pluginInstanceParams,
+                                                  String title, String content, AlertFormatType format,
+                                                  Map<String, Object> rawContext) {
+        checkNotNull(format, "formatType");
+        checkNotNull(title, "renderedTitle");
+        checkNotNull(content, "renderedContent");
+        Optional<AlertChannel> channel = alertPluginManager.getAlertChannel(pluginDefineId);
+        if (!channel.isPresent()) {
+            return AlertSendResponse.fail(Lists.newArrayList(
+                    AlertSendResponse.AlertSendResponseResult.fail("Cannot find the alertPlugin: " + pluginDefineId)));
+        }
+        if (!channel.get().supportsPreRenderedAlerts()) {
+            return AlertSendResponse.fail(Lists.newArrayList(AlertSendResponse.AlertSendResponseResult.fail(
+                    "Plugin does not support pre-rendered alerts: " + pluginDefineId)));
+        }
+        AlertData data = AlertData.builder().title(title).content(content)
+                .renderedTitle(title).renderedContent(content).formatType(format).preRendered(true)
+                .explicitTemplate(true).rawContext(rawContext).build();
+        Map<String, String> params = JSONUtils.toMap(pluginInstanceParams);
+        Preconditions.checkArgument(params != null, "pluginInstanceParams must be a JSON object");
+        AlertInfo info = AlertInfo.builder().alertData(data).alertParams(params).build();
+        AlertResult result = sendAlertInfo(channel.get(), info);
+        return new AlertSendResponse(result.isSuccess(), Lists.newArrayList(
+                new AlertSendResponse.AlertSendResponseResult(result.isSuccess(), result.getMessage())));
+    }
+
 }

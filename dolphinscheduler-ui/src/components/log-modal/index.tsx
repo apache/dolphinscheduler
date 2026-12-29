@@ -130,6 +130,7 @@ export default defineComponent({
         show={this.showModalRef}
         cancelShow={false}
         onConfirm={this.confirmModal}
+        onCancel={this.confirmModal}
         style={{ width: '60%' }}
         headerLinks={ref([
           {

@@ -27,6 +27,7 @@ import {
   getCurrentInstance
 } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AlertRulesIndicator from '@/components/alert-rules-indicator'
 import Modal from '@/components/modal'
 import { useForm } from './use-form'
 import { useModal } from './use-modal'
@@ -89,7 +90,6 @@ export default defineComponent({
       handleUpdateTiming,
       getWorkerGroups,
       getTenantList,
-      getAlertGroups,
       getEnvironmentList,
       getPreviewSchedule
     } = useModal(timingState, ctx)
@@ -197,15 +197,6 @@ export default defineComponent({
       })
     }
 
-    const initWarningGroup = () => {
-      timingState.timingForm.warningGroupId = null
-      variables.alertGroups.forEach((item) => {
-        if (props.row.warningGroupId === item.value) {
-          timingState.timingForm.warningGroupId = item.value
-        }
-      })
-    }
-
     const containValueInOptions = (
       options: Array<any>,
       findingValue: string
@@ -223,9 +214,7 @@ export default defineComponent({
         timingForm.workflowInstancePriority =
           projectPreferences.value.taskPriority
       }
-      if (projectPreferences.value?.warningType) {
-        timingForm.warningType = projectPreferences.value.warningType
-      }
+
       if (projectPreferences.value?.workerGroup) {
         if (
           containValueInOptions(
@@ -259,23 +248,12 @@ export default defineComponent({
           timingForm.environmentCode = projectPreferences.value.environmentCode
         }
       }
-      if (projectPreferences.value?.alertGroups && variables?.alertGroups) {
-        if (
-          containValueInOptions(
-            variables.alertGroups,
-            projectPreferences.value.alertGroups
-          )
-        ) {
-          timingForm.warningGroupId = projectPreferences.value.alertGroups
-        }
-      }
     }
 
     const trim = getCurrentInstance()?.appContext.config.globalProperties.trim
 
     onMounted(() => {
       getWorkerGroups()
-      getAlertGroups()
       getEnvironmentList()
       initProjectPreferences(projectCode)
     })
@@ -298,12 +276,10 @@ export default defineComponent({
         timingState.timingForm.missedFirePolicy =
           props.row.missedFirePolicy || 'FIRE_ALL_MISSED'
         timingState.timingForm.failureStrategy = props.row.failureStrategy
-        timingState.timingForm.warningType = props.row.warningType
         timingState.timingForm.workflowInstancePriority =
           props.row.workflowInstancePriority
         timingState.timingForm.workerGroup = props.row.workerGroup
         timingState.timingForm.tenantCode = props.row.tenantCode
-        initWarningGroup()
         initEnvironment()
         await getTenantList()
       },
@@ -451,47 +427,14 @@ export default defineComponent({
               </NSpace>
             </NRadioGroup>
           </NFormItem>
-          <NFormItem
-            label={t('project.workflow.notification_strategy')}
-            path='warningType'
-          >
-            <NSelect
-              options={[
-                {
-                  value: 'NONE',
-                  label: t('project.workflow.none_send')
-                },
-                {
-                  value: 'SUCCESS',
-                  label: t('project.workflow.success_send')
-                },
-                {
-                  value: 'FAILURE',
-                  label: t('project.workflow.failure_send')
-                },
-                {
-                  value: 'ALL',
-                  label: t('project.workflow.all_send')
-                }
-              ]}
-              v-model:value={this.timingForm.warningType}
-            />
-          </NFormItem>
-          {this.timingForm.warningType !== 'NONE' && (
-            <NFormItem
-              label={t('project.workflow.alarm_group')}
-              path='warningGroupId'
-              required
-            >
-              <NSelect
-                options={this.alertGroups}
-                placeholder={t('project.workflow.please_choose')}
-                v-model:value={this.timingForm.warningGroupId}
-                clearable
-                filterable
-              />
-            </NFormItem>
-          )}
+          <AlertRulesIndicator
+            projectCode={Number(this.$route.params.projectCode)}
+            workflowCode={
+              Number(
+                this.$props.row.code || this.$props.row.workflowDefinitionCode
+              ) || undefined
+            }
+          />
           <NFormItem
             label={t('project.workflow.workflow_priority')}
             path='workflowInstancePriority'

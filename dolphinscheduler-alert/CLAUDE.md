@@ -6,6 +6,7 @@ Alert / notification subsystem. Master and worker publish alert events (task fai
 
 ## Sub-modules
 
+- **`dolphinscheduler-alert-template`** — shared Mustache renderer and Spring configuration used by the API and Alert Server. Depends on DAO for the template model; the plugin SPI stays independent of DAO and Mustache. Alert Server caches compiled templates and rule overrides in `AlertTemplateServiceImpl`.
 - **`dolphinscheduler-alert-server`** — the runnable alert server. `@SpringBootApplication` `AlertServer` + HA coordinator (`AlertHAServer`) + RPC server (`AlertRpcServer`) + event loop.
 - **`dolphinscheduler-alert-plugins`** — parent of the concrete channel plugins:
   - `dolphinscheduler-alert-email`, `-http`, `-feishu`, `-dingtalk`, `-wechat`, `-webexteams`, `-pagerduty`, `-telegram`, `-slack`, `-script`, etc. (see directory listing for the current set). Each plugin implements the `AlertPlugin` SPI and is loaded dynamically at runtime.
@@ -25,6 +26,7 @@ Alert / notification subsystem. Master and worker publish alert events (task fai
 
 ## Gotchas
 
+- Third-party channels keep legacy payloads until they opt in with `AlertChannel.supportsPreRenderedAlerts()`. The twelve built-in channels opt in; template test-send rejects channels that do not support rendered payloads.
 - **Alert server is separate from master/worker** by design. Running it as an embedded part of master is not supported — it has its own HA, its own port, its own `application.yaml`.
 - **`AlertEventPendingQueue` is DB-backed** (not just in-memory) so restarting the alert server does not lose queued alerts.
 - **HA pattern mirrors master/worker**: only the leader pulls from the queue; others stand by.

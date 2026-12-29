@@ -26,9 +26,20 @@ export default {
   path: '/security',
   name: 'security',
   meta: { title: '安全中心' },
-  redirect: { name: 'tenant-manage' },
+  redirect: { name: 'alarm-template-manage' },
   component: () => import('@/layouts/content'),
   children: [
+    ...['template', 'rule'].map((kind) => ({
+      path: `/security/alarm-${kind}-manage`,
+      name: `alarm-${kind}-manage`,
+      component: components[`security-alarm-${kind}-manage`],
+      meta: {
+        title: kind === 'template' ? '告警模板管理' : '告警规则管理',
+        activeMenu: 'security',
+        showSide: true,
+        auth: []
+      }
+    })),
     {
       path: '/security/tenant-manage',
       name: 'tenant-manage',

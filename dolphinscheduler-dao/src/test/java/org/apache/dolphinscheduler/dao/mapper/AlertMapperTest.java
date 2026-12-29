@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.dao.mapper;
 
+import org.apache.dolphinscheduler.common.enums.AlertSeverity;
 import org.apache.dolphinscheduler.common.enums.AlertStatus;
 import org.apache.dolphinscheduler.common.enums.WarningType;
 import org.apache.dolphinscheduler.common.utils.DateUtils;
@@ -58,6 +59,16 @@ public class AlertMapperTest extends BaseDaoTest {
         Alert expectedAlert = createAlert();
         Alert actualAlert = alertMapper.selectById(expectedAlert.getId());
         Assertions.assertEquals(expectedAlert, actualAlert);
+    }
+
+    @Test
+    public void testCustomQueriesIncludeTemplateMetadata() {
+        Alert alert = createAlert();
+        alert.setWorkflowInstanceId(88);
+        alertMapper.updateById(alert);
+        Assertions.assertEquals(alert, alertMapper.selectByWorkflowInstanceId(88).get(0));
+        Assertions.assertEquals(alert, alertMapper.listingAlertByStatus(alert.getId() - 1,
+                AlertStatus.WAIT_EXECUTION.getCode(), 1).get(0));
     }
 
     /**
@@ -138,6 +149,11 @@ public class AlertMapperTest extends BaseDaoTest {
         alert.setCreateTime(DateUtils.getCurrentDate());
         alert.setUpdateTime(DateUtils.getCurrentDate());
 
+        alert.setTaskInstanceId(42);
+        alert.setRuleId(7);
+        alert.setTemplateId(8);
+        alert.setSeverity(AlertSeverity.CRITICAL);
+        alert.setEventContext("{\"taskInstanceId\":42}");
         alertMapper.insert(alert);
         return alert;
     }

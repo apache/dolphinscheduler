@@ -20,9 +20,12 @@ package org.apache.dolphinscheduler.plugin.alert.email;
 import static java.util.Objects.requireNonNull;
 
 import org.apache.dolphinscheduler.alert.api.AlertConstants;
+import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.api.ShowType;
 import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.alert.email.exception.AlertEmailException;
 import org.apache.dolphinscheduler.plugin.alert.email.template.AlertTemplate;
 import org.apache.dolphinscheduler.plugin.alert.email.template.DefaultHTMLTemplate;
@@ -37,6 +40,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -137,9 +141,63 @@ public final class MailSender {
     /**
      * send mail to receivers
      *
-     * @param title title
-     * @param content content
+     * @param alert alert data, including any pre-rendered title and content
+     * @return channel delivery result
      */
+    AlertResult sendMails(AlertData alert) {
+        if (!alert.isPreRendered()) {
+            return sendMails(alert.getTitle(), alert.getContent());
+        }
+        try {
+            if (ShowType.ATTACHMENT.getDescp().equals(showType)
+                    || ShowType.TABLE_ATTACHMENT.getDescp().equals(showType)) {
+                String tabularContent = alert.getLegacyContent();
+                if (alert.getRawContext() != null) {
+                    Object taskResult = alert.getRawContext().get("taskResult");
+                    if (taskResult instanceof String && StringUtils.isNotBlank((String) taskResult)) {
+                        tabularContent = (String) taskResult;
+                    } else if (StringUtils.isBlank(tabularContent)) {
+                        tabularContent = JSONUtils.toJsonString(Collections.singletonList(alert.getRawContext()));
+                    }
+                }
+                if (StringUtils.isBlank(tabularContent)) {
+                    throw new IllegalArgumentException(
+                            "Email attachment requires tabular alert content or raw context");
+                }
+                String body = ShowType.ATTACHMENT.getDescp().equals(showType)
+                        ? "Please see the attachment " + alert.getRenderedTitle() + EmailConstants.EXCEL_SUFFIX_XLSX
+                        : alert.getRenderedContent();
+                attachContent(alert.getRenderedTitle(), tabularContent, body, getMimeMessage(), alert.getFormatType());
+                return new AlertResult(true, "email send success");
+            }
+            HtmlEmail email = new HtmlEmail();
+            email.setMailSession(getSession());
+            email.setFrom(mailSenderEmail);
+            email.setCharset(StandardCharsets.UTF_8.name());
+            for (String receiver : receivers) {
+                if (!receiver.isEmpty()) {
+                    email.addTo(receiver);
+                }
+            }
+            for (String receiver : receiverCcs) {
+                if (!receiver.isEmpty()) {
+                    email.addCc(receiver);
+                }
+            }
+            email.setSubject(alert.getRenderedTitle());
+            if (alert.getFormatType() == AlertFormatType.HTML) {
+                email.setHtmlMsg(alert.getRenderedContent());
+            } else {
+                email.setTextMsg(alert.getRenderedContent());
+            }
+            email.send();
+            return new AlertResult(true, "email send success");
+        } catch (Exception exception) {
+            log.error("Send pre-rendered email failed", exception);
+            return AlertResult.fail(exception.getMessage());
+        }
+    }
+
     AlertResult sendMails(String title, String content) {
         return sendMails(this.receivers, this.receiverCcs, title, content);
     }
@@ -316,6 +374,11 @@ public final class MailSender {
      */
     private void attachContent(String title, String content, String partContent,
                                MimeMessage msg) throws MessagingException, IOException {
+        attachContent(title, content, partContent, msg, AlertFormatType.HTML);
+    }
+
+    private void attachContent(String title, String content, String partContent,
+                               MimeMessage msg, AlertFormatType format) throws MessagingException, IOException {
         /*
          * set receiverCc
          */
@@ -330,7 +393,8 @@ public final class MailSender {
         MimeMultipart partList = new MimeMultipart();
         // set signature
         MimeBodyPart part1 = new MimeBodyPart();
-        part1.setContent(partContent, EmailConstants.TEXT_HTML_CHARSET_UTF_8);
+        part1.setContent(partContent, format == AlertFormatType.HTML ? EmailConstants.TEXT_HTML_CHARSET_UTF_8
+                : "text/plain; charset=UTF-8");
         // set attach file
         MimeBodyPart part2 = new MimeBodyPart();
         // add random uuid to filename to avoid potential issue

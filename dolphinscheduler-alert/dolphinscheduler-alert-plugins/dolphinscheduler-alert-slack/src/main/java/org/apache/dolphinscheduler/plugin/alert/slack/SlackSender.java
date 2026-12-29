@@ -17,7 +17,10 @@
 
 package org.apache.dolphinscheduler.plugin.alert.slack;
 
+import org.apache.dolphinscheduler.alert.api.AlertData;
+import org.apache.dolphinscheduler.alert.api.AlertEndpointConfig;
 import org.apache.dolphinscheduler.alert.api.HttpServiceRetryStrategy;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import org.apache.commons.lang3.StringUtils;
@@ -49,18 +52,29 @@ public final class SlackSender {
 
     private final String webHookUrl;
     private final String botName;
+    private boolean preRendered;
+    private AlertFormatType renderedFormat;
 
     SlackSender(Map<String, String> slackAlertParam) {
         webHookUrl = slackAlertParam.get(SlackParamsConstants.SLACK_WEB_HOOK_URL_NAME);
         botName = slackAlertParam.get(SlackParamsConstants.SLACK_BOT_NAME);
         Preconditions.checkArgument(!Objects.isNull(webHookUrl), "SlackWebHookURL can not be null");
-        Preconditions.checkArgument(webHookUrl.startsWith("https://hooks.slack.com/services/"),
+        Preconditions.checkArgument(AlertEndpointConfig.allowedSlackWebhook(webHookUrl),
                 "SlackWebHookURL invalidate");
         Preconditions.checkArgument(!Objects.isNull(botName), "slack bot name can not be null");
     }
 
+    String sendMessage(AlertData alert) {
+        if (!alert.isPreRendered()) {
+            return sendMessage(alert.getTitle(), alert.getContent());
+        }
+        preRendered = true;
+        renderedFormat = alert.getFormatType();
+        return sendMessage(alert.getRenderedTitle(), alert.getRenderedContent());
+    }
+
     /**
-     * Send message to slack channel
+     * Send message to slack channel.
      *
      * @param title title
      * @param content content
@@ -73,7 +87,10 @@ public final class SlackSender {
             Map<String, Object> paramMap = new HashMap<>();
             paramMap.put(SlackParamsConstants.SLACK_BOT_NAME, botName);
             paramMap.put(SlackParamsConstants.TEXT, title);
-            if (StringUtils.isNotEmpty(content)) {
+            if (preRendered) {
+                paramMap.put(SlackParamsConstants.TEXT, title + "\n" + content);
+                paramMap.put("mrkdwn", renderedFormat == AlertFormatType.MARKDOWN);
+            } else if (StringUtils.isNotEmpty(content)) {
                 Map<String, String> attachmentTable = new HashMap<>();
                 attachmentTable.put(SlackParamsConstants.TEXT, generateMarkDownTable(content));
                 List<Map<String, String>> attachments = new ArrayList<>();

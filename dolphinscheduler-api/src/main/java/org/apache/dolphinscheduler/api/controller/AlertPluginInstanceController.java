@@ -88,12 +88,15 @@ public class AlertPluginInstanceController extends BaseController {
     @ResponseStatus(HttpStatus.CREATED)
     @ApiException(CREATE_ALERT_PLUGIN_INSTANCE_ERROR)
     @OperatorLog(auditType = AuditType.ALARM_INSTANCE_CREATE)
-    public Result<AlertPluginInstance> createAlertPluginInstance(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                                 @RequestParam(value = "pluginDefineId") int pluginDefineId,
-                                                                 @RequestParam(value = "instanceName") String instanceName,
-                                                                 @RequestParam(value = "pluginInstanceParams") String pluginInstanceParams) {
-        AlertPluginInstance alertPluginInstance = alertPluginInstanceService.create(loginUser, pluginDefineId,
-                instanceName, pluginInstanceParams);
+    public Result<AlertPluginInstance> createAlertPluginInstanceWithTemplate(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                             @RequestParam(value = "pluginDefineId") int pluginDefineId,
+                                                                             @RequestParam(value = "instanceName") String instanceName,
+                                                                             @RequestParam(value = "pluginInstanceParams") String pluginInstanceParams,
+                                                                             @RequestParam(required = false) Integer defaultTemplateId) {
+        AlertPluginInstance alertPluginInstance = defaultTemplateId == null
+                ? alertPluginInstanceService.create(loginUser, pluginDefineId, instanceName, pluginInstanceParams)
+                : alertPluginInstanceService.create(loginUser, pluginDefineId, instanceName, pluginInstanceParams,
+                        defaultTemplateId);
         return Result.success(alertPluginInstance);
     }
 
@@ -105,10 +108,17 @@ public class AlertPluginInstanceController extends BaseController {
     @PostMapping(value = "/test-send")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(SEND_TEST_ALERT_PLUGIN_INSTANCE_ERROR)
-    public Result<Boolean> testSendAlertPluginInstance(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                       @RequestParam(value = "pluginDefineId") int pluginDefineId,
-                                                       @RequestParam(value = "pluginInstanceParams") String pluginInstanceParams) {
-        alertPluginInstanceService.testSend(loginUser, pluginDefineId, pluginInstanceParams);
+    public Result<Boolean> testSendAlertPluginInstanceWithTemplate(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                   @RequestParam(value = "pluginDefineId") int pluginDefineId,
+                                                                   @RequestParam(value = "pluginInstanceParams") String pluginInstanceParams,
+                                                                   @RequestParam(required = false) Integer templateId,
+                                                                   @RequestParam(required = false) Integer pluginInstanceId) {
+        if (templateId == null) {
+            alertPluginInstanceService.testSend(loginUser, pluginDefineId, pluginInstanceParams);
+        } else {
+            alertPluginInstanceService.testSend(loginUser, pluginDefineId, pluginInstanceParams, templateId,
+                    pluginInstanceId);
+        }
         return Result.success(true);
     }
 
@@ -131,12 +141,17 @@ public class AlertPluginInstanceController extends BaseController {
     @ResponseStatus(HttpStatus.OK)
     @ApiException(UPDATE_ALERT_PLUGIN_INSTANCE_ERROR)
     @OperatorLog(auditType = AuditType.ALARM_INSTANCE_UPDATE)
-    public Result<AlertPluginInstance> updateAlertPluginInstanceById(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                                     @PathVariable(value = "id") int id,
-                                                                     @RequestParam(value = "instanceName") String instanceName,
-                                                                     @RequestParam(value = "pluginInstanceParams") String pluginInstanceParams) {
+    public Result<AlertPluginInstance> updateAlertPluginInstanceByIdWithTemplate(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                                 @PathVariable(value = "id") int id,
+                                                                                 @RequestParam(value = "instanceName") String instanceName,
+                                                                                 @RequestParam(value = "pluginInstanceParams") String pluginInstanceParams,
+                                                                                 @RequestParam(required = false) Integer defaultTemplateId,
+                                                                                 @RequestParam(defaultValue = "false") boolean clearDefaultTemplate) {
         AlertPluginInstance alertPluginInstance =
-                alertPluginInstanceService.updateById(loginUser, id, instanceName, pluginInstanceParams);
+                defaultTemplateId == null && !clearDefaultTemplate
+                        ? alertPluginInstanceService.updateById(loginUser, id, instanceName, pluginInstanceParams)
+                        : alertPluginInstanceService.updateById(loginUser, id, instanceName, pluginInstanceParams,
+                                defaultTemplateId, clearDefaultTemplate);
         return Result.success(alertPluginInstance);
     }
 
@@ -247,4 +262,16 @@ public class AlertPluginInstanceController extends BaseController {
         return Result.success(alertPluginInstanceVOPageInfo);
     }
 
+    public Result<AlertPluginInstance> createAlertPluginInstance(User user, int defineId, String name, String params) {
+        return Result.success(alertPluginInstanceService.create(user, defineId, name, params));
+    }
+
+    public Result<Boolean> testSendAlertPluginInstance(User user, int defineId, String params) {
+        alertPluginInstanceService.testSend(user, defineId, params);
+        return Result.success(true);
+    }
+
+    public Result<AlertPluginInstance> updateAlertPluginInstanceById(User user, int id, String name, String params) {
+        return Result.success(alertPluginInstanceService.updateById(user, id, name, params));
+    }
 }

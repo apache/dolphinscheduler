@@ -15,9 +15,9 @@
  * limitations under the License.
  */
 
-import { ref, onMounted, computed, h } from 'vue'
+import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { listAlertGroupById } from '@/service/modules/alert-group'
+import AlertRulesIndicator from '@/components/alert-rules-indicator'
 import styles from '../index.module.scss'
 import type { IJsonItem } from '../types'
 
@@ -30,8 +30,6 @@ export function useSqlType(
   const emailSpan = computed(() =>
     model.sqlType === '0' && model.sendEmail ? 24 : 0
   )
-  const groups = ref([])
-  const groupsLoading = ref(false)
   const SQL_TYPES = [
     {
       value: '0',
@@ -42,21 +40,6 @@ export function useSqlType(
       label: t('project.node.sql_type_non_query')
     }
   ]
-
-  const getGroups = async () => {
-    if (groupsLoading.value) return
-    groupsLoading.value = true
-    const res = await listAlertGroupById(projectCode)
-    groups.value = res.map((item: { id: number; groupName: string }) => ({
-      label: item.groupName,
-      value: item.id
-    }))
-    groupsLoading.value = false
-  }
-
-  onMounted(() => {
-    getGroups()
-  })
 
   return [
     {
@@ -106,40 +89,10 @@ export function useSqlType(
       )
     },
     {
-      type: 'input',
-      field: 'title',
-      name: t('project.node.title'),
-      props: {
-        placeholder: t('project.node.title_tips')
-      },
+      type: 'custom',
+      field: 'sqlAlertRules',
       span: emailSpan,
-      validate: {
-        trigger: ['input', 'blur'],
-        required: true,
-        validator(unuse, value) {
-          if (model.sendEmail && !value)
-            return new Error(t('project.node.title_tips'))
-        }
-      }
-    },
-    {
-      type: 'select',
-      field: 'groupId',
-      name: t('project.node.alarm_group'),
-      options: groups,
-      span: emailSpan,
-      props: {
-        loading: groupsLoading,
-        placeholder: t('project.node.alarm_group_tips')
-      },
-      validate: {
-        trigger: ['input', 'blur'],
-        required: true,
-        validator(unuse, value) {
-          if (model.sendEmail && !value)
-            return new Error(t('project.node.alarm_group_tips'))
-        }
-      }
+      widget: h(AlertRulesIndicator, { projectCode })
     }
   ]
 }

@@ -80,6 +80,7 @@ public class TaskFailureStateAction extends AbstractTaskStateAction {
                     taskInstance.getMaxRetryTimes());
             return;
         }
+        workflowAlertManager.sendTaskRetryAlert(workflowExecution.getWorkflowInstance(), taskInstance);
         taskExecution.retry();
     }
 

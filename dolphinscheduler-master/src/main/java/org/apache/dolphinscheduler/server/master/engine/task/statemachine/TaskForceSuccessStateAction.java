@@ -17,9 +17,11 @@
 
 package org.apache.dolphinscheduler.server.master.engine.task.statemachine;
 
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 import org.apache.dolphinscheduler.server.master.engine.task.execution.ITaskExecution;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskSuccessLifecycleEvent;
+import org.apache.dolphinscheduler.server.master.engine.workflow.execution.IWorkflowExecution;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -30,10 +32,13 @@ import org.springframework.stereotype.Component;
 public class TaskForceSuccessStateAction extends TaskSuccessStateAction {
 
     @Override
-    protected void persistentTaskInstanceSuccessEventToDB(final ITaskExecution taskExecution,
+    protected void persistentTaskInstanceSuccessEventToDB(final IWorkflowExecution workflowExecution,
+                                                          final ITaskExecution taskExecution,
                                                           final TaskSuccessLifecycleEvent taskSuccessEvent) {
         // FORCED_SUCCESS is already persisted by the API.
-        // Skip the SUCCESS update while retaining variable merging and downstream transitions.
+        // Emit before downstream transitions so a failed alert can be replayed through the start event.
+        workflowAlertManager.emit(AlertType.TASK_SUCCESS, workflowExecution.getWorkflowInstance(),
+                taskExecution.getTaskInstance());
     }
 
     @Override

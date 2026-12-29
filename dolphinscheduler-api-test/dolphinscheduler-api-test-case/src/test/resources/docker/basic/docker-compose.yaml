@@ -30,7 +30,21 @@ services:
       WORKER_SERVER_LOAD_PROTECTION_MAX_JVM_CPU_USAGE_PERCENTAGE_THRESHOLDS: 0.95
       WORKER_SERVER_LOAD_PROTECTION_MAX_SYSTEM_MEMORY_USAGE_PERCENTAGE_THRESHOLDS: 0.95
       WORKER_SERVER_LOAD_PROTECTION_MAX_DISK_USAGE_PERCENTAGE_THRESHOLDS: 0.95
+      # Receiver containers are owned by the test JVM; WireMock publishes this fixed host port.
+      JAVA_TOOL_OPTIONS: >-
+        -Ddolphinscheduler.alert.endpoint.pagerduty=http://host.docker.internal:18080/pagerduty
+        -Ddolphinscheduler.alert.endpoint.webex=http://host.docker.internal:18080/webex
+        -Ddolphinscheduler.alert.endpoint.wechat=http://host.docker.internal:18080/wechat
+        -Ddolphinscheduler.alert.endpoint.telegram=http://host.docker.internal:18080/telegram
+        -Ddolphinscheduler.alert.endpoint.slack=http://host.docker.internal:18080/slack/
+        -Ddolphinscheduler.alert.endpoint.aliyunvoice=http://host.docker.internal:18080
+      ALERT_UI_BASE_URL: http://127.0.0.1:5173
+      ALERT_RULE_CACHE_TTL_SECONDS: 1
       WORKER_TENANT_CONFIG_AUTO_CREATE_TENANT_ENABLED: 'true'
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - "./alert-receiver:/opt/alert-test:ro"
     ports:
       - "12345:12345"
     networks:

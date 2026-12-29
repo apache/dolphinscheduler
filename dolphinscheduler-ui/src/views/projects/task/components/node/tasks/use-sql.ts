@@ -50,6 +50,7 @@ export function useSql({
     sqlSource: 'SCRIPT',
     sqlResource: '',
     sqlType: '0',
+    sendEmail: false,
     preStatements: [],
     postStatements: [],
     timeoutNotifyStrategy: ['WARN']

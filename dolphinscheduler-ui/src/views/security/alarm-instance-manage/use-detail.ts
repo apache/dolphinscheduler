@@ -16,6 +16,7 @@
  */
 
 import { reactive } from 'vue'
+import { testSendAlertTemplate } from '@/service/modules/alert-template'
 import { isFunction } from 'lodash'
 import {
   createAlertPluginInstance,
@@ -46,15 +47,33 @@ export function useDetail(getFormValues: Function) {
     return JSON.stringify(json)
   }
 
-  const testSend = async (json?: IJsonItem[]) => {
+  const testSend = async (
+    json?: IJsonItem[],
+    templateId?: number,
+    pluginInstanceId?: number
+  ) => {
     const values = getFormValues()
 
     if (status.testing) return
     status.testing = true
     try {
+      if (templateId && pluginInstanceId) {
+        const preview = await testSendAlertTemplate({
+          templateId,
+          pluginInstanceId
+        })
+        if (preview.renderingError)
+          window.$message.warning(preview.renderingError)
+        if (preview.fallbackUsed) window.$message.warning(t('alerts.fallback'))
+        if (preview.truncated) window.$message.warning(t('alerts.truncated'))
+        window.$message.success(t('alerts.sent'))
+        return
+      }
       const res = await testAlertPluginInstance({
+        templateId,
+        pluginInstanceId,
         pluginDefineId: values.pluginDefineId,
-        pluginInstanceParams: formatParams(json, values)
+        pluginInstanceParams: templateId ? '[]' : formatParams(json, values)
       })
       window.$message.success(
         res && res.msg
@@ -66,7 +85,11 @@ export function useDetail(getFormValues: Function) {
     }
   }
 
-  const createOrUpdate = async (currentRecord: IRecord, json?: IJsonItem[]) => {
+  const createOrUpdate = async (
+    currentRecord: IRecord,
+    json?: IJsonItem[],
+    defaultTemplateId?: number | null
+  ) => {
     const values = getFormValues()
     if (status.saving) return false
     status.saving = true
@@ -81,6 +104,11 @@ export function useDetail(getFormValues: Function) {
       currentRecord?.id
         ? await updateAlertPluginInstance(
             {
+              ...(defaultTemplateId === undefined
+                ? {}
+                : defaultTemplateId === null
+                ? { clearDefaultTemplate: true }
+                : { defaultTemplateId }),
               alertPluginInstanceId: values.pluginDefineId,
               instanceName: values.instanceName,
               pluginInstanceParams: formatParams(json, values)
@@ -88,6 +116,7 @@ export function useDetail(getFormValues: Function) {
             currentRecord.id
           )
         : await createAlertPluginInstance({
+            ...(defaultTemplateId == null ? {} : { defaultTemplateId }),
             instanceName: values.instanceName,
             pluginDefineId: values.pluginDefineId,
             pluginInstanceParams: formatParams(json, values)
@@ -95,9 +124,8 @@ export function useDetail(getFormValues: Function) {
 
       status.saving = false
       return true
-    } catch (err) {
+    } finally {
       status.saving = false
-      return false
     }
   }
 

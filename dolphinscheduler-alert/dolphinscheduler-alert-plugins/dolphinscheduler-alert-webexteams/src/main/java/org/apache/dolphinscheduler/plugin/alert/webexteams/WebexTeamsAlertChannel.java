@@ -38,4 +38,10 @@ public final class WebexTeamsAlertChannel implements AlertChannel {
 
         return new WebexTeamsSender(alertParams).sendWebexTeamsAlter(alertData);
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

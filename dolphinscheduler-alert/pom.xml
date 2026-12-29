@@ -30,6 +30,7 @@
 
     <modules>
         <module>dolphinscheduler-alert-plugins</module>
+        <module>dolphinscheduler-alert-template</module>
         <module>dolphinscheduler-alert-server</module>
     </modules>
 

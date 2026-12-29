@@ -35,6 +35,14 @@ public final class ScriptAlertChannel implements AlertChannel {
         if (MapUtils.isEmpty(paramsMap)) {
             return new AlertResult(false, "script params is empty");
         }
-        return new ScriptSender(paramsMap).sendScriptAlert(alertData.getTitle(), alertData.getContent());
+        return new ScriptSender(paramsMap).sendScriptAlert(
+                alertData.isPreRendered() ? alertData.getRenderedTitle() : alertData.getTitle(),
+                alertData.isPreRendered() ? alertData.getRenderedContent() : alertData.getContent());
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

@@ -26,7 +26,6 @@ import {
   queryWorkflowDefinitionByCode
 } from '@/service/modules/workflow-definition'
 import { queryAllEnvironmentList } from '@/service/modules/environment'
-import { listAlertGroupById } from '@/service/modules/alert-group'
 import { startWorkflowInstance } from '@/service/modules/executors'
 import {
   createSchedule,
@@ -51,7 +50,6 @@ export function useModal(
     projectCode: Number(route.params.projectCode),
     workerGroups: [],
     tenantList: [],
-    alertGroups: [],
     environmentList: [],
     startParamsList: [],
     schedulePreviewList: []
@@ -184,11 +182,7 @@ export function useModal(
         missedFirePolicy: state.timingForm.missedFirePolicy
       }),
       failureStrategy: state.timingForm.failureStrategy,
-      warningType: state.timingForm.warningType,
       workflowInstancePriority: state.timingForm.workflowInstancePriority,
-      warningGroupId: state.timingForm.warningGroupId
-        ? state.timingForm.warningGroupId
-        : 0,
       workerGroup: state.timingForm.workerGroup,
       tenantCode: state.timingForm.tenantCode,
       environmentCode: state.timingForm.environmentCode
@@ -239,15 +233,6 @@ export function useModal(
     )
   }
 
-  const getAlertGroups = () => {
-    listAlertGroupById(variables.projectCode).then((res: any) => {
-      variables.alertGroups = res.map((item: any) => ({
-        label: item.groupName,
-        value: item.id
-      }))
-    })
-  }
-
   const getStartParamsList = (code: number) => {
     if (cachedStartParams[code]) {
       variables.startParamsList = cloneDeep(cachedStartParams[code])
@@ -296,7 +281,6 @@ export function useModal(
     handleBatchCopyDefinition,
     getWorkerGroups,
     getTenantList,
-    getAlertGroups,
     getEnvironmentList,
     getStartParamsList,
     getPreviewSchedule

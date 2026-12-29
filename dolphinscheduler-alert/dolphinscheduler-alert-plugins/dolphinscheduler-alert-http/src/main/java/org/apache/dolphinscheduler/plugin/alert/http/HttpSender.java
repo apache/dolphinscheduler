@@ -17,7 +17,9 @@
 
 package org.apache.dolphinscheduler.plugin.alert.http;
 
+import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaderContentType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaders;
 import org.apache.dolphinscheduler.common.model.OkHttpResponse;
@@ -26,7 +28,18 @@ import org.apache.dolphinscheduler.common.utils.OkHttpUtils;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.HttpStatus;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.HttpEntityEnclosingRequestBase;
+import org.apache.http.client.methods.HttpPost;
+import org.apache.http.client.methods.HttpPut;
+import org.apache.http.entity.ContentType;
+import org.apache.http.entity.StringEntity;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClients;
+import org.apache.http.util.EntityUtils;
 
+import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -48,6 +61,7 @@ public final class HttpSender {
     private Map<String, String> headerParams;
     private OkHttpRequestHeaderContentType contentType;
     private Map<String, Object> bodyParams;
+    private boolean configuredBody;
     private HttpRequestMethod requestType;
     private int timeout;
     private String url;
@@ -73,6 +87,7 @@ public final class HttpSender {
         }
 
         String bodyParamsString = paramsMap.get(HttpAlertConstants.NAME_BODY_PARAMS);
+        configuredBody = StringUtils.isNotBlank(bodyParamsString);
         if (StringUtils.isNotBlank(bodyParamsString)) {
             bodyParams = JSONUtils.parseObject(bodyParamsString, new TypeReference<Map<String, Object>>() {
             });
@@ -97,6 +112,37 @@ public final class HttpSender {
         timeout = (StringUtils.isNotBlank(paramsMap.get(HttpAlertConstants.NAME_TIMEOUT))
                 ? Integer.parseInt(paramsMap.get(HttpAlertConstants.NAME_TIMEOUT))
                 : HttpAlertConstants.DEFAULT_TIMEOUT) * 1000;
+    }
+
+    AlertResult sendAlert(AlertData alert) {
+        if (!alert.isPreRendered()) {
+            return send(alert.getContent());
+        }
+        if ((!alert.isExplicitTemplate() && configuredBody) || requestType == HttpRequestMethod.GET) {
+            return send(alert.getRenderedContent());
+        }
+        HttpEntityEnclosingRequestBase request = requestType == HttpRequestMethod.POST
+                ? new HttpPost(url)
+                : new HttpPut(url);
+        setMsgInHeader(alert.getRenderedContent());
+        headerParams.forEach(request::setHeader);
+        String mediaType = alert.getFormatType() == AlertFormatType.JSON ? "application/json"
+                : alert.getFormatType() == AlertFormatType.HTML ? "text/html" : "text/plain";
+        request.setEntity(new StringEntity(alert.getRenderedContent(),
+                ContentType.create(mediaType, StandardCharsets.UTF_8)));
+        request.setHeader("Content-Type", mediaType + "; charset=UTF-8");
+        request.setConfig(RequestConfig.custom()
+                .setConnectTimeout(timeout).setSocketTimeout(timeout).setConnectionRequestTimeout(timeout).build());
+        try (
+                CloseableHttpClient client = HttpClients.createDefault();
+                CloseableHttpResponse response = client.execute(request)) {
+            String body = response.getEntity() == null ? ""
+                    : EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+            int status = response.getStatusLine().getStatusCode();
+            return new AlertResult(status >= 200 && status < 300, "HTTP " + status + ": " + body);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Send pre-rendered HTTP alert failed", exception);
+        }
     }
 
     AlertResult send(String msg) {

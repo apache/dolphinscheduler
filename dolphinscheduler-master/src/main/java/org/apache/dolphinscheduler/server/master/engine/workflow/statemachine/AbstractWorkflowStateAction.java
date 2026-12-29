@@ -240,9 +240,9 @@ public abstract class AbstractWorkflowStateAction implements IWorkflowStateActio
     protected void finalizeEventAction(final IWorkflowExecution workflowExecution) {
         log.info(WorkflowInstanceUtils.logWorkflowInstanceInDetails(workflowExecution));
 
+        workflowAlertManager.sendAlertWorkflowInstance(workflowExecution.getWorkflowInstance());
         workflowCacheRepository.remove(workflowExecution.getId());
         workflowEventBusCoordinator.unRegisterWorkflowEventBus(workflowExecution);
-        workflowAlertManager.sendAlertWorkflowInstance(workflowExecution.getWorkflowInstance());
 
         log.info("Successfully finalize WorkflowExecuteRunnable: {}", workflowExecution.getName());
     }

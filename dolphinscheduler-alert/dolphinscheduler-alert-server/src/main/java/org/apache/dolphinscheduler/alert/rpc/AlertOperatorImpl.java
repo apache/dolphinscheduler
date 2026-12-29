@@ -21,6 +21,7 @@ import org.apache.dolphinscheduler.alert.service.AlertSender;
 import org.apache.dolphinscheduler.extract.alert.IAlertOperator;
 import org.apache.dolphinscheduler.extract.alert.request.AlertSendRequest;
 import org.apache.dolphinscheduler.extract.alert.request.AlertSendResponse;
+import org.apache.dolphinscheduler.extract.alert.request.AlertTemplateTestSendRequest;
 import org.apache.dolphinscheduler.extract.alert.request.AlertTestSendRequest;
 
 import lombok.extern.slf4j.Slf4j;
@@ -55,4 +56,14 @@ public class AlertOperatorImpl implements IAlertOperator {
         log.info("Handle AlertTestSendRequest finish: {}", alertSendResponse);
         return alertSendResponse;
     }
+
+    @Override
+    public AlertSendResponse sendTemplateTestAlert(AlertTemplateTestSendRequest request) {
+        log.info("Received template test-send for plugin {} with format {}", request.getPluginDefineId(),
+                request.getFormatType());
+        return alertSender.syncTemplateTestSend(request.getPluginDefineId(), request.getPluginInstanceParams(),
+                request.getRenderedTitle(), request.getRenderedContent(), request.getFormatType(),
+                request.getRawContext());
+    }
+
 }

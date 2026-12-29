@@ -34,7 +34,13 @@ public final class SlackAlertChannel implements AlertChannel {
             return new AlertResult(false, "Slack alert params is empty");
         }
         SlackSender slackSender = new SlackSender(alertParams);
-        String response = slackSender.sendMessage(alertData.getTitle(), alertData.getContent());
+        String response = slackSender.sendMessage(alertData);
         return new AlertResult("ok".equals(response), response);
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

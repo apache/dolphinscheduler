@@ -35,4 +35,10 @@ public final class TelegramAlertChannel implements AlertChannel {
         AlertData data = info.getAlertData();
         return new TelegramSender(alertParams).sendMessage(data);
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

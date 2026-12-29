@@ -53,6 +53,11 @@ public class TaskDefinitionLogDaoImpl extends BaseDao<TaskDefinitionLog, TaskDef
     }
 
     @Override
+    public TaskDefinitionLog queryByDefinitionCodeAndVersion(long taskDefinitionCode, int taskDefinitionVersion) {
+        return mybatisMapper.queryByDefinitionCodeAndVersion(taskDefinitionCode, taskDefinitionVersion);
+    }
+
+    @Override
     public List<TaskDefinitionLog> queryByWorkflowDefinitionCodeAndVersion(Long workflowDefinitionCode,
                                                                            Integer workflowDefinitionVersion) {
 

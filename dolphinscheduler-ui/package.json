@@ -7,7 +7,8 @@
     "preview": "vite preview",
     "test:cluster": "node tests/cluster-data.test.cjs",
     "lint": "eslint src --fix --ext .ts,.tsx,.vue",
-    "prettier": "prettier --write \"src/**/*.{vue,ts,tsx}\""
+    "prettier": "prettier --write \"src/**/*.{vue,ts,tsx}\"",
+    "test:alerts": "node tests/alert-rules.test.cjs"
   },
   "dependencies": {
     "@antv/layout": "0.1.31",

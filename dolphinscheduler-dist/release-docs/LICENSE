@@ -215,6 +215,7 @@ BSD licenses
 The following components are provided under a BSD license. See project link for details.
 The text of each license is also included at licenses/LICENSE-[project].txt.
 
+    jmustache 1.15: https://github.com/samskivert/jmustache, BSD 3-Clause (licenses/LICENSE-jmustache.txt)
     asm 9.6: https://gitlab.ow2.org/asm/asm, BSD 3-Clause
     dnsjava 2.1.7: https://mvnrepository.com/artifact/dnsjava/dnsjava/2.1.7, BSD 2-clause
     jakarta.activation-api 1.2.2: https://github.com/eclipse-ee4j/jaf/blob/1.2.2/LICENSE.md, BSD 3-clause

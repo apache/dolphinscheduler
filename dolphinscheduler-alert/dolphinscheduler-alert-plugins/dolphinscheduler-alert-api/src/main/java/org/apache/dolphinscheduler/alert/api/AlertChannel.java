@@ -30,4 +30,8 @@ public interface AlertChannel {
      */
     AlertResult process(AlertInfo info);
 
+    /** Existing third-party channels keep their legacy payload until they opt in. */
+    default boolean supportsPreRenderedAlerts() {
+        return false;
+    }
 }

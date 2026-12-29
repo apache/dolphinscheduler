@@ -17,223 +17,73 @@
 
 package org.apache.dolphinscheduler.service.alert;
 
-import org.apache.dolphinscheduler.common.enums.AlertStatus;
+import org.apache.dolphinscheduler.common.alert.AlertContext;
 import org.apache.dolphinscheduler.common.enums.AlertType;
-import org.apache.dolphinscheduler.common.enums.CommandType;
-import org.apache.dolphinscheduler.common.enums.Flag;
-import org.apache.dolphinscheduler.common.enums.WarningType;
-import org.apache.dolphinscheduler.common.utils.JSONUtils;
-import org.apache.dolphinscheduler.dao.AlertDao;
-import org.apache.dolphinscheduler.dao.entity.Alert;
-import org.apache.dolphinscheduler.dao.entity.Project;
-import org.apache.dolphinscheduler.dao.entity.ProjectUser;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
-import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.dao.entity.WorkflowAlertContent;
-import org.apache.dolphinscheduler.dao.entity.WorkflowDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
-import org.apache.dolphinscheduler.dao.repository.ProjectDao;
-import org.apache.dolphinscheduler.dao.repository.UserDao;
-import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionLogDao;
+import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskAlertInfo;
 
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
-@Component
+/** All routing is evaluated from alert rules. Inline SQL result routing is retained only when no rule matches. */
 @Slf4j
+@Component
+@RequiredArgsConstructor
 public class WorkflowAlertManager {
 
-    @Autowired
-    private AlertDao alertDao;
+    private final AlertContextBuilder contextBuilder;
+    private final AlertRuleEvaluator evaluator;
 
-    @Autowired
-    private WorkflowDefinitionLogDao workflowDefinitionLogDao;
-
-    @Autowired
-    private UserDao userDao;
-
-    @Autowired
-    private ProjectDao projectDao;
-
-    /**
-     * convert command type to human-readable name
-     *
-     * @param commandType command type
-     * @return command name
-     */
-    private String getCommandCnName(CommandType commandType) {
-        switch (commandType) {
-            case RECOVER_TOLERANCE_FAULT_PROCESS:
-                return "recover fault tolerance workflow";
-            case RECOVER_SUSPENDED_PROCESS:
-                return "recover suspended workflow";
-            case START_CURRENT_TASK_PROCESS:
-                return "start current task workflow";
-            case START_FAILURE_TASK_PROCESS:
-                return "start failure task workflow";
-            case START_PROCESS:
-                return "start workflow";
-            case REPEAT_RUNNING:
-                return "repeat running";
-            case SCHEDULER:
-                return "scheduler";
-            case COMPLEMENT_DATA:
-                return "complement data";
-            case PAUSE:
-                return "pause";
-            case STOP:
-                return "stop";
-            default:
-                return "unknown type";
-        }
+    /** Commit terminal state and its alert atomically, before the engine changes its live state or topology. */
+    @Transactional
+    public void persistTaskCompletion(TaskInstanceDao tasks, WorkflowInstance workflow, TaskInstance snapshot,
+                                      AlertType type) {
+        tasks.updateById(snapshot);
+        emit(type, workflow, snapshot);
     }
 
-    /**
-     * get workflow instance content
-     *
-     * @param workflowInstance workflow instance
-     * @return workflow instance format content
-     */
-    public String getContentWorkflowInstance(WorkflowInstance workflowInstance,
-                                             Project project) {
-
-        String res;
-        WorkflowDefinitionLog workflowDefinitionLog = workflowDefinitionLogDao
-                .queryByDefinitionCodeAndVersion(workflowInstance.getWorkflowDefinitionCode(),
-                        workflowInstance.getWorkflowDefinitionVersion());
-
-        String modifyBy = "";
-        if (workflowDefinitionLog != null) {
-            User operator = userDao.queryById(workflowDefinitionLog.getOperator());
-            modifyBy = operator == null ? "" : operator.getUserName();
-        }
-
-        List<WorkflowAlertContent> successTaskList = new ArrayList<>(1);
-        WorkflowAlertContent workflowAlertContent = WorkflowAlertContent.builder()
-                .projectCode(project.getCode())
-                .projectName(project.getName())
-                .owner(project.getUserName())
-                .workflowInstanceId(workflowInstance.getId())
-                .workflowDefinitionCode(workflowInstance.getWorkflowDefinitionCode())
-                .workflowInstanceName(workflowInstance.getName())
-                .commandType(workflowInstance.getCommandType())
-                .workflowExecutionStatus(workflowInstance.getState())
-                .modifyBy(modifyBy)
-                .recovery(workflowInstance.getRecovery())
-                .runTimes(workflowInstance.getRunTimes())
-                .workflowStartTime(workflowInstance.getStartTime())
-                .workflowEndTime(workflowInstance.getEndTime())
-                .workflowHost(workflowInstance.getHost())
-                .build();
-        successTaskList.add(workflowAlertContent);
-        res = JSONUtils.toJsonString(successTaskList);
-
-        return res;
+    public void emit(AlertType type, WorkflowInstance workflow, TaskInstance task) {
+        evaluator.fire(new AlertTriggerEvent(contextBuilder.build(type, workflow, task)));
     }
 
-    /**
-     * send workflow instance alert
-     *
-     * @param workflowInstance workflow instance
-     */
-    public void sendAlertWorkflowInstance(WorkflowInstance workflowInstance) {
-        if (!isNeedToSendWarning(workflowInstance)) {
+    public void sendAlertWorkflowInstance(WorkflowInstance workflow) {
+        emit(workflow.getState().isSuccess() ? AlertType.WORKFLOW_INSTANCE_SUCCESS
+                : AlertType.WORKFLOW_INSTANCE_FAILURE, workflow, null);
+    }
+
+    public void sendWorkflowTimeoutAlert(WorkflowInstance workflow) {
+        emit(AlertType.WORKFLOW_INSTANCE_TIMEOUT, workflow, null);
+    }
+
+    public void sendTaskTimeoutAlert(WorkflowInstance workflow, TaskInstance task) {
+        emit(AlertType.TASK_TIMEOUT, workflow, task);
+    }
+
+    public void sendTaskRetryAlert(WorkflowInstance workflow, TaskInstance task) {
+        AlertContext context = contextBuilder.build(AlertType.TASK_RETRY, workflow, task);
+        context.setRetryTimes(task.getRetryTimes() + 1);
+        evaluator.fire(new AlertTriggerEvent(context));
+    }
+
+    public void sendTaskResultAlert(WorkflowInstance workflow, TaskInstance task, TaskAlertInfo result) {
+        if (result == null) {
             return;
         }
-        Project project = projectDao.queryByCode(workflowInstance.getProjectCode());
-
-        Alert alert = new Alert();
-        String cmdName = getCommandCnName(workflowInstance.getCommandType());
-        String success = workflowInstance.getState().isSuccess() ? "success" : "failed";
-        alert.setTitle(cmdName + " " + success);
-        alert.setWarningType(workflowInstance.getState().isSuccess() ? WarningType.SUCCESS : WarningType.FAILURE);
-        String content = getContentWorkflowInstance(workflowInstance, project);
-        alert.setContent(content);
-        alert.setAlertGroupId(workflowInstance.getWarningGroupId());
-        alert.setCreateTime(new Date());
-        alert.setProjectCode(workflowInstance.getProjectCode());
-        alert.setWorkflowDefinitionCode(workflowInstance.getWorkflowDefinitionCode());
-        alert.setWorkflowInstanceId(workflowInstance.getId());
-        alert.setAlertType(workflowInstance.getState().isSuccess() ? AlertType.WORKFLOW_INSTANCE_SUCCESS
-                : AlertType.WORKFLOW_INSTANCE_FAILURE);
-        alertDao.addAlert(alert);
-    }
-
-    /**
-     * check if need to be sent warning
-     *
-     * @param workflowInstance
-     * @return
-     */
-    public boolean isNeedToSendWarning(WorkflowInstance workflowInstance) {
-        if (Flag.YES == workflowInstance.getIsSubWorkflow()) {
-            return false;
+        AlertContext context = contextBuilder.build(result.getAlertType() == null ? AlertType.TASK_RESULT
+                : result.getAlertType(), workflow, task);
+        context.setTaskResult(result.getContent());
+        context.setTaskResultTitle(result.getTitle());
+        Integer legacyGroupId = result.getAlertGroupId();
+        if (evaluator.fire(new AlertTriggerEvent(context)).isEmpty() && legacyGroupId != null && legacyGroupId > 0) {
+            log.warn(
+                    "Deprecated inline SQL result alert routing used for task {} group {}; configure a TASK_RESULT rule",
+                    task.getTaskCode(), result.getAlertGroupId());
+            evaluator.fireLegacyTaskResult(new AlertTriggerEvent(context), result.getAlertGroupId(), result.getTitle());
         }
-        boolean sendWarning = false;
-        WarningType warningType = workflowInstance.getWarningType();
-        switch (warningType) {
-            case ALL:
-                if (workflowInstance.getState().isFinalState()) {
-                    sendWarning = true;
-                }
-                break;
-            case SUCCESS:
-                if (workflowInstance.getState().isSuccess()) {
-                    sendWarning = true;
-                }
-                break;
-            case FAILURE:
-                if (workflowInstance.getState().isFailure()) {
-                    sendWarning = true;
-                }
-                break;
-            default:
-        }
-        return sendWarning;
-    }
-
-    public void sendTaskTimeoutAlert(WorkflowInstance workflowInstance,
-                                     TaskInstance taskInstance) {
-        ProjectUser projectUser = projectDao.queryProjectWithUserByWorkflowInstanceId(workflowInstance.getId());
-        alertDao.sendTaskTimeoutAlert(workflowInstance, taskInstance, projectUser);
-    }
-
-    public void sendWorkflowTimeoutAlert(WorkflowInstance workflowInstance) {
-        ProjectUser projectUser = projectDao.queryProjectWithUserByWorkflowInstanceId(workflowInstance.getId());
-        alertDao.sendWorkflowTimeoutAlert(workflowInstance, projectUser);
-    }
-
-    public void sendTaskResultAlert(WorkflowInstance workflowInstance,
-                                    TaskInstance taskInstance,
-                                    TaskAlertInfo taskAlertInfo) {
-        if (taskAlertInfo == null || taskAlertInfo.getAlertGroupId() == null
-                || taskAlertInfo.getAlertGroupId() <= 0) {
-            return;
-        }
-
-        Alert alert = new Alert();
-        alert.setTitle(taskAlertInfo.getTitle());
-        alert.setContent(taskAlertInfo.getContent());
-        alert.setWarningType(WarningType.SUCCESS);
-        alert.setAlertStatus(AlertStatus.WAIT_EXECUTION);
-        alert.setCreateTime(new Date());
-        alert.setAlertGroupId(taskAlertInfo.getAlertGroupId());
-        alert.setProjectCode(workflowInstance.getProjectCode());
-        alert.setWorkflowDefinitionCode(workflowInstance.getWorkflowDefinitionCode());
-        alert.setWorkflowInstanceId(workflowInstance.getId());
-        alert.setAlertType(taskAlertInfo.getAlertType() != null
-                ? taskAlertInfo.getAlertType()
-                : AlertType.TASK_RESULT);
-        alert.setTaskInstanceId(taskInstance.getId());
-        alertDao.addTaskResultAlert(alert);
-        log.info("Send task result alert for task: {} in workflow: {}",
-                taskInstance.getName(), workflowInstance.getName());
     }
 }

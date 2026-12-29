@@ -17,7 +17,6 @@
 
 package org.apache.dolphinscheduler.server.master.engine.workflow.lifecycle.handler;
 
-import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.server.master.engine.ILifecycleEventType;
 import org.apache.dolphinscheduler.server.master.engine.workflow.execution.IWorkflowExecution;
 import org.apache.dolphinscheduler.server.master.engine.workflow.lifecycle.WorkflowLifecycleEventType;
@@ -45,15 +44,7 @@ public class WorkflowTimeoutLifecycleEventHandler
     public void handle(final IWorkflowStateAction workflowStateAction,
                        final IWorkflowExecution workflowExecution,
                        final WorkflowTimeoutLifecycleEvent workflowTimeoutLifecycleEvent) {
-        final WorkflowInstance workflowInstance = workflowExecution.getWorkflowInstance();
-        final boolean shouldSendAlert = workflowInstance.getWarningGroupId() != null;
-
-        if (shouldSendAlert) {
-            doWorkflowTimeoutAlert(workflowExecution);
-        } else {
-            log.info("Skipped sending timeout alert for workflow {} because warningGroupId is null.",
-                    workflowInstance.getName());
-        }
+        workflowAlertManager.sendWorkflowTimeoutAlert(workflowExecution.getWorkflowInstance());
 
     }
 
@@ -62,8 +53,4 @@ public class WorkflowTimeoutLifecycleEventHandler
         return WorkflowLifecycleEventType.TIMEOUT;
     }
 
-    private void doWorkflowTimeoutAlert(final IWorkflowExecution workflowExecution) {
-        final WorkflowInstance workflowInstance = workflowExecution.getWorkflowInstance();
-        workflowAlertManager.sendWorkflowTimeoutAlert(workflowInstance);
-    }
 }

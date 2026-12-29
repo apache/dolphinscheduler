@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { timeoutStrategy } from '@/service/modules/alert-rule/helpers'
 import { omit } from 'lodash'
 import type {
   INodeData,
@@ -213,9 +214,12 @@ export function formatParams(data: INodeData): {
     taskParams.postStatements = data.postStatements
     taskParams.sendEmail = data.sendEmail
     taskParams.displayRows = data.displayRows
-    if (data.sqlType === '0' && data.sendEmail) {
+    if (
+      data.sendEmail &&
+      data.title &&
+      /\$\{[^}]+\}|\$\[[^\]]+\]/.test(data.title)
+    ) {
       taskParams.title = data.title
-      taskParams.groupId = data.groupId
     }
   }
 
@@ -476,15 +480,10 @@ export function formatParams(data: INodeData): {
     taskParams.datasource = data.datasource
   }
 
-  let timeoutNotifyStrategy = ''
-  if (data.timeoutNotifyStrategy) {
-    if (data.timeoutNotifyStrategy.length === 1) {
-      timeoutNotifyStrategy = data.timeoutNotifyStrategy[0]
-    }
-    if (data.timeoutNotifyStrategy.length === 2) {
-      timeoutNotifyStrategy = 'WARNFAILED'
-    }
-  }
+  const timeoutNotifyStrategy = timeoutStrategy(
+    !!data.timeoutNotifyStrategy?.includes('FAILED')
+  )
+
   const params = {
     workflowDefinitionCode: data.workflowDefinitionName
       ? String(data.workflowDefinitionName)

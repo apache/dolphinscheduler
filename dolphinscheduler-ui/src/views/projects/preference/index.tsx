@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import AlertRulesIndicator from '@/components/alert-rules-indicator'
 import { NSpace } from 'naive-ui'
 import { defineComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -38,6 +39,9 @@ export default defineComponent({
       <NSpace vertical>
         <Card title={t('project.preference.preference_manage')}>
           <NSpace vertical>
+            <AlertRulesIndicator
+              projectCode={Number(this.$route.params.projectCode)}
+            />
             <PreferenceForm ref={detailRef} />
           </NSpace>
         </Card>

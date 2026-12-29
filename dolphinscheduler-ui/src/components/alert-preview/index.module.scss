@@ -1,0 +1,169 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.preview,
+.spinner,
+.spinner > :global(.n-spin-content) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.preview {
+  width: 100%;
+}
+
+.spinner > :global(.n-spin-content) {
+  gap: 10px;
+}
+
+.spinner > :global(.n-spin-content) > :global(.n-alert) {
+  flex-shrink: 0;
+}
+
+.mdInlineCode {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.12);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.mdLink {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.mdCodeBlock {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.08);
+  overflow-x: auto;
+  font-size: 12px;
+}
+
+.mdTable {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+  border: 1px solid rgba(128, 128, 128, 0.22);
+}
+
+.mdTableHeader {
+  padding: 8px 10px;
+  text-align: left;
+  background: rgba(128, 128, 128, 0.08);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.22);
+}
+
+.mdTableCell {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+}
+
+.mdHeading {
+  margin: 10px 0 6px;
+  font-weight: 600;
+}
+
+.mdList {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.mdParagraph {
+  white-space: pre-wrap;
+  margin: 4px 0;
+  line-height: 1.65;
+}
+
+.renderedHeader {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.06);
+  border: 1px solid rgba(128, 128, 128, 0.16);
+}
+
+.renderedTitle {
+  font-size: 13px;
+  line-height: 1.45;
+  word-break: break-word;
+  user-select: text;
+}
+
+.previewBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.03);
+}
+
+.htmlBody {
+  background: #ffffff;
+}
+
+.htmlFrame {
+  display: block;
+  height: 100%;
+  border: none;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  background: #ffffff;
+}
+
+.markdownBody {
+  padding: 14px 16px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.plainBody {
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.emptyBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px dashed rgba(128, 128, 128, 0.25);
+}

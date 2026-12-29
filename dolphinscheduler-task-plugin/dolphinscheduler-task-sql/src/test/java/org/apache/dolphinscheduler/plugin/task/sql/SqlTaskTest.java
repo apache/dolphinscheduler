@@ -673,6 +673,17 @@ class SqlTaskTest {
     }
 
     @Test
+    void ruleDrivenSqlResultNeedsNoInlineDestinationOrTitle() {
+        ArrayNode rows = JSONUtils.createArrayNode();
+        rows.add(JSONUtils.parseObject("{\"value\":1}"));
+        TaskExecutionContext context = createSqlTaskWithAlert(rows, 10, null, 0);
+        Assertions.assertTrue(context.isNeedAlert());
+        Assertions.assertEquals(AlertType.TASK_RESULT, context.getTaskAlertInfo().getAlertType());
+        Assertions.assertEquals(0, context.getTaskAlertInfo().getAlertGroupId());
+        Assertions.assertEquals(rows, JSONUtils.parseArray(context.getTaskAlertInfo().getContent()));
+    }
+
+    @Test
     void testPrepareTaskResultAlertSetsNeedAlertAndTaskAlertInfo() {
         ArrayNode resultArray = JSONUtils.createArrayNode();
         resultArray.add(JSONUtils.parseObject("{\"id\":\"1\",\"name\":\"alice\"}"));

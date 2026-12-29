@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.api.test.utils;
 import org.apache.dolphinscheduler.api.test.core.Constants;
 import org.apache.dolphinscheduler.api.test.entity.HttpResponse;
 import org.apache.dolphinscheduler.api.test.entity.HttpResponseBody;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import org.apache.http.HttpEntity;
 import org.apache.http.client.methods.CloseableHttpResponse;
@@ -34,12 +35,12 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.FormBody;
 import okhttp3.Headers;
+import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -49,211 +50,109 @@ import okhttp3.Response;
 @Slf4j
 public class RequestClient {
 
-    private OkHttpClient httpClient = null;
-
-    public RequestClient() {
-        this.httpClient = new OkHttpClient();
-    }
-
-    @SneakyThrows
-    public HttpResponse get(String url, Map<String, String> headers, Map<String, Object> params) {
-        String requestUrl = String.format("%s%s%s", Constants.DOLPHINSCHEDULER_API_URL, url, getParams(params));
-
-        Headers headersBuilder = new Headers.Builder().build();
-        if (headers != null) {
-            headersBuilder = Headers.of(headers);
-        }
-
-        log.info("GET request to {}, Headers: {}", requestUrl, headersBuilder);
-        Request request = new Request.Builder()
-                .url(requestUrl)
-                .headers(headersBuilder)
-                .get()
-                .build();
-
-        Response response = this.httpClient.newCall(request).execute();
-
-        HttpResponseBody responseData = null;
-        int responseCode = response.code();
-        Map<String, String> responseHeaders = new HashMap<>();
-
-        Headers responseHeadersObj = response.headers();
-        for (String name : responseHeadersObj.names()) {
-            responseHeaders.put(name, responseHeadersObj.get(name));
-        }
-
-        if (response.body() != null) {
-            responseData = JSONUtils.parseObject(response.body().string(), HttpResponseBody.class);
-        }
-        response.close();
-
-        HttpResponse httpResponse = new HttpResponse(responseCode, responseData, responseHeaders);
-
-        log.info("GET response: {}", httpResponse);
-
-        return httpResponse;
-    }
+    private final OkHttpClient httpClient = new OkHttpClient();
 
     public static String getParams(Map<String, Object> params) {
-        StringBuilder sb = new StringBuilder(Constants.QUESTION_MARK);
-        if (!params.isEmpty()) {
-            for (Map.Entry<String, Object> item : params.entrySet()) {
-                Object value = item.getValue();
-                if (Objects.nonNull(value)) {
-                    sb.append(Constants.AND_MARK);
-                    sb.append(item.getKey());
-                    sb.append(Constants.EQUAL_MARK);
-                    sb.append(value);
+        HttpUrl.Builder query = HttpUrl.parse("http://localhost/").newBuilder();
+        if (params != null) {
+            params.forEach((k, v) -> {
+                if (v != null) {
+                    query.addQueryParameter(k, v.toString());
                 }
-            }
-            return sb.toString();
-        } else {
-            return "";
+            });
         }
+        String encoded = query.build().encodedQuery();
+        return encoded == null ? "" : "?" + encoded;
     }
 
-    @SneakyThrows
+    public HttpResponse get(String url, Map<String, String> headers, Map<String, Object> params) {
+        return execute("GET", url + getParams(params), headers, null);
+    }
+
+    public HttpResponse delete(String url, Map<String, String> headers, Map<String, Object> params) {
+        return execute("DELETE", url + getParams(params), headers, null);
+    }
+
     public HttpResponse post(String url, Map<String, String> headers, Map<String, Object> params) {
-        if (headers == null) {
-            headers = new HashMap<>();
+        return execute("POST", url, headers, form(params));
+    }
+
+    public HttpResponse put(String url, Map<String, String> headers, Map<String, Object> params) {
+        return execute("PUT", url, headers, form(params));
+    }
+
+    private RequestBody form(Map<String, Object> params) {
+        FormBody.Builder b = new FormBody.Builder();
+        if (params != null) {
+            params.forEach((k, v) -> {
+                if (v != null) {
+                    b.add(k, v.toString());
+                }
+            });
         }
+        return b.build();
+    }
 
-        String requestUrl = String.format("%s%s", Constants.DOLPHINSCHEDULER_API_URL, url);
-        headers.put("Content-Type", Constants.REQUEST_CONTENT_TYPE);
-        Headers headersBuilder = Headers.of(headers);
-        RequestBody requestBody = FormBody.create(getParams(params), MediaType.parse(Constants.REQUEST_CONTENT_TYPE));
-        log.info("POST request to {}, Headers: {}, Params: {}", requestUrl, headersBuilder, params);
-        Request request = new Request.Builder()
-                .headers(headersBuilder)
-                .url(requestUrl)
-                .post(requestBody)
-                .build();
-        Response response = this.httpClient.newCall(request).execute();
-        int responseCode = response.code();
-        HttpResponseBody responseData = null;
-        Map<String, String> responseHeaders = new HashMap<>();
+    public HttpResponse postJson(String url, Map<String, String> headers, Object body) {
+        return execute("POST", url, headers, json(body));
+    }
 
-        Headers responseHeadersObj = response.headers();
-        for (String name : responseHeadersObj.names()) {
-            responseHeaders.put(name, responseHeadersObj.get(name));
-        }
+    public HttpResponse putJson(String url, Map<String, String> headers, Object body) {
+        return execute("PUT", url, headers, json(body));
+    }
 
-        if (response.body() != null) {
-            responseData = JSONUtils.parseObject(response.body().string(), HttpResponseBody.class);
-        }
-        response.close();
+    public HttpResponse patchJson(String url, Map<String, String> headers, Object body) {
+        return execute("PATCH", url, headers, json(body));
+    }
 
-        HttpResponse httpResponse = new HttpResponse(responseCode, responseData, responseHeaders);
-
-        log.info("POST response: {}", httpResponse);
-
-        return httpResponse;
+    private RequestBody json(Object body) {
+        return RequestBody.create(JSONUtils.toJsonString(body), MediaType.parse("application/json"));
     }
 
     @SneakyThrows
-    public HttpResponse put(String url, Map<String, String> headers, Map<String, Object> params) {
-        if (headers == null) {
-            headers = new HashMap<>();
+    private HttpResponse execute(String method, String url, Map<String, String> headers, RequestBody body) {
+        log.info("{} request to {}", method, url);
+        Request.Builder request =
+                new Request.Builder().url(Constants.DOLPHINSCHEDULER_API_URL + url).method(method, body);
+        if (headers != null) {
+            request.headers(Headers.of(headers));
         }
-
-        String requestUrl = String.format("%s%s", Constants.DOLPHINSCHEDULER_API_URL, url);
-        headers.put("Content-Type", Constants.REQUEST_CONTENT_TYPE);
-        Headers headersBuilder = Headers.of(headers);
-        RequestBody requestBody = FormBody.create(getParams(params), MediaType.parse(Constants.REQUEST_CONTENT_TYPE));
-        log.info("PUT request to {}, Headers: {}, Params: {}", requestUrl, headersBuilder, params);
-        Request request = new Request.Builder()
-                .headers(headersBuilder)
-                .url(requestUrl)
-                .put(requestBody)
-                .build();
-        Response response = this.httpClient.newCall(request).execute();
-        int responseCode = response.code();
-        HttpResponseBody responseData = null;
-        Map<String, String> responseHeaders = new HashMap<>();
-
-        Headers responseHeadersObj = response.headers();
-        for (String name : responseHeadersObj.names()) {
-            responseHeaders.put(name, responseHeadersObj.get(name));
+        try (Response response = httpClient.newCall(request.build()).execute()) {
+            Map<String, String> resultHeaders = new HashMap<>();
+            for (String name : response.headers().names()) {
+                resultHeaders.put(name, response.header(name));
+            }
+            String raw = response.body() == null ? "" : response.body().string();
+            HttpResponseBody result = raw.isEmpty() ? null : JSONUtils.parseObject(raw, HttpResponseBody.class);
+            if (!raw.isEmpty() && result == null) {
+                throw new IllegalStateException(method + " " + url + " returned invalid JSON: " + raw);
+            }
+            return new HttpResponse(response.code(), result, resultHeaders);
         }
-
-        if (response.body() != null) {
-            responseData = JSONUtils.parseObject(response.body().string(), HttpResponseBody.class);
-        }
-        response.close();
-
-        HttpResponse httpResponse = new HttpResponse(responseCode, responseData, responseHeaders);
-
-        log.info("PUT response: {}", httpResponse);
-
-        return httpResponse;
     }
 
+    @SneakyThrows
     public CloseableHttpResponse postWithFile(String url, Map<String, String> headers, Map<String, Object> params,
                                               File file) {
-        try {
-            Headers headersBuilder = Headers.of(headers);
-            MultipartEntityBuilder builder = MultipartEntityBuilder.create();
-            builder.addTextBody("json", getParams(params), ContentType.MULTIPART_FORM_DATA);
-            builder.addBinaryBody(
-                    "file",
-                    Files.newInputStream(file.toPath()),
-                    ContentType.APPLICATION_OCTET_STREAM,
-                    file.getName());
-            HttpEntity multipart = builder.build();
-            String requestUrl = String.format("%s%s", Constants.DOLPHINSCHEDULER_API_URL, url);
-            log.info("POST request to {}, Headers: {}, Params: {}", requestUrl, headersBuilder, params);
-            HttpPost httpPost = new HttpPost(requestUrl);
-            for (Map.Entry<String, String> header : headers.entrySet()) {
-                httpPost.setHeader(new BasicHeader(header.getKey(), header.getValue()));
-            }
-            httpPost.setEntity(multipart);
-            CloseableHttpClient client = HttpClients.createDefault();
-            return client.execute(httpPost);
-        } catch (Exception e) {
-            log.error("error", e);
-        }
-        return null;
-    }
-
-    @SneakyThrows
-    public HttpResponse delete(String url, Map<String, String> headers, Map<String, Object> params) {
-        if (headers == null) {
-            headers = new HashMap<>();
-        }
-
-        String requestUrl = String.format("%s%s", Constants.DOLPHINSCHEDULER_API_URL, url);
-
-        headers.put("Content-Type", Constants.REQUEST_CONTENT_TYPE);
-
         Headers headersBuilder = Headers.of(headers);
-
-        log.info("DELETE request to {}, Headers: {}, Params: {}", requestUrl, headersBuilder, params);
-        Request request = new Request.Builder()
-                .headers(headersBuilder)
-                .url(requestUrl)
-                .delete()
-                .build();
-
-        Response response = this.httpClient.newCall(request).execute();
-
-        int responseCode = response.code();
-        HttpResponseBody responseData = null;
-        Map<String, String> responseHeaders = new HashMap<>();
-
-        Headers responseHeadersObj = response.headers();
-        for (String name : responseHeadersObj.names()) {
-            responseHeaders.put(name, responseHeadersObj.get(name));
+        MultipartEntityBuilder builder = MultipartEntityBuilder.create();
+        builder.addTextBody("json", getParams(params), ContentType.MULTIPART_FORM_DATA);
+        builder.addBinaryBody(
+                "file",
+                Files.newInputStream(file.toPath()),
+                ContentType.APPLICATION_OCTET_STREAM,
+                file.getName());
+        HttpEntity multipart = builder.build();
+        String requestUrl = String.format("%s%s", Constants.DOLPHINSCHEDULER_API_URL, url);
+        log.info("POST request to {}, Headers: {}, Params: {}", requestUrl, headersBuilder, params);
+        HttpPost httpPost = new HttpPost(requestUrl);
+        for (Map.Entry<String, String> header : headers.entrySet()) {
+            httpPost.setHeader(new BasicHeader(header.getKey(), header.getValue()));
         }
+        httpPost.setEntity(multipart);
+        CloseableHttpClient client = HttpClients.createDefault();
+        return client.execute(httpPost);
 
-        if (response.body() != null) {
-            responseData = JSONUtils.parseObject(response.body().string(), HttpResponseBody.class);
-        }
-        response.close();
-
-        HttpResponse httpResponse = new HttpResponse(responseCode, responseData, responseHeaders);
-
-        log.info("DELETE response: {}", httpResponse);
-
-        return httpResponse;
     }
+
 }

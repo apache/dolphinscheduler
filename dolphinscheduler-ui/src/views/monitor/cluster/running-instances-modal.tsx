@@ -154,6 +154,7 @@ export default defineComponent({
           ]
       return (
         <NModal
+          closeOnEsc={true}
           show={target !== null}
           preset='card'
           title={`${target?.node.name || ''} · ${t(

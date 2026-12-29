@@ -96,3 +96,19 @@ export function replaceMemberPermissions(
     }
   )
 }
+
+export function queryProjectAlertGroups(
+  projectCode: number
+): Promise<import('../alert-group/types').AlarmGroupItem[]> {
+  return axios.get(`/projects/${projectCode}/alert-groups`)
+}
+export function syncProjectAlertGroups(
+  projectCode: number,
+  alertGroupIds: number[]
+) {
+  return axios.post(
+    `/projects/${projectCode}/alert-groups`,
+    JSON.stringify({ alertGroupIds }),
+    { headers: { 'Content-Type': 'application/json' } }
+  )
+}

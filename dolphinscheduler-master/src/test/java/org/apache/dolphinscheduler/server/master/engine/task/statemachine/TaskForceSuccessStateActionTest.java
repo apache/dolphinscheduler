@@ -18,10 +18,15 @@
 package org.apache.dolphinscheduler.server.master.engine.task.statemachine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
@@ -32,12 +37,14 @@ import org.apache.dolphinscheduler.server.master.engine.WorkflowEventBus;
 import org.apache.dolphinscheduler.server.master.engine.task.execution.ITaskExecution;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskStartLifecycleEvent;
 import org.apache.dolphinscheduler.server.master.engine.workflow.execution.IWorkflowExecution;
+import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 @ExtendWith(MockitoExtension.class)
 class TaskForceSuccessStateActionTest {
@@ -49,6 +56,9 @@ class TaskForceSuccessStateActionTest {
 
     @Mock
     private TaskInstanceDao taskInstanceDao;
+
+    @Mock
+    private WorkflowAlertManager workflowAlertManager;
 
     @Mock
     private ITaskExecution taskExecution;
@@ -66,6 +76,7 @@ class TaskForceSuccessStateActionTest {
         taskForceSuccessStateAction = new TaskForceSuccessStateAction();
         taskForceSuccessStateAction.taskGroupCoordinator = taskGroupCoordinator;
         taskForceSuccessStateAction.taskInstanceDao = taskInstanceDao;
+        taskForceSuccessStateAction.workflowAlertManager = workflowAlertManager;
 
         taskInstance = new TaskInstance();
         taskInstance.setState(TaskExecutionStatus.FORCED_SUCCESS);
@@ -73,6 +84,21 @@ class TaskForceSuccessStateActionTest {
         when(taskExecution.getTaskInstance()).thenReturn(taskInstance);
         when(taskExecution.getWorkflowEventBus()).thenReturn(workflowEventBus);
         when(workflowExecution.getWorkflowInstance()).thenReturn(new WorkflowInstance());
+    }
+
+    @Test
+    void alertFailureCanReplayTheForcedSuccessStartWithoutChangingItsPersistedStatus() {
+        doThrow(new DataAccessResourceFailureException("alert unavailable")).doNothing()
+                .when(workflowAlertManager).emit(any(), any(), any());
+        assertThatThrownBy(() -> taskForceSuccessStateAction.onStartEvent(workflowExecution, taskExecution,
+                TaskStartLifecycleEvent.of(taskExecution))).isInstanceOf(DataAccessResourceFailureException.class);
+        assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FORCED_SUCCESS);
+        verify(workflowEventBus, never()).publish(any(AbstractLifecycleEvent.class));
+        taskForceSuccessStateAction.onStartEvent(workflowExecution, taskExecution,
+                TaskStartLifecycleEvent.of(taskExecution));
+        verify(workflowEventBus).publish(any(AbstractLifecycleEvent.class));
+        verifyNoInteractions(taskInstanceDao);
+        assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FORCED_SUCCESS);
     }
 
     @Test
@@ -84,5 +110,7 @@ class TaskForceSuccessStateActionTest {
 
         assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FORCED_SUCCESS);
         verify(workflowEventBus).publish(any(AbstractLifecycleEvent.class));
+        verify(workflowAlertManager).emit(AlertType.TASK_SUCCESS, workflowExecution.getWorkflowInstance(),
+                taskInstance);
     }
 }

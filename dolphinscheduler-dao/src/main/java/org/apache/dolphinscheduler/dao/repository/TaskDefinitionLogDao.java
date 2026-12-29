@@ -25,6 +25,9 @@ import java.util.Set;
 
 public interface TaskDefinitionLogDao extends IDao<TaskDefinitionLog> {
 
+    /** Query the historical task definition version used by a task instance. */
+    TaskDefinitionLog queryByDefinitionCodeAndVersion(long taskDefinitionCode, int taskDefinitionVersion);
+
     List<TaskDefinitionLog> queryByWorkflowDefinitionCodeAndVersion(Long workflowDefinitionCode,
                                                                     Integer workflowDefinitionVersion);
 

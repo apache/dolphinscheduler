@@ -50,3 +50,47 @@ CREATE INDEX idx_resource_admin_user ON t_ds_resource_admin (user_id, resource_t
 
 -- Preserve complete project authorization audit details.
 ALTER TABLE t_ds_audit_log ALTER COLUMN detail varchar(2048);
+
+-- Custom alert templates and consolidated alert rules (DSIP-109).
+CREATE TABLE t_ds_alert_template (
+    id INT AUTO_INCREMENT NOT NULL PRIMARY KEY,
+    template_name VARCHAR(255) NOT NULL,
+    alert_type INT NOT NULL,
+    format_type VARCHAR(16) NOT NULL,
+    title_template TEXT NOT NULL,
+    content_template TEXT NOT NULL,
+    is_built_in TINYINT NOT NULL DEFAULT 0,
+    description VARCHAR(512),
+    create_user_id INT,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_alert_template_name UNIQUE (template_name)
+);
+
+CREATE TABLE t_ds_alert_rule (
+    id INT AUTO_INCREMENT NOT NULL PRIMARY KEY,
+    rule_name VARCHAR(255) NOT NULL,
+    scope_type VARCHAR(16) NOT NULL,
+    project_code BIGINT,
+    workflow_codes TEXT,
+    event_types TEXT NOT NULL,
+    condition_config TEXT,
+    severity VARCHAR(16) NOT NULL DEFAULT 'WARNING',
+    alert_group_id INT NOT NULL,
+    template_id INT,
+    channel_template_overrides TEXT,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    description VARCHAR(512),
+    create_user_id INT,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_alert_rule_name UNIQUE (rule_name)
+);
+CREATE INDEX idx_alert_rule_scope ON t_ds_alert_rule (scope_type, project_code, enabled);
+
+ALTER TABLE t_ds_alert ADD COLUMN rule_id INT;
+ALTER TABLE t_ds_alert ADD COLUMN template_id INT;
+ALTER TABLE t_ds_alert ADD COLUMN severity VARCHAR(16);
+ALTER TABLE t_ds_alert ADD COLUMN task_instance_id INT;
+ALTER TABLE t_ds_alert ADD COLUMN event_context TEXT;
+ALTER TABLE t_ds_alert_plugin_instance ADD COLUMN default_template_id INT;

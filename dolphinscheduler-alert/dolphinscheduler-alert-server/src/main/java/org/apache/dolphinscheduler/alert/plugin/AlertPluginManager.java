@@ -52,6 +52,11 @@ public final class AlertPluginManager {
     }
 
     private final Map<Integer, AlertChannel> alertPluginMap = new HashMap<>();
+    private final Map<Integer, String> alertPluginNames = new HashMap<>();
+
+    public Optional<String> getPluginName(int id) {
+        return Optional.ofNullable(alertPluginNames.get(id));
+    }
 
     public void start() {
         log.info("AlertPluginManager start...");
@@ -83,6 +88,7 @@ public final class AlertPluginManager {
             final int id = pluginDao.addOrUpdatePluginDefine(pluginDefine);
 
             alertPluginMap.put(id, alertChannel);
+            alertPluginNames.put(id, name);
 
             log.info("Success register alert plugin: {}", name);
         }

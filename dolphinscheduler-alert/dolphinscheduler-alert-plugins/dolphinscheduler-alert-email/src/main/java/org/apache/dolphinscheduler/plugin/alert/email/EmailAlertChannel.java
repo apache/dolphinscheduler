@@ -38,7 +38,7 @@ public final class EmailAlertChannel implements AlertChannel {
             return new AlertResult(false, "mail params is null");
         }
         MailSender mailSender = new MailSender(paramsMap);
-        AlertResult alertResult = mailSender.sendMails(alert.getTitle(), alert.getContent());
+        AlertResult alertResult = mailSender.sendMails(alert);
 
         if (alertResult == null) {
             alertResult = new AlertResult();
@@ -58,4 +58,10 @@ public final class EmailAlertChannel implements AlertChannel {
 
         return alertResult;
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

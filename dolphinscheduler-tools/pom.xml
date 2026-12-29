@@ -59,6 +59,12 @@
             <scope>test</scope>
         </dependency>
 
+        <dependency>
+            <groupId>org.apache.dolphinscheduler</groupId>
+            <artifactId>dolphinscheduler-alert-template</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- test dependencies on TestContainers -->
         <dependency>
             <groupId>org.testcontainers</groupId>

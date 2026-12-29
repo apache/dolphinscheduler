@@ -42,7 +42,7 @@ After logging in as an ordinary user, click the user information in the user nam
 
 ## Create Alarm Group
 
-The alarm group is a parameter set at startup. After the process ends, the status of the process and other information will be sent to the alarm group by email.
+An alarm group bundles one or more alert plugin instances into a delivery target referenced by **Alert Rules**. Before a project- or workflow-scoped alert rule can bind an alarm group, grant that alarm group to the project under **Project Management → Resource Authorization**.
 
 The administrator enters the `Security Center -> Alarm Group Management` page and clicks the `Create Alarm Group` button to create an alarm group.
 
@@ -149,6 +149,7 @@ Spark, MapReduce, Flink and Flink Stream use the task’s `yarnQueue` parameter 
 | Manually start, backfill, rerun or execute tasks within instances | `EXECUTE`                                               | Check the executed task version, execution settings and new subworkflow resources                                                       |
 | Recover failed or suspended instances                             | `EXECUTE`                                               | Check the parent instance's historical task version and original execution settings, and recursively validate current child definitions |
 | Create, update or enable schedules                                | `EXECUTE`                                               | Check task resources and resources used by the schedule's execution settings                                                            |
+| Create, update, delete or toggle project/workflow alert rules     | `DEVELOP`                                               | Check that the bound alert group is granted to the target project (`ALERT_GROUP`)                                                       |
 | Take a workflow or task definition offline                        | `DEVELOP`                                               | Does not require restoring revoked resource grants                                                                                      |
 | Disable or delete schedules                                       | `EXECUTE`                                               | Does not require restoring revoked resource grants                                                                                      |
 | Pause or stop existing instances                                  | `EXECUTE`                                               | Does not require restoring revoked resource grants                                                                                      |
@@ -156,6 +157,17 @@ Spark, MapReduce, Flink and Flink Stream use the task’s `yarnQueue` parameter 
 Execution settings include the worker group, tenant, and selected environment and alert group. Rerunning or recovering an existing instance checks the parent instance's recorded workflow version and execution settings. Rerunning and failed/suspended recovery recursively validate each referenced subworkflow using its current definition version and owning project, including EXECUTE permission, resource grants and inherited execution settings. This API authorization policy does not change the versions of bound child instances at runtime. Changes to child definitions or revoked grants can therefore reject recovery of historical instances.
 
 **The executing user does not need `DEVELOP` or personal grants for the workflow's resources of the seven types above, including datasources. Their project `EXECUTE` permission cannot replace the project's resource grants.** For example, an administrator grants datasource R to project P. Developer A, with P's `VIEW` and `DEVELOP`, can save a workflow using R. Operator B, with P's `VIEW` and `EXECUTE`, can manually execute it without a personal grant for R. This does not allow B to edit the workflow or modify R.
+
+### Alert Templates and Alert Rules Visibility and Permissions
+
+The three resource types in the alerting subsystem follow distinct visibility and authorization rules:
+
+- **Alert Groups (Project resource-use grants)**: Alert groups are one of the seven project-grantable resource types (`ProjectResourceType.ALERT_GROUP`, stored in `t_ds_project_resource_authorization`). System administrators and resource administrators of an alert group can grant or revoke project access under **Project Management → Resource Authorization**. Convenience endpoints `GET /projects/{projectCode}/alert-groups` (requires project `VIEW`, used to populate granted alert groups in rule forms) and `POST /projects/{projectCode}/alert-groups` (system administrator only, syncs the granted set) share the same authorization source.
+- **Alert Templates (Public read, controlled write)**: All authenticated users can list, view, clone, inspect variable schemas, and preview templates with mock data. Previewing against a historical workflow instance requires `VIEW` on that instance's project; template test-send requires alert plugin instance management permission (currently system administrator only). Built-in templates (`is_built_in = 1`) are read-only; custom templates can only be updated or deleted by their creator or a system administrator, and cannot be deleted while referenced by an alert rule or a plugin instance's default template.
+- **Alert Rules (Public read, scope-based write checks)**: All authenticated users can list rules, inspect effective rules, and run dry-run evaluations. Mutations (create, update, delete, toggle) enforce scope permissions:
+  - `GLOBAL` rules: system administrator only; may bind any existing alert group.
+  - `PROJECT` and `WORKFLOW` rules: require `DEVELOP` on the target project, and the bound alert group must be granted to that project. Updates that change scope or project validate both the previous and new scopes.
+  - Deleting a project deletes its `PROJECT` and `WORKFLOW` alert rules in the same transaction and invalidates the evaluator cache so no orphaned rules remain.
 
 ### Cross-project operations and subworkflows
 

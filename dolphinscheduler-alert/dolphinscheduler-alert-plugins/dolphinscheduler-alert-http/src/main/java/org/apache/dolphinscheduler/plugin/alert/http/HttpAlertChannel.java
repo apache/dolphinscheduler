@@ -34,6 +34,12 @@ public final class HttpAlertChannel implements AlertChannel {
             return new AlertResult(false, "http params is null");
         }
 
-        return new HttpSender(paramsMap).send(alertData.getContent());
+        return new HttpSender(paramsMap).sendAlert(alertData);
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

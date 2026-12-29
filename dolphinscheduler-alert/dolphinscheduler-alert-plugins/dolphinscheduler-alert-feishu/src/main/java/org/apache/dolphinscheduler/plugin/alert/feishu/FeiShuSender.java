@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.plugin.alert.feishu;
 
 import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import org.apache.commons.codec.binary.StringUtils;
@@ -32,6 +33,7 @@ import org.apache.http.util.EntityUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +74,32 @@ public final class FeiShuSender {
     }
 
     private static String textToJsonString(AlertData alertData) {
+        if (alertData.isPreRendered()) {
+            Map<String, Object> payload = new HashMap<>();
+            if (alertData.getFormatType() == AlertFormatType.MARKDOWN) {
+                Map<String, Object> header = new HashMap<>();
+                Map<String, String> title = new HashMap<>();
+                title.put("tag", "plain_text");
+                title.put("content", alertData.getRenderedTitle());
+                header.put("title", title);
+                Map<String, String> text = new HashMap<>();
+                text.put("tag", "lark_md");
+                text.put("content", alertData.getRenderedContent());
+                Map<String, Object> element = new HashMap<>();
+                element.put("tag", "div");
+                element.put("text", text);
+                Map<String, Object> card = new HashMap<>();
+                card.put("header", header);
+                card.put("elements", Collections.singletonList(element));
+                payload.put("msg_type", "interactive");
+                payload.put("card", card);
+            } else {
+                payload.put("msg_type", "text");
+                payload.put("content", Collections.singletonMap("text", alertData.getRenderedContent()));
+            }
+            return JSONUtils.toJsonString(payload);
+        }
+
         Map<String, Object> items = new HashMap<>(2);
         items.put("msg_type", "text");
         Map<String, String> textContent = new HashMap<>();
@@ -177,6 +205,7 @@ public final class FeiShuSender {
             httpClient.close();
         }
     }
+
     @AllArgsConstructor
     @Builder
     @Data

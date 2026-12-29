@@ -27,7 +27,6 @@ import org.apache.dolphinscheduler.dao.entity.Alert;
 import org.apache.dolphinscheduler.dao.entity.AlertPluginInstance;
 import org.apache.dolphinscheduler.dao.entity.AlertSendStatus;
 import org.apache.dolphinscheduler.dao.entity.ProjectUser;
-import org.apache.dolphinscheduler.dao.entity.ServerAlertContent;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowAlertContent;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
@@ -40,8 +39,6 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -54,24 +51,16 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.google.common.base.Strings;
-import com.google.common.collect.Lists;
 
 @Component
 @Slf4j
 public class AlertDao {
 
     private static final Integer QUERY_ALERT_THRESHOLD = 100;
-
-    private static final int ADMIN_ALERT_GROUP_ID = 1;
-
-    @Value("${alert.alarm-suppression.crash:60}")
-    @Setter
-    private Integer crashAlarmSuppression;
 
     @Autowired
     private AlertMapper alertMapper;
@@ -188,36 +177,6 @@ public class AlertDao {
             return 0;
         }
         return alertSendStatusMapper.batchInsert(alertSendStatuses);
-    }
-
-    /**
-     * MasterServer or WorkerServer stopped
-     *
-     * @param host         host
-     * @param serverType   serverType
-     */
-    public void sendServerStoppedAlert(String host, String serverType) {
-        ServerAlertContent serverStopAlertContent = ServerAlertContent.newBuilder().type(serverType)
-                .host(host)
-                .event(AlertEvent.SERVER_DOWN)
-                .warningLevel(AlertWarnLevel.SERIOUS).build();
-        String content = JSONUtils.toJsonString(Lists.newArrayList(serverStopAlertContent));
-
-        Alert alert = new Alert();
-        alert.setTitle("Fault tolerance warning");
-        alert.setWarningType(WarningType.FAILURE);
-        alert.setAlertStatus(AlertStatus.WAIT_EXECUTION);
-        alert.setContent(content);
-        alert.setAlertGroupId(ADMIN_ALERT_GROUP_ID);
-        alert.setCreateTime(new Date());
-        alert.setUpdateTime(new Date());
-        alert.setAlertType(AlertType.FAULT_TOLERANCE_WARNING);
-        alert.setSign(generateSign(alert));
-        // we use this method to avoid insert duplicate alert(issue #5525)
-        // we modified this method to optimize performance(issue #9174)
-        Date crashAlarmSuppressionStartTime = Date.from(
-                LocalDateTime.now().plusMinutes(-crashAlarmSuppression).atZone(ZoneId.systemDefault()).toInstant());
-        alertMapper.insertAlertWhenServerCrash(alert, crashAlarmSuppressionStartTime);
     }
 
     /**

@@ -17,24 +17,33 @@
 
 package org.apache.dolphinscheduler.alert.service;
 
+import org.apache.dolphinscheduler.alert.api.AlertChannel;
 import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.config.AlertConfig;
 import org.apache.dolphinscheduler.alert.plugin.AlertPluginManager;
+import org.apache.dolphinscheduler.alert.template.RenderedAlert;
 import org.apache.dolphinscheduler.common.enums.AlertStatus;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.AlertDao;
 import org.apache.dolphinscheduler.dao.entity.Alert;
 import org.apache.dolphinscheduler.dao.entity.AlertPluginInstance;
 import org.apache.dolphinscheduler.extract.alert.request.AlertSendResponse;
 
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Component;
+
+import com.fasterxml.jackson.core.type.TypeReference;
 
 @Slf4j
 @Component
@@ -42,11 +51,14 @@ public class AlertSender extends AbstractEventSender<Alert> {
 
     private final AlertDao alertDao;
 
+    private final AlertTemplateService alertTemplateService;
+
     public AlertSender(AlertDao alertDao,
                        AlertPluginManager alertPluginManager,
-                       AlertConfig alertConfig) {
+                       AlertConfig alertConfig, AlertTemplateService alertTemplateService) {
         super(alertPluginManager, alertConfig.getWaitTimeout());
         this.alertDao = alertDao;
+        this.alertTemplateService = alertTemplateService;
     }
 
     /**
@@ -107,12 +119,46 @@ public class AlertSender extends AbstractEventSender<Alert> {
             throw new IllegalArgumentException(
                     "Cannot build AlertData with null alertType for alert " + event.getId());
         }
+        Map<String, Object> context = null;
+        if (StringUtils.isNotBlank(event.getEventContext())) {
+            context = Objects.requireNonNull(JSONUtils.parseObject(event.getEventContext(),
+                    new TypeReference<Map<String, Object>>() {
+                    }), "event_context must be a JSON object");
+        }
         return AlertData.builder()
                 .id(event.getId())
                 .content(event.getContent())
                 .log(event.getLog())
                 .title(event.getTitle())
+                .rawContext(context)
                 .alertType(event.getAlertType().getCode())
+                .build();
+    }
+
+    @Override
+    protected AlertData prepareAlertData(Alert event, AlertPluginInstance instance, AlertData alertData) {
+        if (alertData.getRawContext() == null) {
+            return alertData;
+        }
+        Optional<AlertChannel> channel = alertPluginManager.getAlertChannel(instance.getPluginDefineId());
+        if (!channel.isPresent()) {
+            return alertData;
+        }
+        if (!channel.get().supportsPreRenderedAlerts()) {
+            log.warn("Alert {} plugin instance {} does not support templates; sending its legacy payload",
+                    event.getId(), instance.getId());
+            return AlertData.builder().id(alertData.getId()).title(alertData.getTitle()).content(alertData.getContent())
+                    .log(alertData.getLog()).alertType(alertData.getAlertType()).build();
+        }
+        String pluginName = alertPluginManager.getPluginName(instance.getPluginDefineId()).orElse("");
+        RenderedAlert rendered = alertTemplateService.render(event, instance, pluginName, alertData.getRawContext());
+        return AlertData.builder().id(alertData.getId()).alertType(alertData.getAlertType())
+                .title(rendered.getTitle()).content(rendered.getContent())
+                .renderedTitle(rendered.getTitle()).renderedContent(rendered.getContent())
+                .formatType(rendered.getFormatType()).preRendered(true).explicitTemplate(rendered.isExplicitTemplate())
+                .legacyContent(event.getContent()).rawContext(rendered.getRawContext())
+                .log(rendered.isFallbackUsed() ? "Built-in template fallback: " + rendered.getRenderingError()
+                        : rendered.isTruncated() ? "Rendered alert truncated at output limit" : null)
                 .build();
     }
 
