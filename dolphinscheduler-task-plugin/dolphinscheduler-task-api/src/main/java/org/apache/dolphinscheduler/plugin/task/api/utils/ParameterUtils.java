@@ -206,7 +206,8 @@ public class ParameterUtils {
             if (DataType.LIST.equals(property.getType())) {
                 List<Object> valueList = JSONUtils.toList(value, Object.class);
                 if (valueList.isEmpty() && StringUtils.isNotBlank(value)) {
-                    valueList.add(value);
+                    // Keep IN (...) valid without binding the JSON text "[]" as a real column value.
+                    tempReplace.append("NULL");
                 }
                 for (int j = 0; j < valueList.size(); j++) {
                     tempReplace.append(PARAM_REPLACE_CHAR);
