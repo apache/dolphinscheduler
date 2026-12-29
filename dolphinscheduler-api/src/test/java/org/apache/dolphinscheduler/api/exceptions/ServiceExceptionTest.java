@@ -18,9 +18,14 @@
 package org.apache.dolphinscheduler.api.exceptions;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
+
+import java.util.Locale;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.i18n.LocaleContext;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 public class ServiceExceptionTest {
 
@@ -45,5 +50,33 @@ public class ServiceExceptionTest {
 
         serviceException = new ServiceException("10012", "alarm group already exists");
         Assertions.assertNotNull(serviceException.getMessage());
+    }
+
+    @Test
+    void preservesStringCodeAndCause() {
+        Exception cause = new IllegalArgumentException("invalid");
+        ServiceException error = new ServiceException("Tenant-007", "invalid tenant", cause);
+        Assertions.assertEquals("Tenant-007", error.getCode());
+        Assertions.assertEquals("invalid tenant", error.getMessage());
+        Assertions.assertSame(cause, error.getCause());
+    }
+
+    @Test
+    void formatsTenantMessagesOnlyWhenArgumentsAreProvided() {
+        LocaleContext original = LocaleContextHolder.getLocaleContext();
+        try {
+            LocaleContextHolder.setLocale(Locale.US);
+            ServiceException error = new ServiceException(TenantStatus.TENANT_NOT_EXIST);
+            Assertions.assertEquals("Tenant-002", error.getCode());
+            Assertions.assertEquals("tenant [{0}] not exists", error.getMessage());
+            Assertions.assertEquals("tenant [123] not exists",
+                    new ServiceException(TenantStatus.TENANT_NOT_EXIST, 123).getMessage());
+
+            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+            Assertions.assertEquals("租户[123]不存在",
+                    new ServiceException(TenantStatus.TENANT_NOT_EXIST, 123).getMessage());
+        } finally {
+            LocaleContextHolder.setLocaleContext(original);
+        }
     }
 }

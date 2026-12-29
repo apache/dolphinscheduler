@@ -63,7 +63,22 @@
 
 ## 3.5.0
 
-* REST API 的 `Result` 响应顶层字段 `code` 改为 JSON 字符串。成功码由 `0` 改为 `"0"`，原有错误码也改为对应的字符串，例如 `10009` 改为 `"10009"`。请同步升级 UI 和 API 服务端，并将客户端的状态码判断改为字符串比较。使用 `Result`、`Status` 或 `ServiceException` 的 Java 客户端需要适配新签名并重新编译。HTTP 状态码和 `data.code` 等业务标识的类型保持不变。 ([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
+* REST API 的 `Result` 响应顶层字段 `code` 改为 JSON 字符串。成功码由 `0` 改为 `"0"`，保留数字编码的错误码也改为字符串，例如 `10018` 改为 `"10018"`。请同步升级 UI 和 API 服务端，并将客户端的状态码判断改为字符串比较。使用 `Result`、`Status` 或 `ServiceException` 的 Java 客户端需要适配新签名并重新编译。HTTP 状态码和 `data.code` 等业务标识的类型保持不变。 ([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
+* 以下 10 个租户错误码已迁移到 `TenantStatus`。请按下表更新客户端对租户、用户和资源接口错误码的判断。任务状态统计错误 `QUERY_ONE_TASK_STATES_COUNT_ERROR` 继续使用 `"10142"`，与它共用原编码的租户删除错误改用 `"Tenant-004"`。HTTP 状态码和中英文消息保持不变。Java 调用方需改用 `TenantStatus` 引用这些常量，适配 `ApiStatus` 参数及 `Status.findStatusBy(String)` 的返回类型 `Optional<ApiStatus>`，并重新编译。([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
+
+  | TenantStatus 常量 | 原编码 | 新编码 |
+  | --- | --- | --- |
+  | `OS_TENANT_CODE_EXIST` | `10009` | `"Tenant-001"` |
+  | `TENANT_NOT_EXIST` | `10017` | `"Tenant-002"` |
+  | `OS_TENANT_CODE_HAS_ALREADY_EXISTS` | `10124` | `"Tenant-003"` |
+  | `DELETE_TENANT_BY_ID_FAIL` | `10142` | `"Tenant-004"` |
+  | `DELETE_TENANT_BY_ID_FAIL_DEFINES` | `10143` | `"Tenant-005"` |
+  | `DELETE_TENANT_BY_ID_FAIL_USERS` | `10144` | `"Tenant-006"` |
+  | `CHECK_OS_TENANT_CODE_ERROR` | `10164` | `"Tenant-007"` |
+  | `CURRENT_LOGIN_USER_TENANT_NOT_EXIST` | `10181` | `"Tenant-008"` |
+  | `TENANT_NOT_SUITABLE` | `50027` | `"Tenant-009"` |
+  | `TENANT_FULL_NAME_TOO_LONG_ERROR` | `1300016` | `"Tenant-010"` |
+
 * 项目、工作流定义等列表的 `searchVal` 参数现在按字面量匹配 `%`、`_` 和 `\`。例如，搜索 `a_b` 不再匹配 `axb`。请直接传入搜索内容，无需进行 SQL 转义。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * `dolphinscheduler-task-api` 已移除 `ParameterUtils.handleEscapes(String)`。调用过该方法的插件需移除相关调用并重新编译。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * **数据源管理收敛为系统管理员专属操作**：普通用户不再具有数据源创建、全局列表查询、详情与敏感配置访问、修改、连接测试和删除权限，历史创建者身份及个人授权不会保留这些管理能力。普通用户仍可通过带 `projectCode` 的项目资源选择接口，凭项目 `VIEW` 查询已授权数据源，并按项目操作权限配置或执行任务。

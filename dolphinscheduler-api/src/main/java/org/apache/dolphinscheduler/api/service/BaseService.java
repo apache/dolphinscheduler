@@ -17,7 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service;
 
-import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.ApiStatus;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
@@ -51,7 +51,7 @@ public interface BaseService {
      * @param status status
      * @param statusParams status message
      */
-    void putMsg(Result<Object> result, Status status, Object... statusParams);
+    void putMsg(Result<Object> result, ApiStatus status, Object... statusParams);
 
     /**
      * Verify that the operator has permissions

@@ -65,7 +65,22 @@ This document records the incompatible updates between each version. You need to
 
 ## 3.5.0
 
-* The top-level `code` in REST API `Result` responses is now a JSON string. The success code changes from `0` to `"0"`, and error codes such as `10009` become strings such as `"10009"`. Upgrade the UI with the API server and update clients to compare codes as strings. Java clients using `Result`, `Status` or `ServiceException` must adapt to the new signatures and recompile. HTTP status codes and identifiers such as `data.code` keep their existing types. ([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
+* The top-level `code` in REST API `Result` responses is now a JSON string. The success code changes from `0` to `"0"`, and numeric error codes such as `10018` become strings such as `"10018"`. Upgrade the UI with the API server and update clients to compare codes as strings. Java clients using `Result`, `Status` or `ServiceException` must adapt to the new signatures and recompile. HTTP status codes and identifiers such as `data.code` keep their existing types. ([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
+* Ten tenant errors now use `TenantStatus` codes. Update clients that compare error codes in tenant, user and resource APIs using the table below. The task statistics error `QUERY_ONE_TASK_STATES_COUNT_ERROR` keeps `"10142"`. Only the tenant deletion error moves to `"Tenant-004"`. HTTP status codes and localized messages are unchanged. Java callers should use `TenantStatus` for these constants, adapt to `ApiStatus` parameters and the `Optional<ApiStatus>` return type of `Status.findStatusBy(String)`, and recompile. ([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
+
+  | TenantStatus constant | Previous code | New code |
+  | --- | --- | --- |
+  | `OS_TENANT_CODE_EXIST` | `10009` | `"Tenant-001"` |
+  | `TENANT_NOT_EXIST` | `10017` | `"Tenant-002"` |
+  | `OS_TENANT_CODE_HAS_ALREADY_EXISTS` | `10124` | `"Tenant-003"` |
+  | `DELETE_TENANT_BY_ID_FAIL` | `10142` | `"Tenant-004"` |
+  | `DELETE_TENANT_BY_ID_FAIL_DEFINES` | `10143` | `"Tenant-005"` |
+  | `DELETE_TENANT_BY_ID_FAIL_USERS` | `10144` | `"Tenant-006"` |
+  | `CHECK_OS_TENANT_CODE_ERROR` | `10164` | `"Tenant-007"` |
+  | `CURRENT_LOGIN_USER_TENANT_NOT_EXIST` | `10181` | `"Tenant-008"` |
+  | `TENANT_NOT_SUITABLE` | `50027` | `"Tenant-009"` |
+  | `TENANT_FULL_NAME_TOO_LONG_ERROR` | `1300016` | `"Tenant-010"` |
+
 * List searches such as project and workflow definition searches now match `%`, `_` and `\` literally in `searchVal`. For example, `a_b` no longer matches `axb`. Pass the search text without SQL escaping. ([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * Removed `ParameterUtils.handleEscapes(String)` from `dolphinscheduler-task-api`. Plugins that used it must remove those calls and rebuild. ([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * **Datasource management is now restricted to system administrators**: ordinary users lose access to datasource creation, global listing, details and sensitive configuration, modification, connection testing and deletion. Historical creator status and personal grants do not preserve these management capabilities. Ordinary users can still use project resource selectors with `projectCode` and project `VIEW` to query granted datasources, and configure or execute tasks within their project operation permissions.

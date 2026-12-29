@@ -71,6 +71,8 @@ public class TenantAPITest {
 
         HttpResponse createTenantHttpResponse = tenantPage.createTenant(sessionId, tenant, "");
 
+        Assertions.assertEquals(201, createTenantHttpResponse.getStatusCode());
+        Assertions.assertEquals("0", createTenantHttpResponse.getBody().getCode());
         Assertions.assertTrue(createTenantHttpResponse.getBody().getSuccess());
     }
 
@@ -81,6 +83,8 @@ public class TenantAPITest {
 
         HttpResponse createTenantHttpResponse = tenantPage.createTenant(sessionId, tenant, "");
 
+        Assertions.assertEquals(201, createTenantHttpResponse.getStatusCode());
+        Assertions.assertEquals("Tenant-001", createTenantHttpResponse.getBody().getCode());
         Assertions.assertFalse(createTenantHttpResponse.getBody().getSuccess());
     }
 
