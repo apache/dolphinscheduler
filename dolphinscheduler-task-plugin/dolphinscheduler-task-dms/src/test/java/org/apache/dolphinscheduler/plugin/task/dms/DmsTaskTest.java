@@ -36,6 +36,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -141,6 +143,54 @@ public class DmsTaskTest {
         Mockito.verify(client).createReplicationTask(request.capture());
         Assertions.assertEquals("{\"rules\":[]}", request.getValue().getTableMappings());
         Assertions.assertEquals("{\"Logging\":{}}", request.getValue().getReplicationTaskSettings());
+    }
+
+    @Test
+    void resolvesFilePlaceholdersForNonJsonTask(@TempDir Path directory) throws Exception {
+        TaskExecutionContext context = new TaskExecutionContext();
+        context.setExecutePath(directory.toString());
+        context.setResourceContext(new ResourceContext());
+        Map<String, Property> variables = new HashMap<>();
+        variables.put("mapping", Property.builder().value("mapping.json").build());
+        variables.put(TaskConstants.PARAMETER_DATETIME, Property.builder().value("20240506090000").build());
+        context.setPrepareParamsMap(variables);
+
+        DmsParameters params = new DmsParameters();
+        params.setTableMappings("file://config/${mapping}");
+        params.setReplicationTaskSettings("file://settings-$[yyyyMMdd].json");
+        params.setResourceList(Arrays.asList(
+                downloadedResource(context, directory.resolve("config/mapping.json"), "{\"rules\":[]}"),
+                downloadedResource(context, directory.resolve("settings-20240506.json"), "{\"Logging\":{}}")));
+        context.setTaskParams(JSONUtils.toJsonString(params));
+        DmsTask task = new DmsTask(context);
+        task.init();
+        task.dmsHook = dmsHook;
+        when(dmsHook.createReplicationTask()).thenReturn(true);
+
+        Assertions.assertEquals(TaskConstants.EXIT_CODE_SUCCESS, task.checkCreateReplicationTask());
+        Mockito.verify(dmsHook).setTableMappings("{\"rules\":[]}");
+        Mockito.verify(dmsHook).setReplicationTaskSettings("{\"Logging\":{}}");
+    }
+
+    @Test
+    void rejectsUnselectedFileAfterSubstitution(@TempDir Path directory) throws Exception {
+        TaskExecutionContext context = new TaskExecutionContext();
+        context.setExecutePath(directory.toString());
+        context.setPrepareParamsMap(
+                Collections.singletonMap("settings", Property.builder().value("other.json").build()));
+        Files.createFile(directory.resolve("other.json"));
+        DmsParameters params = new DmsParameters();
+        params.setTableMappings("{\"rules\":[]}");
+        params.setReplicationTaskSettings("file://${settings}");
+        context.setTaskParams(JSONUtils.toJsonString(params));
+        DmsTask task = new DmsTask(context);
+        task.init();
+        task.dmsHook = dmsHook;
+
+        TaskException error = Assertions.assertThrows(TaskException.class, task::checkCreateReplicationTask);
+        Assertions.assertEquals("DMS resource is not selected for this task: file://other.json",
+                error.getCause().getMessage());
+        Mockito.verify(dmsHook, Mockito.never()).createReplicationTask();
     }
 
     @Test

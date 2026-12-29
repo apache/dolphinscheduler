@@ -41,6 +41,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -244,7 +245,15 @@ public class DmsTask extends AbstractRemoteTask {
      * init dms hook
      */
     public void initDmsHook() throws TaskException {
-        convertJsonParameters();
+        if (parameters.getIsJsonFormat()) {
+            convertJsonParameters();
+        } else if (!parameters.getIsRestartTask()) {
+            Map<String, String> variables = ParameterUtils.convert(taskExecutionContext.getPrepareParamsMap());
+            parameters.setTableMappings(
+                    ParameterUtils.convertParameterPlaceholders(parameters.getTableMappings(), variables));
+            parameters.setReplicationTaskSettings(ParameterUtils.convertParameterPlaceholders(
+                    parameters.getReplicationTaskSettings(), variables));
+        }
 
         dmsHook = new DmsHook();
         try {
