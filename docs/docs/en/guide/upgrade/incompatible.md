@@ -116,8 +116,6 @@ This document records the incompatible updates between each version. You need to
 
 * Switch now escapes double quotes in string parameter values automatically. If you added backslashes solely to escape double quotes for Switch, use the original text after upgrading (for example, enter `ACME "Books"` instead of `ACME \"Books\"` in the parameter value field). Keep backslashes that are part of the data and any escaping required by JSON. ([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
 
-* K8S and Kubeflow tasks must select a granted namespace. Existing K8S tasks that previously relied only on the datasource namespace are rejected until an explicit namespace is selected. If a K8S datasource namespace conflicts with the selected namespace, save and execution fail. Spark tasks with a selected namespace must use the authorized cluster; an explicit master that points to another cluster is rejected. ([#18953](https://github.com/apache/dolphinscheduler/issues/18953))
-
 ### Project authorization model
 
 See [Security (Authorization System)](../security/security.md#granted-permissions) for operation permissions, resource grants, cross-project checks and when revocation takes effect.

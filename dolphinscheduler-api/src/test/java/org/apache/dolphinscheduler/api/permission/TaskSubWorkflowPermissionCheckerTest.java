@@ -31,7 +31,6 @@ import org.apache.dolphinscheduler.dao.entity.TaskDefinitionLog;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
-import org.apache.dolphinscheduler.dao.repository.DataSourceDao;
 import org.apache.dolphinscheduler.dao.repository.IEnvironmentDao;
 import org.apache.dolphinscheduler.dao.repository.K8sNamespaceDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
@@ -319,7 +318,7 @@ public class TaskSubWorkflowPermissionCheckerTest {
         Mockito.when(grants.isAuthorized(SUB_WORKFLOW_PROJECT_CODE, missingType, missingKey)).thenReturn(false);
         TaskResourcePermissionChecker resources = new TaskResourcePermissionChecker(
                 Mockito.mock(TaskDatasourcePermissionChecker.class), grants, environments, tenants,
-                Mockito.mock(K8sNamespaceDao.class), Mockito.mock(DataSourceDao.class));
+                Mockito.mock(K8sNamespaceDao.class));
         TaskSubWorkflowPermissionChecker checker = new TaskSubWorkflowPermissionChecker(
                 workflowDefinitionDao, projectService, taskDefinitionLogDao, resources);
         Mockito.when(workflowDefinitionDao.queryByCodes(Collections.singleton(SUB_WORKFLOW_CODE)))

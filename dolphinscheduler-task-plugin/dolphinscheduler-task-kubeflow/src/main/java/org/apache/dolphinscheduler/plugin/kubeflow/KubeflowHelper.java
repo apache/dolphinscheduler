@@ -42,42 +42,31 @@ public class KubeflowHelper {
 
     private final String clusterConfigPath;
 
-    private final String namespace;
-
     private int messageIndex = 0;
 
     public KubeflowHelper(String clusterConfigPath) {
-        this(clusterConfigPath, null);
-    }
-
-    public KubeflowHelper(String clusterConfigPath, String namespace) {
         this.clusterConfigPath = clusterConfigPath;
-        this.namespace = namespace;
     }
 
     public String buildSubmitCommand(String yamlFilePATH) {
         List<String> args = new ArrayList<>();
         args.add(String.format(COMMAND.SET_CONFIG, clusterConfigPath));
-        args.add(String.format(COMMAND.APPLY, namespaceOption(), yamlFilePATH));
+        args.add(String.format(COMMAND.APPLY, yamlFilePATH));
         return String.join("\n", args);
     }
 
     public String buildGetCommand(String yamlFilePATH) {
         List<String> args = new ArrayList<>();
         args.add(String.format(COMMAND.SET_CONFIG, clusterConfigPath));
-        args.add(String.format(COMMAND.GET, namespaceOption(), yamlFilePATH));
+        args.add(String.format(COMMAND.GET, yamlFilePATH));
         return String.join("\n", args);
     }
 
     public String buildDeleteCommand(String yamlFilePATH) {
         List<String> args = new ArrayList<>();
         args.add(String.format(COMMAND.SET_CONFIG, clusterConfigPath));
-        args.add(String.format(COMMAND.DELETE, namespaceOption(), yamlFilePATH));
+        args.add(String.format(COMMAND.DELETE, yamlFilePATH));
         return String.join("\n", args);
-    }
-
-    private String namespaceOption() {
-        return StringUtils.isBlank(namespace) ? "" : "-n " + namespace + " ";
     }
 
     public String parseGetMessage(String message) {
@@ -135,9 +124,9 @@ public class KubeflowHelper {
     public static class COMMAND {
 
         public static final String SET_CONFIG = "export KUBECONFIG=%s";
-        public static final String APPLY = "kubectl apply %s-f %s";
-        public static final String GET = "kubectl get %s-f %s -o json";
-        public static final String DELETE = "kubectl delete %s-f %s";
+        public static final String APPLY = "kubectl apply -f %s";
+        public static final String GET = "kubectl get -f %s -o json";
+        public static final String DELETE = "kubectl delete -f %s";
 
     }
 }

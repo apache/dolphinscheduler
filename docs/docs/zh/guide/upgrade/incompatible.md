@@ -114,8 +114,6 @@
 
 * Switch 现在会自动转义字符串参数值中的双引号。升级后，如果你曾专门为 Switch 在双引号前添加反斜杠，请在参数值输入框中改用原文，例如将 `ACME \"Books\"` 改为 `ACME "Books"`。请保留数据本身的反斜杠和 JSON 格式要求的转义。([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
 
-* K8S 和 Kubeflow 任务必须选择已授权的命名空间。以前只依赖数据源命名空间的存量 K8S 任务，在补选命名空间之前会被拒绝。如果 K8S 数据源命名空间与所选命名空间冲突，保存和执行都会失败。选择了命名空间的 Spark 任务必须使用已授权集群；显式填写且指向其他集群的 master 会被拒绝。([#18953](https://github.com/apache/dolphinscheduler/issues/18953))
-
 ### 项目权限模型
 
 完整的操作权限、项目资源授权、跨项目校验及撤权生效边界见[安全中心（权限系统）](../security/security.md#授予权限)。

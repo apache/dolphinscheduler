@@ -20,7 +20,7 @@ import { onMounted, ref, VNodeChild } from 'vue'
 import { getAllNamespaces } from '@/service/modules/k8s-namespace'
 import { SelectOption } from 'naive-ui'
 
-export function useNamespace(projectCode: number, required = false): IJsonItem {
+export function useNamespace(projectCode: number): IJsonItem {
   const { t } = useI18n()
 
   const options = ref([])
@@ -58,15 +58,8 @@ export function useNamespace(projectCode: number, required = false): IJsonItem {
     props: {
       loading,
       'render-label': renderLabel,
-      clearable: !required
+      clearable: true
     },
-    validate: required
-      ? {
-          trigger: ['input', 'blur'],
-          required: true,
-          message: t('project.node.namespace_cluster_tips')
-        }
-      : undefined,
     options: [
       {
         type: 'group',

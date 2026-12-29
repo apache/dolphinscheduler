@@ -22,7 +22,7 @@ export function useKubeflow(
   projectCode: number
 ): IJsonItem[] {
   return [
-    useNamespace(projectCode, true),
+    useNamespace(projectCode),
     {
       type: 'editor',
       field: 'yamlContent',

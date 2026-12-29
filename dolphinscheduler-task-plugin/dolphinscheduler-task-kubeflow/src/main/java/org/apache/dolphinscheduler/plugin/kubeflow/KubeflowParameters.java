@@ -30,8 +30,6 @@ public class KubeflowParameters extends AbstractParameters {
 
     private String clusterYAML;
 
-    private String namespace;
-
     public boolean checkParameters() {
         return StringUtils.isNotEmpty(yamlContent);
     }

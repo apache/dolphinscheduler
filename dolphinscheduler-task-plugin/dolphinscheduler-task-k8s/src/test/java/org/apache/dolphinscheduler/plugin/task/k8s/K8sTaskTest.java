@@ -24,21 +24,14 @@ import static org.mockito.Mockito.when;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.DataSourceUtils;
 import org.apache.dolphinscheduler.plugin.datasource.k8s.param.K8sConnectionParam;
-import org.apache.dolphinscheduler.plugin.task.api.K8sTaskExecutionContext;
-import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
-import org.apache.dolphinscheduler.plugin.task.api.enums.ResourceType;
 import org.apache.dolphinscheduler.plugin.task.api.model.Label;
 import org.apache.dolphinscheduler.plugin.task.api.model.NodeSelectorExpression;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.K8sTaskParameters;
-import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.DataSourceParameters;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.resource.ResourceParametersHelper;
-
-import org.apache.log4j.AppenderSkeleton;
-import org.apache.log4j.spi.LoggingEvent;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -112,8 +105,6 @@ public class K8sTaskTest {
         when(k8sConnectionParam.getKubeConfig()).thenReturn(kubeConfig);
         when(taskExecutionContext.getPrepareParamsMap()).thenReturn(prepareParamsMap);
         when(taskExecutionContext.getResourceParametersHelper()).thenReturn(resourceParametersHelper);
-        when(taskExecutionContext.getK8sTaskExecutionContext())
-                .thenReturn(new K8sTaskExecutionContext(kubeConfig, namespace));
         dataSourceUtilsStaticMock = Mockito.mockStatic(DataSourceUtils.class);
         dataSourceUtilsStaticMock.when(() -> DataSourceUtils.buildConnectionParams(Mockito.any(), Mockito.any()))
                 .thenReturn(k8sConnectionParam);
@@ -129,7 +120,7 @@ public class K8sTaskTest {
         K8sTaskParameters k8sTaskParameters = new K8sTaskParameters();
         k8sTaskParameters.setImage(image);
         k8sTaskParameters.setImagePullPolicy(imagePullPolicy);
-        k8sTaskParameters.setNamespace("{\"name\":\"" + namespace + "\",\"cluster\":\"production\"}");
+        k8sTaskParameters.setNamespace(namespace);
         k8sTaskParameters.setMinCpuCores(minCpuCores);
         k8sTaskParameters.setMinMemorySpace(minMemorySpace);
         k8sTaskParameters.setCommand(command);
@@ -172,158 +163,6 @@ public class K8sTaskTest {
         expectedList.add("123");
         expectedList.add("1234");
         Assertions.assertEquals(expectedList, nodeSelectorRequirements.get(0).getValues());
-    }
-
-    @Test
-    public void initializationLogDoesNotContainKubeConfig() {
-        String secretKubeConfig = "apiVersion: v1\nclient-key-data: SUPER_SECRET_CLUSTER_TOKEN\n";
-        K8sTask task = createTaskWithSelectedNamespace("jobs", "production", "jobs", secretKubeConfig);
-        List<String> messages = new ArrayList<>();
-        AppenderSkeleton appender = new AppenderSkeleton() {
-
-            @Override
-            protected void append(LoggingEvent event) {
-                messages.add(String.valueOf(event.getRenderedMessage()));
-            }
-
-            @Override
-            public void close() {
-            }
-
-            @Override
-            public boolean requiresLayout() {
-                return false;
-            }
-        };
-        org.apache.log4j.Logger logger = org.apache.log4j.Logger.getLogger(K8sTask.class);
-        logger.addAppender(appender);
-        try {
-            task.init();
-            String logs = String.join("\n", messages);
-            Assertions.assertTrue(logs.contains("Initialize k8s task params"));
-            Assertions.assertFalse(logs.contains(secretKubeConfig));
-            Assertions.assertFalse(logs.contains("SUPER_SECRET_CLUSTER_TOKEN"));
-            Assertions.assertFalse(logs.contains("kubeConfig"));
-        } finally {
-            logger.removeAppender(appender);
-        }
-    }
-
-    @Test
-    public void selectedNamespaceIsUsedInsteadOfDatasourceNamespace() {
-        K8sTask task = createTaskWithSelectedNamespace("jobs", "production", "jobs", "cluster-config");
-        task.init();
-        Assertions.assertTrue(task.buildCommand().contains("\"namespaceName\":\"jobs\""));
-        Assertions.assertEquals("jobs", ((K8sTaskParameters) task.getParameters()).getNamespace());
-        Assertions.assertEquals("cluster-config", ((K8sTaskParameters) task.getParameters()).getKubeConfig());
-    }
-
-    @Test
-    public void conflictingDatasourceNamespaceIsRejected() {
-        K8sTask task = createTaskWithSelectedNamespace("jobs", "production", "kube-system", "cluster-config");
-        Assertions.assertThrows(TaskException.class, task::init);
-    }
-
-    @Test
-    public void missingSelectedNamespaceIsRejected() {
-        K8sTaskParameters parameters = new K8sTaskParameters();
-        parameters.setImage(image);
-        parameters.setImagePullPolicy(imagePullPolicy);
-        parameters.setNamespace(namespace);
-        parameters.setMinCpuCores(minCpuCores);
-        parameters.setMinMemorySpace(minMemorySpace);
-        parameters.setCommand(command);
-        parameters.setArgs(args);
-        parameters.setCustomizedLabels(labels);
-        parameters.setNodeSelectors(nodeSelectorExpressions);
-        parameters.setLocalParams(new ArrayList<>());
-        parameters.setPullSecret(pullSecret);
-        parameters.setType(type);
-        parameters.setDatasource(12);
-
-        TaskExecutionContext taskExecutionContext = mock(TaskExecutionContext.class);
-        ResourceParametersHelper resourceParametersHelper = mock(ResourceParametersHelper.class);
-        K8sConnectionParam connectionParam = mock(K8sConnectionParam.class);
-        when(taskExecutionContext.getTaskParams()).thenReturn(JSONUtils.toJsonString(parameters));
-        when(taskExecutionContext.getResourceParametersHelper()).thenReturn(resourceParametersHelper);
-        when(connectionParam.getNamespace()).thenReturn("kube-system");
-        when(connectionParam.getKubeConfig()).thenReturn("datasource-config");
-        DataSourceParameters dataSourceParameters = new DataSourceParameters();
-        dataSourceParameters.setConnectionParams(
-                "{\"kubeConfig\":\"datasource-config\",\"namespace\":\"kube-system\"}");
-        when(resourceParametersHelper.getResourceParameters(ResourceType.DATASOURCE, 12))
-                .thenReturn(dataSourceParameters);
-        dataSourceUtilsStaticMock.when(() -> DataSourceUtils.buildConnectionParams(Mockito.any(), Mockito.any()))
-                .thenReturn(connectionParam);
-
-        K8sTask task = new K8sTask(taskExecutionContext);
-        Assertions.assertThrows(TaskException.class, task::init);
-    }
-
-    @Test
-    public void missingDatasourceConnectionParamsAreRejected() {
-        K8sTaskParameters parameters = new K8sTaskParameters();
-        parameters.setImage(image);
-        parameters.setImagePullPolicy(imagePullPolicy);
-        parameters.setNamespace("{\"name\":\"jobs\",\"cluster\":\"production\"}");
-        parameters.setMinCpuCores(minCpuCores);
-        parameters.setMinMemorySpace(minMemorySpace);
-        parameters.setCommand(command);
-        parameters.setArgs(args);
-        parameters.setCustomizedLabels(labels);
-        parameters.setNodeSelectors(nodeSelectorExpressions);
-        parameters.setLocalParams(new ArrayList<>());
-        parameters.setPullSecret(pullSecret);
-        parameters.setType(type);
-        parameters.setDatasource(12);
-
-        TaskExecutionContext taskExecutionContext = mock(TaskExecutionContext.class);
-        ResourceParametersHelper resourceParametersHelper = mock(ResourceParametersHelper.class);
-        when(taskExecutionContext.getTaskParams()).thenReturn(JSONUtils.toJsonString(parameters));
-        when(taskExecutionContext.getResourceParametersHelper()).thenReturn(resourceParametersHelper);
-        when(taskExecutionContext.getK8sTaskExecutionContext())
-                .thenReturn(new K8sTaskExecutionContext("cluster-config", "jobs"));
-        when(resourceParametersHelper.getResourceParameters(ResourceType.DATASOURCE, 12)).thenReturn(null);
-
-        K8sTask task = new K8sTask(taskExecutionContext);
-        Assertions.assertThrows(TaskException.class, task::init);
-    }
-
-    private K8sTask createTaskWithSelectedNamespace(String selectedNamespace, String cluster,
-                                                    String datasourceNamespace, String clusterConfig) {
-        K8sTaskParameters parameters = new K8sTaskParameters();
-        parameters.setImage(image);
-        parameters.setImagePullPolicy(imagePullPolicy);
-        parameters.setNamespace("{\"name\":\"" + selectedNamespace + "\",\"cluster\":\"" + cluster + "\"}");
-        parameters.setMinCpuCores(minCpuCores);
-        parameters.setMinMemorySpace(minMemorySpace);
-        parameters.setCommand(command);
-        parameters.setArgs(args);
-        parameters.setCustomizedLabels(labels);
-        parameters.setNodeSelectors(nodeSelectorExpressions);
-        parameters.setLocalParams(new ArrayList<>());
-        parameters.setPullSecret(pullSecret);
-        parameters.setType(type);
-        parameters.setDatasource(12);
-
-        TaskExecutionContext taskExecutionContext = mock(TaskExecutionContext.class);
-        ResourceParametersHelper resourceParametersHelper = mock(ResourceParametersHelper.class);
-        K8sConnectionParam connectionParam = mock(K8sConnectionParam.class);
-        when(taskExecutionContext.getTaskParams()).thenReturn(JSONUtils.toJsonString(parameters));
-        when(taskExecutionContext.getPrepareParamsMap()).thenReturn(prepareParamsMap);
-        when(taskExecutionContext.getResourceParametersHelper()).thenReturn(resourceParametersHelper);
-        when(taskExecutionContext.getK8sTaskExecutionContext())
-                .thenReturn(new K8sTaskExecutionContext(clusterConfig, selectedNamespace));
-        when(connectionParam.getNamespace()).thenReturn(datasourceNamespace);
-        when(connectionParam.getKubeConfig()).thenReturn("datasource-config");
-        DataSourceParameters dataSourceParameters = new DataSourceParameters();
-        dataSourceParameters.setConnectionParams(
-                "{\"kubeConfig\":\"datasource-config\",\"namespace\":\"" + datasourceNamespace + "\"}");
-        when(resourceParametersHelper.getResourceParameters(ResourceType.DATASOURCE, 12))
-                .thenReturn(dataSourceParameters);
-        dataSourceUtilsStaticMock.when(() -> DataSourceUtils.buildConnectionParams(Mockito.any(), Mockito.any()))
-                .thenReturn(connectionParam);
-        return new K8sTask(taskExecutionContext);
     }
 
     @Test

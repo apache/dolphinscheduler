@@ -25,7 +25,6 @@ import static org.apache.dolphinscheduler.plugin.task.api.TaskConstants.TASK_TYP
 
 import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.thread.ThreadUtils;
-import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.common.utils.OSUtils;
 import org.apache.dolphinscheduler.common.utils.PropertyUtils;
 import org.apache.dolphinscheduler.plugin.task.api.K8sTaskExecutionContext;
@@ -58,8 +57,6 @@ import java.util.stream.Collectors;
 
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
-
-import com.fasterxml.jackson.databind.JsonNode;
 import io.fabric8.kubernetes.client.dsl.LogWatch;
 
 @Slf4j
@@ -344,29 +341,6 @@ public final class ProcessUtils {
     }
 
     /**
-     * Spark client/local jobs still receive a Kubernetes context so they can target the
-     * authorized cluster, but they do not run a driver pod that this executor should monitor.
-     */
-    public static boolean requiresKubernetesDriverPodMonitoring(TaskExecutionContext taskExecutionContext) {
-        if (taskExecutionContext == null || taskExecutionContext.getK8sTaskExecutionContext() == null) {
-            return false;
-        }
-        if (!"SPARK".equals(taskExecutionContext.getTaskType())) {
-            return true;
-        }
-        if (StringUtils.isBlank(taskExecutionContext.getTaskParams())) {
-            return false;
-        }
-        JsonNode taskParams = JSONUtils.parseObject(taskExecutionContext.getTaskParams());
-        if (taskParams == null) {
-            return false;
-        }
-        JsonNode deployModeNode = taskParams.get("deployMode");
-        String deployMode = deployModeNode == null || deployModeNode.isNull() ? "local" : deployModeNode.asText();
-        return "cluster".equals(deployMode);
-    }
-
-    /**
      * cancel k8s / yarn application
      *
      * @param taskExecutionContext
@@ -375,8 +349,7 @@ public final class ProcessUtils {
     public static void cancelApplication(TaskExecutionContext taskExecutionContext) {
         try {
             if (Objects.nonNull(taskExecutionContext.getK8sTaskExecutionContext())) {
-                if (requiresKubernetesDriverPodMonitoring(taskExecutionContext)
-                        && !TASK_TYPE_SET_K8S.contains(taskExecutionContext.getTaskType())) {
+                if (!TASK_TYPE_SET_K8S.contains(taskExecutionContext.getTaskType())) {
                     // Set empty container name for Spark on K8S task
                     applicationManagerMap.get(ResourceManagerType.KUBERNETES)
                             .killApplication(new KubernetesApplicationManagerContext(
