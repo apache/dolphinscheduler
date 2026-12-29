@@ -28,8 +28,8 @@ public class StatusTest {
 
     @Test
     public void testGetCode() {
-        Assertions.assertEquals(0, Status.SUCCESS.getCode());
-        Assertions.assertNotEquals(0, Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode());
+        Assertions.assertEquals("0", Status.SUCCESS.getCode());
+        Assertions.assertEquals("10009", Status.OS_TENANT_CODE_EXIST.getCode());
     }
 
     @Test
@@ -46,11 +46,17 @@ public class StatusTest {
     @Test
     public void testGetStatusByCode() {
         // FAILURE
-        Optional<Status> optional = Status.findStatusBy(1);
+        Optional<Status> optional = Status.findStatusBy("1");
         Assertions.assertFalse(optional.isPresent());
+        Assertions.assertFalse(Status.findStatusBy(null).isPresent());
+        Assertions.assertFalse(Status.findStatusBy("Tenant-001").isPresent());
+
+        // Legacy codes can refer to more than one status.
+        Assertions.assertEquals(Optional.of(Status.QUERY_RESOURCES_LIST_PAGING), Status.findStatusBy("10057"));
+        Assertions.assertEquals(Optional.of(Status.LIST_TASK_TYPE_ERROR), Status.findStatusBy("10200"));
 
         // SUCCESS
-        optional = Status.findStatusBy(10018);
+        optional = Status.findStatusBy(new String("10018"));
         Assertions.assertTrue(optional.isPresent());
         Assertions.assertEquals(Status.PROJECT_NOT_FOUND, optional.get());
     }

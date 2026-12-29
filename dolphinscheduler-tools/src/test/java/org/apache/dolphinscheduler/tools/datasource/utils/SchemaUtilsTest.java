@@ -30,18 +30,14 @@ class SchemaUtilsTest {
     @Test
     void testIsAGreatVersion() {
         // param is null
-        try {
-            SchemaUtils.isAGreatVersion(null, null);
-        } catch (RuntimeException e) {
-            Assertions.assertEquals("schemaVersion or version is empty", e.getMessage());
-        }
+        RuntimeException nullParams =
+                Assertions.assertThrows(RuntimeException.class, () -> SchemaUtils.isAGreatVersion(null, null));
+        Assertions.assertEquals("schemaVersion or version is empty", nullParams.getMessage());
 
         // param is ""
-        try {
-            SchemaUtils.isAGreatVersion("", "");
-        } catch (RuntimeException e) {
-            Assertions.assertEquals("schemaVersion or version is empty", e.getMessage());
-        }
+        RuntimeException emptyParams =
+                Assertions.assertThrows(RuntimeException.class, () -> SchemaUtils.isAGreatVersion("", ""));
+        Assertions.assertEquals("schemaVersion or version is empty", emptyParams.getMessage());
         Assertions.assertFalse(SchemaUtils.isAGreatVersion("1", "1"));
         Assertions.assertTrue(SchemaUtils.isAGreatVersion("2", "1"));
         Assertions.assertTrue(SchemaUtils.isAGreatVersion("1.1", "1"));

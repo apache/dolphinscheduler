@@ -40,7 +40,21 @@ public class ApiExceptionHandlerTest {
                 controller.getClass().getMethod("createToken", User.class, int.class, String.class, String.class);
         HandlerMethod hm = new HandlerMethod(controller, method);
         ResponseEntity<Result<Object>> response = handler.exceptionHandler(new RuntimeException("test exception"), hm);
-        Assertions.assertEquals(Status.CREATE_ACCESS_TOKEN_ERROR.getCode(), response.getBody().getCode().intValue());
+        Assertions.assertEquals(Status.CREATE_ACCESS_TOKEN_ERROR.getCode(), response.getBody().getCode());
+    }
+
+    @Test
+    public void preserveStringServiceExceptionCode() throws NoSuchMethodException {
+        AccessTokenController controller = new AccessTokenController();
+        Method method =
+                controller.getClass().getMethod("createToken", User.class, int.class, String.class, String.class);
+        ServiceException exception = new ServiceException("Tenant-001", "tenant already exists");
+        Result<Object> body =
+                new ApiExceptionHandler().exceptionHandler(exception, new HandlerMethod(controller, method))
+                        .getBody();
+        Assertions.assertEquals("Tenant-001", body.getCode());
+        Assertions.assertEquals(exception.getMessage(), body.getMsg());
+        Assertions.assertTrue(body.isFailed());
     }
 
     @Test
@@ -52,6 +66,6 @@ public class ApiExceptionHandlerTest {
         HandlerMethod hm = new HandlerMethod(controller, method);
         ResponseEntity<Result<Object>> response = handler.exceptionHandler(new RuntimeException("test exception"), hm);
         Assertions.assertEquals(Status.QUERY_WORKFLOW_DEFINITION_LIST.getCode(),
-                response.getBody().getCode().intValue());
+                response.getBody().getCode());
     }
 }
