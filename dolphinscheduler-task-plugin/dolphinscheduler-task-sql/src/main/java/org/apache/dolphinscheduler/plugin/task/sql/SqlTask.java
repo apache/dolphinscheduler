@@ -636,7 +636,7 @@ public class SqlTask extends AbstractTask {
             }
             String paramName = m.group(1);
             String paramValue = sqlParamsMap.get(paramName).getValue();
-            content = m.replaceFirst(paramValue);
+            content = m.replaceFirst(Matcher.quoteReplacement(paramValue));
         }
         return content;
     }
