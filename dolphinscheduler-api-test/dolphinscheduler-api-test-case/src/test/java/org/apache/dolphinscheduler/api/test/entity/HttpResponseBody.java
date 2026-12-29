@@ -26,7 +26,7 @@ import lombok.NoArgsConstructor;
 @Data
 public class HttpResponseBody {
 
-    private Integer code;
+    private String code;
 
     private String msg;
 
