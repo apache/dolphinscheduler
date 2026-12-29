@@ -114,6 +114,8 @@
 
 * Switch 现在会自动转义字符串参数值中的双引号。升级后，如果你曾专门为 Switch 在双引号前添加反斜杠，请在参数值输入框中改用原文，例如将 `ACME \"Books\"` 改为 `ACME "Books"`。请保留数据本身的反斜杠和 JSON 格式要求的转义。([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
 
+* SQL 任务现在会将 `!{param}` 占位符的参数值原样写入 SQL。此前，参数值中的 `$` 和 `\` 会被当作正则替换的特殊字符处理。如果你曾专门为此添加反斜杠，请在升级前移除：将 `\$` 改为 `$`（例如将 `'\$.price'` 改为 `'$.price'`），将 `\\` 改为 `\`（例如将 `'\\d+'` 改为 `'\d+'`）。请保留最终执行的 SQL 中需要的反斜杠。`${param}` 占位符不受影响。([#19021](https://github.com/apache/dolphinscheduler/pull/19021))
+
 * **告警配置收敛至可配置告警规则与自定义 Mustache 模板（DSIP-109）** ([#18873](https://github.com/apache/dolphinscheduler/issues/18873))：
 
   * 工作流启动、定时调度、项目偏好、任务超时与 SQL 查询任务的前端表单移除内联 `warningType`、`warningGroupId`、`groupId`、`title` 告警路由输入，统一改为在「告警规则管理」或「项目告警规则」中集中配置。任务超时仍保留超时阈值与超时失败策略；SQL 查询任务保留 `sendEmail` 开关用于触发 `TASK_RESULT` 事件。

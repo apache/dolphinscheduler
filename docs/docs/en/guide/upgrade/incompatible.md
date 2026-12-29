@@ -116,6 +116,8 @@ This document records the incompatible updates between each version. You need to
 
 * Switch now escapes double quotes in string parameter values automatically. If you added backslashes solely to escape double quotes for Switch, use the original text after upgrading (for example, enter `ACME "Books"` instead of `ACME \"Books\"` in the parameter value field). Keep backslashes that are part of the data and any escaping required by JSON. ([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
 
+* SQL tasks now insert the values of raw `!{param}` placeholders into the SQL as is. Previously, `$` and `\` in these values were treated as regular expression replacement characters. If you added backslashes solely to work around this, remove them before upgrading: change `\$` to `$` (for example, `'\$.price'` to `'$.price'`) and `\\` to `\` (for example, `'\\d+'` to `'\d+'`). Keep backslashes that should be part of the executed SQL. `${param}` placeholders are not affected. ([#19021](https://github.com/apache/dolphinscheduler/pull/19021))
+
 * **Consolidation of alert configuration into Alert Rules and Mustache Alert Templates (DSIP-109)** ([#18873](https://github.com/apache/dolphinscheduler/issues/18873)):
 
   * Legacy inline alert routing inputs (`warningType`, `warningGroupId`, `groupId`, `title`) have been removed from the Workflow Start, Schedule, Project Preferences, Task Timeout, and SQL Query Task UI forms in favor of centralized **Alert Rules**. Task Timeout forms retain timeout threshold and fail-on-timeout controls; SQL Query tasks retain the `sendEmail` switch to opt in to `TASK_RESULT` events.
