@@ -83,3 +83,19 @@ sink {
 - Verified: v2.3.1, v2.3.2, v2.3.3
 - Other versions: this task type is essentially a wrapper of SeaTunnel CLI. Newer versions usually work as long as the startup scripts and CLI options are compatible (please run regression tests after upgrading).
 
+#### Zeta batch jobs with SeaTunnel 3.x
+
+SeaTunnel 3.0.0 and 3.1.0 were verified with Java 11 using `seatunnel.sh` in both `local` and `cluster` modes. The test ran a batch job from `FakeSource` to `Console`.
+
+SeaTunnel 3.1.0 requires [Java 11 or later](https://seatunnel.apache.org/docs/3.1.0/introduction/concepts/incompatible-changes/#runtime-requirements).
+
+Install SeaTunnel and Java on each DolphinScheduler Worker that can run the task. In the task's [execution environment](../security/security.md#environmental-management), set the paths to those installations. Put the Java installation first on `PATH` because `seatunnel.sh` runs `java` from `PATH`.
+
+```bash
+export SEATUNNEL_HOME=/opt/apache-seatunnel-3.1.0
+export JAVA_HOME=/opt/jdk-11
+export PATH="$JAVA_HOME/bin:$PATH"
+```
+
+Select that environment and the `seatunnel.sh` startup script in the task. For `cluster` mode, configure the SeaTunnel client to connect to a running Zeta cluster and use a supported Java version on its nodes.
+
