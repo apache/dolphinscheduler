@@ -134,7 +134,7 @@ public class SparkTask extends AbstractYarnTask {
                     .fromKubeconfig(taskExecutionContext.getK8sTaskExecutionContext().getConfigYaml())
                     .getMasterUrl();
             if (StringUtils.isNotEmpty(sparkParameters.getMaster())
-                    && !authorizedMasterUrl.equals(sparkParameters.getMaster())) {
+                    && !isSameKubernetesMaster(authorizedMasterUrl, sparkParameters.getMaster())) {
                 throw new TaskException("Spark master conflicts with the authorized Kubernetes cluster");
             }
             masterUrl = onLocal ? deployMode : authorizedMasterUrl;
@@ -146,12 +146,11 @@ public class SparkTask extends AbstractYarnTask {
             masterUrl = SparkConstants.SPARK_ON_YARN;
         }
 
-        args.add(SparkConstants.MASTER);
-        args.add(masterUrl);
-
-        if (!onLocal) {
-            args.add(SparkConstants.DEPLOY_MODE);
-            args.add(deployMode);
+        // Keep the historical option order for YARN / standalone / local without a namespace.
+        // Native Kubernetes pins master and deploy mode after others, because Spark lets later
+        // occurrences override earlier ones.
+        if (!onNativeKubernetes) {
+            appendMasterAndDeployMode(args, masterUrl, deployMode, onLocal);
         }
 
         ProgramType programType = sparkParameters.getProgramType();
@@ -184,8 +183,10 @@ public class SparkTask extends AbstractYarnTask {
             args.add(others);
         }
 
-        // add driver label for spark on native kubernetes
+        // Pin the authorized execution target after others so later Spark options cannot
+        // redirect the submission to another cluster or deploy mode.
         if (onNativeKubernetes) {
+            appendMasterAndDeployMode(args, masterUrl, deployMode, onLocal);
             args.add(String.format(DRIVER_LABEL_CONF, UNIQUE_LABEL_NAME, taskExecutionContext.getTaskAppId()));
             args.add(String.format(SPARK_KUBERNETES_NAMESPACE,
                     JSONUtils.toMap(sparkParameters.getNamespace()).get(NAMESPACE_NAME)));
@@ -230,6 +231,34 @@ public class SparkTask extends AbstractYarnTask {
             args.add(generateScriptFile(sqlContent));
         }
         return args;
+    }
+
+    private void appendMasterAndDeployMode(List<String> args, String masterUrl, String deployMode, boolean onLocal) {
+        args.add(SparkConstants.MASTER);
+        args.add(masterUrl);
+        if (!onLocal) {
+            args.add(SparkConstants.DEPLOY_MODE);
+            args.add(deployMode);
+        }
+    }
+
+    private boolean isSameKubernetesMaster(String authorizedMasterUrl, String explicitMaster) {
+        return normalizeKubernetesMasterUrl(authorizedMasterUrl)
+                .equals(normalizeKubernetesMasterUrl(explicitMaster));
+    }
+
+    private String normalizeKubernetesMasterUrl(String masterUrl) {
+        if (StringUtils.isBlank(masterUrl) || !masterUrl.startsWith(SPARK_ON_K8S_MASTER_PREFIX)) {
+            return masterUrl;
+        }
+        String apiServerUrl = masterUrl.substring(SPARK_ON_K8S_MASTER_PREFIX.length());
+        if (!apiServerUrl.contains("://")) {
+            apiServerUrl = "https://" + apiServerUrl;
+        }
+        if (apiServerUrl.endsWith("/")) {
+            apiServerUrl = apiServerUrl.substring(0, apiServerUrl.length() - 1);
+        }
+        return SPARK_ON_K8S_MASTER_PREFIX + apiServerUrl;
     }
 
     private void populateSparkResourceDefinitions(List<String> args) {

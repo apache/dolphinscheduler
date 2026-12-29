@@ -175,6 +175,84 @@ public class SparkTaskTest {
     }
 
     @Test
+    public void explicitMasterWithoutTrailingSlashMatchesAuthorizedCluster() {
+        SparkTask sparkTask = createNativeKubernetesSparkTask(
+                "cluster",
+                "k8s://https://127.0.0.1:6443",
+                productionKubeConfig());
+        String script = sparkTask.getScript();
+        Assertions.assertEquals("k8s://https://127.0.0.1:6443/", lastOptionValue(script, "--master"));
+    }
+
+    @Test
+    public void explicitMasterWithoutSchemeMatchesAuthorizedCluster() {
+        SparkTask sparkTask = createNativeKubernetesSparkTask(
+                "cluster",
+                "k8s://127.0.0.1:6443",
+                productionKubeConfig());
+        String script = sparkTask.getScript();
+        Assertions.assertEquals("k8s://https://127.0.0.1:6443/", lastOptionValue(script, "--master"));
+    }
+
+    @Test
+    public void othersMasterDoesNotOverrideAuthorizedCluster() {
+        SparkTask sparkTask = createNativeKubernetesSparkTask(
+                "cluster",
+                null,
+                productionKubeConfig(),
+                "--master k8s://https://other-cluster:6443");
+        String script = sparkTask.getScript();
+        Assertions.assertTrue(script.contains("--master k8s://https://other-cluster:6443"));
+        Assertions.assertEquals("k8s://https://127.0.0.1:6443/", lastOptionValue(script, "--master"));
+        Assertions.assertEquals("jobs", lastKubernetesNamespace(script));
+    }
+
+    @Test
+    public void othersEqualsFormMasterDoesNotOverrideAuthorizedCluster() {
+        SparkTask sparkTask = createNativeKubernetesSparkTask(
+                "cluster",
+                null,
+                productionKubeConfig(),
+                "--master=k8s://https://other-cluster:6443");
+        String script = sparkTask.getScript();
+        Assertions.assertEquals("k8s://https://127.0.0.1:6443/", lastOptionValue(script, "--master"));
+    }
+
+    @Test
+    public void othersDeployModeDoesNotOverrideSelectedMode() {
+        SparkTask sparkTask = createNativeKubernetesSparkTask(
+                "cluster",
+                null,
+                productionKubeConfig(),
+                "--deploy-mode client");
+        String script = sparkTask.getScript();
+        Assertions.assertTrue(script.contains("--deploy-mode client"));
+        Assertions.assertEquals("cluster", lastOptionValue(script, "--deploy-mode"));
+    }
+
+    @Test
+    public void othersEqualsFormDeployModeDoesNotOverrideSelectedMode() {
+        SparkTask sparkTask = createNativeKubernetesSparkTask(
+                "cluster",
+                null,
+                productionKubeConfig(),
+                "--deploy-mode=client");
+        String script = sparkTask.getScript();
+        Assertions.assertEquals("cluster", lastOptionValue(script, "--deploy-mode"));
+    }
+
+    @Test
+    public void localModeOthersMasterDoesNotOverrideLocalMaster() {
+        SparkTask sparkTask = createNativeKubernetesSparkTask(
+                "local",
+                null,
+                productionKubeConfig(),
+                "--master k8s://https://other-cluster:6443 --deploy-mode cluster");
+        String script = sparkTask.getScript();
+        Assertions.assertEquals("local", lastOptionValue(script, "--master"));
+    }
+
+    @Test
     public void clientAndLocalModesWithNamespaceStillBuildCommand() {
         SparkTask clientTask = createNativeKubernetesSparkTask("client", null, productionKubeConfig());
         String clientScript = clientTask.getScript();
@@ -217,6 +295,11 @@ public class SparkTaskTest {
     }
 
     private SparkTask createNativeKubernetesSparkTask(String deployMode, String master, String kubeConfig) {
+        return createNativeKubernetesSparkTask(deployMode, master, kubeConfig, null);
+    }
+
+    private SparkTask createNativeKubernetesSparkTask(String deployMode, String master, String kubeConfig,
+                                                      String others) {
         SparkParameters sparkParameters = new SparkParameters();
         sparkParameters.setLocalParams(Collections.emptyList());
         sparkParameters.setProgramType(ProgramType.SCALA);
@@ -224,6 +307,7 @@ public class SparkTaskTest {
         sparkParameters.setDeployMode(deployMode);
         sparkParameters.setAppName("spark");
         sparkParameters.setMaster(master);
+        sparkParameters.setOthers(others);
         sparkParameters.setNamespace("{\"name\":\"jobs\",\"cluster\":\"production\"}");
         sparkParameters.setDriverCores(1);
         sparkParameters.setDriverMemory("512M");
@@ -249,6 +333,30 @@ public class SparkTaskTest {
         SparkTask sparkTask = Mockito.spy(new SparkTask(taskExecutionContext));
         sparkTask.init();
         return sparkTask;
+    }
+
+    private String lastOptionValue(String script, String option) {
+        String lastValue = null;
+        String[] tokens = script.split(" ");
+        for (int i = 0; i < tokens.length; i++) {
+            String token = tokens[i];
+            if (option.equals(token) && i + 1 < tokens.length) {
+                lastValue = tokens[i + 1];
+            } else if (token.startsWith(option + "=")) {
+                lastValue = token.substring(option.length() + 1);
+            }
+        }
+        Assertions.assertNotNull(lastValue, "Missing option " + option + " in script: " + script);
+        return lastValue;
+    }
+
+    private String lastKubernetesNamespace(String script) {
+        String prefix = "spark.kubernetes.namespace=";
+        int index = script.lastIndexOf(prefix);
+        Assertions.assertTrue(index >= 0, "Missing spark.kubernetes.namespace in script: " + script);
+        String remainder = script.substring(index + prefix.length());
+        int end = remainder.indexOf(' ');
+        return end >= 0 ? remainder.substring(0, end) : remainder;
     }
 
     private String productionKubeConfig() {
