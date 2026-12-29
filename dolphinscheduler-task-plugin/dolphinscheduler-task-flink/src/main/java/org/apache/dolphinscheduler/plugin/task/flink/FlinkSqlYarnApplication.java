@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.plugin.task.flink;
 
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
+import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 
 import org.apache.commons.lang3.StringUtils;
@@ -65,7 +66,24 @@ final class FlinkSqlYarnApplication {
     private final Set<String> clusterIds = new HashSet<>();
     private YarnClient client;
     private int reportFailures;
-    private TaskExecutionStatus status = TaskExecutionStatus.RUNNING_EXECUTION;
+    private volatile Status status = Status.RUNNING;
+
+    // Several outcomes fail the task, but only a confirmed YARN failure permits a new submission.
+    private enum Status {
+
+        RUNNING(TaskExecutionStatus.RUNNING_EXECUTION),
+        SUCCEEDED(TaskExecutionStatus.SUCCESS),
+        KILLED(TaskExecutionStatus.KILL),
+        FAILED(TaskExecutionStatus.FAILURE),
+        UNKNOWN_RESULT(TaskExecutionStatus.FAILURE),
+        MONITORING_FAILED(TaskExecutionStatus.FAILURE);
+
+        private final TaskExecutionStatus taskStatus;
+
+        Status(TaskExecutionStatus taskStatus) {
+            this.taskStatus = taskStatus;
+        }
+    }
 
     static boolean isBatchApplication(FlinkParameters parameters) {
         if (parameters.getProgramType() != ProgramType.SQL) {
@@ -133,9 +151,22 @@ final class FlinkSqlYarnApplication {
                 : Collections.emptyList();
     }
 
+    /** A retry inherits the previous application ID, even when only monitoring failed. */
+    synchronized boolean resume(String id) {
+        if (!id.matches(TaskConstants.YARN_APPLICATION_REGEX)) {
+            throw new TaskException("Cannot reconcile an invalid or ambiguous YARN application ID");
+        }
+        poll(id);
+        if (status == Status.FAILED) {
+            return false;
+        }
+        clusterIds.add(id);
+        return true;
+    }
+
     synchronized TaskExecutionStatus poll(String id) {
-        if (status.isFinished()) {
-            return status;
+        if (status != Status.RUNNING) {
+            return status.taskStatus;
         }
         try {
             // Keep the active ResourceManager connection across Worker status checks.
@@ -146,46 +177,51 @@ final class FlinkSqlYarnApplication {
             }
             ApplicationReport report = client.getApplicationReport(ApplicationId.fromString(id));
             reportFailures = 0;
-            status = toTaskStatus(report);
+            status = toStatus(report);
             log.info("Flink SQL application {} is {} with final status {}", id,
                     report.getYarnApplicationState(), report.getFinalApplicationStatus());
         } catch (IOException | YarnException e) {
             if (++reportFailures >= MAX_REPORT_FAILURES) {
                 log.error("Failed to retrieve YARN application report for {} after {} attempts", id, reportFailures, e);
-                status = TaskExecutionStatus.FAILURE;
+                status = Status.MONITORING_FAILED;
             } else {
                 log.warn("Cannot retrieve YARN application report for {}, retrying on the next status check", id, e);
             }
         } catch (RuntimeException e) {
             log.error("Cannot monitor Flink SQL application {}", id, e);
-            status = TaskExecutionStatus.FAILURE;
+            status = Status.MONITORING_FAILED;
         } finally {
-            if (status.isFinished()) {
+            if (status != Status.RUNNING) {
                 ServiceOperations.stopQuietly(client);
                 client = null;
             }
         }
-        return status;
+        return status.taskStatus;
     }
 
-    synchronized void cancel() {
-        status = TaskExecutionStatus.KILL;
-        ServiceOperations.stopQuietly(client);
-        client = null;
+    boolean isTerminated() {
+        Status current = status;
+        return current != Status.RUNNING && current != Status.MONITORING_FAILED;
     }
 
-    private static TaskExecutionStatus toTaskStatus(ApplicationReport report) {
+    private static Status toStatus(ApplicationReport report) {
         switch (report.getYarnApplicationState()) {
             case FINISHED:
-                return report.getFinalApplicationStatus() == FinalApplicationStatus.SUCCEEDED
-                        ? TaskExecutionStatus.SUCCESS
-                        : TaskExecutionStatus.FAILURE;
+                if (report.getFinalApplicationStatus() == FinalApplicationStatus.SUCCEEDED) {
+                    return Status.SUCCEEDED;
+                }
+                if (report.getFinalApplicationStatus() == FinalApplicationStatus.KILLED) {
+                    return Status.KILLED;
+                }
+                return report.getFinalApplicationStatus() == FinalApplicationStatus.FAILED
+                        ? Status.FAILED
+                        : Status.UNKNOWN_RESULT;
             case FAILED:
-                return TaskExecutionStatus.FAILURE;
+                return Status.FAILED;
             case KILLED:
-                return TaskExecutionStatus.KILL;
+                return Status.KILLED;
             default:
-                return TaskExecutionStatus.RUNNING_EXECUTION;
+                return Status.RUNNING;
         }
     }
 

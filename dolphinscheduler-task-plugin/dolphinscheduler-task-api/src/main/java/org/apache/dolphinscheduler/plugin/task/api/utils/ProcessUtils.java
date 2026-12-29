@@ -341,6 +341,21 @@ public final class ProcessUtils {
     }
 
     /**
+     * Cancel a known YARN application as the task tenant. Do not scan logs for other IDs or
+     * suppress errors: the caller is responsible for checking the remote terminal state.
+     */
+    public static void cancelYarnApplication(TaskExecutionContext context, String applicationId) {
+        if (applicationId == null || !applicationId.matches(TaskConstants.YARN_APPLICATION_REGEX)) {
+            throw new TaskException("Expected a single YARN application ID");
+        }
+        ApplicationManager manager = applicationManagerMap.get(ResourceManagerType.YARN);
+        if (manager == null || !manager.killApplication(new YarnApplicationManagerContext(
+                context.getExecutePath(), context.getTenantCode(), Collections.singletonList(applicationId)))) {
+            throw new TaskException("Could not cancel YARN application " + applicationId);
+        }
+    }
+
+    /**
      * cancel k8s / yarn application
      *
      * @param taskExecutionContext
