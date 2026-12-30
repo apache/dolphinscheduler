@@ -19,8 +19,13 @@ package org.apache.dolphinscheduler.plugin.storage.api;
 
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import org.apache.commons.lang3.StringUtils;
+
+import java.io.File;
 import java.nio.file.FileAlreadyExistsException;
 import java.util.List;
+
+import com.google.common.base.Preconditions;
 
 public interface StorageOperator {
 
@@ -34,6 +39,21 @@ public interface StorageOperator {
      * @return the base directory. e.g. file:///tmp/dolphinscheduler/, /tmp/dolphinscheduler/
      */
     String getStorageBaseDirectory();
+
+    /**
+     * Check whether the resource path starts with the storage base directory followed by a directory separator.
+     *
+     * @throws IllegalArgumentException if the resource path or storage base directory is null or empty
+     */
+    default boolean isResourcePathUnderStorageBaseDirectory(String resourceAbsolutePath) {
+        Preconditions.checkArgument(StringUtils.isNotEmpty(resourceAbsolutePath), "Resource path should not be empty");
+        String storageBaseDirectory = getStorageBaseDirectory();
+        Preconditions.checkArgument(StringUtils.isNotEmpty(storageBaseDirectory),
+                "Storage base directory should not be empty");
+        String directoryPrefix = StringUtils.appendIfMissing(storageBaseDirectory, File.separator);
+        return resourceAbsolutePath.startsWith(directoryPrefix)
+                && resourceAbsolutePath.length() > directoryPrefix.length();
+    }
 
     /**
      * Get the absolute path of directory which will be used by the given tenant. the tenant directory is under the base directory.

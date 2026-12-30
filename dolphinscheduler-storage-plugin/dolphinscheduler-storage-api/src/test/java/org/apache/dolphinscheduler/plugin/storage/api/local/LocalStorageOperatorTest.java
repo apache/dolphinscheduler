@@ -323,6 +323,43 @@ class LocalStorageOperatorTest {
 
     @SneakyThrows
     @Test
+    void testListResourcesWithRelativeStorageBaseDirectory() {
+        Path relativeBaseDirectory = Paths.get("").toAbsolutePath()
+                .relativize(Paths.get(STORAGE_BASE_DIR, "data", "resources"));
+        LocalStorageOperator operator = new LocalStorageOperator(relativeBaseDirectory.toString());
+        Path resourceFile = relativeBaseDirectory.resolve("default/resources/config.yaml");
+        Files.createDirectories(resourceFile.getParent());
+        Files.write(resourceFile, "sample: true".getBytes());
+
+        String absolutePath = resourceFile.toAbsolutePath().toString();
+        assertThat(operator.isResourcePathUnderStorageBaseDirectory(resourceFile.toString())).isTrue();
+        assertThat(operator.isResourcePathUnderStorageBaseDirectory(absolutePath)).isTrue();
+        assertThat(operator.getResourceMetaData(resourceFile.toString()))
+                .isEqualTo(operator.getResourceMetaData(absolutePath));
+
+        List<StorageEntity> resources = operator.listStorageEntity(resourceFile.getParent().toString());
+        assertThat(resources).hasSize(1);
+        assertThat(resources.get(0).getFullName()).isEqualTo(absolutePath);
+        assertThat(resources.get(0).getRelativePath()).isEqualTo("config.yaml");
+        assertThat(operator.listFileStorageEntityRecursively(resourceFile.getParent().toString())).hasSize(1);
+        assertThat(operator.getStorageBaseDirectory()).isEqualTo(relativeBaseDirectory.toAbsolutePath().toString());
+        assertThat(operator.getStorageFileAbsolutePath("default", "config.yaml")).isEqualTo(absolutePath);
+
+        Path siblingResourceFile = relativeBaseDirectory.resolveSibling("resources-test")
+                .resolve("default/resources/config.yaml");
+        Files.createDirectories(siblingResourceFile.getParent());
+        Files.write(siblingResourceFile, "sample: true".getBytes());
+        assertThat(operator.isResourcePathUnderStorageBaseDirectory(siblingResourceFile.toString())).isFalse();
+        assertThrows(IllegalArgumentException.class,
+                () -> operator.getResourceMetaData(siblingResourceFile.toString()));
+        assertThrows(IllegalArgumentException.class,
+                () -> operator.getResourceMetaData(siblingResourceFile.toAbsolutePath().toString()));
+        assertThrows(IllegalArgumentException.class,
+                () -> operator.listStorageEntity(siblingResourceFile.getParent().toString()));
+    }
+
+    @SneakyThrows
+    @Test
     void testCopyDirectory_withDeleteSourceCopiesContentsIntoRenamedTarget() {
         String sourcePath = Paths.get(TENANT_BASE_DIR, "sqlDirectory").toString();
         String targetPath = Paths.get(TENANT_BASE_DIR, "renamedSqlDirectory").toString();
