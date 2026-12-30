@@ -289,19 +289,16 @@ public class LoginController extends BaseController {
                 throw new IllegalStateException(tokenError + "unexpected HTTP status");
             }
             // Parser exceptions may include credentials from the response body.
-            ObjectNode tokenBody;
+            String accessToken;
             try {
-                tokenBody = OAUTH2_RESPONSE_READER.readValue(tokenResponse.getBody());
+                ObjectNode body = OAUTH2_RESPONSE_READER.readValue(tokenResponse.getBody());
+                if (body == null || body.has("error")) {
+                    throw new IllegalStateException(tokenError + "provider error");
+                }
+                accessToken = body.path("access_token").textValue();
             } catch (IOException e) {
                 throw new IllegalStateException(tokenError + "invalid JSON object");
             }
-            if (tokenBody == null) {
-                throw new IllegalStateException(tokenError + "invalid JSON object");
-            }
-            if (tokenBody.has("error")) {
-                throw new IllegalStateException(tokenError + "provider error");
-            }
-            String accessToken = tokenBody.path("access_token").textValue();
             if (StringUtils.isBlank(accessToken)) {
                 throw new IllegalStateException(tokenError + "invalid access_token");
             }
@@ -325,19 +322,16 @@ public class LoginController extends BaseController {
             if (userInfoResponse.getStatusCode() != HttpStatus.SC_OK) {
                 throw new IllegalStateException(userInfoError + "unexpected HTTP status");
             }
-            ObjectNode userInfoBody;
+            String username;
             try {
-                userInfoBody = OAUTH2_RESPONSE_READER.readValue(userInfoResponse.getBody());
+                ObjectNode body = OAUTH2_RESPONSE_READER.readValue(userInfoResponse.getBody());
+                if (body == null || body.has("error")) {
+                    throw new IllegalStateException(userInfoError + "provider error");
+                }
+                username = body.path("login").textValue();
             } catch (IOException e) {
                 throw new IllegalStateException(userInfoError + "invalid JSON object");
             }
-            if (userInfoBody == null) {
-                throw new IllegalStateException(userInfoError + "invalid JSON object");
-            }
-            if (userInfoBody.has("error")) {
-                throw new IllegalStateException(userInfoError + "provider error");
-            }
-            String username = userInfoBody.path("login").textValue();
             if (StringUtils.isBlank(username)) {
                 throw new IllegalStateException(userInfoError + "invalid login");
             }
