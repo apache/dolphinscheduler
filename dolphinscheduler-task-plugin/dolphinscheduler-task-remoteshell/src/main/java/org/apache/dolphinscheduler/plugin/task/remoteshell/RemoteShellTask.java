@@ -37,6 +37,7 @@ import org.apache.dolphinscheduler.spi.enums.DbType;
 import org.apache.commons.lang3.SystemUtils;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -153,7 +154,7 @@ public class RemoteShellTask extends AbstractTask {
         script += String.format(RemoteExecutor.COMMAND.ADD_STATUS_COMMAND, RemoteExecutor.STATUS_TAG_MESSAGE);
 
         FileUtils.createFileWith755(path);
-        Files.write(path, script.getBytes(), StandardOpenOption.APPEND);
+        Files.write(path, script.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
         log.info("raw script : {}", script);
         return fileName;
     }

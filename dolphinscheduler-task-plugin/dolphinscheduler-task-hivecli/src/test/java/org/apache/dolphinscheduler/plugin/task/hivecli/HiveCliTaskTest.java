@@ -28,6 +28,10 @@ import org.apache.dolphinscheduler.plugin.task.api.resource.ResourceContext;
 
 import org.apache.commons.io.FileUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,6 +40,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -62,6 +67,18 @@ public class HiveCliTaskTest {
     @AfterEach
     public void after() {
         mockedStaticFileUtils.close();
+    }
+
+    @Test
+    public void sqlScriptFileIsWrittenAsUtf8(@TempDir Path directory) throws Exception {
+        TaskExecutionContext taskExecutionContext = new TaskExecutionContext();
+        taskExecutionContext.setExecutePath(directory.toString());
+        taskExecutionContext.setTaskAppId("123");
+
+        String file = new HiveCliTask(taskExecutionContext).generateSqlScriptFile("SELECT '每日汇总';");
+
+        Assertions.assertEquals("SELECT '每日汇总';",
+                new String(Files.readAllBytes(Paths.get(file)), StandardCharsets.UTF_8));
     }
 
     @Test

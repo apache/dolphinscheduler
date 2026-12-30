@@ -26,11 +26,13 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 public class KubeflowTaskTest {
@@ -45,6 +47,26 @@ public class KubeflowTaskTest {
                 .collect(Collectors.joining(System.lineSeparator()));
 
         return content;
+    }
+
+    @Test
+    public void yamlFilesAreWrittenAsUtf8(@TempDir Path directory) throws IOException {
+        KubeflowParameters kubeflowParameters = createKubeflowParameters();
+        kubeflowParameters.setYamlContent("# 每日汇总");
+        kubeflowParameters.setClusterYAML("# 集群");
+        TaskExecutionContext taskExecutionContext = createTaskExecutionContext(kubeflowParameters);
+        Mockito.when(taskExecutionContext.getExecutePath()).thenReturn(directory.toString());
+        KubeflowTask task = new KubeflowTask(taskExecutionContext);
+        task.init();
+
+        task.writeFiles();
+
+        Assertions.assertEquals("# 每日汇总", new String(
+                Files.readAllBytes(directory.resolve(KubeflowHelper.CONSTANTS.YAML_FILE_PATH)),
+                StandardCharsets.UTF_8));
+        Assertions.assertEquals("# 集群", new String(
+                Files.readAllBytes(directory.resolve(KubeflowHelper.CONSTANTS.CLUSTER_CONFIG_PATH)),
+                StandardCharsets.UTF_8));
     }
 
     @Test

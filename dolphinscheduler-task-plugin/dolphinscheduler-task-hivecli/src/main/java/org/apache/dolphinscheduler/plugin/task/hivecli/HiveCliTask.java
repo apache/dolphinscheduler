@@ -200,7 +200,7 @@ public class HiveCliTask extends AbstractRemoteTask {
                     }
                     Files.createFile(path, attr);
                 }
-                Files.write(path, script.getBytes(), StandardOpenOption.APPEND);
+                Files.write(path, script.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
             } catch (IOException e) {
                 log.error("generate hivecli sql script error", e);
                 throw new TaskException("generate hivecli sql script error", e);
