@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.api.executor.workflow;
 
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
-import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.SerialCommandDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
@@ -38,7 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class StopWorkflowInstanceExecutorDelegate
         implements
-            IExecutorDelegate<StopWorkflowInstanceExecutorDelegate.StopWorkflowInstanceOperation, Void> {
+            IExecutorDelegate<WorkflowInstanceControlRequest, Void> {
 
     @Autowired
     private WorkflowInstanceDao workflowInstanceDao;
@@ -50,8 +49,8 @@ public class StopWorkflowInstanceExecutorDelegate
     private SerialCommandDao serialCommandDao;
 
     @Override
-    public Void execute(StopWorkflowInstanceOperation workflowInstanceControlRequest) {
-        final WorkflowInstance workflowInstance = workflowInstanceControlRequest.workflowInstance;
+    public Void execute(WorkflowInstanceControlRequest workflowInstanceControlRequest) {
+        final WorkflowInstance workflowInstance = workflowInstanceControlRequest.getWorkflowInstance();
         exceptionIfWorkflowInstanceCannotStop(workflowInstance);
 
         if (workflowInstance.getState().isCanDirectStopInDB()) {
@@ -106,33 +105,6 @@ public class StopWorkflowInstanceExecutorDelegate
         } catch (Exception e) {
             throw new ServiceException(
                     String.format("WorkflowInstance: %s stop failed", workflowInstance.getName()), e);
-        }
-    }
-
-    public static class StopWorkflowInstanceOperation {
-
-        private final StopWorkflowInstanceExecutorDelegate stopWorkflowInstanceExecutorDelegate;
-
-        private WorkflowInstance workflowInstance;
-
-        private User executeUser;
-
-        public StopWorkflowInstanceOperation(StopWorkflowInstanceExecutorDelegate stopWorkflowInstanceExecutorDelegate) {
-            this.stopWorkflowInstanceExecutorDelegate = stopWorkflowInstanceExecutorDelegate;
-        }
-
-        public StopWorkflowInstanceExecutorDelegate.StopWorkflowInstanceOperation onWorkflowInstance(WorkflowInstance workflowInstance) {
-            this.workflowInstance = workflowInstance;
-            return this;
-        }
-
-        public StopWorkflowInstanceExecutorDelegate.StopWorkflowInstanceOperation byUser(User executeUser) {
-            this.executeUser = executeUser;
-            return this;
-        }
-
-        public void execute() {
-            stopWorkflowInstanceExecutorDelegate.execute(this);
         }
     }
 }

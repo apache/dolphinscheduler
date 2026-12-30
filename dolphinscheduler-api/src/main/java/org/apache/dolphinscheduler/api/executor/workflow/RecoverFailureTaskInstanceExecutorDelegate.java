@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.api.executor.workflow;
 
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.model.Server;
-import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.extract.base.client.Clients;
 import org.apache.dolphinscheduler.extract.master.IWorkflowControlClient;
@@ -28,22 +27,20 @@ import org.apache.dolphinscheduler.extract.master.transportor.workflow.WorkflowI
 import org.apache.dolphinscheduler.registry.api.RegistryClient;
 import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
-import lombok.Getter;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class RecoverFailureTaskInstanceExecutorDelegate
         implements
-            IExecutorDelegate<RecoverFailureTaskInstanceExecutorDelegate.RecoverFailureTaskInstanceOperation, Void> {
+            IExecutorDelegate<WorkflowInstanceControlRequest, Void> {
 
     @Autowired
     private RegistryClient registryClient;
 
     @Override
-    public Void execute(RecoverFailureTaskInstanceOperation recoverFailureTaskInstanceOperation) {
-        WorkflowInstance workflowInstance = recoverFailureTaskInstanceOperation.getWorkflowInstance();
+    public Void execute(WorkflowInstanceControlRequest workflowInstanceControlRequest) {
+        WorkflowInstance workflowInstance = workflowInstanceControlRequest.getWorkflowInstance();
         if (!workflowInstance.getState().isFailure()) {
             throw new ServiceException(
                     String.format("The workflow instance: %s status is %s, can not be recovered",
@@ -57,7 +54,7 @@ public class RecoverFailureTaskInstanceExecutorDelegate
         final WorkflowInstanceRecoverFailureTasksRequest recoverFailureTaskRequest =
                 WorkflowInstanceRecoverFailureTasksRequest.builder()
                         .workflowInstanceId(workflowInstance.getId())
-                        .userId(recoverFailureTaskInstanceOperation.executeUser.getId())
+                        .userId(workflowInstanceControlRequest.getExecuteUser().getId())
                         .build();
 
         final WorkflowInstanceRecoverFailureTasksResponse recoverFailureTaskResponse = Clients
@@ -68,33 +65,5 @@ public class RecoverFailureTaskInstanceExecutorDelegate
             throw new ServiceException("Recover workflow instance failed: " + recoverFailureTaskResponse.getMessage());
         }
         return null;
-    }
-
-    @Getter
-    public static class RecoverFailureTaskInstanceOperation {
-
-        private final RecoverFailureTaskInstanceExecutorDelegate recoverFailureTaskInstanceExecutorDelegate;
-
-        private WorkflowInstance workflowInstance;
-
-        private User executeUser;
-
-        public RecoverFailureTaskInstanceOperation(RecoverFailureTaskInstanceExecutorDelegate recoverFailureTaskInstanceExecutorDelegate) {
-            this.recoverFailureTaskInstanceExecutorDelegate = recoverFailureTaskInstanceExecutorDelegate;
-        }
-
-        public RecoverFailureTaskInstanceOperation onWorkflowInstance(WorkflowInstance workflowInstance) {
-            this.workflowInstance = workflowInstance;
-            return this;
-        }
-
-        public RecoverFailureTaskInstanceOperation byUser(User executeUser) {
-            this.executeUser = executeUser;
-            return this;
-        }
-
-        public void execute() {
-            recoverFailureTaskInstanceExecutorDelegate.execute(this);
-        }
     }
 }

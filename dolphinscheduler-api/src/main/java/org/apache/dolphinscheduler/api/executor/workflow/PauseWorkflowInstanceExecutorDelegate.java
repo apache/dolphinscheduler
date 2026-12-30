@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.api.executor.workflow;
 
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
-import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.SerialCommandDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
@@ -38,7 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class PauseWorkflowInstanceExecutorDelegate
         implements
-            IExecutorDelegate<PauseWorkflowInstanceExecutorDelegate.PauseWorkflowInstanceOperation, Void> {
+            IExecutorDelegate<WorkflowInstanceControlRequest, Void> {
 
     @Autowired
     private WorkflowInstanceDao workflowInstanceDao;
@@ -50,8 +49,8 @@ public class PauseWorkflowInstanceExecutorDelegate
     private SerialCommandDao serialCommandDao;
 
     @Override
-    public Void execute(PauseWorkflowInstanceOperation workflowInstanceControlRequest) {
-        final WorkflowInstance workflowInstance = workflowInstanceControlRequest.workflowInstance;
+    public Void execute(WorkflowInstanceControlRequest workflowInstanceControlRequest) {
+        final WorkflowInstance workflowInstance = workflowInstanceControlRequest.getWorkflowInstance();
         exceptionIfWorkflowInstanceCannotPause(workflowInstance);
         if (workflowInstance.getState().isCanDirectPauseInDB()) {
             directPauseInDB(workflowInstance);
@@ -105,33 +104,6 @@ public class PauseWorkflowInstanceExecutorDelegate
         } catch (Exception e) {
             throw new ServiceException(
                     String.format("WorkflowInstance: %s pause failed", workflowInstance.getName()), e);
-        }
-    }
-
-    public static class PauseWorkflowInstanceOperation {
-
-        private final PauseWorkflowInstanceExecutorDelegate pauseWorkflowInstanceExecutorDelegate;
-
-        private WorkflowInstance workflowInstance;
-
-        private User executeUser;
-
-        public PauseWorkflowInstanceOperation(PauseWorkflowInstanceExecutorDelegate pauseWorkflowInstanceExecutorDelegate) {
-            this.pauseWorkflowInstanceExecutorDelegate = pauseWorkflowInstanceExecutorDelegate;
-        }
-
-        public PauseWorkflowInstanceExecutorDelegate.PauseWorkflowInstanceOperation onWorkflowInstance(WorkflowInstance workflowInstance) {
-            this.workflowInstance = workflowInstance;
-            return this;
-        }
-
-        public PauseWorkflowInstanceExecutorDelegate.PauseWorkflowInstanceOperation byUser(User executeUser) {
-            this.executeUser = executeUser;
-            return this;
-        }
-
-        public void execute() {
-            pauseWorkflowInstanceExecutorDelegate.execute(this);
         }
     }
 }
