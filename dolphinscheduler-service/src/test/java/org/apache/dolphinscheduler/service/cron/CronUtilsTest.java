@@ -24,11 +24,15 @@ import static com.cronutils.model.field.expression.FieldExpressionFactory.questi
 
 import org.apache.dolphinscheduler.common.enums.CycleEnum;
 import org.apache.dolphinscheduler.common.utils.DateUtils;
+import org.apache.dolphinscheduler.dao.entity.Schedule;
 import org.apache.dolphinscheduler.service.exceptions.CronParseException;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -47,6 +51,7 @@ import com.cronutils.model.field.expression.Between;
 import com.cronutils.model.field.expression.Every;
 import com.cronutils.model.field.expression.On;
 import com.cronutils.model.field.expression.QuestionMark;
+import com.google.common.collect.Lists;
 
 public class CronUtilsTest {
 
@@ -226,6 +231,44 @@ public class CronUtilsTest {
                         .getFireDateList(from.minusSeconds(1L), to.minusSeconds(1L),
                                 CronUtils.parse2Cron("0 * * * * ? "))
                         .size());
+    }
+
+    @Test
+    public void testGetSelfFireDateListWithSchedules_shouldNotFireAfterEndTime() throws CronParseException {
+        // The end time is one second before the next fire time
+        Assertions.assertEquals(
+                Lists.newArrayList("2020-01-01 00:00:00", "2020-01-02 00:00:00"),
+                getSelfFireDateList("2020-01-01 00:00:00", "2020-01-02 23:59:59", Collections.emptyList()));
+
+        Schedule schedule = new Schedule();
+        schedule.setCrontab("0 0 5 * * ? *");
+        Assertions.assertEquals(
+                Lists.newArrayList("2020-01-01 05:00:00"),
+                getSelfFireDateList("2020-01-01 05:00:00", "2020-01-02 04:59:59", Lists.newArrayList(schedule)));
+        Assertions.assertEquals(
+                Collections.emptyList(),
+                getSelfFireDateList("2020-01-01 05:00:01", "2020-01-02 04:59:59", Lists.newArrayList(schedule)));
+    }
+
+    @Test
+    public void testGetSelfFireDateListWithSchedules_shouldIncludeStartTimeAndEndTime() throws CronParseException {
+        Assertions.assertEquals(
+                Lists.newArrayList("2020-01-01 00:00:00", "2020-01-02 00:00:00", "2020-01-03 00:00:00"),
+                getSelfFireDateList("2020-01-01 00:00:00", "2020-01-03 00:00:00", Collections.emptyList()));
+        Assertions.assertEquals(
+                Lists.newArrayList("2020-01-01 12:00:00"),
+                getSelfFireDateList("2020-01-01 12:00:00", "2020-01-01 12:00:00", Collections.emptyList()));
+    }
+
+    private List<String> getSelfFireDateList(String startTime, String endTime,
+                                             List<Schedule> schedules) throws CronParseException {
+        return CronUtils.getSelfFireDateList(
+                DateUtils.stringToZoneDateTime(startTime),
+                DateUtils.stringToZoneDateTime(endTime),
+                schedules)
+                .stream()
+                .map(DateUtils::dateToString)
+                .collect(Collectors.toList());
     }
 
     @Test

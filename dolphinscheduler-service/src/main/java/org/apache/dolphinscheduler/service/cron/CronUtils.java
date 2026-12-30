@@ -214,8 +214,8 @@ public class CronUtils {
         }
 
         // support left closed and right closed time interval (startDate <= N <= endDate)
+        // getFireDateList excludes its start time but includes its end time, so only the start time is shifted
         ZonedDateTime from = startTime.minusSeconds(1L);
-        ZonedDateTime to = endTime.plusSeconds(1L);
 
         List<Schedule> listSchedule = new ArrayList<>();
         listSchedule.addAll(schedules);
@@ -225,7 +225,7 @@ public class CronUtils {
             listSchedule.add(schedule);
         }
         for (Schedule schedule : listSchedule) {
-            result.addAll(CronUtils.getFireDateList(from, to, schedule.getCrontab()));
+            result.addAll(CronUtils.getFireDateList(from, endTime, schedule.getCrontab()));
         }
         return result;
     }
