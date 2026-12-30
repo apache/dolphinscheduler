@@ -320,6 +320,9 @@ public class LoginController extends BaseController {
     private static String getOAuth2Field(OkHttpResponse response, String provider, String stage, String field) {
         String context = "OAuth2 response rejected, provider=" + provider + ", stage=" + stage
                 + ", status=" + response.getStatusCode() + ", reason=";
+        if (response.getStatusCode() != HttpStatus.SC_OK) {
+            throw new IllegalStateException(context + "unexpected HTTP status");
+        }
         ObjectNode body;
         try {
             body = OAUTH2_RESPONSE_READER.readValue(response.getBody());
@@ -331,14 +334,7 @@ public class LoginController extends BaseController {
             throw new IllegalStateException(context + "invalid JSON object");
         }
         if (body.has("error")) {
-            String errorCode = body.get("error").textValue();
-            String reason = errorCode != null && errorCode.matches("[A-Za-z0-9_.-]{1,64}")
-                    ? "provider error, errorCode=" + errorCode
-                    : "provider error";
-            throw new IllegalStateException(context + reason);
-        }
-        if (response.getStatusCode() != HttpStatus.SC_OK) {
-            throw new IllegalStateException(context + "unexpected HTTP status");
+            throw new IllegalStateException(context + "provider error");
         }
         String value = body.path(field).textValue();
         if (StringUtils.isBlank(value)) {

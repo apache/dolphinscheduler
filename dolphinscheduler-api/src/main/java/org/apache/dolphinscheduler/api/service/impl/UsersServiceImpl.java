@@ -173,9 +173,6 @@ public class UsersServiceImpl extends BaseServiceImpl implements UsersService {
     @Override
     @Transactional
     public User createUser(UserType userType, String userId, String email) {
-        if (StringUtils.isBlank(userId)) {
-            throw new ServiceException(Status.USER_NAME_NULL);
-        }
         User user = new User();
         Date now = new Date();
 

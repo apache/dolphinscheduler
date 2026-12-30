@@ -349,9 +349,9 @@ public class LoginControllerTest extends AbstractControllerTest {
                 Arguments.of(
                         new OkHttpResponse(400,
                                 "{\"error\":\"invalid_grant\",\"error_description\":\"secret-detail\"}"),
-                        null, "provider error, errorCode=invalid_grant"),
+                        null, "unexpected HTTP status"),
                 Arguments.of(new OkHttpResponse(200, "{\"error\":\"bad_verification_code\"}"), null,
-                        "provider error, errorCode=bad_verification_code"),
+                        "provider error"),
                 Arguments.of(new OkHttpResponse(200, "{\"error\":\"denied\\nsecret-detail\"}"), null, "provider error"),
                 Arguments.of(new OkHttpResponse(200, token.getBody() + "{}"), null, "invalid JSON object"),
                 Arguments.of(new OkHttpResponse(200, "{\"access_token\":\"  \"}"), null, "invalid access_token"),
@@ -360,7 +360,7 @@ public class LoginControllerTest extends AbstractControllerTest {
                         "invalid JSON object"),
                 Arguments.of(token, new OkHttpResponse(401, "{\"login\":\"oauth_user\"}"), "unexpected HTTP status"),
                 Arguments.of(token, new OkHttpResponse(401, "{\"error\":\"invalid_token\"}"),
-                        "provider error, errorCode=invalid_token"),
+                        "unexpected HTTP status"),
                 Arguments.of(token, new OkHttpResponse(200, "{\"login\":\"oauth_user\"}{\"error\":\"denied\"}"),
                         "invalid JSON object"),
                 Arguments.of(token, new OkHttpResponse(200, "{}"), "invalid login"),
@@ -370,7 +370,7 @@ public class LoginControllerTest extends AbstractControllerTest {
                 Arguments.of(token, new OkHttpResponse(200, "{\"login\":123}"), "invalid login"),
                 Arguments.of(token, new OkHttpResponse(200, "{\"data\":{\"login\":\"oauth_user\"}}"), "invalid login"),
                 Arguments.of(token, new OkHttpResponse(200, "{\"error\":\"denied\",\"login\":\"oauth_user\"}"),
-                        "provider error, errorCode=denied"));
+                        "provider error"));
     }
 
     @ParameterizedTest
