@@ -111,7 +111,7 @@ public class TaskExecution implements ITaskExecution {
                 .builder()
                 .withTaskInstance(taskInstance)
                 .build();
-        getWorkflowEventBus().publish(TaskStartLifecycleEvent.of(this));
+        getWorkflowEventBus().publish(TaskStartLifecycleEvent.of(this, TaskStartLifecycleEvent.EventReason.RETRY));
     }
 
     @Override
@@ -127,7 +127,7 @@ public class TaskExecution implements ITaskExecution {
                 .builder()
                 .withTaskInstance(taskInstance)
                 .build();
-        getWorkflowEventBus().publish(TaskStartLifecycleEvent.of(this));
+        getWorkflowEventBus().publish(TaskStartLifecycleEvent.of(this, TaskStartLifecycleEvent.EventReason.FAILOVER));
     }
 
     @Override

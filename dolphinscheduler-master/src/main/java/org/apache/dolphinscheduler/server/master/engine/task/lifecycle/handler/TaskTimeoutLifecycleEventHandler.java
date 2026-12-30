@@ -87,6 +87,7 @@ public class TaskTimeoutLifecycleEventHandler extends AbstractTaskLifecycleEvent
                 } else {
                     log.info("Skipped sending timeout alert for task {} because warningGroupId is null.", taskName);
                 }
+                break;
             default:
                 log.warn("The task {} TimeoutStrategy is invalided.", taskName);
                 break;
