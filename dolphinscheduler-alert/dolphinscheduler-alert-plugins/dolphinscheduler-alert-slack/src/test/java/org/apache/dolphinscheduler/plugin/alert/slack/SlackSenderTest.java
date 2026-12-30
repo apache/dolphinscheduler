@@ -26,14 +26,15 @@ import org.junit.jupiter.api.Test;
 public class SlackSenderTest {
 
     @Test
-    public void testSendMessage() {
+    public void testAcceptsOfficialWebhook() {
         Map<String, String> alertparam = new HashMap<>();
         alertparam.put(SlackParamsConstants.SLACK_WEB_HOOK_URL_NAME,
                 "https://hooks.slack.com/services/123456");
         alertparam.put(SlackParamsConstants.SLACK_BOT_NAME, "Dolphinscheduler");
 
         SlackSender slackSender = new SlackSender(alertparam);
-        String response = slackSender.sendMessage("test title", "test content");
-        Assertions.assertNotEquals("ok", response);
+        Assertions.assertNotNull(slackSender);
+        alertparam.put(SlackParamsConstants.SLACK_WEB_HOOK_URL_NAME, "http://untrusted.example/webhook");
+        Assertions.assertThrows(IllegalArgumentException.class, () -> new SlackSender(alertparam));
     }
 }

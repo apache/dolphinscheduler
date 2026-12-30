@@ -110,6 +110,12 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
         releaseTaskInstanceResourcesIfNeeded(taskExecution);
         persistentTaskInstanceFatalEventToDB(taskExecution, taskFatalEvent);
 
+        continueFailedTask(workflowExecution, taskExecution);
+    }
+
+    /** Resume a persisted failure without recording its completion or alert again. */
+    protected void continueFailedTask(final IWorkflowExecution workflowExecution,
+                                      final ITaskExecution taskExecution) {
         if (taskExecution.isTaskInstanceCanRetry()) {
             taskExecution.getWorkflowEventBus().publish(TaskRetryLifecycleEvent.of(taskExecution));
             return;
@@ -220,21 +226,7 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
         taskExecution.getTaskInstance().setState(failed.getState());
         taskExecution.getTaskInstance().setEndTime(failed.getEndTime());
 
-        if (taskExecution.isTaskInstanceCanRetry()) {
-            taskExecution.getWorkflowEventBus().publish(TaskRetryLifecycleEvent.of(taskExecution));
-            return;
-        }
-        // If all successors are condition tasks, then the task will not be marked as failure.
-        // And the DAG will continue to execute.
-        final IWorkflowExecutionGraph workflowExecutionGraph = taskExecution.getWorkflowExecutionGraph();
-        if (workflowExecutionGraph.isAllSuccessorsAreConditionTask(taskExecution)) {
-            mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
-            publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
-            return;
-        }
-        // todo: Use Plugin to extend the act strategy on xxEvent.
-        taskExecution.getWorkflowExecutionGraph().markTaskExecutionChainFailure(taskExecution);
-        publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
+        continueFailedTask(workflowExecution, taskExecution);
     }
 
     @Override

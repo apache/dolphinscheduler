@@ -18,15 +18,11 @@
 package org.apache.dolphinscheduler.server.master.engine.task.statemachine;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
@@ -36,6 +32,7 @@ import org.apache.dolphinscheduler.server.master.engine.ITaskGroupCoordinator;
 import org.apache.dolphinscheduler.server.master.engine.WorkflowEventBus;
 import org.apache.dolphinscheduler.server.master.engine.task.execution.ITaskExecution;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskStartLifecycleEvent;
+import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskSuccessLifecycleEvent;
 import org.apache.dolphinscheduler.server.master.engine.workflow.execution.IWorkflowExecution;
 import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 
@@ -44,7 +41,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataAccessResourceFailureException;
 
 @ExtendWith(MockitoExtension.class)
 class TaskForceSuccessStateActionTest {
@@ -80,10 +76,24 @@ class TaskForceSuccessStateActionTest {
 
         taskInstance = new TaskInstance();
         taskInstance.setState(TaskExecutionStatus.FORCED_SUCCESS);
+        taskInstance.setVarPool("[{\"prop\":\"answer\",\"value\":\"42\",\"type\":\"VARCHAR\",\"direct\":\"OUT\"}]");
 
         when(taskExecution.getTaskInstance()).thenReturn(taskInstance);
-        when(taskExecution.getWorkflowEventBus()).thenReturn(workflowEventBus);
-        when(workflowExecution.getWorkflowInstance()).thenReturn(new WorkflowInstance());
+        org.mockito.Mockito.lenient().when(taskExecution.getWorkflowEventBus()).thenReturn(workflowEventBus);
+        org.mockito.Mockito.lenient().when(workflowExecution.getWorkflowInstance()).thenReturn(new WorkflowInstance());
+    }
+
+    @Test
+    void retransmittedSuccessDoesNotPersistAlertOrRepeatTopologyForEitherSuccessState() {
+        for (TaskSuccessStateAction action : new TaskSuccessStateAction[]{new TaskSuccessStateAction(),
+                taskForceSuccessStateAction}) {
+            action.workflowAlertManager = workflowAlertManager;
+            action.taskInstanceDao = taskInstanceDao;
+            taskInstance.setState(action.matchState());
+            action.onSucceedEvent(workflowExecution, taskExecution,
+                    TaskSuccessLifecycleEvent.builder().taskExecution(taskExecution).build());
+        }
+        verifyNoInteractions(workflowAlertManager, taskInstanceDao, workflowEventBus);
     }
 
     @Test
@@ -96,33 +106,16 @@ class TaskForceSuccessStateActionTest {
         action.onStartEvent(workflowExecution, taskExecution, TaskStartLifecycleEvent.of(taskExecution));
         verify(workflowEventBus).publish(any(AbstractLifecycleEvent.class));
         verifyNoInteractions(workflowAlertManager, taskInstanceDao);
+        assertThat(workflowExecution.getWorkflowInstance().getVarPool()).contains("42");
     }
 
     @Test
-    void alertFailureCanReplayTheForcedSuccessStartWithoutChangingItsPersistedStatus() {
-        doThrow(new DataAccessResourceFailureException("alert unavailable")).doNothing()
-                .when(workflowAlertManager).emit(any(), any(), any());
-        assertThatThrownBy(() -> taskForceSuccessStateAction.onStartEvent(workflowExecution, taskExecution,
-                TaskStartLifecycleEvent.of(taskExecution))).isInstanceOf(DataAccessResourceFailureException.class);
-        assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FORCED_SUCCESS);
-        verify(workflowEventBus, never()).publish(any(AbstractLifecycleEvent.class));
+    void existingForcedSuccessReplaysWithoutAnotherAlert() {
         taskForceSuccessStateAction.onStartEvent(workflowExecution, taskExecution,
                 TaskStartLifecycleEvent.of(taskExecution));
-        verify(workflowEventBus).publish(any(AbstractLifecycleEvent.class));
-        verifyNoInteractions(taskInstanceDao);
-        assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FORCED_SUCCESS);
-    }
-
-    @Test
-    void shouldPreserveForcedSuccessWhileContinuingWorkflow() {
-        taskForceSuccessStateAction.onStartEvent(
-                workflowExecution,
-                taskExecution,
-                TaskStartLifecycleEvent.of(taskExecution));
-
         assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FORCED_SUCCESS);
         verify(workflowEventBus).publish(any(AbstractLifecycleEvent.class));
-        verify(workflowAlertManager).emit(AlertType.TASK_SUCCESS, workflowExecution.getWorkflowInstance(),
-                taskInstance);
+        verifyNoInteractions(workflowAlertManager, taskInstanceDao);
+        assertThat(workflowExecution.getWorkflowInstance().getVarPool()).contains("42");
     }
 }

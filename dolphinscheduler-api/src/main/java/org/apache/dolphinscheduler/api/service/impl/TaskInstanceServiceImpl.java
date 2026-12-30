@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.api.service.TaskInstanceService;
 import org.apache.dolphinscheduler.api.service.UsersService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.TaskExecuteType;
 import org.apache.dolphinscheduler.common.utils.DateUtils;
@@ -42,6 +43,7 @@ import org.apache.dolphinscheduler.extract.worker.IStreamingTaskInstanceOperator
 import org.apache.dolphinscheduler.extract.worker.transportor.TaskInstanceTriggerSavepointRequest;
 import org.apache.dolphinscheduler.extract.worker.transportor.TaskInstanceTriggerSavepointResponse;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
+import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 import org.apache.dolphinscheduler.service.process.ProcessService;
 import org.apache.dolphinscheduler.task.executor.operations.TaskExecutorKillRequest;
 import org.apache.dolphinscheduler.task.executor.operations.TaskExecutorKillResponse;
@@ -86,6 +88,9 @@ public class TaskInstanceServiceImpl extends BaseServiceImpl implements TaskInst
 
     @Autowired
     private WorkflowInstanceDao workflowInstanceDao;
+
+    @Autowired
+    private WorkflowAlertManager workflowAlertManager;
 
     /**
      * query task list by project, workflow instance, task name, task start time, task end time, task status, keyword paging
@@ -223,6 +228,8 @@ public class TaskInstanceServiceImpl extends BaseServiceImpl implements TaskInst
         if (!changed) {
             throw new ServiceException(Status.FORCE_TASK_SUCCESS_ERROR);
         }
+        workflowAlertManager.emit(AlertType.TASK_SUCCESS,
+                workflowInstance, task);
         processService.forceWorkflowInstanceSuccessByTaskInstanceId(task);
         log.info("Force success task instance id: {} success", taskInstanceId);
     }

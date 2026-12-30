@@ -30,6 +30,7 @@ import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TaskInstanceServiceImpl;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.constants.Constants;
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.TaskExecuteType;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -43,6 +44,7 @@ import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
+import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 import org.apache.dolphinscheduler.service.process.ProcessService;
 
 import java.text.MessageFormat;
@@ -71,6 +73,9 @@ public class TaskInstanceServiceTest {
 
     @InjectMocks
     private TaskInstanceServiceImpl taskInstanceService;
+
+    @Mock
+    private WorkflowAlertManager workflowAlertManager;
 
     @Mock
     ProjectDao projectDao;
@@ -329,6 +334,21 @@ public class TaskInstanceServiceTest {
         } else {
             result.put(Constants.MSG, status.getMsg());
         }
+    }
+
+    @Test
+    public void initialForcedSuccessEmitsCompletionAlertOnce() {
+        TaskInstance task = getTaskInstance();
+        task.setState(TaskExecutionStatus.FAILURE);
+        WorkflowInstance workflow = getProcessInstance();
+        workflow.setState(WorkflowExecutionStatus.FAILURE);
+        when(taskInstanceDao.queryOptionalById(task.getId())).thenReturn(Optional.of(task));
+        when(workflowInstanceDao.queryOptionalById(task.getWorkflowInstanceId())).thenReturn(Optional.of(workflow));
+        when(taskInstanceDao.updateById(task)).thenReturn(true);
+        taskInstanceService.forceTaskSuccess(getAdminUser(), task.getProjectCode(), task.getId());
+        org.junit.jupiter.api.Assertions.assertEquals(TaskExecutionStatus.FORCED_SUCCESS, task.getState());
+        Mockito.verify(workflowAlertManager).emit(AlertType.TASK_SUCCESS,
+                workflow, task);
     }
 
     @Test

@@ -165,7 +165,9 @@ public final class MailSender {
                             "Email attachment requires tabular alert content or raw context");
                 }
                 String body = ShowType.ATTACHMENT.getDescp().equals(showType)
-                        ? "Please see the attachment " + alert.getRenderedTitle() + EmailConstants.EXCEL_SUFFIX_XLSX
+                        ? "Please see the attachment " + (alert.getFormatType() == AlertFormatType.HTML
+                                ? org.apache.commons.lang3.StringEscapeUtils.escapeHtml4(alert.getRenderedTitle())
+                                : alert.getRenderedTitle()) + EmailConstants.EXCEL_SUFFIX_XLSX
                         : alert.getRenderedContent();
                 attachContent(alert.getRenderedTitle(), tabularContent, body, getMimeMessage(), alert.getFormatType());
                 return new AlertResult(true, "email send success");

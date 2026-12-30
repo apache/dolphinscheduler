@@ -106,7 +106,7 @@ class LegacyAlertRuleMigrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Original SQL title", "Report {{literal}}",
+    @ValueSource(strings = {"Original SQL title", "Revenue \"A&B\" \\test", "Report {{literal}}",
             "{{{raw}}} {{=<% %>=}} <%other%> }}", "{{line}}\n{{next}}"})
     void migratedTitleSurvivesSavingSqlTaskWithoutTheRemovedTitleField(String originalTitle) {
         workflow(10, 100);

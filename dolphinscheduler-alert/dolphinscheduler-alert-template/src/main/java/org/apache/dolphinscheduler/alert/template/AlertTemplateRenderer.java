@@ -93,7 +93,9 @@ public class AlertTemplateRenderer {
         Mustache.Compiler compiler =
                 renderer.configure(Mustache.compiler()).withCollector(new MapOnlyCollector()).defaultValue("");
         return new CompiledAlertTemplate(template.getId(), format,
-                compileSource(compiler, template.getTitleTemplate(), true),
+                compileSource(
+                        Mustache.compiler().escapeHTML(false).withCollector(new MapOnlyCollector()).defaultValue(""),
+                        template.getTitleTemplate(), true),
                 compileSource(compiler, template.getContentTemplate(), false));
     }
 

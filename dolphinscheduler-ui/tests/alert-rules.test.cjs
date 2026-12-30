@@ -1387,6 +1387,194 @@ function dialogAttribute(file, tag, attribute, bindings) {
   )
   return context.exports.value
 }
+test('member authorization saves cannot alter or close a newer dialog session', async () => {
+  for (const rejectOld of [false, true]) {
+    const props = { showModalRef: true, projectCode: 10 }
+    const userId = { value: null }
+    const permissions = { value: [] }
+    const saving = { value: false }
+    const loading = { value: false }
+    const error = { value: '' }
+    const events = []
+    const requests = []
+    const handlers = {}
+    const api = requestFixture(
+      'src/views/projects/list/components/member-authorization-modal.tsx',
+      [
+        'sessionId',
+        'candidatesRequestId',
+        'permissionsRequestId',
+        'active',
+        'close',
+        'save'
+      ],
+      (node, parsed) =>
+        ['watch', 'onBeforeUnmount'].includes(node.expression.getText(parsed)),
+      {
+        props,
+        userId,
+        permissions,
+        saving,
+        loading,
+        error,
+        users: { value: [] },
+        emit: (...args) => events.push(args),
+        watch: (target, callback) => {
+          handlers[target === userId ? 'permissions' : 'session'] = callback
+        },
+        onBeforeUnmount: (callback) => {
+          handlers.unmount = callback
+        },
+        queryMemberCandidates: async () => [],
+        queryMemberPermissions: async () => ['VIEW'],
+        replaceMemberPermissions: (...args) => {
+          const request = deferred()
+          requests.push({ args, ...request })
+          return request.promise
+        }
+      }
+    )
+    await handlers.session()
+    userId.value = 11
+    const old = api.save(['DEVELOP'])
+    assert.deepEqual(plain(requests[0].args), [10, 11, ['DEVELOP']])
+    api.close()
+    props.showModalRef = false
+    await handlers.session()
+    props.projectCode = 20
+    props.showModalRef = true
+    await handlers.session()
+    assert.equal(saving.value, false)
+    userId.value = 22
+    await handlers.permissions(22)
+    const current = api.save(['EXECUTE'])
+    assert.equal(saving.value, true)
+    if (rejectOld) requests[0].reject(new Error('obsolete A save failed'))
+    else requests[0].resolve()
+    await old
+    assert.deepEqual(plain(permissions.value), ['VIEW'])
+    assert.equal(events.filter(([name]) => name === 'cancelModal').length, 1)
+    assert.equal(events.filter(([name]) => name === 'updated').length, 0)
+    assert.equal(saving.value, true)
+    assert.equal(error.value, '')
+    requests[1].resolve()
+    await current
+    assert.deepEqual(plain(permissions.value), ['EXECUTE'])
+    assert.equal(events.filter(([name]) => name === 'cancelModal').length, 2)
+    assert.equal(events.filter(([name]) => name === 'updated').length, 1)
+  }
+})
+test('resource authorization mutations and refreshes stay bound to project, type and dialog session', async () => {
+  for (const operation of ['grant', 'revoke']) {
+    for (const stage of ['mutation', 'refresh']) {
+      for (const rejectOld of [false, true]) {
+        const props = { showModalRef: true, projectCode: 10 }
+        const resourceType = { value: 'DATASOURCE' }
+        const resourceKey = { value: null }
+        const grants = { value: [] }
+        const saving = { value: false }
+        const loading = { value: false }
+        const error = { value: '' }
+        const mutations = []
+        const refreshes = []
+        let deferReads = false
+        const handlers = {}
+        const change = (...args) => {
+          const request = deferred()
+          mutations.push({ args, ...request })
+          return request.promise
+        }
+        const api = requestFixture(
+          'src/views/projects/list/components/resource-authorization-modal.tsx',
+          ['sessionId', 'active', 'load', 'mutate', 'grant', 'revoke'],
+          (node, parsed) =>
+            ['watch', 'onBeforeUnmount'].includes(
+              node.expression.getText(parsed)
+            ),
+          {
+            props,
+            resourceType,
+            resourceKey,
+            grants,
+            saving,
+            loading,
+            error,
+            options: { value: [] },
+            emit: () => {},
+            watch: (target, callback) => {
+              handlers.session = callback
+            },
+            onBeforeUnmount: (callback) => {
+              handlers.unmount = callback
+            },
+            queryOptions: async () => [],
+            queryResourceAuthorizations: (code, type) => {
+              if (!deferReads)
+                return Promise.resolve([
+                  { resourceKey: 'current-' + code + '-' + type }
+                ])
+              const request = deferred()
+              refreshes.push({ code, type, ...request })
+              return request.promise
+            },
+            grantProjectResource: change,
+            revokeProjectResource: change
+          }
+        )
+        await handlers.session()
+        resourceKey.value = 'A'
+        deferReads = true
+        const old = operation === 'grant' ? api.grant() : api.revoke('A')
+        assert.deepEqual(plain(mutations[0].args), [10, 'DATASOURCE', 'A'])
+        if (stage === 'refresh') {
+          mutations[0].resolve()
+          await new Promise((resolve) => setImmediate(resolve))
+          assert.equal(refreshes.length, 1)
+          assert.equal(refreshes[0].code, 10)
+        }
+        props.showModalRef = false
+        await handlers.session()
+        props.projectCode = 20
+        resourceType.value = 'WORKER_GROUP'
+        props.showModalRef = true
+        deferReads = false
+        await handlers.session()
+        assert.equal(saving.value, false)
+        assert.deepEqual(plain(grants.value), [
+          { resourceKey: 'current-20-WORKER_GROUP' }
+        ])
+        resourceKey.value = 'B'
+        deferReads = true
+        const current = operation === 'grant' ? api.grant() : api.revoke('B')
+        assert.deepEqual(plain(mutations[1].args), [20, 'WORKER_GROUP', 'B'])
+        const obsolete = stage === 'mutation' ? mutations[0] : refreshes[0]
+        if (rejectOld) obsolete.reject(new Error('obsolete A request'))
+        else
+          obsolete.resolve(
+            stage === 'refresh' ? [{ resourceKey: 'A stale' }] : undefined
+          )
+        await old
+        assert.deepEqual(plain(grants.value), [
+          { resourceKey: 'current-20-WORKER_GROUP' }
+        ])
+        assert.equal(resourceKey.value, 'B')
+        assert.equal(saving.value, true)
+        assert.equal(error.value, '')
+        assert.equal(refreshes.length, stage === 'mutation' ? 0 : 1)
+        mutations[1].resolve()
+        await new Promise((resolve) => setImmediate(resolve))
+        const latest = refreshes[refreshes.length - 1]
+        assert.equal(latest.code, 20)
+        assert.equal(latest.type, 'WORKER_GROUP')
+        latest.resolve([{ resourceKey: 'B latest' }])
+        await current
+        assert.deepEqual(plain(grants.value), [{ resourceKey: 'B latest' }])
+        assert.equal(saving.value, false)
+        assert.equal(resourceKey.value, null)
+      }
+    }
+  }
+})
 test('all modal callers cancel and all native dialogs synchronize visibility with ESC enabled', () => {
   const counts = { Modal: 0, NModal: 0, NDrawer: 0 }
   const walk = (directory) => {

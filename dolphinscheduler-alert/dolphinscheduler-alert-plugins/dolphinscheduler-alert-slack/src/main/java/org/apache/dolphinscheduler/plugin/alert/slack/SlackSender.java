@@ -34,6 +34,7 @@ import org.apache.http.util.EntityUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -49,6 +50,9 @@ import com.google.common.base.Preconditions;
 
 @Slf4j
 public final class SlackSender {
+
+    private static final int MAX_SECTION_CHARACTERS = 3000;
+    private static final int MAX_MESSAGE_BLOCKS = 50;
 
     private final String webHookUrl;
     private final String botName;
@@ -89,7 +93,24 @@ public final class SlackSender {
             paramMap.put(SlackParamsConstants.TEXT, title);
             if (preRendered) {
                 paramMap.put(SlackParamsConstants.TEXT, title + "\n" + content);
-                paramMap.put("mrkdwn", renderedFormat == AlertFormatType.MARKDOWN);
+                // The fallback is plain text too; only the body block opts into mrkdwn.
+                paramMap.put("mrkdwn", false);
+                paramMap.put("parse", "none");
+                List<Map<String, Object>> blocks = new ArrayList<>();
+                addSections(blocks, title, false);
+                boolean markdown = renderedFormat == AlertFormatType.MARKDOWN;
+                if (markdown && content.codePointCount(0, content.length()) > MAX_SECTION_CHARACTERS) {
+                    // Attachments preserve one mrkdwn context for bodies exceeding a section's limit.
+                    Map<String, Object> attachment = new HashMap<>();
+                    attachment.put("text", content);
+                    attachment.put("mrkdwn_in", Collections.singletonList("text"));
+                    paramMap.put(SlackParamsConstants.ATTACHMENT, Collections.singletonList(attachment));
+                } else {
+                    addSections(blocks, content, markdown);
+                }
+                Preconditions.checkArgument(blocks.size() <= MAX_MESSAGE_BLOCKS,
+                        "Slack alert exceeds the maximum of %s section blocks", MAX_MESSAGE_BLOCKS);
+                paramMap.put("blocks", blocks);
             } else if (StringUtils.isNotEmpty(content)) {
                 Map<String, String> attachmentTable = new HashMap<>();
                 attachmentTable.put(SlackParamsConstants.TEXT, generateMarkDownTable(content));
@@ -107,6 +128,27 @@ public final class SlackSender {
         } catch (Exception e) {
             log.error("Send message to slack error.", e);
             return "System Exception";
+        }
+    }
+
+    private void addSections(List<Map<String, Object>> blocks, String text, boolean markdown) {
+        int offset = 0;
+        int remaining = text.codePointCount(0, text.length());
+        while (remaining > 0) {
+            int characters = Math.min(MAX_SECTION_CHARACTERS, remaining);
+            int end = text.offsetByCodePoints(offset, characters);
+            Map<String, Object> value = new HashMap<>();
+            value.put("type", markdown ? "mrkdwn" : "plain_text");
+            value.put("text", text.substring(offset, end));
+            if (!markdown) {
+                value.put("emoji", false);
+            }
+            Map<String, Object> section = new HashMap<>();
+            section.put("type", "section");
+            section.put("text", value);
+            blocks.add(section);
+            offset = end;
+            remaining -= characters;
         }
     }
 

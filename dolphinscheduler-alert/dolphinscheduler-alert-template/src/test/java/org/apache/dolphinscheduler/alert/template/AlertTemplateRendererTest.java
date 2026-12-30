@@ -39,6 +39,20 @@ class AlertTemplateRendererTest {
     private final AlertTemplateRenderer renderer = new AlertTemplateRenderer();
 
     @Test
+    void titlesArePlainTextForEveryBodyFormat() {
+        String title = "Revenue \"A&B\" \\test | [value]";
+        for (AlertFormatType format : AlertFormatType.values()) {
+            AlertTemplate template = template(format, format == AlertFormatType.JSON ? "{}" : "{{value}}");
+            template.setTitleTemplate("{{value}}");
+            RenderedAlert rendered = renderer.render(template, Collections.singletonMap("value", title));
+            Assertions.assertEquals(title, rendered.getTitle());
+            if (format == AlertFormatType.HTML) {
+                Assertions.assertEquals("Revenue &quot;A&amp;B&quot; \\test | [value]", rendered.getContent());
+            }
+        }
+    }
+
+    @Test
     void serviceLoadedFormatImplementationsCoverAllFormats() {
         java.util.Set<AlertFormatType> formats = java.util.EnumSet.noneOf(AlertFormatType.class);
         for (AlertFormatRenderer format : java.util.ServiceLoader.load(AlertFormatRenderer.class)) {

@@ -314,6 +314,74 @@ class AlertRulesAcceptanceTest {
     }
 
     @Test
+    void migratedStaticAndDynamicSqlTitlesRemainPlainMimeSubjectsWithEscapedHtmlBodies() throws Exception {
+        String title = "Revenue \"A&B\" \\test";
+        for (boolean staticTitle : new boolean[]{true, false}) {
+            AlertRule rule = new AlertRule();
+            rule.setRuleName("SQL MIME " + staticTitle);
+            rule.setScopeType(org.apache.dolphinscheduler.common.enums.AlertRuleScopeType.GLOBAL);
+            rule.setEnabled(true);
+            rule.setSeverity(org.apache.dolphinscheduler.common.enums.AlertSeverity.WARNING);
+            rule.setEventTypes("[\"TASK_RESULT\"]");
+            rule.setAlertGroupId(1);
+            rule.setConditionConfig(staticTitle
+                    ? JSONUtils.toJsonString(Collections.singletonMap("migratedTaskResultTitle", title))
+                    : "{}");
+            rules.insert(rule);
+            AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT);
+            context.setTaskResultTitle(staticTitle ? "edited task query result sets" : title);
+            context.setTaskResult("[{\"value\":42}]");
+            Alert event = new AlertRuleEvaluator(rules, alerts, new AlertContextProperties())
+                    .fire(new AlertTriggerEvent(context)).get(0);
+            org.apache.dolphinscheduler.alert.template.RenderedAlert rendered =
+                    new org.apache.dolphinscheduler.alert.service.impl.AlertTemplateServiceImpl(
+                            new AlertTemplateRenderer(), templates, rules)
+                                    .render(event, new AlertPluginInstance(), "Email",
+                                            JSONUtils.parseObject(event.getEventContext(), Map.class));
+            assertEquals(title, rendered.getTitle());
+            assertTrue(rendered.getContent().contains("Revenue &quot;A&amp;B&quot; \\test"));
+            Map<String, String> params = new LinkedHashMap<>();
+            params.put("receivers", "receiver@example.org");
+            params.put("serverHost", "127.0.0.1");
+            params.put("serverPort", "25");
+            params.put("sender", "sender@example.org");
+            params.put("enableSmtpAuth", "false");
+            params.put("starttlsEnable", "false");
+            params.put("sslEnable", "false");
+            params.put("smtpSslTrust", "127.0.0.1");
+            params.put("showType", org.apache.dolphinscheduler.alert.api.ShowType.TABLE_ATTACHMENT.getDescp());
+            org.apache.dolphinscheduler.alert.api.AlertInfo info =
+                    new org.apache.dolphinscheduler.alert.api.AlertInfo();
+            info.setAlertParams(params);
+            info.setAlertData(AlertData.builder().preRendered(true).renderedTitle(rendered.getTitle())
+                    .renderedContent(rendered.getContent()).formatType(rendered.getFormatType())
+                    .rawContext(rendered.getRawContext()).build());
+            try (
+                    org.mockito.MockedStatic<javax.mail.Transport> transport =
+                            org.mockito.Mockito.mockStatic(javax.mail.Transport.class)) {
+                transport.when(() -> javax.mail.Transport.send(any(javax.mail.Message.class))).thenAnswer(call -> {
+                    javax.mail.internet.MimeMessage message = call.getArgument(0);
+                    message.saveChanges();
+                    java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                    message.writeTo(bytes);
+                    javax.mail.internet.MimeMessage captured = new javax.mail.internet.MimeMessage(
+                            javax.mail.Session.getInstance(new java.util.Properties()),
+                            new java.io.ByteArrayInputStream(bytes.toByteArray()));
+                    assertEquals(title, captured.getSubject());
+                    javax.mail.Multipart parts = (javax.mail.Multipart) captured.getContent();
+                    assertTrue(((String) parts.getBodyPart(0).getContent())
+                            .contains("Revenue &quot;A&amp;B&quot; \\test"));
+                    return null;
+                });
+                assertTrue(new org.apache.dolphinscheduler.plugin.alert.email.EmailAlertChannel().process(info)
+                        .isSuccess());
+                transport.verify(() -> javax.mail.Transport.send(any(javax.mail.Message.class)));
+            }
+            rules.deleteById(rule.getId());
+        }
+    }
+
+    @Test
     void legacySqlResultLinksToWorkflowAndTaskAndIsDeletedWithItsDeliveryStatus() {
         AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT);
         context.setTaskResult("[{\"value\":42}]");

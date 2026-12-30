@@ -102,8 +102,8 @@ jar 包 并添加到 `./tools/libs` 目录下，设置以下环境变量
 
 执行 `sh ./tools/bin/upgrade-schema.sh` 升级到 3.5.0 时，升级工具会在 `3.5.0` DDL/DML 之后、更新 `t_ds_version` 之前自动执行历史告警数据迁移：
 
-- **自动迁移范围**：存量非 `NONE` 的定时调度、项目偏好、工作流超时（`timeout > 0`）、任务超时告警（`WARN` / `WARNFAILED`）及 SQL 查询结果通知（`sendEmail = true` 且已配置 `groupId`），都会转为等效的 `t_ds_alert_rule` 记录（配置过 SQL 标题的还会自动生成专用模板），并同步向 `t_ds_project_resource_authorization` 写入对应的 `ALERT_GROUP` 项目授权。
-- **升级前必查与失败恢复**：历史数据迁移本身运行在单个 JDBC 事务内（失败时回滚新写入的规则/模板/授权且不推进 `t_ds_version`），但此前已执行的 MySQL DDL 不会自动回滚，无法在未恢复库的情况下直接重复执行 `upgrade-schema.sh`。升级前请务必**先备份元数据库**，并提前核查是否存在开启了任务超时 `WARN`/`WARNFAILED`、但所属工作流和定时调度均未持久化 `warning_group_id` 的任务；若升级因缺失路由中止，请先从备份恢复并补齐告警组（或关闭超时告警）后再重新执行升级。
+- **自动迁移范围**：存量非 `NONE` 的定时调度、项目偏好（项目无定时调度时迁移为 `PROJECT` 级规则；项目存在定时调度时仅覆盖当前未配置定时的工作流，以尊重各工作流定时的显式选择包括 `NONE` 并避免重复告警）、工作流超时（`timeout > 0`）、任务超时告警（`WARN` / `WARNFAILED`）及 SQL 查询结果通知（`sendEmail = true` 且已配置 `groupId`），都会转为等效的 `t_ds_alert_rule` 记录，并同步向 `t_ds_project_resource_authorization` 写入对应的 `ALERT_GROUP` 项目授权。静态 SQL 标题会保存在规则的 `condition_config.migratedTaskResultTitle` 中（动态 `${...}` / `$[...]` 标题保留为运行时任务参数），不会额外创建自定义模板，从而保持各通道默认格式与 HTTP `bodyParams` 信封不受影响。
+- **升级前必查与失败恢复**：历史数据迁移本身运行在单个 JDBC 事务内（失败时回滚新写入的规则与授权且不推进 `t_ds_version`），但此前已执行的 MySQL DDL 不会自动回滚，无法在未恢复库的情况下直接重复执行 `upgrade-schema.sh`。升级前请务必**先备份元数据库**，并提前核查是否存在开启了任务超时 `WARN`/`WARNFAILED`、但所属工作流和定时调度均未持久化 `warning_group_id` 的任务；若升级因缺失路由中止，请先从备份恢复并补齐告警组（或关闭超时告警）后再重新执行升级。
 - **升级后推荐配置**：
   - 在 Master 与 API Server 的 `application.yaml` 中按需设置 `alert.ui-base-url`（例如 `https://your-ds-host/dolphinscheduler/ui`），即可在告警模板中自动生成可点击的 `{{workflowInstanceUrl}}` 与 `{{taskInstanceUrl}}` 链接。
   - Master 与 API 侧的规则评估器缓存支持通过 `alert.rule-cache-ttl-seconds` 调整刷新周期（默认 60 秒）；Alert Server 侧的编译模板与通道覆盖缓存按固定 60 秒周期刷新。

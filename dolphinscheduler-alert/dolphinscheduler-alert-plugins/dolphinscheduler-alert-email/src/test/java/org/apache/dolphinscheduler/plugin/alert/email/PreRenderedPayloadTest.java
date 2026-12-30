@@ -61,7 +61,7 @@ class PreRenderedPayloadTest {
                             PluginParamsTransfer.getPluginParamsMap(new EmailAlertChannelTest().getEmailAlertParams());
                     params.put(AlertConstants.NAME_SHOW_TYPE, type.getDescp());
                     params.put(EmailConstants.XLS_FILE_PATH, directory.toString());
-                    AlertData data = AlertData.builder().preRendered(true).renderedTitle("Rendered subject")
+                    AlertData data = AlertData.builder().preRendered(true).renderedTitle("Revenue \"A&B\" \\test")
                             .renderedContent("<b>Rendered body</b>").formatType(format)
                             .legacyContent("[{\"fallback\":\"legacy\"}]")
                             .rawContext(sql ? Collections.singletonMap("taskResult", "[{\"result\":\"SQL value\"}]")
@@ -84,7 +84,10 @@ class PreRenderedPayloadTest {
                             Assertions.assertTrue(body.contains(
                                     type == ShowType.ATTACHMENT ? "Please see the attachment"
                                             : data.getRenderedContent()));
-                            Assertions.assertEquals("Rendered subject.xlsx",
+                            if (type == ShowType.ATTACHMENT && format == AlertFormatType.HTML) {
+                                Assertions.assertTrue(body.contains("Revenue &quot;A&amp;B&quot; \\test"));
+                            }
+                            Assertions.assertEquals(data.getRenderedTitle() + ".xlsx",
                                     MimeUtility.decodeText(parts.getBodyPart(1).getFileName()));
                             try (XSSFWorkbook workbook = new XSSFWorkbook(parts.getBodyPart(1).getInputStream())) {
                                 Assertions.assertEquals(sql ? "result" : "fallback",

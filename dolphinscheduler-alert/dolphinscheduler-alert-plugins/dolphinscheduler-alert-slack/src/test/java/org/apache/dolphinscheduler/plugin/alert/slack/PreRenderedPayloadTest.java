@@ -67,13 +67,86 @@ class PreRenderedPayloadTest {
         for (AlertFormatType format : new AlertFormatType[]{AlertFormatType.MARKDOWN, AlertFormatType.TEXT,
                 AlertFormatType.HTML}) {
             AlertData data = AlertData.builder().preRendered(true).title("legacy").content("invalid legacy JSON")
-                    .renderedTitle("Rendered title").renderedContent("raw **<value>** \" quote").formatType(format)
+                    .renderedTitle("Report *literal* <@U012AB3CD> & \"quote\" \\test ```code``` _under_ ~strike~")
+                    .renderedContent("raw **<value>** \" quote").formatType(format)
                     .build();
             JsonNode payload = send(data);
             Assertions.assertEquals(data.getRenderedTitle() + "\n" + data.getRenderedContent(),
                     payload.path("text").asText());
-            Assertions.assertEquals(data.getFormatType() == AlertFormatType.MARKDOWN,
-                    payload.path("mrkdwn").asBoolean());
+            Assertions.assertFalse(payload.path("mrkdwn").asBoolean());
+            Assertions.assertEquals("none", payload.path("parse").asText());
+            JsonNode title = payload.path("blocks").get(0).path("text");
+            Assertions.assertEquals("plain_text", title.path("type").asText());
+            Assertions.assertFalse(title.path("emoji").asBoolean());
+            Assertions.assertEquals(data.getRenderedTitle(), title.path("text").asText());
+            JsonNode body = payload.path("blocks").get(1).path("text");
+            Assertions.assertEquals(format == AlertFormatType.MARKDOWN ? "mrkdwn" : "plain_text",
+                    body.path("type").asText());
+            Assertions.assertEquals(data.getRenderedContent(), body.path("text").asText());
+            Assertions.assertFalse(payload.has("attachments"));
+        }
+    }
+
+    @Test
+    void longMarkdownRemainsIntactInOneAttachment() throws Exception {
+        String prefix = String.join("", java.util.Collections.nCopies(2995, "x"));
+        String code = String.join("", java.util.Collections.nCopies(4000, "x"));
+        for (String content : new String[]{prefix + "\n<https://example.org|details>",
+                "`" + code + "`", prefix + " *some critical label*",
+                "```java\n" + code + "\n```", String.join("", java.util.Collections.nCopies(3100, "🚨"))}) {
+            String title = "Report *literal* <@U012AB3CD> & \"quote\" \\test ```code```";
+            AlertData data = AlertData.builder().preRendered(true).renderedTitle(title)
+                    .renderedContent(content).formatType(AlertFormatType.MARKDOWN).build();
+            JsonNode payload = send(data);
+            Assertions.assertEquals(title + "\n" + content, payload.path("text").asText());
+            Assertions.assertFalse(payload.path("mrkdwn").asBoolean());
+            Assertions.assertEquals("none", payload.path("parse").asText());
+            Assertions.assertEquals(1, payload.path("blocks").size());
+            JsonNode titleBlock = payload.path("blocks").get(0).path("text");
+            Assertions.assertEquals("plain_text", titleBlock.path("type").asText());
+            Assertions.assertFalse(titleBlock.path("emoji").asBoolean());
+            Assertions.assertEquals(title, titleBlock.path("text").asText());
+            Assertions.assertEquals(1, payload.path("attachments").size());
+            JsonNode attachment = payload.path("attachments").get(0);
+            Assertions.assertEquals(content, attachment.path("text").asText());
+            Assertions.assertEquals(1, attachment.path("mrkdwn_in").size());
+            Assertions.assertEquals("text", attachment.path("mrkdwn_in").get(0).asText());
+        }
+    }
+
+    @Test
+    void exactly3000MarkdownCodePointsUseOneIntactBodySection() throws Exception {
+        String content = String.join("", java.util.Collections.nCopies(3000, "🚨"));
+        AlertData data = AlertData.builder().preRendered(true).renderedTitle("Title")
+                .renderedContent(content).formatType(AlertFormatType.MARKDOWN).build();
+        JsonNode payload = send(data);
+        Assertions.assertEquals(2, payload.path("blocks").size());
+        JsonNode body = payload.path("blocks").get(1).path("text");
+        Assertions.assertEquals("mrkdwn", body.path("type").asText());
+        Assertions.assertEquals(content, body.path("text").asText());
+        Assertions.assertFalse(payload.has("attachments"));
+    }
+
+    @Test
+    void longNonMarkdownBodiesUsePlainUnicodeSafeSections() throws Exception {
+        String content = String.join("", java.util.Collections.nCopies(3100, "🚨"));
+        for (AlertFormatType format : new AlertFormatType[]{AlertFormatType.TEXT, AlertFormatType.HTML}) {
+            AlertData data = AlertData.builder().preRendered(true).renderedTitle("Title")
+                    .renderedContent(content).formatType(format).build();
+            JsonNode payload = send(data);
+            Assertions.assertEquals(3, payload.path("blocks").size());
+            StringBuilder captured = new StringBuilder();
+            for (int index = 0; index < payload.path("blocks").size(); index++) {
+                JsonNode block = payload.path("blocks").get(index).path("text");
+                Assertions.assertEquals("plain_text", block.path("type").asText());
+                Assertions.assertFalse(block.path("emoji").asBoolean());
+                String value = block.path("text").asText();
+                Assertions.assertTrue(value.codePointCount(0, value.length()) <= 3000);
+                if (index > 0) {
+                    captured.append(value);
+                }
+            }
+            Assertions.assertEquals(content, captured.toString());
             Assertions.assertFalse(payload.has("attachments"));
         }
     }

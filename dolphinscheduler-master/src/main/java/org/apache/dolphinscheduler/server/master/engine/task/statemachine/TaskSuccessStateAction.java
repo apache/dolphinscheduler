@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.server.master.engine.task.statemachine;
 
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
-import org.apache.dolphinscheduler.plugin.task.api.utils.VarPoolUtils;
 import org.apache.dolphinscheduler.server.master.engine.task.execution.ITaskExecution;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskDispatchLifecycleEvent;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskDispatchedLifecycleEvent;
@@ -50,17 +49,8 @@ public class TaskSuccessStateAction extends AbstractTaskStateAction {
                              final ITaskExecution taskExecution,
                              final TaskStartLifecycleEvent taskStartEvent) {
         throwExceptionIfStateIsNotMatch(taskExecution);
-        if (taskExecution.getTaskInstance().getState() == TaskExecutionStatus.SUCCESS) {
-            mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
-            publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
-            return;
-        }
-        final TaskSuccessLifecycleEvent taskSuccessLifecycleEvent = TaskSuccessLifecycleEvent.builder()
-                .taskExecution(taskExecution)
-                .varPool(VarPoolUtils.deserializeVarPool(taskExecution.getTaskInstance().getVarPool()))
-                .endTime(taskExecution.getTaskInstance().getEndTime())
-                .build();
-        super.onSucceedEvent(workflowExecution, taskExecution, taskSuccessLifecycleEvent);
+        mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
+        publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
     }
 
     @Override
