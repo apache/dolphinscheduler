@@ -283,7 +283,28 @@ public class LoginController extends BaseController {
                     okHttpRequestHeadersPost,
                     requestParamsMap, requestBody, Constants.HTTP_CONNECT_TIMEOUT, Constants.HTTP_CONNECT_TIMEOUT,
                     Constants.HTTP_CONNECT_TIMEOUT);
-            String accessToken = getOAuth2Field(tokenResponse, provider, "token", "access_token");
+            String tokenError = "OAuth2 response rejected, provider=" + provider + ", stage=token, status="
+                    + tokenResponse.getStatusCode() + ", reason=";
+            if (tokenResponse.getStatusCode() != HttpStatus.SC_OK) {
+                throw new IllegalStateException(tokenError + "unexpected HTTP status");
+            }
+            // Parser exceptions may include credentials from the response body.
+            ObjectNode tokenBody;
+            try {
+                tokenBody = OAUTH2_RESPONSE_READER.readValue(tokenResponse.getBody());
+            } catch (IOException e) {
+                throw new IllegalStateException(tokenError + "invalid JSON object");
+            }
+            if (tokenBody == null) {
+                throw new IllegalStateException(tokenError + "invalid JSON object");
+            }
+            if (tokenBody.has("error")) {
+                throw new IllegalStateException(tokenError + "provider error");
+            }
+            String accessToken = tokenBody.path("access_token").textValue();
+            if (StringUtils.isBlank(accessToken)) {
+                throw new IllegalStateException(tokenError + "invalid access_token");
+            }
 
             Map<String, String> userInfoRequestHeaders = new HashMap<>();
             userInfoRequestHeaders.put("Accept", "application/json");
@@ -299,7 +320,27 @@ public class LoginController extends BaseController {
                     Constants.HTTP_CONNECT_TIMEOUT,
                     Constants.HTTP_CONNECT_TIMEOUT,
                     Constants.HTTP_CONNECT_TIMEOUT);
-            String username = getOAuth2Field(userInfoResponse, provider, "userInfo", "login");
+            String userInfoError = "OAuth2 response rejected, provider=" + provider + ", stage=userInfo, status="
+                    + userInfoResponse.getStatusCode() + ", reason=";
+            if (userInfoResponse.getStatusCode() != HttpStatus.SC_OK) {
+                throw new IllegalStateException(userInfoError + "unexpected HTTP status");
+            }
+            ObjectNode userInfoBody;
+            try {
+                userInfoBody = OAUTH2_RESPONSE_READER.readValue(userInfoResponse.getBody());
+            } catch (IOException e) {
+                throw new IllegalStateException(userInfoError + "invalid JSON object");
+            }
+            if (userInfoBody == null) {
+                throw new IllegalStateException(userInfoError + "invalid JSON object");
+            }
+            if (userInfoBody.has("error")) {
+                throw new IllegalStateException(userInfoError + "provider error");
+            }
+            String username = userInfoBody.path("login").textValue();
+            if (StringUtils.isBlank(username)) {
+                throw new IllegalStateException(userInfoError + "invalid login");
+            }
 
             User user = usersService.getUserByUserName(username);
             if (user == null) {
@@ -315,32 +356,6 @@ public class LoginController extends BaseController {
             response.sendRedirect(String.format("%s?authType=%s&error=%s", oAuth2ClientProperties.getCallbackUrl(),
                     "oauth2", "oauth2 auth error"));
         }
-    }
-
-    private static String getOAuth2Field(OkHttpResponse response, String provider, String stage, String field) {
-        String context = "OAuth2 response rejected, provider=" + provider + ", stage=" + stage
-                + ", status=" + response.getStatusCode() + ", reason=";
-        if (response.getStatusCode() != HttpStatus.SC_OK) {
-            throw new IllegalStateException(context + "unexpected HTTP status");
-        }
-        ObjectNode body;
-        try {
-            body = OAUTH2_RESPONSE_READER.readValue(response.getBody());
-        } catch (IOException e) {
-            // The parser exception may include credentials from the response body.
-            throw new IllegalStateException(context + "invalid JSON object");
-        }
-        if (body == null) {
-            throw new IllegalStateException(context + "invalid JSON object");
-        }
-        if (body.has("error")) {
-            throw new IllegalStateException(context + "provider error");
-        }
-        String value = body.path(field).textValue();
-        if (StringUtils.isBlank(value)) {
-            throw new IllegalStateException(context + "invalid " + field);
-        }
-        return value;
     }
 
     /**
