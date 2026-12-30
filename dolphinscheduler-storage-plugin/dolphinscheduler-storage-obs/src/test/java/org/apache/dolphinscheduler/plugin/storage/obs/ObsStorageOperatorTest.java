@@ -28,6 +28,8 @@ import static org.mockito.Mockito.when;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
@@ -95,6 +97,17 @@ public class ObsStorageOperatorTest {
         metadata.setLastModified(new Date());
         obsObject.setMetadata(metadata);
         return obsObject;
+    }
+
+    @Test
+    public void testFetchFileContent_readsUtf8() {
+        String path = "tmp/dolphinscheduler/default/resources/a.sql";
+        ObsObject obsObject = new ObsObject();
+        obsObject.setObjectContent(new ByteArrayInputStream("-- 每日汇总\nselect 1;\n".getBytes(StandardCharsets.UTF_8)));
+        when(mockObsClient.getObject("test-bucket", path)).thenReturn(obsObject);
+
+        assertThat(obsStorageOperator.fetchFileContent(path, 0, 10))
+                .containsExactly("-- 每日汇总", "select 1;");
     }
 
     @Test

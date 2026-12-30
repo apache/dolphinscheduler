@@ -264,7 +264,8 @@ public class GcsStorageOperator extends AbstractStorageOperator implements Close
         Blob blob = gcsStorage.get(BlobId.of(bucketName, filePath));
         try (
                 BufferedReader bufferedReader =
-                        new BufferedReader(new InputStreamReader(new ByteArrayInputStream(blob.getContent())))) {
+                        new BufferedReader(new InputStreamReader(new ByteArrayInputStream(blob.getContent()),
+                                StandardCharsets.UTF_8))) {
             Stream<String> stream = bufferedReader.lines().skip(skipLineNums).limit(limit);
             return stream.collect(Collectors.toList());
         }
