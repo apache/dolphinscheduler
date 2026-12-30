@@ -52,7 +52,6 @@ public class FlinkTask extends AbstractYarnTask {
     private TaskExecutionContext taskExecutionContext;
 
     private volatile FlinkSqlYarnApplication sqlApplication;
-    private TaskCallBack taskCallBack;
     private int clientExitCode = TaskConstants.EXIT_CODE_SUCCESS;
     private volatile boolean cancelDuringSubmission;
     private boolean submissionFinished;
@@ -100,15 +99,19 @@ public class FlinkTask extends AbstractYarnTask {
 
     @Override
     public void handle(TaskCallBack taskCallBack) {
+        String previousId = taskExecutionContext.getAppIds();
+        if (TaskConstants.UNRESOLVED_YARN_APPLICATION.equals(previousId)) {
+            log.error("Previous Flink SQL submission has no unique Cluster ID. Check YARN before rerunning the SQL.");
+            setExitStatusCode(TaskConstants.EXIT_CODE_FAILURE);
+            return;
+        }
         if (sqlApplication == null) {
             super.handle(taskCallBack);
             return;
         }
         // AbstractYarnTask.handle runs the shell directly and bypasses the remote task hooks.
-        this.taskCallBack = taskCallBack;
         try {
-            String previousId = taskExecutionContext.getAppIds();
-            if (StringUtils.isNotEmpty(previousId) && sqlApplication.resume(previousId)) {
+            if (StringUtils.isNotEmpty(previousId) && resumeApplication(previousId)) {
                 log.info("Resuming Flink SQL application {} without resubmitting the script", previousId);
                 setAppIds(previousId);
             } else {
@@ -117,20 +120,33 @@ public class FlinkTask extends AbstractYarnTask {
                     return;
                 }
                 if (StringUtils.isNotEmpty(previousId)) {
-                    log.info("Previous Flink SQL application {} failed on YARN, submitting a new application",
+                    log.info("Previous Flink SQL application {} failed or was killed, submitting a new application",
                             previousId);
                     taskExecutionContext.setAppIds(null);
                     sqlApplication = new FlinkSqlYarnApplication();
                 }
                 submitApplication();
             }
-            if (finishSubmission()) {
+            if (finishSubmission(taskCallBack)) {
                 trackApplicationStatus();
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new TaskException("Interrupted while recovering Flink SQL application " + previousId, e);
         } finally {
-            this.taskCallBack = null;
             sqlApplication.close();
         }
+    }
+
+    private boolean resumeApplication(String id) throws InterruptedException {
+        sqlApplication.resume(id);
+        boolean recovery = taskExecutionContext.isFailureRecovery();
+        // A temporary report failure does not tell us whether the old application was killed.
+        while (recovery && sqlApplication.isRetryingReport() && !cancelDuringSubmission) {
+            waitForNextPoll();
+            sqlApplication.poll(id);
+        }
+        return !sqlApplication.canResubmit(recovery);
     }
 
     @Override
@@ -139,8 +155,9 @@ public class FlinkTask extends AbstractYarnTask {
             IShellInterceptorBuilder<?, ?> builder = ShellInterceptorBuilderFactory.newBuilder()
                     .properties(ParameterUtils.convert(taskExecutionContext.getPrepareParamsMap()))
                     .appendScript(getScript().replace("\r\n", System.lineSeparator()));
+            // Keep the client PID local. Its runtime context ACK could otherwise discard the application ID update.
             TaskResponse response = new ShellCommandExecutor(taskExecutionContext)
-                    .run(builder, taskCallBack, sqlApplication::collectClusterId);
+                    .run(builder, null, sqlApplication::collectClusterId);
             setAppIds(String.join(TaskConstants.COMMA, getApplicationIds()));
             clientExitCode = response.getExitStatusCode();
         } catch (InterruptedException e) {
@@ -151,20 +168,26 @@ public class FlinkTask extends AbstractYarnTask {
         }
     }
 
-    private synchronized boolean finishSubmission() {
+    private synchronized boolean finishSubmission(TaskCallBack taskCallBack) {
         submissionFinished = true;
         // The SQL client has exited. Its PID must not be used to cancel a detached application.
         taskExecutionContext.setProcessId(0);
         setProcessId(0);
-        taskExecutionContext.setAppIds(getAppIds());
+        String appLink = getAppIds();
+        if (StringUtils.isEmpty(appLink) && clientExitCode == TaskConstants.EXIT_CODE_SUCCESS) {
+            // A successful submission may already be running. Carry this state across retries via the Master's appLink.
+            appLink = TaskConstants.UNRESOLVED_YARN_APPLICATION;
+        }
+        taskExecutionContext.setAppIds(appLink);
+        // Reporting an inherited ID confirms reattachment to the Master. A failed lookup cannot confirm it.
+        if (taskCallBack != null && StringUtils.isNotEmpty(appLink) && !sqlApplication.isMonitoringFailed()) {
+            taskCallBack.updateRemoteApplicationInfo(taskExecutionContext.getTaskInstanceId(),
+                    new ApplicationInfo(appLink));
+        }
         if (StringUtils.isEmpty(getAppIds())) {
             log.error("Expected exactly one YARN Cluster ID from the Flink SQL client");
             setExitStatusCode(TaskConstants.EXIT_CODE_FAILURE);
             return false;
-        }
-        if (taskCallBack != null) {
-            taskCallBack.updateRemoteApplicationInfo(taskExecutionContext.getTaskInstanceId(),
-                    new ApplicationInfo(getAppIds()));
         }
         if (cancelDuringSubmission) {
             requestApplicationKill();
@@ -205,7 +228,9 @@ public class FlinkTask extends AbstractYarnTask {
 
     @Override
     public synchronized void cancelApplication() {
-        if (sqlApplication == null) {
+        if (TaskConstants.UNRESOLVED_YARN_APPLICATION.equals(taskExecutionContext.getAppIds())) {
+            log.warn("Cannot cancel a Flink SQL submission without a unique Cluster ID");
+        } else if (sqlApplication == null) {
             super.cancelApplication();
         } else if (!submissionFinished) {
             // The SQL client may still be writing the Cluster ID. Drain its output before targeting YARN.

@@ -374,6 +374,8 @@ public final class ProcessUtils {
                                     taskExecutionContext.getK8sTaskExecutionContext(),
                                     taskExecutionContext.getTaskAppId(), ""));
                 }
+            } else if (TaskConstants.UNRESOLVED_YARN_APPLICATION.equals(taskExecutionContext.getAppIds())) {
+                log.warn("Cannot cancel an unresolved YARN application");
             } else {
                 String host = taskExecutionContext.getHost();
                 String executePath = taskExecutionContext.getExecutePath();

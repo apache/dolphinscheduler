@@ -74,6 +74,10 @@ public class TaskExecutionContext implements Serializable {
 
     private String appIds;
 
+    /** True until the worker confirms a new or resumed application during workflow recovery. */
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    private boolean failureRecovery;
+
     private int workflowInstanceId;
 
     private String workflowInstanceName;

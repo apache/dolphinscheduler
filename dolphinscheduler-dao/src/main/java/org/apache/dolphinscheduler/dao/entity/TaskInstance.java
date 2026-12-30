@@ -34,6 +34,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Data
 @Builder
@@ -97,6 +98,11 @@ public class TaskInstance implements Serializable {
     private int pid;
 
     private String appLink;
+
+    // The application inherited from an explicit workflow recovery, scoped to its retries.
+    @JsonIgnore
+    @TableField(exist = false)
+    private String recoveryAppLink;
 
     private Flag flag;
 

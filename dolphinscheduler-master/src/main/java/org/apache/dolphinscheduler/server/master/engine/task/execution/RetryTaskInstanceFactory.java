@@ -55,6 +55,11 @@ public class RetryTaskInstanceFactory extends AbstractTaskInstanceFactory<RetryT
         taskInstance.setEndTime(null);
         taskInstance.setSubmitTime(new Date());
         taskInstance.setRetryTimes(taskInstance.getRetryTimes() + 1);
+        // Retry recovery only while the worker has not confirmed an application.
+        String recoveryAppLink = needRetryTaskInstance.getRecoveryAppLink();
+        if (recoveryAppLink != null && recoveryAppLink.equals(taskInstance.getAppLink())) {
+            taskInstance.setRecoveryAppLink(recoveryAppLink);
+        }
         taskInstanceDao.insert(taskInstance);
 
         needRetryTaskInstance.setFlag(Flag.NO);

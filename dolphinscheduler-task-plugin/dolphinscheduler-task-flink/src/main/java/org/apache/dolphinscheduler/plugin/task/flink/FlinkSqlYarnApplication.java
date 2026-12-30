@@ -68,7 +68,7 @@ final class FlinkSqlYarnApplication {
     private int reportFailures;
     private volatile Status status = Status.RUNNING;
 
-    // Several outcomes fail the task, but only a confirmed YARN failure permits a new submission.
+    // Distinguish terminal YARN reports from monitoring failures when deciding whether to resubmit.
     private enum Status {
 
         RUNNING(TaskExecutionStatus.RUNNING_EXECUTION),
@@ -152,16 +152,24 @@ final class FlinkSqlYarnApplication {
     }
 
     /** A retry inherits the previous application ID, even when only monitoring failed. */
-    boolean resume(String id) {
+    void resume(String id) {
         if (!id.matches(TaskConstants.YARN_APPLICATION_REGEX)) {
             throw new TaskException("Cannot reconcile an invalid or ambiguous YARN application ID");
         }
-        poll(id);
-        if (status == Status.FAILED) {
-            return false;
-        }
         clusterIds.add(id);
-        return true;
+        poll(id);
+    }
+
+    boolean isRetryingReport() {
+        return status == Status.RUNNING && reportFailures > 0;
+    }
+
+    boolean isMonitoringFailed() {
+        return status == Status.MONITORING_FAILED;
+    }
+
+    boolean canResubmit(boolean failureRecovery) {
+        return status == Status.FAILED || (failureRecovery && status == Status.KILLED);
     }
 
     // A retry already queried YARN to decide whether the previous application could be resumed.
