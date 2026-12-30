@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.api.service;
 
 import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.PROJECT_CREATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.PROJECT_UPDATE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
@@ -35,6 +34,7 @@ import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.ProjectUserPermission;
+import org.apache.dolphinscheduler.dao.entity.ProjectWorkflowDefinitionCount;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
@@ -54,6 +54,8 @@ import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -112,32 +114,51 @@ public class ProjectServiceTest {
     private String userName = "ProjectServiceTest";
 
     @Test
+    public void testDeniedProjectCreationWritesNothing() {
+        Result result = projectService.createProject(getLoginUser(), projectName, "description");
+        Assertions.assertEquals(Status.USER_NO_OPERATION_PERM.getCode(), result.getCode());
+        Mockito.verifyNoInteractions(projectDao, projectUserPermissionDao);
+    }
+
+    @Test
     public void testCreateProject() {
         User loginUser = getLoginUser();
+        loginUser.setUserType(UserType.ADMIN_USER);
         Mockito.when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.PROJECTS, 1,
                 PROJECT_CREATE, baseServiceLogger)).thenReturn(true);
-        Mockito.when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.PROJECTS, null, 1,
+        Mockito.when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.PROJECTS, null, 0,
                 baseServiceLogger)).thenReturn(true);
 
-        // REQUEST_PARAMS_NOT_VALID_ERROR
+        // DESCRIPTION_TOO_LONG_ERROR
         Result result = projectService.createProject(loginUser, projectName, getDesc());
         logger.info(result.toString());
-        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), 10001);
+        Assertions.assertEquals(Status.DESCRIPTION_TOO_LONG_ERROR.getCode(), result.getCode());
 
         // PROJECT_ALREADY_EXISTS
         Mockito.when(projectDao.queryByName(projectName)).thenReturn(getProject());
         result = projectService.createProject(loginUser, projectName, projectName);
         logger.info(result.toString());
-        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode());
 
         // success
         Mockito.when(projectDao.insert(Mockito.any(Project.class))).thenReturn(1);
+        Mockito.when(projectUserPermissionDao.insert(any(ProjectUserPermission.class))).thenReturn(1);
         result = projectService.createProject(loginUser, "test", "test");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
-        Mockito.verify(projectUserPermissionDao, Mockito.times(ProjectPermission.values().length))
-                .insert(Mockito.any(ProjectUserPermission.class));
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
+        Project created = (Project) result.getData();
+        Mockito.verify(projectUserPermissionDao)
+                .insert(Mockito.argThat(grant -> grant.getPermission() == ProjectPermission.ADMIN
+                        && grant.getUserId().equals(loginUser.getId())
+                        && grant.getProjectCode().equals(created.getCode())));
+        Mockito.verifyNoMoreInteractions(projectUserPermissionDao);
         Mockito.verifyNoInteractions(projectUserDao);
+
+        Mockito.when(projectDao.queryByName(projectName)).thenReturn(null);
+        Mockito.when(projectUserPermissionDao.insert(any(ProjectUserPermission.class))).thenReturn(0);
+        ServiceException error = Assertions.assertThrows(ServiceException.class,
+                () -> projectService.createProject(loginUser, projectName, "desc"));
+        Assertions.assertEquals(Status.CREATE_PROJECT_ERROR.getCode(), error.getCode());
     }
 
     @Test
@@ -184,12 +205,23 @@ public class ProjectServiceTest {
         Mockito.when(projectUserPermissionDao.queryByProjectsAndUser(Collections.singletonList(project.getCode()),
                 user.getId()))
                 .thenReturn(Collections.singletonList(grant));
-        Result result = projectService.queryProjectListPaging(user, 10, 1, "test");
+        User owner = new User();
+        owner.setId(project.getUserId());
+        owner.setUserName("owner");
+        Mockito.when(userDao.queryByIds(Collections.singletonList(owner.getId())))
+                .thenReturn(Collections.singletonList(owner));
+        Mockito.when(workflowDefinitionDao.queryProjectWorkflowDefinitionCountByProjectCodes(
+                Collections.singletonList(project.getCode())))
+                .thenReturn(Collections.singletonList(new ProjectWorkflowDefinitionCount(project.getCode(), 3)));
 
-        PageInfo<Project> data = (PageInfo<Project>) result.getData();
+        PageInfo<Project> data = projectService.queryProjectListPaging(user, 10, 1, "test");
+
+        Project actual = data.getTotalList().get(0);
+        Assertions.assertEquals(owner.getUserName(), actual.getUserName());
+        Assertions.assertEquals(3, actual.getDefCount());
         Assertions.assertEquals(1, data.getTotal());
-        Assertions.assertEquals(Constants.READ_PERMISSION, data.getTotalList().get(0).getPerm());
-        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW), data.getTotalList().get(0).getPermissions());
+        Assertions.assertEquals(Constants.READ_PERMISSION, actual.getPerm());
+        Assertions.assertEquals(EnumSet.of(ProjectPermission.VIEW), actual.getPermissions());
         Mockito.verify(projectUserPermissionDao).queryByProjectsAndUser(Collections.singletonList(project.getCode()),
                 user.getId());
         Mockito.verifyNoInteractions(resourcePermissionCheckService);
@@ -204,26 +236,36 @@ public class ProjectServiceTest {
         Mockito.when(projectDao.queryVisibleProjectListPaging(any(Page.class), eq(user.getId()), eq(false), eq("test")))
                 .thenReturn(page);
 
-        Result result = projectService.queryProjectListPaging(user, 10, 3, "test");
+        PageInfo<Project> data = projectService.queryProjectListPaging(user, 10, 3, "test");
 
-        PageInfo<Project> data = (PageInfo<Project>) result.getData();
         Assertions.assertEquals(12, data.getTotal());
+        Assertions.assertEquals(3, data.getCurrentPage());
+        Assertions.assertEquals(10, data.getPageSize());
+        Assertions.assertEquals(20, data.getPageNo());
+        Assertions.assertEquals(2, data.getTotalPage());
         Assertions.assertTrue(data.getTotalList().isEmpty());
-        Mockito.verifyNoInteractions(resourcePermissionCheckService, userDao, workflowDefinitionDao);
+        Mockito.verifyNoInteractions(resourcePermissionCheckService, userDao, workflowDefinitionDao,
+                projectUserPermissionDao);
     }
 
     @Test
     public void testAdminProjectPagingUsesExplicitAdminScope() {
         User user = getLoginUser();
         user.setUserType(UserType.ADMIN_USER);
+        Project project = getProject();
+        project.setDefCount(5);
+        Page<Project> page = new Page<>(1, 10);
+        page.setTotal(1);
+        page.setRecords(Collections.singletonList(project));
         Mockito.when(projectDao.queryVisibleProjectListPaging(any(Page.class), eq(user.getId()), eq(true), eq("test")))
-                .thenReturn(new Page<>(1, 10));
+                .thenReturn(page);
 
-        projectService.queryProjectListPaging(user, 10, 1, "test");
+        PageInfo<Project> data = projectService.queryProjectListPaging(user, 10, 1, "test");
 
-        Mockito.verify(projectDao).queryVisibleProjectListPaging(any(Page.class), eq(user.getId()), eq(true),
-                eq("test"));
-        Mockito.verifyNoInteractions(resourcePermissionCheckService);
+        Project actual = data.getTotalList().get(0);
+        Assertions.assertEquals(EnumSet.allOf(ProjectPermission.class), actual.getPermissions());
+        Assertions.assertEquals(0, actual.getDefCount());
+        Mockito.verifyNoInteractions(projectUserPermissionDao, resourcePermissionCheckService);
     }
 
     @Test
@@ -237,11 +279,13 @@ public class ProjectServiceTest {
         Mockito.when(projectAuthorizationService.requirePermission(user, project.getCode(), ProjectPermission.VIEW))
                 .thenThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(),
                         project.getCode()));
-        Assertions.assertThrows(ServiceException.class, () -> projectService.queryByCode(user, project.getCode()));
+        ServiceException denied = Assertions.assertThrows(ServiceException.class,
+                () -> projectService.queryByCode(user, project.getCode()));
+        Assertions.assertEquals(Status.USER_NO_OPERATION_PROJECT_PERM.getCode(), denied.getCode());
         Assertions.assertThrows(ServiceException.class, () -> projectService.queryByName(user, project.getName()));
         Mockito.doReturn(project).when(projectAuthorizationService)
                 .requirePermission(user, project.getCode(), ProjectPermission.VIEW);
-        Assertions.assertEquals(project, projectService.queryByCode(user, project.getCode()).getData());
+        Assertions.assertSame(project, projectService.queryByCode(user, project.getCode()));
         Assertions.assertEquals(project, projectService.queryByName(user, project.getName()));
         Mockito.verifyNoInteractions(projectUserDao);
     }
@@ -256,33 +300,59 @@ public class ProjectServiceTest {
         Mockito.verifyNoInteractions(projectAuthorizationService);
     }
 
-    @Test
-    public void testQueryProjectWithAuthorizedLevelListPaging() {
+    @ParameterizedTest
+    @ValueSource(ints = {0, Constants.READ_PERMISSION, Constants.ALL_PERMISSIONS})
+    public void testQueryProjectWithAuthorizedLevelListPaging(int permission) {
         User user = getLoginUser();
         user.setUserType(UserType.GENERAL_USER);
         IPage<Project> page = new Page<>(1, 10);
         page.setTotal(1);
-        page.setRecords(Collections.singletonList(getProject()));
+        Project project = getProject();
+        project.setPerm(permission);
+        page.setRecords(Collections.singletonList(project));
         Mockito.when(projectDao.queryProjectAuthorizationLevelsPaging(any(Page.class), eq(user.getId()), eq(false),
                 eq(2), eq("test"))).thenReturn(page);
-        Result result = projectService.queryProjectWithAuthorizedLevelListPaging(2, user, 10, 1, "test");
-        PageInfo<Project> data = (PageInfo<Project>) result.getData();
+
+        PageInfo<Project> data = projectService.queryProjectWithAuthorizedLevelListPaging(2, user, 10, 1, "test");
+
         Assertions.assertEquals(1, data.getTotal());
         Assertions.assertEquals(1, data.getTotalList().size());
+        Assertions.assertSame(project, data.getTotalList().get(0));
+        Assertions.assertEquals(permission, data.getTotalList().get(0).getPerm());
         Mockito.verifyNoInteractions(projectUserDao, resourcePermissionCheckService);
+    }
+
+    @Test
+    public void testAdminAuthorizationPagingPreservesTotalForEmptyPage() {
+        User admin = getLoginUser();
+        admin.setUserType(UserType.ADMIN_USER);
+        Page<Project> page = new Page<>(3, 10);
+        page.setTotal(12);
+        Mockito.when(projectDao.queryProjectAuthorizationLevelsPaging(any(Page.class), eq(admin.getId()), eq(true),
+                eq(2), eq("test"))).thenReturn(page);
+
+        PageInfo<Project> data = projectService.queryProjectWithAuthorizedLevelListPaging(2, admin, 10, 3, "test");
+
+        Assertions.assertEquals(12, data.getTotal());
+        Assertions.assertTrue(data.getTotalList().isEmpty());
+        Assertions.assertEquals(3, data.getCurrentPage());
+        Assertions.assertEquals(10, data.getPageSize());
+        Assertions.assertEquals(2, data.getTotalPage());
     }
 
     @Test
     public void testDeleteProject() {
         User loginUser = getLoginUser();
         Project project = getProject();
-        Mockito.when(projectDao.queryByCode(1L)).thenReturn(project);
+        loginUser.setUserType(UserType.ADMIN_USER);
+        Mockito.when(projectAuthorizationService.requirePermission(loginUser, 11L, ProjectPermission.ADMIN))
+                .thenThrow(new ServiceException(Status.PROJECT_NOT_EXIST));
+        Mockito.when(projectAuthorizationService.requirePermission(loginUser, 1L, ProjectPermission.ADMIN))
+                .thenReturn(project);
         ServiceException missing = Assertions.assertThrows(ServiceException.class,
                 () -> projectService.deleteProject(loginUser, 11L));
         Assertions.assertEquals(Status.PROJECT_NOT_EXIST.getCode(), missing.getCode());
         loginUser.setId(2);
-        Assertions.assertThrows(ServiceException.class, () -> projectService.deleteProject(loginUser, 1L));
-        loginUser.setId(1);
         Mockito.when(workflowDefinitionDao.queryAllDefinitionList(1L)).thenReturn(getProcessDefinitions());
         Result result = projectService.deleteProject(loginUser, 1L);
         Assertions.assertEquals(Status.DELETE_PROJECT_ERROR_DEFINES_NOT_NULL.getCode(), result.getCode());
@@ -299,21 +369,13 @@ public class ProjectServiceTest {
     }
 
     @Test
-    public void testDeveloperCannotRenameOrDeleteProject() {
-        User developer = getLoginUser();
-        developer.setId(2);
-        developer.setUserType(UserType.GENERAL_USER);
-        Project project = getProject();
-        Mockito.when(projectDao.queryByCode(1L)).thenReturn(project);
-        Mockito.when(userDao.queryById(2)).thenReturn(developer);
-        Mockito.when(projectDao.updateById(Mockito.any(Project.class))).thenReturn(true);
-        Mockito.when(projectDao.deleteById(1)).thenReturn(true);
+    public void testCreatorCannotRenameOrDeleteWithoutPermission() {
+        User creator = getLoginUser();
+        Mockito.when(projectAuthorizationService.requirePermission(creator, 1L, ProjectPermission.ADMIN))
+                .thenThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM));
 
-        Assertions.assertThrows(ServiceException.class,
-                () -> projectService.update(developer, 1L, "renamed", "desc"));
-        Assertions.assertThrows(ServiceException.class, () -> projectService.deleteProject(developer, 1L));
-
-        Assertions.assertEquals(1, project.getUserId());
+        Assertions.assertThrows(ServiceException.class, () -> projectService.update(creator, 1L, "renamed", "desc"));
+        Assertions.assertThrows(ServiceException.class, () -> projectService.deleteProject(creator, 1L));
         Mockito.verify(projectDao, Mockito.never()).updateById(Mockito.any(Project.class));
         Mockito.verify(projectDao, Mockito.never()).deleteById(Mockito.anyInt());
     }
@@ -324,7 +386,8 @@ public class ProjectServiceTest {
         administrator.setId(2);
         administrator.setUserType(UserType.ADMIN_USER);
         Project project = getProject();
-        Mockito.when(projectDao.queryByCode(1L)).thenReturn(project);
+        Mockito.when(projectAuthorizationService.requirePermission(administrator, 1L, ProjectPermission.ADMIN))
+                .thenReturn(project);
         Mockito.when(userDao.queryById(2)).thenReturn(administrator);
         Mockito.when(projectDao.updateById(Mockito.any(Project.class))).thenReturn(true);
 
@@ -343,28 +406,24 @@ public class ProjectServiceTest {
         Project project = getProject();
         project.setCode(2L);
         Mockito.when(projectDao.queryByName(projectName)).thenReturn(project);
-        Mockito.when(projectDao.queryByCode(2L)).thenReturn(getProject());
+        Mockito.when(projectAuthorizationService.requirePermission(loginUser, 1L, ProjectPermission.ADMIN))
+                .thenThrow(new ServiceException(Status.PROJECT_NOT_EXIST));
+        Mockito.when(projectAuthorizationService.requirePermission(loginUser, 2L, ProjectPermission.ADMIN))
+                .thenReturn(getProject());
         // PROJECT_NOT_EXIST
         ServiceException notFoundEx = Assertions.assertThrows(ServiceException.class,
                 () -> projectService.update(loginUser, 1L, projectName, "desc"));
         Assertions.assertEquals(Status.PROJECT_NOT_EXIST.getCode(), notFoundEx.getCode());
 
         // PROJECT_ALREADY_EXISTS
-        Mockito.when(
-                resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.PROJECTS, loginUser.getId(),
-                        PROJECT_UPDATE, baseServiceLogger))
-                .thenReturn(true);
-        Mockito.when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.PROJECTS, new Object[]{1},
-                loginUser.getId(),
-                baseServiceLogger)).thenReturn(true);
         Result result = projectService.update(loginUser, 2L, projectName, "desc");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.PROJECT_ALREADY_EXISTS.getCode(), result.getCode());
 
         // USER_NOT_EXIST
         Mockito.when(userDao.queryById(Mockito.any())).thenReturn(null);
         result = projectService.update(loginUser, 2L, "test", "desc");
-        Assertions.assertEquals(Status.USER_NOT_EXIST.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.USER_NOT_EXIST.getCode(), result.getCode());
 
         // success
         Mockito.when(userDao.queryById(Mockito.any())).thenReturn(new User());
@@ -372,7 +431,7 @@ public class ProjectServiceTest {
         Mockito.when(projectDao.updateById(Mockito.any(Project.class))).thenReturn(true);
         result = projectService.update(loginUser, 2L, "test", "desc");
         logger.info(result.toString());
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
 
     }
 

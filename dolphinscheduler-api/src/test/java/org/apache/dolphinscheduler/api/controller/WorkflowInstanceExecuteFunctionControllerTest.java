@@ -85,7 +85,7 @@ public class WorkflowInstanceExecuteFunctionControllerTest extends AbstractContr
     final Integer version = 1;
     final boolean allLevelDependent = false;
     final JsonObject expectResponseContent = gson
-            .fromJson("{\"code\":0,\"msg\":\"success\",\"data\":[1],\"success\":true,\"failed\":false}",
+            .fromJson("{\"code\":\"0\",\"msg\":\"success\",\"data\":[1],\"success\":true,\"failed\":false}",
                     JsonObject.class);
 
     final ImmutableMap<String, Object> executeServiceResult =
@@ -247,7 +247,7 @@ public class WorkflowInstanceExecuteFunctionControllerTest extends AbstractContr
         paramsMap.add("executeType", String.valueOf(executeType));
 
         final JsonObject expectResponseContent = gson
-                .fromJson("{\"code\":0,\"msg\":\"success\",\"data\":null,\"success\":true,\"failed\":false}",
+                .fromJson("{\"code\":\"0\",\"msg\":\"success\",\"data\":null,\"success\":true,\"failed\":false}",
                         JsonObject.class);
 
         doNothing().when(executorService).controlWorkflowInstance(any(User.class), eq(workflowInstanceId),

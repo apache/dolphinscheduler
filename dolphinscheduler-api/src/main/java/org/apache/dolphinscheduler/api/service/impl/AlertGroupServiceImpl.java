@@ -21,6 +21,7 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.AlertGroupService;
 import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
+import org.apache.dolphinscheduler.api.service.ResourceAdminService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
@@ -47,6 +48,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 @Service
 @Slf4j
 public class AlertGroupServiceImpl extends BaseServiceImpl implements AlertGroupService {
+
+    @Autowired
+    private ResourceAdminService resourceAdminService;
 
     @Autowired
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
@@ -153,17 +157,17 @@ public class AlertGroupServiceImpl extends BaseServiceImpl implements AlertGroup
 
         // insert
         try {
-            int insert = alertGroupDao.insert(alertGroup);
-            if (insert > 0) {
-                log.info("Create alert group complete, groupName:{}", alertGroup.getGroupName());
-                return alertGroup;
+            if (alertGroupDao.insert(alertGroup) <= 0) {
+                log.error("Create alert group error, groupName:{}", alertGroup.getGroupName());
+                throw new ServiceException(Status.CREATE_ALERT_GROUP_ERROR);
             }
-            log.error("Create alert group error, groupName:{}", alertGroup.getGroupName());
-            throw new ServiceException(Status.CREATE_ALERT_GROUP_ERROR);
         } catch (DuplicateKeyException ex) {
             log.error("Create alert group error, groupName:{}", alertGroup.getGroupName(), ex);
             throw new ServiceException(Status.ALERT_GROUP_EXIST);
         }
+        resourceAdminService.assignCreator(loginUser, ProjectResourceType.ALERT_GROUP, alertGroup.getId());
+        log.info("Create alert group complete, groupName:{}", alertGroup.getGroupName());
+        return alertGroup;
     }
 
     /**
@@ -239,6 +243,7 @@ public class AlertGroupServiceImpl extends BaseServiceImpl implements AlertGroup
         }
 
         alertGroupDao.deleteById(id);
+        resourceAdminService.removeAll(ProjectResourceType.ALERT_GROUP, id);
         resourceAuthorizationDao.revokeByResource(ProjectResourceType.ALERT_GROUP, Integer.toString(id));
         log.info("Delete alert group complete, groupId:{}", id);
     }

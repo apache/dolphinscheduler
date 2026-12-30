@@ -18,20 +18,25 @@
 package org.apache.dolphinscheduler.api.controller;
 
 import org.apache.dolphinscheduler.api.enums.Status;
-import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
+import org.apache.dolphinscheduler.api.exceptions.ServiceException;
+import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 
 import java.text.MessageFormat;
+import java.util.Collections;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -49,10 +54,7 @@ public class ProjectControllerTest {
     private ProjectController projectController;
 
     @Mock
-    private ProjectServiceImpl projectService;
-
-    @Mock
-    private ProjectDao projectDao;
+    private ProjectService projectService;
 
     @BeforeEach
     public void before() {
@@ -73,32 +75,75 @@ public class ProjectControllerTest {
         String desc = "";
         Mockito.when(projectService.update(user, projectCode, projectName, desc)).thenReturn(result);
         Result response = projectController.updateProject(user, projectCode, projectName, desc);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
 
     @Test
     public void testQueryProjectByCode() {
-        Result result = new Result();
-        putMsg(result, Status.SUCCESS);
-        long projectCode = 1L;
-        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(getProject());
-        Mockito.when(projectService.queryByCode(user, projectCode)).thenReturn(result);
-        Result response = projectController.queryProjectByCode(user, projectCode);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Project project = getProject();
+        Mockito.when(projectService.queryByCode(user, project.getCode())).thenReturn(project);
+
+        Result<Project> response = projectController.queryProjectByCode(user, project.getCode());
+
+        Assertions.assertTrue(response.isSuccess());
+        Assertions.assertEquals(Status.SUCCESS.getMsg(), response.getMsg());
+        Assertions.assertSame(project, response.getData());
     }
 
     @Test
-    public void testQueryProjectListPaging() {
-        int pageNo = 1;
-        int pageSize = 10;
-        String searchVal = "";
+    public void testQueryProjectByCodePropagatesServiceException() {
+        ServiceException expected = new ServiceException(Status.PROJECT_NOT_EXIST);
+        Mockito.when(projectService.queryByCode(user, 999L)).thenThrow(expected);
 
-        Result result = Result.success(new PageInfo<Project>(1, 10));
+        ServiceException actual = Assertions.assertThrows(ServiceException.class,
+                () -> projectController.queryProjectByCode(user, 999L));
 
-        Mockito.when(projectService.queryProjectListPaging(user, pageSize, pageNo, searchVal)).thenReturn(result);
-        Result response = projectController.queryProjectListPaging(user, searchVal, pageSize, pageNo);
+        Assertions.assertSame(expected, actual);
+    }
 
-        Assertions.assertTrue(response != null && response.isSuccess());
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"test", "abc%", "abc\ndef"})
+    public void testQueryProjectListPaging(String searchVal) {
+        PageInfo<Project> page = new PageInfo<>(1, 10);
+        page.setTotal(1);
+        page.setTotalList(Collections.singletonList(getProject()));
+        Mockito.when(projectService.queryProjectListPaging(user, 10, 1, searchVal)).thenReturn(page);
+
+        Result<PageInfo<Project>> response = projectController.queryProjectListPaging(user, searchVal, 10, 1);
+
+        Mockito.verify(projectService).queryProjectListPaging(user, 10, 1, searchVal);
+        Assertions.assertTrue(response.isSuccess());
+        Assertions.assertSame(page, response.getData());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"test", "abc%", "abc\ndef"})
+    public void testQueryProjectWithAuthorizedLevelListPaging(String searchVal) {
+        PageInfo<Project> page = new PageInfo<>(2, 10);
+        Mockito.when(projectService.queryProjectWithAuthorizedLevelListPaging(3, user, 10, 2, searchVal))
+                .thenReturn(page);
+
+        Result<PageInfo<Project>> response =
+                projectController.queryProjectWithAuthorizedLevelListPaging(user, 3, searchVal, 10, 2);
+
+        Mockito.verify(projectService).queryProjectWithAuthorizedLevelListPaging(3, user, 10, 2, searchVal);
+        Assertions.assertTrue(response.isSuccess());
+        Assertions.assertSame(page, response.getData());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,10", "-1,10", "1,0", "1,-1"})
+    public void testProjectPagingRejectsInvalidParameters(int pageNo, int pageSize) {
+        ServiceException listError = Assertions.assertThrows(ServiceException.class,
+                () -> projectController.queryProjectListPaging(user, null, pageSize, pageNo));
+        ServiceException authorizationError = Assertions.assertThrows(ServiceException.class,
+                () -> projectController.queryProjectWithAuthorizedLevelListPaging(user, 2, null, pageSize, pageNo));
+
+        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), listError.getCode());
+        Assertions.assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), authorizationError.getCode());
+        Mockito.verifyNoInteractions(projectService);
     }
 
     @Test
@@ -107,7 +152,7 @@ public class ProjectControllerTest {
         putMsg(result, Status.SUCCESS);
         Mockito.when(projectService.queryUnauthorizedProject(user, 2)).thenReturn(result);
         Result response = projectController.queryUnauthorizedProject(user, 2);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
 
     @Test
@@ -116,7 +161,7 @@ public class ProjectControllerTest {
         putMsg(result, Status.SUCCESS);
         Mockito.when(projectService.queryAuthorizedProject(user, 2)).thenReturn(result);
         Result response = projectController.queryAuthorizedProject(user, 2);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
 
     @Test
@@ -126,7 +171,7 @@ public class ProjectControllerTest {
 
         Mockito.when(this.projectService.queryAuthorizedUser(this.user, 3682329499136L)).thenReturn(result);
         Result response = this.projectController.queryAuthorizedUser(this.user, 3682329499136L);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
 
     @Test
@@ -137,7 +182,7 @@ public class ProjectControllerTest {
         putMsg(result, Status.SUCCESS);
         Mockito.when(projectService.queryAllProjectList(user)).thenReturn(result);
         Result response = projectController.queryAllProjectList(user);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
     @Test
     public void testQueryAllProjectListForDependent() {
@@ -147,7 +192,7 @@ public class ProjectControllerTest {
         putMsg(result, Status.SUCCESS);
         Mockito.when(projectService.queryAllProjectListForDependent(user)).thenReturn(result);
         Result response = projectController.queryAllProjectListForDependent(user);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
     }
     private Project getProject() {
         Project project = new Project();

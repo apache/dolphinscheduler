@@ -52,8 +52,8 @@ public class LogUtils {
             return bos.toByteArray();
         } catch (IOException e) {
             log.error("get file bytes error", e);
+            throw new RuntimeException(String.format("Read file: %s error", filePath), e);
         }
-        return new byte[0];
     }
 
     public static byte[] getFileContentBytesFromRemote(String filePath) {

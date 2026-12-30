@@ -66,7 +66,7 @@ export const projectPermissions = [
   'VIEW',
   'DEVELOP',
   'EXECUTE',
-  'MANAGE_MEMBERS'
+  'ADMIN'
 ] as const
 export type ProjectPermission = (typeof projectPermissions)[number]
 

@@ -165,9 +165,9 @@ public class K8sNamespaceController extends BaseController {
     @GetMapping(value = "/available-list")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_CAN_USE_K8S_NAMESPACE_ERROR)
-    public Result queryAvailableNamespaceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                              @RequestParam("projectCode") long projectCode) {
+    public Result<List<K8sNamespace>> queryAvailableNamespaceList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                  @RequestParam("projectCode") long projectCode) {
         List<K8sNamespace> result = k8sNamespaceService.queryNamespaceAvailable(loginUser, projectCode);
-        return success(result);
+        return Result.success(result);
     }
 }
