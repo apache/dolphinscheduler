@@ -113,7 +113,7 @@ public interface ProjectService {
      * @param userId user id
      * @return projects without an explicit VIEW or ADMIN grant for the target user
      */
-    Result queryUnauthorizedProject(User loginUser, Integer userId);
+    List<Project> queryUnauthorizedProject(User loginUser, Integer userId);
 
     /**
      * query authorized project
@@ -122,14 +122,14 @@ public interface ProjectService {
      * @param userId user id
      * @return projects with an explicit VIEW or ADMIN grant for the target user
      */
-    Result queryAuthorizedProject(User loginUser, Integer userId);
+    List<Project> queryAuthorizedProject(User loginUser, Integer userId);
 
     /**
      * query all project with authorized level
      * @param loginUser login user
      * @return project list
      */
-    Result queryProjectWithAuthorizedLevel(User loginUser, Integer userId);
+    List<Project> queryProjectWithAuthorizedLevel(User loginUser, Integer userId);
 
     /**
      * query authorized user
@@ -137,8 +137,9 @@ public interface ProjectService {
      * @param loginUser     login user
      * @param projectCode   project code
      * @return users with at least one explicit permission in the project
+     * @throws ServiceException if the project does not exist or the login user lacks view permission
      */
-    Result queryAuthorizedUser(User loginUser, Long projectCode);
+    List<User> queryAuthorizedUser(User loginUser, Long projectCode);
 
     /**
      * query authorized project list created by the login user
@@ -149,24 +150,24 @@ public interface ProjectService {
     List<Project> queryProjectCreatedByUser(User loginUser);
 
     /**
-     * query all project list that have one or more workflow definitions.
-     * @param loginUser
+     * query all projects visible to the login user
+     * @param loginUser login user
      * @return project list
      */
-    Result queryAllProjectList(User loginUser);
+    List<Project> queryAllProjectList(User loginUser);
 
     /**
      * query authorized and user create project list by user id
      * @param loginUser login user
      * @return project list
      */
-    Result queryProjectCreatedAndAuthorizedByUser(User loginUser);
+    List<Project> queryProjectCreatedAndAuthorizedByUser(User loginUser);
 
     /**
      * query the projects visible to the login user for dependent nodes
      * @return project list
      */
-    Result queryAllProjectListForDependent(User loginUser);
+    List<Project> queryAllProjectListForDependent(User loginUser);
 
     List<Long> getAuthorizedProjectCodes(User loginUser);
 }

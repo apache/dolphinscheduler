@@ -17,11 +17,17 @@
 
 package org.apache.dolphinscheduler.api.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ApiExceptionHandler;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -43,6 +49,10 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -147,53 +157,115 @@ public class ProjectControllerTest {
     }
 
     @Test
-    public void testQueryUnauthorizedProject() {
-        Result result = new Result();
-        putMsg(result, Status.SUCCESS);
-        Mockito.when(projectService.queryUnauthorizedProject(user, 2)).thenReturn(result);
-        Result response = projectController.queryUnauthorizedProject(user, 2);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
+    public void testQueryUnauthorizedProject() throws Exception {
+        Mockito.when(projectService.queryUnauthorizedProject(user, 2)).thenReturn(Collections.emptyList());
+
+        expectList(get("/projects/unauth-project").param("userId", "2"))
+                .andExpect(jsonPath("$.data").isEmpty());
+        Mockito.verify(projectService).queryUnauthorizedProject(user, 2);
     }
 
     @Test
-    public void testQueryAuthorizedProject() {
-        Result result = new Result();
-        putMsg(result, Status.SUCCESS);
-        Mockito.when(projectService.queryAuthorizedProject(user, 2)).thenReturn(result);
-        Result response = projectController.queryAuthorizedProject(user, 2);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
+    public void testQueryAuthorizedProject() throws Exception {
+        Mockito.when(projectService.queryAuthorizedProject(user, 2))
+                .thenReturn(Collections.singletonList(getProject()));
+
+        expectList(get("/projects/authed-project").param("userId", "2"))
+                .andExpect(jsonPath("$.data[0].code").value(1));
     }
 
     @Test
-    public void testQueryAuthorizedUser() {
-        Result result = new Result();
-        this.putMsg(result, Status.SUCCESS);
+    public void testQueryProjectWithAuthorizedLevel() throws Exception {
+        Project project = getProject();
+        project.setPerm(Constants.ALL_PERMISSIONS);
+        Mockito.when(projectService.queryProjectWithAuthorizedLevel(user, 2))
+                .thenReturn(Collections.singletonList(project));
 
-        Mockito.when(this.projectService.queryAuthorizedUser(this.user, 3682329499136L)).thenReturn(result);
-        Result response = this.projectController.queryAuthorizedUser(this.user, 3682329499136L);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
+        expectList(get("/projects/project-with-authorized-level").param("userId", "2"))
+                .andExpect(jsonPath("$.data[0].perm").value(Constants.ALL_PERMISSIONS));
     }
 
     @Test
-    public void testQueryAllProjectList() {
-        User user = new User();
-        user.setId(0);
-        Result result = new Result();
-        putMsg(result, Status.SUCCESS);
-        Mockito.when(projectService.queryAllProjectList(user)).thenReturn(result);
-        Result response = projectController.queryAllProjectList(user);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
+    public void testQueryAuthorizedUser() throws Exception {
+        User member = new User();
+        member.setId(2);
+        member.setUserName("member");
+        member.setUserPassword("hidden");
+        Mockito.when(projectService.queryAuthorizedUser(user, 3682329499136L))
+                .thenReturn(Collections.singletonList(member));
+
+        expectList(get("/projects/authed-user").param("projectCode", "3682329499136"))
+                .andExpect(jsonPath("$.data[0].id").value(2))
+                .andExpect(jsonPath("$.data[0].userName").value("member"))
+                .andExpect(jsonPath("$.data[0].userPassword").doesNotExist());
     }
+
     @Test
-    public void testQueryAllProjectListForDependent() {
-        User user = new User();
-        user.setId(0);
-        Result result = new Result();
-        putMsg(result, Status.SUCCESS);
-        Mockito.when(projectService.queryAllProjectListForDependent(user)).thenReturn(result);
-        Result response = projectController.queryAllProjectListForDependent(user);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
+    public void testQueryAuthorizedUserProjectNotExist() throws Exception {
+        expectAuthorizedUserError(new ServiceException(Status.PROJECT_NOT_EXIST));
     }
+
+    @Test
+    public void testQueryAuthorizedUserPermissionDenied() throws Exception {
+        expectAuthorizedUserError(
+                new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), 100L));
+    }
+
+    @Test
+    public void testQueryAllProjectList() throws Exception {
+        Mockito.when(projectService.queryAllProjectList(user)).thenReturn(Collections.singletonList(getProject()));
+
+        expectList(get("/projects/list"))
+                .andExpect(jsonPath("$.data[0].id").value(1))
+                .andExpect(jsonPath("$.data[0].name").value("test"));
+    }
+
+    @Test
+    public void testQueryProjectCreatedAndAuthorizedByUser() throws Exception {
+        Mockito.when(projectService.queryProjectCreatedAndAuthorizedByUser(user))
+                .thenReturn(Collections.singletonList(getProject()));
+
+        expectList(get("/projects/created-and-authed"))
+                .andExpect(jsonPath("$.data[0].code").value(1))
+                .andExpect(jsonPath("$.data[0].name").value("test"));
+    }
+
+    @Test
+    public void testQueryAllProjectListForDependent() throws Exception {
+        Project project = Project.builder().code(42L).name("dependent").build();
+        Mockito.when(projectService.queryAllProjectListForDependent(user))
+                .thenReturn(Collections.singletonList(project));
+
+        expectList(get("/projects/list-dependent"))
+                .andExpect(jsonPath("$.data[0].code").value(42))
+                .andExpect(jsonPath("$.data[0].name").value("dependent"));
+    }
+
+    private ResultActions performGet(MockHttpServletRequestBuilder request) throws Exception {
+        return MockMvcBuilders.standaloneSetup(projectController)
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build()
+                .perform(request.accept(MediaType.APPLICATION_JSON).requestAttr(Constants.SESSION_USER, user))
+                .andExpect(status().isOk());
+    }
+
+    private ResultActions expectList(MockHttpServletRequestBuilder request) throws Exception {
+        return performGet(request)
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isArray());
+    }
+
+    private void expectAuthorizedUserError(ServiceException error) throws Exception {
+        Mockito.when(projectService.queryAuthorizedUser(user, 100L)).thenThrow(error);
+
+        performGet(get("/projects/authed-user").param("projectCode", "100"))
+                .andExpect(jsonPath("$.code").value(error.getCode()))
+                .andExpect(jsonPath("$.msg").value(error.getMessage()))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
     private Project getProject() {
         Project project = new Project();
         project.setCode(1L);

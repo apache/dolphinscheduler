@@ -47,6 +47,7 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -55,6 +56,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -435,54 +437,78 @@ public class ProjectServiceTest {
 
     }
 
-    @Test
-    public void testQueryAuthorizedProject() {
+    @ParameterizedTest
+    @EnumSource(UserType.class)
+    public void testQueryAuthorizedProject(UserType type) {
         User user = getLoginUser();
-        user.setUserType(UserType.GENERAL_USER);
-        Project project = getProject();
-        project.setPerm(Constants.READ_PERMISSION);
-        Mockito.when(projectDao.queryProjectAuthorizationLevels(user.getId(), false, 2))
-                .thenReturn(Collections.singletonList(project));
-        Assertions.assertEquals(Collections.singletonList(project),
-                projectService.queryAuthorizedProject(user, 2).getData());
-        Mockito.when(projectDao.queryVisibleProjects(user.getId(), false))
-                .thenReturn(Collections.singletonList(project));
-        Assertions.assertEquals(Collections.singletonList(project),
-                projectService.queryAuthorizedProject(user, user.getId()).getData());
+        user.setUserType(type);
+        Project readable = getProject(1);
+        readable.setPerm(Constants.READ_PERMISSION);
+        Project writable = getProject(3);
+        writable.setPerm(Constants.ALL_PERMISSIONS);
+        Mockito.when(projectDao.queryProjectAuthorizationLevels(user.getId(), type == UserType.ADMIN_USER, 2))
+                .thenReturn(Arrays.asList(writable, getProject(2), readable));
+
+        Assertions.assertEquals(Arrays.asList(writable, readable), projectService.queryAuthorizedProject(user, 2));
         Mockito.verifyNoInteractions(projectUserDao, resourcePermissionCheckService);
     }
 
-    @Test
-    public void testQueryAuthorizedProjectForSameUserWithDistinctIdObjects() {
+    @ParameterizedTest
+    @EnumSource(UserType.class)
+    public void testQueryAuthorizedProjectForSameUserWithDistinctIdObjects(UserType type) {
         User user = getLoginUser();
-        user.setUserType(UserType.GENERAL_USER);
+        user.setUserType(type);
         user.setId(1000);
         Integer requestedUserId = new Integer(1000);
         Assertions.assertNotSame(user.getId(), requestedUserId);
-        Project project = getProject();
-        Mockito.when(projectDao.queryVisibleProjects(user.getId(), false))
-                .thenReturn(Collections.singletonList(project));
+        List<Project> projects = getList();
+        Mockito.when(projectDao.queryVisibleProjects(user.getId(), false)).thenReturn(projects);
 
-        Assertions.assertEquals(Collections.singletonList(project),
-                projectService.queryAuthorizedProject(user, requestedUserId).getData());
+        Assertions.assertSame(projects, projectService.queryAuthorizedProject(user, requestedUserId));
         Mockito.verify(projectDao).queryVisibleProjects(user.getId(), false);
         Mockito.verifyNoMoreInteractions(projectDao);
     }
 
     @Test
-    public void testQueryAuthorizedUser() {
+    public void testQueryAuthorizedUserRejectsMissingProject() {
         User user = getLoginUser();
-        Assertions.assertThrows(ServiceException.class, () -> projectService.queryAuthorizedUser(user, 100L));
-        Project project = getProject();
-        Mockito.when(projectDao.queryByCode(100L)).thenReturn(project);
+        ServiceException missing = Assertions.assertThrows(ServiceException.class,
+                () -> projectService.queryAuthorizedUser(user, 100L));
+
+        Assertions.assertEquals(Status.PROJECT_NOT_EXIST.getCode(), missing.getCode());
+        Mockito.verifyNoInteractions(projectAuthorizationService, userDao);
+    }
+
+    @Test
+    public void testQueryAuthorizedUserRequiresView() {
+        User user = getLoginUser();
+        Project project = getProject(42);
+        Mockito.when(projectDao.queryByCode(project.getCode())).thenReturn(project);
         Mockito.when(projectAuthorizationService.requirePermission(user, project.getCode(), ProjectPermission.VIEW))
                 .thenThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM));
-        Assertions.assertThrows(ServiceException.class, () -> projectService.queryAuthorizedUser(user, 100L));
+
+        ServiceException denied = Assertions.assertThrows(ServiceException.class,
+                () -> projectService.queryAuthorizedUser(user, project.getCode()));
+
+        Assertions.assertEquals(Status.USER_NO_OPERATION_PROJECT_PERM.getCode(), denied.getCode());
         Mockito.verifyNoInteractions(userDao);
-        Mockito.doReturn(project).when(projectAuthorizationService)
+    }
+
+    @Test
+    public void testQueryAuthorizedUser() {
+        User user = getLoginUser();
+        Project project = getProject(42);
+        List<User> members = getUserList();
+        Mockito.when(projectDao.queryByCode(project.getCode())).thenReturn(project);
+        Mockito.when(projectAuthorizationService.requirePermission(user, project.getCode(), ProjectPermission.VIEW))
+                .thenReturn(project);
+        Mockito.when(userDao.queryAuthedUserListByProjectId(project.getId()))
+                .thenReturn(members).thenReturn(Collections.emptyList());
+
+        Assertions.assertSame(members, projectService.queryAuthorizedUser(user, project.getCode()));
+        Assertions.assertTrue(projectService.queryAuthorizedUser(user, project.getCode()).isEmpty());
+        Mockito.verify(projectAuthorizationService, Mockito.times(2))
                 .requirePermission(user, project.getCode(), ProjectPermission.VIEW);
-        Mockito.when(userDao.queryAuthedUserListByProjectId(project.getId())).thenReturn(getUserList());
-        Assertions.assertEquals(getUserList(), projectService.queryAuthorizedUser(user, 100L).getData());
     }
 
     @Test
@@ -500,47 +526,51 @@ public class ProjectServiceTest {
 
     }
 
-    @Test
-    public void testQueryProjectCreatedAndAuthorizedByUser() {
-        Result result;
-        User loginUser = getLoginUser();
-        loginUser.setUserType(UserType.GENERAL_USER);
-        Mockito.when(projectDao.queryVisibleProjects(loginUser.getId(), false)).thenReturn(getList());
-        result = projectService.queryProjectCreatedAndAuthorizedByUser(loginUser);
-        List<Project> notAdminUserResult = (List<Project>) result.getData();
-        Assertions.assertTrue(CollectionUtils.isNotEmpty(notAdminUserResult));
+    @ParameterizedTest
+    @EnumSource(UserType.class)
+    public void testVisibleProjectListsUseLoginUserScope(UserType type) {
+        User user = getLoginUser();
+        user.setUserType(type);
+        List<Project> projects = getList();
+        Mockito.when(projectDao.queryVisibleProjects(user.getId(), type == UserType.ADMIN_USER)).thenReturn(projects);
 
-        loginUser.setUserType(UserType.ADMIN_USER);
-        Mockito.when(projectDao.queryVisibleProjects(loginUser.getId(), true)).thenReturn(getList());
-        result = projectService.queryProjectCreatedAndAuthorizedByUser(loginUser);
-        List<Project> projects = (List<Project>) result.getData();
-        Assertions.assertTrue(CollectionUtils.isNotEmpty(projects));
+        Assertions.assertSame(projects, projectService.queryAllProjectList(user));
+        Assertions.assertSame(projects, projectService.queryProjectCreatedAndAuthorizedByUser(user));
         Mockito.verifyNoInteractions(resourcePermissionCheckService);
     }
 
-    @Test
-    public void testQueryAllProjectList() {
-        Mockito.when(projectDao.queryVisibleProjects(0, false)).thenReturn(getList());
-
-        User user = new User();
-        user.setId(0);
-        Result result = projectService.queryAllProjectList(user);
-        logger.info(result.toString());
-        List<Project> projects = (List<Project>) result.getData();
-        Assertions.assertTrue(CollectionUtils.isNotEmpty(projects));
-
-    }
-    @Test
-    public void queryAllProjectListForDependent() {
+    @ParameterizedTest
+    @EnumSource(UserType.class)
+    public void testQueryAllProjectListForDependent(UserType type) {
         User user = getLoginUser();
-        user.setUserType(UserType.GENERAL_USER);
-        Mockito.when(projectDao.queryVisibleProjects(user.getId(), false)).thenReturn(getList());
+        user.setUserType(type);
+        Project source = getProject();
+        source.setDescription("description");
+        source.setPerm(Constants.ALL_PERMISSIONS);
+        source.setPermissions(EnumSet.allOf(ProjectPermission.class));
+        Mockito.when(projectDao.queryVisibleProjects(user.getId(), type == UserType.ADMIN_USER))
+                .thenReturn(Collections.singletonList(source));
 
-        Result result = projectService.queryAllProjectListForDependent(user);
-        logger.info(result.toString());
-        List<Project> projects = (List<Project>) result.getData();
-        Assertions.assertTrue(CollectionUtils.isNotEmpty(projects));
+        List<Project> projects = projectService.queryAllProjectListForDependent(user);
 
+        Project expected = Project.builder().code(source.getCode()).name(source.getName()).build();
+        Assertions.assertEquals(Collections.singletonList(expected), projects);
+        Assertions.assertNotSame(source, projects.get(0));
+    }
+
+    @Test
+    public void testEmptyProjectLists() {
+        User user = getLoginUser();
+        Mockito.when(projectDao.queryVisibleProjects(user.getId(), false)).thenReturn(Collections.emptyList());
+        Mockito.when(projectDao.queryProjectAuthorizationLevels(user.getId(), false, 2))
+                .thenReturn(Collections.emptyList());
+
+        Assertions.assertTrue(projectService.queryAllProjectList(user).isEmpty());
+        Assertions.assertTrue(projectService.queryProjectCreatedAndAuthorizedByUser(user).isEmpty());
+        Assertions.assertTrue(projectService.queryAllProjectListForDependent(user).isEmpty());
+        Assertions.assertTrue(projectService.queryProjectWithAuthorizedLevel(user, 2).isEmpty());
+        Assertions.assertTrue(projectService.queryAuthorizedProject(user, 2).isEmpty());
+        Assertions.assertTrue(projectService.queryUnauthorizedProject(user, 2).isEmpty());
     }
 
     @Test
@@ -555,27 +585,36 @@ public class ProjectServiceTest {
         Assertions.assertThrows(IllegalArgumentException.class, () -> projectService.getAuthorizedProjectCodes(null));
     }
 
-    @Test
-    public void testQueryProjectWithAuthorizedLevel() {
+    @ParameterizedTest
+    @EnumSource(UserType.class)
+    public void testQueryProjectWithAuthorizedLevel(UserType type) {
         User user = getLoginUser();
-        user.setUserType(UserType.GENERAL_USER);
-        Mockito.when(projectDao.queryProjectAuthorizationLevels(user.getId(), false, 2)).thenReturn(getList());
-        Assertions.assertEquals(getList(), projectService.queryProjectWithAuthorizedLevel(user, 2).getData());
+        user.setUserType(type);
+        List<Project> projects = getList();
+        projects.get(1).setPerm(Constants.READ_PERMISSION);
+        projects.get(2).setPerm(Constants.ALL_PERMISSIONS);
+        Mockito.when(projectDao.queryProjectAuthorizationLevels(user.getId(), type == UserType.ADMIN_USER, 2))
+                .thenReturn(projects);
+
+        Assertions.assertSame(projects, projectService.queryProjectWithAuthorizedLevel(user, 2));
         Mockito.verifyNoInteractions(projectUserDao, resourcePermissionCheckService);
     }
 
-    @Test
-    public void testQueryUnauthorizedProject() {
+    @ParameterizedTest
+    @EnumSource(UserType.class)
+    public void testQueryUnauthorizedProject(UserType type) {
         User user = getLoginUser();
-        user.setUserType(UserType.GENERAL_USER);
-        Project project = getProject();
-        project.setPerm(0);
-        Mockito.when(projectDao.queryProjectAuthorizationLevels(user.getId(), false, 2))
-                .thenReturn(Collections.singletonList(project));
-        Assertions.assertEquals(Collections.singletonList(project),
-                projectService.queryUnauthorizedProject(user, 2).getData());
-        project.setPerm(Constants.READ_PERMISSION);
-        Assertions.assertTrue(((List<?>) projectService.queryUnauthorizedProject(user, 2).getData()).isEmpty());
+        user.setUserType(type);
+        Project unauthorized = getProject(1);
+        Project readable = getProject(2);
+        readable.setPerm(Constants.READ_PERMISSION);
+        Project writable = getProject(3);
+        writable.setPerm(Constants.ALL_PERMISSIONS);
+        Mockito.when(projectDao.queryProjectAuthorizationLevels(user.getId(), type == UserType.ADMIN_USER, 2))
+                .thenReturn(Arrays.asList(writable, readable, unauthorized));
+
+        Assertions.assertEquals(Collections.singletonList(unauthorized),
+                projectService.queryUnauthorizedProject(user, 2));
         Mockito.verifyNoInteractions(projectUserDao, resourcePermissionCheckService);
     }
 
