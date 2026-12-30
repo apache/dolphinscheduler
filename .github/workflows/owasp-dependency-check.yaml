@@ -23,7 +23,7 @@ on:
     branches:
       - '[0-9]+.[0-9]+.[0-9]+-prepare'
       - '[0-9]+.[0-9]+.[0-9]+-release'
-  pull_request_target:
+  pull_request:
     paths:
       - '**/pom.xml'
 env:
@@ -33,30 +33,48 @@ jobs:
   build:
     permissions:
       contents: read
-      pull-requests: write
+      actions: read
+    env:
+      UPDATE_DATA: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           submodules: true
       - name: Set up JDK 11
         uses: actions/setup-java@v5
         with:
           java-version: 11
           distribution: 'temurin'
+      - name: Download the latest trusted OWASP database
+        if: env.UPDATE_DATA == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          run_id=$(gh run list --workflow update-owasp-database.yml --branch "$DEFAULT_BRANCH" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          : "${run_id:?No successful Update OWASP Database run found on the default branch}"
+          echo "Downloading OWASP data from run $run_id"
+          gh run download "$run_id" --name owasp-data --dir "$RUNNER_TEMP/owasp-data"
       - name: Run OWASP Dependency Check
         run: |
+          if [[ "$UPDATE_DATA" == true ]]; then
+            : "${NIST_NVD_API_KEY:?NIST_NVD_API_KEY is required to update the OWASP database}"
+          fi
           ./mvnw -B clean install verify dependency-check:check \
+          -DdataDirectory="$RUNNER_TEMP/owasp-data" \
+          -DautoUpdate=${{ env.UPDATE_DATA }} \
           -DskipDepCheck=false \
           -Dmaven.test.skip=true \
           -Dspotless.skip=true
         env:
-          NIST_NVD_API_KEY: ${{ secrets.NIST_NVD_API_KEY }}
+          NIST_NVD_API_KEY: ${{ env.UPDATE_DATA == 'true' && secrets.NIST_NVD_API_KEY || '' }}
       - name: Upload report
         uses: actions/upload-artifact@v6
         if: ${{ cancelled() || failure() }}
-        continue-on-error: true
         with:
           name: dependency report
           path: target/dependency-check-report.html
