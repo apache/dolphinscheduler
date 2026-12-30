@@ -55,11 +55,20 @@ public abstract class AbstractCommandExecutor {
 
     protected volatile Map<String, String> taskOutputParams = new HashMap<>();
     private Process process;
+    private boolean manageDriverPod = true;
 
     protected TaskExecutionContext taskRequest;
 
     public AbstractCommandExecutor(TaskExecutionContext taskRequest) {
         this.taskRequest = taskRequest;
+    }
+
+    void setManageDriverPod(boolean manageDriverPod) {
+        this.manageDriverPod = manageDriverPod;
+    }
+
+    boolean shouldManageDriverPod() {
+        return manageDriverPod && taskRequest.getK8sTaskExecutionContext() != null;
     }
 
     // todo: We need to build the IShellActuator in outer class, since different task may have specific logic to build
@@ -127,8 +136,10 @@ public abstract class AbstractCommandExecutor {
         // waiting for the run to finish
         boolean status = this.process.waitFor(remainTime, TimeUnit.SECONDS);
 
-        TaskExecutionStatus kubernetesStatus =
-                ProcessUtils.getApplicationStatus(taskRequest.getK8sTaskExecutionContext(), taskRequest.getTaskAppId());
+        TaskExecutionStatus kubernetesStatus = shouldManageDriverPod()
+                ? ProcessUtils.getApplicationStatus(taskRequest.getK8sTaskExecutionContext(),
+                        taskRequest.getTaskAppId())
+                : TaskExecutionStatus.SUCCESS;
 
         // Wait the task log process finished.
         collectProcessLogFuture.join();
@@ -181,11 +192,13 @@ public abstract class AbstractCommandExecutor {
         }
 
         // Try to kill yarn or k8s application
-        ProcessUtils.cancelApplication(taskRequest);
+        if (taskRequest.getK8sTaskExecutionContext() == null || manageDriverPod) {
+            ProcessUtils.cancelApplication(taskRequest);
+        }
     }
 
     private Optional<CompletableFuture<?>> collectPodLogIfNeeded() {
-        if (null == taskRequest.getK8sTaskExecutionContext()) {
+        if (!shouldManageDriverPod()) {
             return Optional.empty();
         }
 

@@ -122,20 +122,32 @@ public class SparkTask extends AbstractYarnTask {
 
         // see https://spark.apache.org/docs/latest/submitting-applications.html
         // TODO remove the option 'local' from deploy-mode
-        String deployMode = StringUtils.isNotEmpty(sparkParameters.getDeployMode()) ? sparkParameters.getDeployMode()
-                : SparkConstants.DEPLOY_MODE_LOCAL;
+        Map<String, String> params = ParameterUtils.convert(taskExecutionContext.getPrepareParamsMap());
+        String deployMode = StringUtils.defaultIfBlank(
+                ParameterUtils.convertParameterPlaceholders(sparkParameters.getDeployMode(), params),
+                SparkConstants.DEPLOY_MODE_LOCAL);
+        String masterUrl = ParameterUtils.convertParameterPlaceholders(sparkParameters.getMaster(), params);
+        String mode = StringUtils.strip(deployMode, " '\"");
+        boolean onLocal = SparkConstants.DEPLOY_MODE_LOCAL.equals(mode);
+        boolean hasNamespace = StringUtils.isNotBlank(sparkParameters.getNamespace());
+        if (StringUtils.isBlank(masterUrl)) {
+            if (hasNamespace && !onLocal) {
+                masterUrl = SPARK_ON_K8S_MASTER_PREFIX + Config
+                        .fromKubeconfig(taskExecutionContext.getK8sTaskExecutionContext().getConfigYaml())
+                        .getMasterUrl();
+            } else {
+                masterUrl = onLocal ? deployMode : SparkConstants.SPARK_ON_YARN;
+            }
+        }
 
-        boolean onLocal = SparkConstants.DEPLOY_MODE_LOCAL.equals(deployMode);
-        boolean onNativeKubernetes = StringUtils.isNotEmpty(sparkParameters.getNamespace());
-
-        String masterUrl = StringUtils.isNotEmpty(sparkParameters.getMaster()) ? sparkParameters.getMaster()
-                : onLocal ? deployMode
-                        : onNativeKubernetes
-                                ? SPARK_ON_K8S_MASTER_PREFIX + Config
-                                        .fromKubeconfig(
-                                                taskExecutionContext.getK8sTaskExecutionContext().getConfigYaml())
-                                        .getMasterUrl()
-                                : SparkConstants.SPARK_ON_YARN;
+        // For masters expanded by the worker shell ($MASTER or ${MASTER}), use the configured namespace.
+        String master = StringUtils.strip(masterUrl, " '\"");
+        boolean onNativeKubernetes = hasNamespace && StringUtils.startsWithAny(master, SPARK_ON_K8S_MASTER_PREFIX, "$");
+        if (hasNamespace && !onNativeKubernetes) {
+            // A stale namespace must not route YARN cancellation to Kubernetes.
+            taskExecutionContext.setK8sTaskExecutionContext(null);
+        }
+        setManageDriverPod(onNativeKubernetes && "cluster".equalsIgnoreCase(mode));
 
         args.add(SparkConstants.MASTER);
         args.add(masterUrl);
@@ -161,7 +173,7 @@ public class SparkTask extends AbstractYarnTask {
         }
 
         String others = sparkParameters.getOthers();
-        if (!SparkConstants.DEPLOY_MODE_LOCAL.equals(deployMode)
+        if (!onLocal
                 && (StringUtils.isEmpty(others) || !others.contains(SparkConstants.SPARK_YARN_QUEUE))) {
             String yarnQueue = sparkParameters.getYarnQueue();
             if (StringUtils.isNotEmpty(yarnQueue)) {
@@ -175,9 +187,10 @@ public class SparkTask extends AbstractYarnTask {
             args.add(others);
         }
 
-        // add driver label for spark on native kubernetes
         if (onNativeKubernetes) {
-            args.add(String.format(DRIVER_LABEL_CONF, UNIQUE_LABEL_NAME, taskExecutionContext.getTaskAppId()));
+            if (shouldManageDriverPod()) {
+                args.add(String.format(DRIVER_LABEL_CONF, UNIQUE_LABEL_NAME, taskExecutionContext.getTaskAppId()));
+            }
             args.add(String.format(SPARK_KUBERNETES_NAMESPACE,
                     JSONUtils.toMap(sparkParameters.getNamespace()).get(NAMESPACE_NAME)));
         }
