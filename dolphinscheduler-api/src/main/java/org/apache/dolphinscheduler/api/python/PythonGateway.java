@@ -80,6 +80,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+/**
+ * Py4J gateway for legacy PyDolphinScheduler clients.
+ *
+ * @deprecated Since 3.5.0, planned for removal in 3.7.0. PyDolphinScheduler now communicates directly via the REST API.
+ */
+@Deprecated
 @Component
 @Slf4j
 public class PythonGateway {
@@ -660,6 +666,8 @@ public class PythonGateway {
             }
 
             GatewayServer.turnLoggingOn();
+            log.warn(
+                    "PythonGateway (Py4J) is deprecated since 3.5.0 and will be removed in 3.7.0. Please migrate PyDolphinScheduler to the REST API.");
             log.info("PythonGatewayService started on: " + gatewayHost.toString());
             serverBuilder.build().start();
         } catch (UnknownHostException e) {

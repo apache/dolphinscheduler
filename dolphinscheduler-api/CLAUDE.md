@@ -11,7 +11,7 @@ REST API server. Entry point for the UI and external clients (curl, Python SDK).
 `ApiApplicationServer` — `@SpringBootApplication`. On startup it:
 1. Loads `DataSourcePluginManager` and `TaskPluginManager` (plugin discovery).
 2. Binds to the port in `server.port` (default 12345).
-3. Starts the Py4J gateway used by the Python SDK.
+3. Starts the legacy Py4J gateway (deprecated since 3.5.0, planned for removal in 3.7.0) when `api.python-gateway.enabled=true`.
 
 ## Key sub-packages
 
@@ -43,7 +43,7 @@ REST API server. Entry point for the UI and external clients (curl, Python SDK).
 - **Jetty, not Tomcat**. `spring-boot-starter-tomcat` is excluded transitively via `dolphinscheduler-meter`. Avoid accidentally pulling Tomcat in.
 - **Session-based auth**: `LoginHandlerInterceptor` reads the `sessionId` cookie. There is no JWT by default. OIDC/CASDOOR paths still set a session.
 - **OIDC requires `casdoor-spring-boot-starter`**; `OAuth2Configuration` is `@ConditionalOnProperty(security.authentication.type = OIDC|CASDOOR)`.
-- **Python SDK integration** uses Py4J gateway, not REST. If a Python SDK change misbehaves, check `api-server` logs for Py4J init messages.
+- **Python SDK integration** uses the REST API directly. The legacy Py4J `PythonGateway` (`api.python-gateway.*`) is deprecated since 3.5.0 and planned for removal in 3.7.0.
 - **Controllers mix `@PostMapping` with form params and JSON bodies inconsistently** — this is legacy. Follow whatever shape the adjacent endpoint uses rather than converting to JSON across the board.
 - **Swagger annotations are required** on new endpoints (`@Operation`, `@Parameter`). Missing ones break auto-generated docs the UI team consumes.
 

@@ -160,6 +160,7 @@ api:
         # eg.
       #tenant1: 11
       #tenant2: 20
+  # Deprecated since 3.5.0, planned for removal in 3.7.0. PyDolphinScheduler now uses the REST API directly.
   python-gateway:
     # Weather enable python gateway server or not. The default value is false.
     enabled: false
