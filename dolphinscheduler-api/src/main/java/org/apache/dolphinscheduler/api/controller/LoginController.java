@@ -259,7 +259,6 @@ public class LoginController extends BaseController {
                              HttpServletRequest request, HttpServletResponse response) {
         OAuth2Configuration.OAuth2ClientProperties oAuth2ClientProperties =
                 oAuth2Configuration.getProvider().get(provider);
-        String errorUrl = oAuth2ClientProperties.getCallbackUrl() + "?authType=oauth2&error=oauth2 auth error";
         try {
             Map<String, String> tokenRequestHeader = new HashMap<>();
             tokenRequestHeader.put("Accept", "application/json");
@@ -279,11 +278,7 @@ public class LoginController extends BaseController {
                     okHttpRequestHeadersPost,
                     requestParamsMap, requestBody, Constants.HTTP_CONNECT_TIMEOUT, Constants.HTTP_CONNECT_TIMEOUT,
                     Constants.HTTP_CONNECT_TIMEOUT);
-            String accessToken = getOAuth2Field(tokenResponse, "access_token");
-            if (StringUtils.isBlank(accessToken)) {
-                response.sendRedirect(errorUrl);
-                return;
-            }
+            String accessToken = getOAuth2Field(tokenResponse, provider, "token", "access_token");
 
             Map<String, String> userInfoRequestHeaders = new HashMap<>();
             userInfoRequestHeaders.put("Accept", "application/json");
@@ -299,11 +294,7 @@ public class LoginController extends BaseController {
                     Constants.HTTP_CONNECT_TIMEOUT,
                     Constants.HTTP_CONNECT_TIMEOUT,
                     Constants.HTTP_CONNECT_TIMEOUT);
-            String username = getOAuth2Field(userInfoResponse, "login");
-            if (StringUtils.isBlank(username)) {
-                response.sendRedirect(errorUrl);
-                return;
-            }
+            String username = getOAuth2Field(userInfoResponse, provider, "userInfo", "login");
 
             User user = usersService.getUserByUserName(username);
             if (user == null) {
@@ -315,22 +306,33 @@ public class LoginController extends BaseController {
                     session.getId(), "oauth2"));
         } catch (Exception ex) {
             log.error(ex.getMessage(), ex);
-            response.sendRedirect(errorUrl);
+            response.setStatus(HttpStatus.SC_MOVED_TEMPORARILY);
+            response.sendRedirect(String.format("%s?authType=%s&error=%s", oAuth2ClientProperties.getCallbackUrl(),
+                    "oauth2", "oauth2 auth error"));
         }
     }
 
-    private static String getOAuth2Field(OkHttpResponse response, String field) {
+    private static String getOAuth2Field(OkHttpResponse response, String provider, String stage, String field) {
+        String context = "OAuth2 response rejected, provider=" + provider + ", stage=" + stage
+                + ", status=" + response.getStatusCode() + ", reason=";
         if (response.getStatusCode() != HttpStatus.SC_OK) {
-            return null;
+            throw new IllegalStateException(context + "unexpected HTTP status");
         }
         JsonNode body;
         try {
             body = JSONUtils.parseObject(response.getBody());
         } catch (RuntimeException e) {
-            // Provider responses may contain credentials. Do not log the payload.
-            return null;
+            // The parser exception may include credentials from the response body.
+            throw new IllegalStateException(context + "invalid JSON object");
         }
-        return body == null || body.has("error") ? null : body.path(field).textValue();
+        if (body != null && body.has("error")) {
+            throw new IllegalStateException(context + "provider error");
+        }
+        String value = body == null ? null : body.path(field).textValue();
+        if (StringUtils.isBlank(value)) {
+            throw new IllegalStateException(context + "invalid " + field);
+        }
+        return value;
     }
 
     /**
