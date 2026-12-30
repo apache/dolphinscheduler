@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.common.utils;
 
 import static com.fasterxml.jackson.databind.DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT;
+import static com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS;
 import static com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES;
 import static com.fasterxml.jackson.databind.DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL;
 import static com.fasterxml.jackson.databind.MapperFeature.REQUIRE_SETTERS_FOR_GETTERS;
@@ -53,6 +54,7 @@ import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.SerializerProvider;
@@ -81,6 +83,9 @@ public final class JSONUtils {
             .defaultTimeZone(SystemConstants.DEFAULT_TIME_ZONE)
             .defaultDateFormat(new SimpleDateFormat(YYYY_MM_DD_HH_MM_SS))
             .build();
+
+    private static final ObjectReader STRICT_OBJECT_READER =
+            objectMapper.readerFor(ObjectNode.class).with(FAIL_ON_TRAILING_TOKENS);
 
     private JSONUtils() {
         throw new UnsupportedOperationException("Construct JSONUtils");
@@ -343,6 +348,21 @@ public final class JSONUtils {
             }
         } catch (Exception e) {
             throw new RuntimeException("String json deserialization exception.", e);
+        }
+    }
+
+    /**
+     * Returns null unless the input contains exactly one JSON object.
+     */
+    public static @Nullable ObjectNode tryParseStrictObject(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return null;
+        }
+        try {
+            return STRICT_OBJECT_READER.readValue(text);
+        } catch (JsonProcessingException e) {
+            // Parser exceptions may contain sensitive input.
+            return null;
         }
     }
 
