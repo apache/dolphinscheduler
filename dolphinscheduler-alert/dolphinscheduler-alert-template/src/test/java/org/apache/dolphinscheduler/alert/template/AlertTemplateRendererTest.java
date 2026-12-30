@@ -39,6 +39,16 @@ class AlertTemplateRendererTest {
     private final AlertTemplateRenderer renderer = new AlertTemplateRenderer();
 
     @Test
+    void serviceLoadedFormatImplementationsCoverAllFormats() {
+        java.util.Set<AlertFormatType> formats = java.util.EnumSet.noneOf(AlertFormatType.class);
+        for (AlertFormatRenderer format : java.util.ServiceLoader.load(AlertFormatRenderer.class)) {
+            Assertions.assertTrue(formats.add(format.format()));
+            Assertions.assertTrue(format instanceof AbstractMustacheAlertFormatRenderer);
+        }
+        Assertions.assertEquals(java.util.EnumSet.allOf(AlertFormatType.class), formats);
+    }
+
+    @Test
     void titleUtf8BudgetIsEnforcedSeparatelyFromMediumtextContent() {
         String emoji = String.join("", Collections.nCopies(20000, "🚨"));
         Assertions.assertFalse(renderer.validate(emoji, "content").isValid());

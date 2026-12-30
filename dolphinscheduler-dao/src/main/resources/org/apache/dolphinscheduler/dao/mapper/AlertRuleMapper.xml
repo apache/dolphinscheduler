@@ -22,6 +22,11 @@
         select * from t_ds_alert_rule where rule_name = #{name}
     </select>
     <select id="queryEnabled" resultType="org.apache.dolphinscheduler.dao.entity.AlertRule">
-        select * from t_ds_alert_rule where enabled = 1 order by id
+        select r.* from t_ds_alert_rule r where r.enabled = 1
+        and (r.scope_type = 'GLOBAL' or exists (
+            select 1 from t_ds_project_resource_authorization a
+            where a.project_code = r.project_code and a.resource_type = 'ALERT_GROUP'
+            and a.resource_key = concat('', r.alert_group_id)
+        )) order by r.id
     </select>
 </mapper>

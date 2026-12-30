@@ -87,6 +87,18 @@ class TaskForceSuccessStateActionTest {
     }
 
     @Test
+    void existingSuccessReplaysTopologyWithoutFiringOrPersistingAnotherSuccessAlert() {
+        TaskSuccessStateAction action = new TaskSuccessStateAction();
+        action.workflowAlertManager = workflowAlertManager;
+        action.taskInstanceDao = taskInstanceDao;
+        action.taskGroupCoordinator = taskGroupCoordinator;
+        taskInstance.setState(TaskExecutionStatus.SUCCESS);
+        action.onStartEvent(workflowExecution, taskExecution, TaskStartLifecycleEvent.of(taskExecution));
+        verify(workflowEventBus).publish(any(AbstractLifecycleEvent.class));
+        verifyNoInteractions(workflowAlertManager, taskInstanceDao);
+    }
+
+    @Test
     void alertFailureCanReplayTheForcedSuccessStartWithoutChangingItsPersistedStatus() {
         doThrow(new DataAccessResourceFailureException("alert unavailable")).doNothing()
                 .when(workflowAlertManager).emit(any(), any(), any());

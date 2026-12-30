@@ -50,6 +50,11 @@ public class TaskSuccessStateAction extends AbstractTaskStateAction {
                              final ITaskExecution taskExecution,
                              final TaskStartLifecycleEvent taskStartEvent) {
         throwExceptionIfStateIsNotMatch(taskExecution);
+        if (taskExecution.getTaskInstance().getState() == TaskExecutionStatus.SUCCESS) {
+            mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
+            publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
+            return;
+        }
         final TaskSuccessLifecycleEvent taskSuccessLifecycleEvent = TaskSuccessLifecycleEvent.builder()
                 .taskExecution(taskExecution)
                 .varPool(VarPoolUtils.deserializeVarPool(taskExecution.getTaskInstance().getVarPool()))

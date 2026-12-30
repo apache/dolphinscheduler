@@ -38,10 +38,6 @@ import java.util.function.Supplier;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.samskivert.mustache.Mustache;
 import com.samskivert.mustache.Template;
 
@@ -55,8 +51,8 @@ public class AlertTemplateRenderer {
     public static final int MAX_TEMPLATE_LENGTH = 64 * 1024;
     public static final int MAX_OUTPUT_LENGTH = 256 * 1024;
 
-    private static final ObjectMapper JSON_VALIDATOR =
-            new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    private final Map<AlertFormatType, AlertFormatRenderer> formatRenderers =
+            new java.util.EnumMap<>(AlertFormatType.class);
 
     private final int maxTemplateLength;
     private final int maxOutputLength;
@@ -68,6 +64,11 @@ public class AlertTemplateRenderer {
     public AlertTemplateRenderer(int maxTemplateLength, int maxOutputLength) {
         if (maxTemplateLength <= 0 || maxOutputLength <= 0) {
             throw new IllegalArgumentException("Template/output limits must be positive");
+        }
+        for (AlertFormatRenderer renderer : java.util.ServiceLoader.load(AlertFormatRenderer.class)) {
+            if (formatRenderers.put(renderer.format(), renderer) != null) {
+                throw new IllegalStateException("Duplicate alert format renderer: " + renderer.format());
+            }
         }
         this.maxTemplateLength = maxTemplateLength;
         this.maxOutputLength = maxOutputLength;
@@ -85,36 +86,15 @@ public class AlertTemplateRenderer {
     public CompiledAlertTemplate compile(AlertTemplate template) {
         Objects.requireNonNull(template, "template");
         AlertFormatType format = Objects.requireNonNull(template.getFormatType(), "formatType");
-        Mustache.Compiler compiler = Mustache.compiler().withCollector(new MapOnlyCollector()).defaultValue("");
-        if (format == AlertFormatType.JSON) {
-            compiler = compiler.withEscaper(AlertTemplateRenderer::escapeJson);
-        } else if (format == AlertFormatType.MARKDOWN) {
-            compiler = compiler.withEscaper(AlertTemplateRenderer::escapeMarkdown);
-        } else if (format != AlertFormatType.HTML) {
-            compiler = compiler.escapeHTML(false);
+        AlertFormatRenderer renderer = formatRenderers.get(format);
+        if (renderer == null) {
+            throw new IllegalArgumentException("No alert format renderer registered for " + format);
         }
+        Mustache.Compiler compiler =
+                renderer.configure(Mustache.compiler()).withCollector(new MapOnlyCollector()).defaultValue("");
         return new CompiledAlertTemplate(template.getId(), format,
                 compileSource(compiler, template.getTitleTemplate(), true),
                 compileSource(compiler, template.getContentTemplate(), false));
-    }
-
-    private static String escapeMarkdown(String value) {
-        StringBuilder escaped = new StringBuilder();
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
-            if (character == '\r' || character == '\n') {
-                if (character == '\r' && index + 1 < value.length() && value.charAt(index + 1) == '\n') {
-                    index++;
-                }
-                escaped.append("<br>");
-            } else {
-                if ("\\`*_{}[]()#+-.!|>~".indexOf(character) >= 0) {
-                    escaped.append('\\');
-                }
-                escaped.append(character);
-            }
-        }
-        return escaped.toString();
     }
 
     private Template compileSource(Mustache.Compiler compiler, String source, boolean title) {
@@ -197,17 +177,7 @@ public class AlertTemplateRenderer {
         BoundedWriter title = execute(template.title, values);
         BoundedWriter content = execute(template.content, values);
         boolean truncated = title.truncated || content.truncated;
-        if (truncated && template.formatType == AlertFormatType.JSON) {
-            throw new IllegalArgumentException("Rendered JSON exceeds output limit; refusing invalid truncated JSON");
-        }
-        if (template.formatType == AlertFormatType.JSON) {
-            try {
-                JSON_VALIDATOR.readValue(content.text.toString(), JsonNode.class);
-            } catch (JsonProcessingException exception) {
-                throw new IllegalArgumentException("Rendered JSON is invalid: " + exception.getOriginalMessage(),
-                        exception);
-            }
-        }
+        formatRenderers.get(template.formatType).validateOutput(content.text.toString(), truncated);
         if (truncated) {
             log.warn("Truncated rendered alert template {} at {} characters", template.id, maxOutputLength);
         }
@@ -295,43 +265,6 @@ public class AlertTemplateRenderer {
             throw new IllegalArgumentException("Unsupported alert context value type: " + value.getClass().getName());
         }
         return Collections.unmodifiableList(copy);
-    }
-
-    private static String escapeJson(String value) {
-        StringBuilder escaped = new StringBuilder();
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
-            switch (character) {
-                case '"':
-                    escaped.append("\\\"");
-                    break;
-                case '\\':
-                    escaped.append("\\\\");
-                    break;
-                case '\b':
-                    escaped.append("\\b");
-                    break;
-                case '\f':
-                    escaped.append("\\f");
-                    break;
-                case '\n':
-                    escaped.append("\\n");
-                    break;
-                case '\r':
-                    escaped.append("\\r");
-                    break;
-                case '\t':
-                    escaped.append("\\t");
-                    break;
-                default:
-                    if (character < 0x20) {
-                        escaped.append(String.format("\\u%04x", (int) character));
-                    } else {
-                        escaped.append(character);
-                    }
-            }
-        }
-        return escaped.toString();
     }
 
     private static final class MapOnlyCollector implements Mustache.Collector {

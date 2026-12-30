@@ -199,6 +199,121 @@ class AlertRulesAcceptanceTest {
     private PlatformTransactionManager transactionManager;
 
     @Test
+    void refreshedSnapshotStopsRevokedProjectRuleAndKeepsGlobalAndGrantedRules() {
+        for (long project : new long[]{100, 101}) {
+            org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization grant =
+                    new org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization();
+            grant.setProjectCode(project);
+            grant.setResourceType(ProjectResourceType.ALERT_GROUP);
+            grant.setResourceKey("1");
+            grants.insert(grant);
+        }
+        for (long project : new long[]{0, 100, 101}) {
+            AlertRule rule = new AlertRule();
+            rule.setRuleName("grant-refresh-" + project);
+            rule.setScopeType(project == 0 ? org.apache.dolphinscheduler.common.enums.AlertRuleScopeType.GLOBAL
+                    : org.apache.dolphinscheduler.common.enums.AlertRuleScopeType.PROJECT);
+            rule.setProjectCode(project);
+            rule.setEnabled(true);
+            rule.setSeverity(org.apache.dolphinscheduler.common.enums.AlertSeverity.WARNING);
+            rule.setEventTypes("[\"TASK_FAILURE\"]");
+            rule.setConditionConfig("{}");
+            rule.setAlertGroupId(1);
+            rules.insert(rule);
+        }
+        AlertRuleEvaluator evaluator = new AlertRuleEvaluator(rules, alerts, new AlertContextProperties());
+        AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_FAILURE);
+        assertEquals(2, evaluator.fire(new AlertTriggerEvent(context)).size());
+        org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization revoked =
+                new org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization();
+        revoked.setProjectCode(100L);
+        grants.deleteByCondition(revoked);
+        evaluator.invalidate();
+        context.setTaskInstanceId(401);
+        assertEquals(1, evaluator.fire(new AlertTriggerEvent(context)).size());
+        context.setProjectCode(101L);
+        context.setTaskInstanceId(402);
+        assertEquals(2, evaluator.fire(new AlertTriggerEvent(context)).size());
+    }
+
+    @Test
+    void sqlRuleKeepsAutomaticHttpEnvelopeAndUnmodifiedThirdPartyRows() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        AtomicReference<String> mediaType = new AtomicReference<>();
+        HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        http.createContext("/sql", exchange -> {
+            body.set(IOUtils.toString(exchange.getRequestBody(), StandardCharsets.UTF_8));
+            mediaType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
+            exchange.sendResponseHeaders(200, 0);
+            exchange.close();
+        });
+        http.start();
+        try {
+            PluginDefine plugin = new PluginDefine("Http", PluginType.ALERT.getDesc(), "{}");
+            pluginDefineMapper.insert(plugin);
+            for (boolean migratedStatic : new boolean[]{true, false}) {
+                Map<String, String> params = new LinkedHashMap<>();
+                params.put("url", "http://127.0.0.1:" + http.getAddress().getPort() + "/sql");
+                params.put("requestType", "POST");
+                params.put("contentType", "application/json");
+                params.put("bodyParams", "{\"text\":\"${msg}\",\"token\":\"abc\"}");
+                AlertPluginInstance channel =
+                        new AlertPluginInstance(plugin.getId(), JSONUtils.toJsonString(params),
+                                "sql-http-" + migratedStatic);
+                instanceMapper.insert(channel);
+                AlertGroup group = new AlertGroup();
+                group.setGroupName("SQL compatibility " + migratedStatic);
+                group.setAlertInstanceIds(channel.getId().toString());
+                groupMapper.insert(group);
+                AlertRule rule = new AlertRule();
+                rule.setRuleName("SQL compatibility " + migratedStatic);
+                rule.setScopeType(org.apache.dolphinscheduler.common.enums.AlertRuleScopeType.GLOBAL);
+                rule.setEnabled(true);
+                rule.setSeverity(org.apache.dolphinscheduler.common.enums.AlertSeverity.WARNING);
+                rule.setEventTypes("[\"TASK_RESULT\"]");
+                rule.setAlertGroupId(group.getId());
+                rule.setConditionConfig(migratedStatic ? "{\"migratedTaskResultTitle\":\"Report {{literal}}\"}" : "{}");
+                rules.insert(rule);
+                AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT);
+                context.setTaskInstanceId(migratedStatic ? 9001 : 9002);
+                context.setTaskResultTitle("Report 2026-12-30");
+                context.setTaskResult("[{\"value\":42}]");
+                Alert event = new AlertRuleEvaluator(rules, alerts, new AlertContextProperties())
+                        .fire(new AlertTriggerEvent(context)).get(0);
+                String expectedTitle = migratedStatic ? "Report {{literal}}" : "Report 2026-12-30";
+                assertEquals(expectedTitle, event.getTitle());
+                assertEquals(context.getTaskResult(), event.getContent());
+                AlertPluginManager manager = mock(AlertPluginManager.class);
+                when(manager.getPluginName(plugin.getId())).thenReturn(Optional.of("Http"));
+                when(manager.getAlertChannel(plugin.getId())).thenReturn(Optional.of(new HttpAlertChannel()));
+                new AlertSender(alerts, manager, new AlertConfig(),
+                        new org.apache.dolphinscheduler.alert.service.impl.AlertTemplateServiceImpl(
+                                new AlertTemplateRenderer(), templates, rules)).sendEvent(event);
+                assertTrue(mediaType.get().startsWith("application/json"));
+                assertEquals("abc", JSONUtils.toMap(body.get()).get("token"));
+                assertTrue(JSONUtils.toMap(body.get()).get("text").contains(expectedTitle));
+                sendStatuses.delete(
+                        new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<org.apache.dolphinscheduler.dao.entity.AlertSendStatus>()
+                                .eq("alert_id", event.getId()));
+                List<AlertData> legacy = new ArrayList<>();
+                org.apache.dolphinscheduler.alert.api.AlertChannel thirdParty = info -> {
+                    legacy.add(info.getAlertData());
+                    return org.apache.dolphinscheduler.alert.api.AlertResult.success();
+                };
+                when(manager.getAlertChannel(plugin.getId())).thenReturn(Optional.of(thirdParty));
+                new AlertSender(alerts, manager, new AlertConfig(),
+                        mock(org.apache.dolphinscheduler.alert.service.AlertTemplateService.class)).sendEvent(event);
+                assertEquals(expectedTitle, legacy.get(0).getTitle());
+                assertEquals("[{\"value\":42}]", legacy.get(0).getContent());
+                assertFalse(legacy.get(0).isPreRendered());
+                rules.deleteById(rule.getId());
+            }
+        } finally {
+            http.stop(0);
+        }
+    }
+
+    @Test
     void legacySqlResultLinksToWorkflowAndTaskAndIsDeletedWithItsDeliveryStatus() {
         AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT);
         context.setTaskResult("[{\"value\":42}]");
@@ -241,6 +356,7 @@ class AlertRulesAcceptanceTest {
         try {
             AlertContextBuilder builder = mock(AlertContextBuilder.class);
             AlertRuleEvaluator evaluator = mock(AlertRuleEvaluator.class);
+            when(evaluator.hasPotentialMatch(any(), any(), any())).thenReturn(true);
             when(builder.build(any(), any(), any()))
                     .thenReturn(AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_SUCCESS));
             when(evaluator.fire(any())).thenThrow(new DataAccessResourceFailureException("alert unavailable"))

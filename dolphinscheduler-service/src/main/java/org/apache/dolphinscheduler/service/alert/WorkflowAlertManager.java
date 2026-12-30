@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** All routing is evaluated from alert rules. Inline SQL result routing is retained only when no rule matches. */
+/** All routing is evaluated from alert rules. Inline SQL result routing is retained only when no TASK_RESULT rule is configured. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -48,7 +48,9 @@ public class WorkflowAlertManager {
     }
 
     public void emit(AlertType type, WorkflowInstance workflow, TaskInstance task) {
-        evaluator.fire(new AlertTriggerEvent(contextBuilder.build(type, workflow, task)));
+        if (evaluator.hasPotentialMatch(type, workflow.getProjectCode(), workflow.getWorkflowDefinitionCode())) {
+            evaluator.fire(new AlertTriggerEvent(contextBuilder.build(type, workflow, task)));
+        }
     }
 
     public void sendAlertWorkflowInstance(WorkflowInstance workflow) {
@@ -65,6 +67,10 @@ public class WorkflowAlertManager {
     }
 
     public void sendTaskRetryAlert(WorkflowInstance workflow, TaskInstance task) {
+        if (!evaluator.hasPotentialMatch(AlertType.TASK_RETRY, workflow.getProjectCode(),
+                workflow.getWorkflowDefinitionCode())) {
+            return;
+        }
         AlertContext context = contextBuilder.build(AlertType.TASK_RETRY, workflow, task);
         context.setRetryTimes(task.getRetryTimes() + 1);
         evaluator.fire(new AlertTriggerEvent(context));
@@ -74,12 +80,19 @@ public class WorkflowAlertManager {
         if (result == null) {
             return;
         }
+        boolean legacyFallback = result.getAlertGroupId() != null && result.getAlertGroupId() > 0
+                && !evaluator.hasTaskResultRule(workflow.getProjectCode(), workflow.getWorkflowDefinitionCode(),
+                        task.getTaskCode());
+        AlertType type = result.getAlertType() == null ? AlertType.TASK_RESULT : result.getAlertType();
+        if (!legacyFallback && !evaluator.hasPotentialMatch(type, workflow.getProjectCode(),
+                workflow.getWorkflowDefinitionCode())) {
+            return;
+        }
         AlertContext context = contextBuilder.build(result.getAlertType() == null ? AlertType.TASK_RESULT
                 : result.getAlertType(), workflow, task);
         context.setTaskResult(result.getContent());
         context.setTaskResultTitle(result.getTitle());
-        Integer legacyGroupId = result.getAlertGroupId();
-        if (evaluator.fire(new AlertTriggerEvent(context)).isEmpty() && legacyGroupId != null && legacyGroupId > 0) {
+        if (evaluator.fire(new AlertTriggerEvent(context)).isEmpty() && legacyFallback) {
             log.warn(
                     "Deprecated inline SQL result alert routing used for task {} group {}; configure a TASK_RESULT rule",
                     task.getTaskCode(), result.getAlertGroupId());

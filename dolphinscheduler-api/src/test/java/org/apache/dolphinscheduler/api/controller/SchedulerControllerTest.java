@@ -72,13 +72,28 @@ public class SchedulerControllerTest extends AbstractControllerTest {
     }
 
     @Test
+    void everyScheduleEndpointDefaultsOmittedWarningGroupToZero() {
+        int found = 0;
+        for (java.lang.reflect.Method method : SchedulerController.class.getDeclaredMethods()) {
+            for (java.lang.reflect.Parameter parameter : method.getParameters()) {
+                org.springframework.web.bind.annotation.RequestParam annotation =
+                        parameter.getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+                if (annotation != null && annotation.value().equals("warningGroupId")) {
+                    Assertions.assertEquals("0", annotation.defaultValue(), method.getName());
+                    found++;
+                }
+            }
+        }
+        Assertions.assertEquals(3, found);
+    }
+
+    @Test
     public void testCreateSchedule() throws Exception {
         MultiValueMap<String, String> paramsMap = new LinkedMultiValueMap<>();
         paramsMap.add("workflowDefinitionCode", "40");
         paramsMap.add("schedule",
                 "{'startTime':'2019-12-16 00:00:00','endTime':'2019-12-17 00:00:00','crontab':'0 0 6 * * ? *'}");
         paramsMap.add("warningType", String.valueOf(WarningType.NONE));
-        paramsMap.add("warningGroupId", "1");
         paramsMap.add("failureStrategy", String.valueOf(FailureStrategy.CONTINUE));
         paramsMap.add("receivers", "");
         paramsMap.add("receiversCc", "");
@@ -109,7 +124,6 @@ public class SchedulerControllerTest extends AbstractControllerTest {
         paramsMap.add("schedule",
                 "{'startTime':'2019-12-16 00:00:00','endTime':'2019-12-17 00:00:00','crontab':'0 0 7 * * ? *'}");
         paramsMap.add("warningType", String.valueOf(WarningType.NONE));
-        paramsMap.add("warningGroupId", "1");
         paramsMap.add("failureStrategy", String.valueOf(FailureStrategy.CONTINUE));
         paramsMap.add("receivers", "");
         paramsMap.add("receiversCc", "");

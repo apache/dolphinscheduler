@@ -22,7 +22,9 @@ import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
@@ -100,9 +102,20 @@ public final class LegacyAlertRuleMigration {
             if (group == null || !group.isIntegralNumber() || !group.canConvertToInt()) {
                 throw new IllegalArgumentException("Missing numeric alert group in " + source);
             }
-            insertRule(source, "PROJECT", rs.getLong("project_code"), null,
-                    workflowEvents(warningType), warningType == 2 ? "{\"workflowStates\":[\"FAILURE\"]}" : "{}",
-                    group.intValue(), rs.getInt("state") == 1, rs.getInt("user_id"));
+            long project = rs.getLong("project_code");
+            int scheduled = jdbc.queryForObject("select count(*) from t_ds_schedules s join t_ds_workflow_definition w "
+                    + "on w.code=s.workflow_definition_code where w.project_code=?", Integer.class, project);
+            List<Long> workflows = scheduled == 0 ? Collections.emptyList()
+                    : jdbc.queryForList(
+                            "select w.code from t_ds_workflow_definition w where w.project_code=? and not exists "
+                                    + "(select 1 from t_ds_schedules s where s.workflow_definition_code=w.code) order by w.code",
+                            Long.class, project);
+            if (scheduled == 0 || !workflows.isEmpty()) {
+                insertRule(source, scheduled == 0 ? "PROJECT" : "WORKFLOW", project,
+                        scheduled == 0 ? null : JSONUtils.toJsonString(workflows), workflowEvents(warningType),
+                        warningType == 2 ? "{\"workflowStates\":[\"FAILURE\"]}" : "{}",
+                        group.intValue(), rs.getInt("state") == 1, rs.getInt("user_id"));
+            }
         });
     }
 
@@ -163,26 +176,15 @@ public final class LegacyAlertRuleMigration {
                     long task = rs.getLong("code");
                     long workflow = rs.getLong("workflow_code");
                     String name = "legacy-sql-result-" + task + "-" + workflow;
-                    insertRule(name, "WORKFLOW", rs.getLong("project_code"), "[" + workflow + "]",
-                            Collections.singletonList("TASK_RESULT"), "{\"taskCodes\":[" + task + "]}",
-                            params.get("groupId").asInt(), true, rs.getInt("user_id"));
+                    Map<String, Object> conditions = new LinkedHashMap<>();
+                    conditions.put("taskCodes", Collections.singletonList(task));
                     String title = params.path("title").asText("");
-                    if (!title.trim().isEmpty()) {
-                        // Dynamic titles are evaluated by SqlTask; static titles remain independent of task edits.
-                        String titleTemplate = SQL_TITLE_PLACEHOLDER.matcher(title).find()
-                                ? "{{taskResultTitle}}"
-                                : title.replace("{{", "{{=<% %>=}}{{<%={{ }}=%>");
-                        jdbc.update(
-                                "insert into t_ds_alert_template (template_name, alert_type, format_type, title_template, "
-                                        + "content_template, is_built_in, description, create_user_id) select ?, 8, 'TEXT', ?, "
-                                        + "'{{{taskResult}}}', 0, 'Migrated SQL result title', ? where not exists "
-                                        + "(select 1 from t_ds_alert_template where template_name=?)",
-                                name, titleTemplate, rs.getInt("user_id"), name);
-                        jdbc.update(
-                                "update t_ds_alert_rule set template_id=(select id from t_ds_alert_template where template_name=?) "
-                                        + "where rule_name=?",
-                                name, name);
+                    if (!title.trim().isEmpty() && !SQL_TITLE_PLACEHOLDER.matcher(title).find()) {
+                        conditions.put("migratedTaskResultTitle", title);
                     }
+                    insertRule(name, "WORKFLOW", rs.getLong("project_code"), "[" + workflow + "]",
+                            Collections.singletonList("TASK_RESULT"), JSONUtils.toJsonString(conditions),
+                            params.get("groupId").asInt(), true, rs.getInt("user_id"));
                 });
     }
 

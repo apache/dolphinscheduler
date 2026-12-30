@@ -70,7 +70,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class SchedulerController extends BaseController {
 
     public static final String DEFAULT_WARNING_TYPE = "NONE";
-    public static final String DEFAULT_NOTIFY_GROUP_ID = "1";
+    public static final String DEFAULT_NOTIFY_GROUP_ID = "0";
     public static final String DEFAULT_FAILURE_POLICY = "CONTINUE";
     public static final String DEFAULT_WORKFLOW_INSTANCE_PRIORITY = "MEDIUM";
 
@@ -342,7 +342,7 @@ public class SchedulerController extends BaseController {
                                                                    @PathVariable(value = "code") long workflowDefinitionCode,
                                                                    @RequestParam(value = "schedule") String schedule,
                                                                    @Deprecated @RequestParam(value = "warningType", required = false, defaultValue = DEFAULT_WARNING_TYPE) WarningType warningType,
-                                                                   @Deprecated @RequestParam(value = "warningGroupId", required = false) int warningGroupId,
+                                                                   @Deprecated @RequestParam(value = "warningGroupId", required = false, defaultValue = DEFAULT_NOTIFY_GROUP_ID) int warningGroupId,
                                                                    @RequestParam(value = "failureStrategy", required = false, defaultValue = "END") FailureStrategy failureStrategy,
                                                                    @RequestParam(value = "workerGroup", required = false, defaultValue = "default") String workerGroup,
                                                                    @RequestParam(value = "tenantCode", required = false, defaultValue = "default") String tenantCode,

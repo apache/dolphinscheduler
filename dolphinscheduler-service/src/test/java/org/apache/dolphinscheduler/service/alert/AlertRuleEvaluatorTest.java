@@ -80,6 +80,67 @@ class AlertRuleEvaluatorTest {
     }
 
     @Test
+    void migratedPreferenceAndExplicitScheduleScopesNeverOverlap() {
+        AlertRule schedule = rule();
+        schedule.setScopeType(AlertRuleScopeType.WORKFLOW);
+        schedule.setProjectCode(100L);
+        schedule.setWorkflowCodes("[10]");
+        schedule.setEventTypes("[\"WORKFLOW_INSTANCE_FAILURE\"]");
+        AlertRule preference = rule();
+        preference.setScopeType(AlertRuleScopeType.WORKFLOW);
+        preference.setProjectCode(100L);
+        preference.setWorkflowCodes("[30]");
+        preference.setEventTypes(schedule.getEventTypes());
+        when(rules.queryEnabled()).thenReturn(Arrays.asList(schedule, preference));
+        AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.WORKFLOW_INSTANCE_FAILURE);
+        context.setWorkflowDefinitionCode(10L);
+        assertEquals(1, evaluator.evaluate(new AlertTriggerEvent(context)).size());
+        context.setWorkflowDefinitionCode(20L);
+        assertTrue(evaluator.evaluate(new AlertTriggerEvent(context)).isEmpty());
+        context.setWorkflowDefinitionCode(30L);
+        assertEquals(1, evaluator.evaluate(new AlertTriggerEvent(context)).size());
+    }
+
+    @Test
+    void disabledSqlRuleStillOwnsRoutingAndPotentialMatchIgnoresExpensiveConditions() {
+        AlertRule configured = rule();
+        configured.setEnabled(false);
+        configured.setScopeType(AlertRuleScopeType.WORKFLOW);
+        configured.setProjectCode(100L);
+        configured.setWorkflowCodes("[200]");
+        configured.setEventTypes("[\"TASK_RESULT\"]");
+        configured.setConditionConfig("{\"taskCodes\":[300],\"minRetryTimes\":99}");
+        when(rules.queryAll()).thenReturn(Collections.singletonList(configured));
+        when(rules.queryEnabled()).thenReturn(Collections.emptyList());
+        assertTrue(evaluator.hasTaskResultRule(100L, 200L, 300L));
+        org.junit.jupiter.api.Assertions.assertFalse(evaluator.hasTaskResultRule(100L, 201L, 300L));
+        org.junit.jupiter.api.Assertions.assertFalse(evaluator.hasPotentialMatch(AlertType.TASK_RESULT, 100L, 200L));
+        configured.setEnabled(true);
+        when(rules.queryEnabled()).thenReturn(Collections.singletonList(configured));
+        evaluator.invalidate();
+        assertTrue(evaluator.hasPotentialMatch(AlertType.TASK_RESULT, 100L, 200L));
+        org.junit.jupiter.api.Assertions.assertFalse(evaluator.hasPotentialMatch(AlertType.TASK_FAILURE, 100L, 200L));
+    }
+
+    @Test
+    void sqlRowsAndMigratedTitleRemainLegacyCompatibleAndDoNotSelectBodyTemplate() {
+        AlertRule rule = rule();
+        rule.setTemplateId(null);
+        rule.setEventTypes("[\"TASK_RESULT\"]");
+        rule.setConditionConfig("{\"migratedTaskResultTitle\":\"Report {{literal}}\"}");
+        when(rules.queryEnabled()).thenReturn(Collections.singletonList(rule));
+        when(alerts.addAlert(any())).thenReturn(1);
+        AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT);
+        context.setTaskResultTitle("task query result sets");
+        context.setTaskResult("[{\"value\":42}]");
+        Alert fired = evaluator.fire(new AlertTriggerEvent(context)).get(0);
+        assertEquals("Report {{literal}}", fired.getTitle());
+        assertEquals(context.getTaskResult(), fired.getContent());
+        org.junit.jupiter.api.Assertions.assertNull(fired.getTemplateId());
+        assertEquals("Report {{literal}}", JSONUtils.toMap(fired.getEventContext()).get("taskResultTitle"));
+    }
+
+    @Test
     void emojiRuleNamesAndOversizedSqlResultsProduceValidBoundedJson() {
         AlertRule rule = rule();
         rule.setRuleName("告警 🚨");
@@ -89,7 +150,7 @@ class AlertRuleEvaluatorTest {
         AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_RESULT);
         context.setTaskResult(String.join("", Collections.nCopies(100000, "🚨\n\"")));
         List<Alert> fired = evaluator.fire(new AlertTriggerEvent(context));
-        assertEquals("告警 🚨: task result", fired.get(0).getTitle());
+        assertEquals("Query result", fired.get(0).getTitle());
         JsonNode snapshot = JSONUtils.parseObject(fired.get(0).getEventContext(),
                 JsonNode.class);
         assertTrue(snapshot.get("contextTruncated").asBoolean());

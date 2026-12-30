@@ -167,7 +167,11 @@ public class AlertContext {
     }
 
     private String normalizeBaseUrl() {
-        return uiBaseUrl.replaceAll("/+$", "");
+        int end = uiBaseUrl.length();
+        while (end > 0 && uiBaseUrl.charAt(end - 1) == '/') {
+            end--;
+        }
+        return uiBaseUrl.substring(0, end);
     }
 
     /** Elapsed seconds for the task, or workflow for workflow events, up to alertTime if still running. */

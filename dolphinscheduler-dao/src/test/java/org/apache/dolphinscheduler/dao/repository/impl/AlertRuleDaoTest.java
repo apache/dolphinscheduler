@@ -33,6 +33,45 @@ class AlertRuleDaoTest extends BaseDaoTest {
     @Autowired
     private AlertRuleDao dao;
 
+    @Autowired
+    private javax.sql.DataSource dataSource;
+
+    @Autowired
+    private org.mybatis.spring.SqlSessionTemplate sqlSession;
+
+    @org.junit.jupiter.api.BeforeEach
+    void grantExistingTestProjects() {
+        org.springframework.jdbc.core.JdbcTemplate jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        for (long project : new long[]{100, 123}) {
+            jdbc.update(
+                    "insert into t_ds_project_resource_authorization (project_code, resource_type, resource_key) values (?, 'ALERT_GROUP', '1')",
+                    project);
+        }
+    }
+
+    @Test
+    void revocationFiltersProjectRulesButKeepsGlobalAndOtherGrantedRules() {
+        for (AlertRuleScopeType scope : new AlertRuleScopeType[]{AlertRuleScopeType.GLOBAL, AlertRuleScopeType.PROJECT,
+                AlertRuleScopeType.WORKFLOW}) {
+            AlertRule rule = new AlertRule();
+            rule.setRuleName("revocation-" + scope);
+            rule.setScopeType(scope);
+            rule.setProjectCode(scope == AlertRuleScopeType.WORKFLOW ? 123L : 100L);
+            rule.setWorkflowCodes("[200]");
+            rule.setEventTypes("[\"TASK_FAILURE\"]");
+            rule.setEnabled(true);
+            rule.setAlertGroupId(1);
+            dao.insert(rule);
+        }
+        Assertions.assertEquals(3, dao.queryEnabled().size());
+        new org.springframework.jdbc.core.JdbcTemplate(dataSource)
+                .update("delete from t_ds_project_resource_authorization where project_code=100");
+        sqlSession.clearCache();
+        Assertions.assertEquals(2, dao.queryEnabled().size());
+        Assertions.assertTrue(
+                dao.queryEnabled().stream().noneMatch(rule -> rule.getScopeType() == AlertRuleScopeType.PROJECT));
+    }
+
     @Test
     void roundTripsRulesAndFiltersEnabledRules() {
         AlertRule rule = new AlertRule();

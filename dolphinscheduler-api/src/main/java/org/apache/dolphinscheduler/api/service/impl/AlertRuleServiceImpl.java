@@ -267,6 +267,15 @@ public class AlertRuleServiceImpl implements AlertRuleService {
     @Override
     @Transactional
     public AlertRule toggle(User user, int id, boolean enabled) {
+        if (!enabled) {
+            AlertRule rule = get(id);
+            requireMutation(user, rule);
+            rule.setEnabled(false);
+            ruleDao.updateById(rule);
+            eventPublisher.publishEvent(new AlertMetadataChangedEvent(null, id));
+            evaluator.invalidate();
+            return rule;
+        }
         ObjectNode patch = JSONUtils.parseObject("{}", ObjectNode.class);
         patch.put("enabled", enabled);
         return save(user, id, patch);

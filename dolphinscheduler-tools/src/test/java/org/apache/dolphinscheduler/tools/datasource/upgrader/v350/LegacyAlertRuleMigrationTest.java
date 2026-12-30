@@ -74,13 +74,35 @@ class LegacyAlertRuleMigrationTest {
         Assertions.assertEquals("[\"WORKFLOW_INSTANCE_TIMEOUT\"]", events("legacy-workflow-timeout-10"));
         Assertions.assertEquals("[\"TASK_RESULT\"]", events("legacy-sql-result-50-10"));
         Assertions.assertEquals(2, count("t_ds_alert_rule"));
-        Assertions.assertEquals("{\"taskCodes\":[50]}", jdbc.queryForObject(
-                "select condition_config from t_ds_alert_rule where rule_name='legacy-sql-result-50-10'",
-                String.class));
-        Assertions.assertEquals("Legacy result title", jdbc.queryForObject(
-                "select title_template from t_ds_alert_template where template_name='legacy-sql-result-50-10'",
-                String.class));
+        Assertions.assertEquals("{\"taskCodes\":[50],\"migratedTaskResultTitle\":\"Legacy result title\"}",
+                jdbc.queryForObject(
+                        "select condition_config from t_ds_alert_rule where rule_name='legacy-sql-result-50-10'",
+                        String.class));
+        Assertions.assertNull(jdbc.queryForObject(
+                "select template_id from t_ds_alert_rule where rule_name='legacy-sql-result-50-10'", Integer.class));
         Assertions.assertEquals(1, count("t_ds_project_resource_authorization"));
+    }
+
+    @Test
+    void explicitSchedulesIncludingNoneTakePrecedenceOverProjectPreference() {
+        workflow(10, 100);
+        workflow(20, 100);
+        workflow(30, 100);
+        schedule(1, 10, 2, 99);
+        schedule(2, 20, 0, 99);
+        preference(1, 100, "{\"warningType\":2,\"alertGroups\":99}", 1);
+        migration.migrate();
+        Assertions.assertEquals(2, count("t_ds_alert_rule"));
+        Assertions.assertEquals("WORKFLOW", jdbc.queryForObject(
+                "select scope_type from t_ds_alert_rule where rule_name='legacy-project-preference-1'", String.class));
+        Assertions.assertEquals("[30]",
+                jdbc.queryForObject(
+                        "select workflow_codes from t_ds_alert_rule where rule_name='legacy-project-preference-1'",
+                        String.class));
+        Assertions.assertEquals(1,
+                jdbc.queryForObject("select count(*) from t_ds_alert_rule where workflow_codes='[10]'", Integer.class));
+        Assertions.assertEquals(0,
+                jdbc.queryForObject("select count(*) from t_ds_alert_rule where workflow_codes='[20]'", Integer.class));
     }
 
     @ParameterizedTest
@@ -102,11 +124,13 @@ class LegacyAlertRuleMigrationTest {
                 JSONUtils.toJsonString(params));
         AlertTemplate template = new AlertTemplate();
         template.setFormatType(AlertFormatType.TEXT);
-        template.setTitleTemplate(jdbc.queryForObject(
-                "select title_template from t_ds_alert_template where template_name='legacy-sql-result-50-10'",
-                String.class));
+        template.setTitleTemplate("{{taskResultTitle}}");
         template.setContentTemplate("{{{taskResult}}}");
         Map<String, Object> context = new HashMap<>();
+        JsonNode condition = JSONUtils.parseObject(jdbc.queryForObject(
+                "select condition_config from t_ds_alert_rule where rule_name='legacy-sql-result-50-10'", String.class),
+                JsonNode.class);
+        context.put("taskResultTitle", condition.get("migratedTaskResultTitle").asText());
         context.put("literal", "must not replace the original literal");
         context.put("taskResult", "[{\"value\":42}]");
         AlertTemplateRenderer renderer = new AlertTemplateRenderer();
@@ -140,9 +164,7 @@ class LegacyAlertRuleMigrationTest {
                 JsonNode.class).get("title").asText();
         AlertTemplate template = new AlertTemplate();
         template.setFormatType(AlertFormatType.TEXT);
-        template.setTitleTemplate(jdbc.queryForObject(
-                "select title_template from t_ds_alert_template where template_name='legacy-sql-result-50-10'",
-                String.class));
+        template.setTitleTemplate("{{taskResultTitle}}");
         template.setContentTemplate("{{{taskResult}}}");
         Assertions.assertEquals("{{taskResultTitle}}", template.getTitleTemplate());
         AlertTemplateRenderer renderer = new AlertTemplateRenderer();

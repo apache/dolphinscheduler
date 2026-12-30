@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -112,6 +113,19 @@ class AlertRuleServiceTest {
         rule.setTemplateId(3);
         rule.setChannelTemplateOverrides("{\"Email\":3}");
         return rule;
+    }
+
+    @Test
+    void revokedGrantStillAllowsDisablingButNeverReenabling() {
+        AlertRule rule = existing();
+        when(rules.queryById(5)).thenReturn(rule);
+        service.toggle(user(false), 5, false);
+        assertEquals(false, rule.getEnabled());
+        verify(authorization).requirePermission(org.mockito.ArgumentMatchers.any(), eq(10L),
+                eq(ProjectPermission.DEVELOP));
+        when(groups.queryById(2)).thenReturn(new AlertGroup());
+        assertEquals(Status.ALERT_GROUP_NOT_GRANTED.getCode(), assertThrows(ServiceException.class,
+                () -> service.toggle(user(false), 5, true)).getCode());
     }
 
     @Test

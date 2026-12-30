@@ -51,7 +51,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** Local TTL snapshot. Invalid rule JSON is an actionable configuration error, never a silent non-match. */
+/**
+ * Local TTL snapshot. Invalid rule JSON is an actionable configuration error.
+ * Project resource revocations apply on the next TTL refresh (60 seconds by default) or explicit invalidation.
+ */
 @Slf4j
 @Component
 public class AlertRuleEvaluator {
@@ -62,12 +65,12 @@ public class AlertRuleEvaluator {
 
     private static final Set<String> CONDITIONS = new HashSet<>(Arrays.asList(
             "retryTimes", "minRetryTimes", "durationSeconds", "minDurationSeconds", "taskTypes", "taskCodes",
-            "workflowStates"));
+            "workflowStates", "migratedTaskResultTitle"));
     private final AlertRuleDao ruleDao;
     private final AlertDao alertDao;
     private final AlertContextProperties properties;
     private final Clock clock;
-    private volatile List<CachedRule> rules;
+    private volatile Snapshot snapshot;
     private volatile long loadedAt;
 
     @Autowired
@@ -88,23 +91,56 @@ public class AlertRuleEvaluator {
     }
 
     public synchronized void invalidate() {
-        rules = null;
+        snapshot = null;
     }
 
-    private synchronized List<CachedRule> currentRules() {
-        if (rules == null || clock.millis() - loadedAt >= properties.getRuleCacheTtlSeconds() * 1000) {
-            List<CachedRule> refreshed =
-                    ruleDao.queryEnabled().stream().map(CachedRule::new).collect(Collectors.toList());
-            rules = Collections.unmodifiableList(refreshed);
-            loadedAt = clock.millis();
-            log.debug("Refreshed {} enabled alert rules", rules.size());
+    private Snapshot currentSnapshot() {
+        Snapshot current = snapshot;
+        if (current != null && clock.millis() - loadedAt < properties.getRuleCacheTtlSeconds() * 1000) {
+            return current;
         }
-        return rules;
+        synchronized (this) {
+            current = snapshot;
+            if (current == null || clock.millis() - loadedAt >= properties.getRuleCacheTtlSeconds() * 1000) {
+                List<CachedRule> enabled =
+                        ruleDao.queryEnabled().stream().map(CachedRule::new).collect(Collectors.toList());
+                List<CachedRule> configured =
+                        ruleDao.queryAll().stream().map(CachedRule::new).collect(Collectors.toList());
+                configured.addAll(enabled);
+                current = new Snapshot(Collections.unmodifiableList(enabled), Collections.unmodifiableList(configured));
+                loadedAt = clock.millis();
+                snapshot = current;
+                log.debug("Refreshed {} enabled alert rules", enabled.size());
+            }
+            return current;
+        }
+    }
+
+    private static final class Snapshot {
+
+        private final List<CachedRule> enabled;
+        private final List<CachedRule> configured;
+
+        private Snapshot(List<CachedRule> enabled, List<CachedRule> configured) {
+            this.enabled = enabled;
+            this.configured = configured;
+        }
+    }
+
+    public boolean hasPotentialMatch(AlertType type, Long project, Long workflow) {
+        return currentSnapshot().enabled.stream().anyMatch(rule -> Boolean.TRUE.equals(rule.rule.getEnabled())
+                && rule.targets(type, project, workflow));
+    }
+
+    public boolean hasTaskResultRule(Long project, Long workflow, long task) {
+        return currentSnapshot().configured.stream().anyMatch(rule -> rule.targets(AlertType.TASK_RESULT, project,
+                workflow)
+                && (!rule.conditions.has("taskCodes") || CachedRule.contains(rule.conditions.get("taskCodes"), task)));
     }
 
     /** Non-persisting evaluation used by dry-run and the production firing path. */
     public List<AlertRule> evaluate(AlertTriggerEvent event) {
-        return currentRules().stream().filter(rule -> rule.matches(event)).map(rule -> rule.rule)
+        return currentSnapshot().enabled.stream().filter(rule -> rule.matches(event)).map(rule -> rule.rule)
                 .collect(Collectors.toList());
     }
 
@@ -133,6 +169,11 @@ public class AlertRuleEvaluator {
         List<Alert> alerts = new ArrayList<>();
         for (AlertRule rule : evaluate(event)) {
             Map<String, Object> context = new LinkedHashMap<>(event.getContext());
+            JsonNode condition = JSONUtils.parseObject(rule.getConditionConfig(), JsonNode.class);
+            if (event.getAlertType() == AlertType.TASK_RESULT && condition != null
+                    && condition.has("migratedTaskResultTitle")) {
+                context.put("taskResultTitle", condition.get("migratedTaskResultTitle").asText());
+            }
             context.put("severity", rule.getSeverity().name());
             context.put("ruleName", rule.getRuleName());
             List<String> truncated = new ArrayList<>();
@@ -178,8 +219,14 @@ public class AlertRuleEvaluator {
                             .workflowDefinitionCode((Long) context.get("workflowDefinitionCode"))
                             .workflowInstanceId((Integer) context.get("workflowInstanceId"))
                             .taskInstanceId((Integer) context.get("taskInstanceId"))
-                            .title(rule.getRuleName() + ": " + event.getAlertType().getDescp())
-                            .content(JSONUtils.toJsonString(Collections.singletonList(legacy)))
+                            .title(event.getAlertType() == AlertType.TASK_RESULT
+                                    && nonBlank(context.get("taskResultTitle"))
+                                            ? (String) context.get("taskResultTitle")
+                                            : rule.getRuleName() + ": " + event.getAlertType().getDescp())
+                            .content(
+                                    event.getAlertType() == AlertType.TASK_RESULT && nonBlank(context.get("taskResult"))
+                                            ? (String) context.get("taskResult")
+                                            : JSONUtils.toJsonString(Collections.singletonList(legacy)))
                             .eventContext(snapshot).alertStatus(AlertStatus.WAIT_EXECUTION)
                             .warningType(event.getAlertType() == AlertType.WORKFLOW_INSTANCE_SUCCESS
                                     || event.getAlertType() == AlertType.TASK_SUCCESS
@@ -195,6 +242,10 @@ public class AlertRuleEvaluator {
                     event.getAlertType(), alert.getWorkflowInstanceId(), alert.getTaskInstanceId());
         }
         return alerts;
+    }
+
+    private static boolean nonBlank(Object value) {
+        return value instanceof String && !((String) value).trim().isEmpty();
     }
 
     private static final class CachedRule {
@@ -232,6 +283,13 @@ public class AlertRuleEvaluator {
                 if (!CONDITIONS.contains(key)) {
                     throw new IllegalArgumentException("Unknown alert condition: " + key);
                 }
+                if (key.equals("migratedTaskResultTitle")) {
+                    if (!value.isTextual() || value.asText().length() > 512) {
+                        throw new IllegalArgumentException(
+                                "migratedTaskResultTitle must be a title of at most 512 characters");
+                    }
+                    return;
+                }
                 if (key.equals("taskTypes") || key.equals("taskCodes") || key.equals("workflowStates")) {
                     if (!value.isArray() || value.size() == 0) {
                         throw new IllegalArgumentException(key + " must be a nonempty array");
@@ -248,6 +306,13 @@ public class AlertRuleEvaluator {
             });
         }
 
+        private boolean targets(AlertType type, Long project, Long workflow) {
+            return contains(events, type.name()) && (rule.getScopeType() == AlertRuleScopeType.GLOBAL
+                    || Objects.equals(rule.getProjectCode(), project)
+                            && (rule.getScopeType() != AlertRuleScopeType.WORKFLOW
+                                    || contains(workflows, workflow)));
+        }
+
         private boolean matches(AlertTriggerEvent event) {
             Map<String, Object> context = event.getContext();
             if (!Boolean.TRUE.equals(rule.getEnabled())
@@ -262,6 +327,9 @@ public class AlertRuleEvaluator {
             while (iterator.hasNext()) {
                 Map.Entry<String, JsonNode> entry = iterator.next();
                 String key = entry.getKey();
+                if (key.equals("migratedTaskResultTitle")) {
+                    continue;
+                }
                 JsonNode expected = entry.getValue();
                 String field = key.equals("taskTypes") ? "taskType"
                         : key.equals("taskCodes") ? "taskCode"

@@ -31,6 +31,16 @@ import org.junit.jupiter.api.Test;
 class AlertContextTest {
 
     @Test
+    void baseUrlNormalizesAllTrailingSlashShapesLinearly() {
+        for (String base : new String[]{"https://example.test", "https://example.test/", "https://example.test////",
+                "/", "////"}) {
+            AlertContext context = AlertContext.builder().uiBaseUrl(base).projectCode(1L).workflowInstanceId(2).build();
+            Assertions.assertEquals((base.startsWith("https") ? "https://example.test" : "")
+                    + "/projects/1/workflow/instances/2", context.getWorkflowInstanceUrl());
+        }
+    }
+
+    @Test
     void buildsUrlsUsingExistingUiRoutesAndNormalizesSlashes() {
         AlertContext context = AlertContext.builder().uiBaseUrl("https://ds.example/ui///")
                 .projectCode(11L).workflowInstanceId(22).taskCode(33L).taskInstanceId(44).build();
