@@ -33,6 +33,8 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import org.apache.dolphinscheduler.alert.api.AlertChannel;
+import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.config.AlertConfig;
 import org.apache.dolphinscheduler.alert.plugin.AlertPluginManager;
 import org.apache.dolphinscheduler.alert.registry.AlertRegistryClient;
@@ -44,8 +46,12 @@ import org.apache.dolphinscheduler.alert.service.AlertEventPendingQueue;
 import org.apache.dolphinscheduler.alert.service.AlertHAServer;
 import org.apache.dolphinscheduler.alert.service.AlertSender;
 import org.apache.dolphinscheduler.alert.service.AlertSenderThreadPoolFactory;
+import org.apache.dolphinscheduler.common.enums.AlertStatus;
+import org.apache.dolphinscheduler.common.enums.AlertType;
+import org.apache.dolphinscheduler.common.enums.WarningType;
 import org.apache.dolphinscheduler.dao.AlertDao;
 import org.apache.dolphinscheduler.dao.entity.Alert;
+import org.apache.dolphinscheduler.dao.entity.AlertPluginInstance;
 import org.apache.dolphinscheduler.registry.api.Event;
 import org.apache.dolphinscheduler.registry.api.Registry;
 import org.apache.dolphinscheduler.registry.api.SubscribeListener;
@@ -53,7 +59,9 @@ import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -66,6 +74,7 @@ import java.util.function.IntFunction;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.google.common.util.concurrent.Uninterruptibles;
@@ -242,6 +251,80 @@ class AlertHandoffTest {
         verify(node.sender).sendEvent(alert);
     }
 
+    @Test
+    void reactivationResumesFetchingAfterBlockedSendTimesOut() throws Exception {
+        Alert blocked = new Alert();
+        blocked.setId(1);
+        blocked.setAlertGroupId(1);
+        blocked.setTitle("blocked");
+        blocked.setContent("blocked");
+        blocked.setWarningType(WarningType.FAILURE);
+        blocked.setAlertType(AlertType.TASK_FAILURE);
+        pending.put(blocked.getId(), blocked);
+
+        Alert next = new Alert();
+        next.setId(2);
+        next.setAlertGroupId(2);
+        next.setTitle("next");
+        next.setContent("next");
+        next.setWarningType(WarningType.FAILURE);
+        next.setAlertType(AlertType.TASK_FAILURE);
+
+        CountDownLatch blockingStarted = latch();
+        CountDownLatch releaseBlockedPlugin = latch();
+
+        AlertPluginInstance blockedInstance = new AlertPluginInstance(1, "{}", "blocked-plugin");
+        blockedInstance.setId(1);
+        AlertPluginInstance fastInstance = new AlertPluginInstance(2, "{}", "fast-plugin");
+        fastInstance.setId(2);
+
+        AlertChannel blockingChannel = info -> {
+            blockingStarted.countDown();
+            Uninterruptibles.awaitUninterruptibly(releaseBlockedPlugin);
+            return AlertResult.success();
+        };
+        AlertChannel fastChannel = info -> AlertResult.success();
+
+        AlertPluginManager pluginManager = mock(AlertPluginManager.class);
+        when(pluginManager.getAlertChannel(1)).thenReturn(Optional.of(blockingChannel));
+        when(pluginManager.getAlertChannel(2)).thenReturn(Optional.of(fastChannel));
+
+        AlertDao dao = mock(AlertDao.class);
+        when(dao.listPendingAlerts(anyInt())).thenAnswer(
+                invocation -> new ArrayList<>(pending.tailMap(invocation.getArgument(0), false).values()));
+        when(dao.listInstanceByAlertGroupId(1)).thenReturn(Collections.singletonList(blockedInstance));
+        when(dao.listInstanceByAlertGroupId(2)).thenReturn(Collections.singletonList(fastInstance));
+        doAnswer(invocation -> {
+            int alertId = invocation.getArgument(2);
+            pending.remove(alertId);
+            return null;
+        }).when(dao).updateAlert(any(AlertStatus.class), anyString(), anyInt());
+
+        AlertConfig config = defaultConfig();
+        config.setWaitTimeout(150);
+
+        AlertSender realSender = Mockito.spy(new AlertSender(dao, pluginManager, config));
+        Node node = new Node(
+                new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>()),
+                config, dao, realSender);
+        nodes.add(node);
+        node.start();
+
+        assertTrue(blockingStarted.await(8, TimeUnit.SECONDS));
+
+        // Demote and reactivate while the plugin call for alert 1 is still blocked on releaseBlockedPlugin.
+        owner.set("peer");
+        node.notifyChange();
+        await().atMost(Duration.ofSeconds(2)).until(() -> !node.ha.isActive());
+        handoffTo(node);
+
+        // Once alert 1 times out, its sender slot is released and reactivation loads & processes alert 2.
+        pending.put(next.getId(), next);
+        verify(dao, timeout(8_000)).updateAlert(eq(AlertStatus.EXECUTION_FAILURE), anyString(), eq(blocked.getId()));
+        await().atMost(Duration.ofSeconds(4)).until(() -> node.loop.getHandlingEventCount() == 0);
+        verify(dao, timeout(10_000)).updateAlert(eq(AlertStatus.EXECUTION_SUCCESS), anyString(), eq(next.getId()));
+    }
+
     private Alert addAlert(int id) {
         Alert alert = new Alert();
         alert.setId(id);
@@ -262,6 +345,13 @@ class AlertHandoffTest {
         return node;
     }
 
+    private AlertConfig defaultConfig() {
+        AlertConfig config = new AlertConfig();
+        config.setAlertServerAddress("localhost:" + (50052 + nodes.size()));
+        config.setSenderParallelism(1);
+        return config;
+    }
+
     private void handoffTo(Node leader) {
         owner.set((String) ReflectionTestUtils.getField(leader.ha, "serverIdentify"));
         nodes.forEach(Node::notifyChange);
@@ -273,7 +363,7 @@ class AlertHandoffTest {
 
         private final AlertServer server = new AlertServer();
         private final AtomicReference<SubscribeListener> subscription = new AtomicReference<>();
-        private final AlertSender sender = mock(AlertSender.class);
+        private final AlertSender sender;
         private final AlertHAServer ha;
         private final AlertEventPendingQueue queue;
         private final AlertEventFetcher fetcher;
@@ -285,7 +375,15 @@ class AlertHandoffTest {
         };
 
         private Node(ThreadPoolExecutor executor) {
+            this(executor, defaultConfig(), null, null);
+        }
+
+        private Node(ThreadPoolExecutor executor,
+                     AlertConfig config,
+                     AlertDao customDao,
+                     AlertSender customSender) {
             this.executor = executor;
+            this.sender = customSender != null ? customSender : mock(AlertSender.class);
             Registry registry = mock(Registry.class);
             when(registry.exists(SELECTOR_PATH)).thenAnswer(invocation -> owner.get() != null);
             when(registry.get(SELECTOR_PATH)).thenAnswer(invocation -> owner.get());
@@ -298,19 +396,21 @@ class AlertHandoffTest {
                 subscription.set(invocation.getArgument(1));
                 return null;
             }).when(registry).subscribe(eq(SELECTOR_PATH), any(SubscribeListener.class));
-            AlertConfig config = new AlertConfig();
-            config.setAlertServerAddress("localhost:" + (50052 + nodes.size()));
-            config.setSenderParallelism(1);
             ha = new AlertHAServer(registry, config);
             queue = new AlertEventPendingQueue(config);
-            AlertDao dao = mock(AlertDao.class);
-            when(dao.listPendingAlerts(anyInt())).thenAnswer(invocation -> fetch.apply(invocation.getArgument(0)));
-            doAnswer(invocation -> {
-                Alert event = invocation.getArgument(0);
-                onSend.accept(event);
-                pending.remove(event.getId());
-                return null;
-            }).when(sender).sendEvent(any(Alert.class));
+            AlertDao dao;
+            if (customDao != null) {
+                dao = customDao;
+            } else {
+                dao = mock(AlertDao.class);
+                when(dao.listPendingAlerts(anyInt())).thenAnswer(invocation -> fetch.apply(invocation.getArgument(0)));
+                doAnswer(invocation -> {
+                    Alert event = invocation.getArgument(0);
+                    onSend.accept(event);
+                    pending.remove(event.getId());
+                    return null;
+                }).when(sender).sendEvent(any(Alert.class));
+            }
             fetcher = new AlertEventFetcher(ha, dao, queue);
             AlertSenderThreadPoolFactory factory = mock(AlertSenderThreadPoolFactory.class);
             when(factory.getThreadPool()).thenReturn(executor);

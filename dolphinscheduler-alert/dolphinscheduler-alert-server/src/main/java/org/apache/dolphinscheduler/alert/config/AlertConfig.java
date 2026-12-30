@@ -36,6 +36,8 @@ import org.springframework.validation.Validator;
 @ConfigurationProperties("alert")
 public final class AlertConfig implements Validator {
 
+    public static final int DEFAULT_WAIT_TIMEOUT_MS = 300_000;
+
     private int port;
 
     private int waitTimeout;
@@ -43,6 +45,10 @@ public final class AlertConfig implements Validator {
     private int senderParallelism = 100;
 
     private String alertServerAddress;
+
+    public int getEffectiveWaitTimeout() {
+        return waitTimeout > 0 ? waitTimeout : DEFAULT_WAIT_TIMEOUT_MS;
+    }
 
     @Override
     public boolean supports(Class<?> clazz) {
