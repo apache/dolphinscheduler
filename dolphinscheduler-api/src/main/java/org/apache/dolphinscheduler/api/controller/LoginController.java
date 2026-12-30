@@ -38,7 +38,6 @@ import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaderContentType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaders;
 import org.apache.dolphinscheduler.common.model.OkHttpResponse;
-import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.common.utils.OkHttpUtils;
 import org.apache.dolphinscheduler.dao.entity.Session;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -74,7 +73,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -87,6 +89,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RequestMapping("")
 @Slf4j
 public class LoginController extends BaseController {
+
+    private static final ObjectReader OAUTH2_RESPONSE_READER = new ObjectMapper().readerFor(ObjectNode.class)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final SessionService sessionService;
     private final Authenticator authenticator;
@@ -315,20 +320,27 @@ public class LoginController extends BaseController {
     private static String getOAuth2Field(OkHttpResponse response, String provider, String stage, String field) {
         String context = "OAuth2 response rejected, provider=" + provider + ", stage=" + stage
                 + ", status=" + response.getStatusCode() + ", reason=";
-        if (response.getStatusCode() != HttpStatus.SC_OK) {
-            throw new IllegalStateException(context + "unexpected HTTP status");
-        }
-        JsonNode body;
+        ObjectNode body;
         try {
-            body = JSONUtils.parseObject(response.getBody());
-        } catch (RuntimeException e) {
+            body = OAUTH2_RESPONSE_READER.readValue(response.getBody());
+        } catch (IOException e) {
             // The parser exception may include credentials from the response body.
             throw new IllegalStateException(context + "invalid JSON object");
         }
-        if (body != null && body.has("error")) {
-            throw new IllegalStateException(context + "provider error");
+        if (body == null) {
+            throw new IllegalStateException(context + "invalid JSON object");
         }
-        String value = body == null ? null : body.path(field).textValue();
+        if (body.has("error")) {
+            String errorCode = body.get("error").textValue();
+            String reason = errorCode != null && errorCode.matches("[A-Za-z0-9_.-]{1,64}")
+                    ? "provider error, errorCode=" + errorCode
+                    : "provider error";
+            throw new IllegalStateException(context + reason);
+        }
+        if (response.getStatusCode() != HttpStatus.SC_OK) {
+            throw new IllegalStateException(context + "unexpected HTTP status");
+        }
+        String value = body.path(field).textValue();
         if (StringUtils.isBlank(value)) {
             throw new IllegalStateException(context + "invalid " + field);
         }
