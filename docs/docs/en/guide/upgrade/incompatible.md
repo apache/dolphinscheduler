@@ -116,6 +116,8 @@ This document records the incompatible updates between each version. You need to
 
 * Switch now escapes double quotes in string parameter values automatically. If you added backslashes solely to escape double quotes for Switch, use the original text after upgrading (for example, enter `ACME "Books"` instead of `ACME \"Books\"` in the parameter value field). Keep backslashes that are part of the data and any escaping required by JSON. ([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
 
+* SQL tasks now insert the values of raw `!{param}` placeholders into the SQL as is. Previously, `$` and `\` in these values were treated as regular expression replacement characters. If you added backslashes solely to work around this, remove them before upgrading: change `\$` to `$` (for example, `'\$.price'` to `'$.price'`) and `\\` to `\` (for example, `'\\d+'` to `'\d+'`). Keep backslashes that should be part of the executed SQL. `${param}` placeholders are not affected. ([#19021](https://github.com/apache/dolphinscheduler/pull/19021))
+
 ### Project authorization model
 
 See [Security (Authorization System)](../security/security.md#granted-permissions) for operation permissions, resource grants, cross-project checks and when revocation takes effect.
