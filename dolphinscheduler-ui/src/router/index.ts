@@ -60,7 +60,6 @@ router.beforeEach(
       (userStore.getUserInfo as UserInfoRes).userType !== 'ADMIN_USER'
     ) {
       if (metaData.activeMenu === 'security') {
-        to.fullPath = '/security/token-manage'
         next({ name: 'token-manage' })
       } else if (to.name === 'task-group-option') {
         next({ name: 'task-group-queue' })
