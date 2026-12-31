@@ -273,6 +273,21 @@ public class DependentUtilsTest {
     }
 
     @Test
+    public void testThisMonthBoundaries() {
+        Date businessDate = DateUtils.stringToDate("2024-02-15 07:00:00");
+        Date firstDay = DateUtils.stringToDate("2024-02-01 00:00:00");
+        Date lastDay = DateUtils.stringToDate("2024-02-29 00:00:00");
+
+        List<DateInterval> begin = DependentUtils.getDateIntervalList(businessDate, "thisMonthBegin");
+        Assertions.assertEquals(1, begin.size());
+        Assertions.assertEquals(new DateInterval(firstDay, DateUtils.getEndOfDay(firstDay)), begin.get(0));
+
+        List<DateInterval> end = DependentUtils.getDateIntervalList(businessDate, "thisMonthEnd");
+        Assertions.assertEquals(1, end.size());
+        Assertions.assertEquals(new DateInterval(lastDay, DateUtils.getEndOfDay(lastDay)), end.get(0));
+    }
+
+    @Test
     public void testWeek() {
 
         Date curDay = DateUtils.stringToDate("2019-02-05 00:00:00");

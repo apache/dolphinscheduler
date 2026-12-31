@@ -131,20 +131,16 @@ public class DependentDateUtils {
      * get interval on first/last day of the needed month
      * @param businessDate businessDate
      * @param isBeginDay isBeginDay
+     * @param neededMonth month offset relative to the business date
      * @return DateInterval list
      */
     public static List<DateInterval> getNeededMonthBeginInterval(Date businessDate,
                                                                  boolean isBeginDay,
                                                                  int neededMonth) {
 
-        Date firstDayThisMonth = DateUtils.getFirstDayOfMonth(businessDate);
-        Date lastDay = DateUtils.getSomeDay(firstDayThisMonth, neededMonth);
-        Date firstDay = DateUtils.getFirstDayOfMonth(lastDay);
-        if (isBeginDay) {
-            return getDateIntervalListBetweenTwoDates(firstDay, firstDay);
-        } else {
-            return getDateIntervalListBetweenTwoDates(lastDay, lastDay);
-        }
+        Date month = DateUtils.addMonths(businessDate, neededMonth);
+        Date day = isBeginDay ? DateUtils.getFirstDayOfMonth(month) : DateUtils.getLastDayOfMonth(month);
+        return getDateIntervalListBetweenTwoDates(day, day);
     }
 
     /**
