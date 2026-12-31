@@ -15,17 +15,23 @@
  * limitations under the License.
  */
 
-import { computed, h } from 'vue'
+import { computed, h, inject, unref, Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import AlertRulesIndicator from '@/components/alert-rules-indicator'
 import styles from '../index.module.scss'
-import type { IJsonItem } from '../types'
+import type { IJsonItem, EditWorkflowDefinition } from '../types'
 
 export function useSqlType(
   model: { [field: string]: any },
   projectCode: number
 ): IJsonItem[] {
   const { t } = useI18n()
+  const route = useRoute()
+  const context = inject<
+    | Ref<{ definition?: EditWorkflowDefinition | Ref<EditWorkflowDefinition> }>
+    | undefined
+  >('data', undefined)
   const querySpan = computed(() => (model.sqlType === '0' ? 6 : 0))
   const emailSpan = computed(() =>
     model.sqlType === '0' && model.sendEmail ? 24 : 0
@@ -88,11 +94,30 @@ export function useSqlType(
         t('project.node.rows_of_result')
       )
     },
-    {
-      type: 'custom',
-      field: 'sqlAlertRules',
-      span: emailSpan,
-      widget: h(AlertRulesIndicator, { projectCode })
+    () => {
+      const code =
+        unref(unref(context)?.definition)?.workflowDefinition?.code ??
+        model.workflowDefinitionCode ??
+        model.workflowName ??
+        model.workflowDefinitionName ??
+        ([
+          'workflow-definition-detail',
+          'workflow-definition-version-detail'
+        ].includes(String(route.name))
+          ? route.params.code
+          : undefined)
+      const workflowCode = Number(code)
+      return {
+        type: 'custom',
+        field: 'sqlAlertRules',
+        span: emailSpan,
+        widget: h(AlertRulesIndicator, {
+          projectCode,
+          ...(Number.isSafeInteger(workflowCode) && workflowCode > 0
+            ? { workflowCode }
+            : {})
+        })
+      }
     }
   ]
 }

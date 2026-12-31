@@ -72,7 +72,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -120,9 +119,6 @@ class TaskSuccessPersistenceRecoveryTest {
 
     @BeforeEach
     void setUp() {
-        Mockito.lenient().doCallRealMethod().when(workflowAlertManager).persistTaskCompletion(
-                ArgumentMatchers.any(), ArgumentMatchers.any(),
-                ArgumentMatchers.any(), ArgumentMatchers.any());
         taskInstance = new TaskInstance();
         taskInstance.setId(1);
         taskInstance.setName("terminal-state-recovery");
@@ -178,19 +174,9 @@ class TaskSuccessPersistenceRecoveryTest {
     }
 
     @Test
-    void alertWriteFailureKeepsLiveStateRetryableAndProgressesExactlyOnceAfterRecovery() {
-        AtomicBoolean failAlert = new AtomicBoolean(true);
-        Mockito.doAnswer(call -> {
-            taskInstanceDao.updateById(call.getArgument(2));
-            if (failAlert.getAndSet(false)) {
-                throw new DataAccessResourceFailureException("alert persistence failed");
-            }
-            return null;
-        }).when(workflowAlertManager).persistTaskCompletion(any(), any(), any(), any());
-        assertThatThrownBy(() -> handler.handle(workflowExecution, successEvent))
-                .isInstanceOf(DataAccessResourceFailureException.class);
-        assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.RUNNING_EXECUTION);
-        verifyAck(0);
+    void alertWriteFailureDoesNotBlockPersistedSuccessOrRepeatTopology() {
+        Mockito.doThrow(new DataAccessResourceFailureException("alert unavailable"))
+                .when(workflowAlertManager).emit(any(), any(), any());
         handler.handle(workflowExecution, successEvent);
         assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
         handler.handle(workflowExecution, successEvent);

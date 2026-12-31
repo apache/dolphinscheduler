@@ -29,12 +29,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import org.apache.dolphinscheduler.alert.api.AlertChannel;
 import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertInfo;
+import org.apache.dolphinscheduler.alert.api.AlertResult;
+import org.apache.dolphinscheduler.alert.api.ShowType;
 import org.apache.dolphinscheduler.alert.config.AlertConfig;
 import org.apache.dolphinscheduler.alert.plugin.AlertPluginManager;
 import org.apache.dolphinscheduler.alert.service.AlertSender;
+import org.apache.dolphinscheduler.alert.service.AlertTemplateService;
 import org.apache.dolphinscheduler.alert.template.AlertTemplateRenderer;
+import org.apache.dolphinscheduler.alert.template.RenderedAlert;
 import org.apache.dolphinscheduler.api.audit.ProjectAuthorizationAuditLogger;
 import org.apache.dolphinscheduler.api.dto.alert.AlertPreviewRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
@@ -50,6 +55,8 @@ import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.common.alert.AlertContext;
 import org.apache.dolphinscheduler.common.alert.AlertFieldSchemaRegistry;
 import org.apache.dolphinscheduler.common.enums.AlertFormatType;
+import org.apache.dolphinscheduler.common.enums.AlertRuleScopeType;
+import org.apache.dolphinscheduler.common.enums.AlertSeverity;
 import org.apache.dolphinscheduler.common.enums.AlertStatus;
 import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.enums.PluginType;
@@ -68,6 +75,7 @@ import org.apache.dolphinscheduler.dao.entity.AlertSendStatus;
 import org.apache.dolphinscheduler.dao.entity.AlertTemplate;
 import org.apache.dolphinscheduler.dao.entity.PluginDefine;
 import org.apache.dolphinscheduler.dao.entity.Project;
+import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
@@ -96,6 +104,7 @@ import org.apache.dolphinscheduler.dao.repository.WorkerGroupDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionLogDao;
 import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
+import org.apache.dolphinscheduler.plugin.alert.email.EmailAlertChannel;
 import org.apache.dolphinscheduler.plugin.alert.http.HttpAlertChannel;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 import org.apache.dolphinscheduler.registry.api.RegistryClient;
@@ -120,7 +129,6 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -128,10 +136,8 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -201,8 +207,8 @@ class AlertRulesAcceptanceTest {
     @Test
     void refreshedSnapshotStopsRevokedProjectRuleAndKeepsGlobalAndGrantedRules() {
         for (long project : new long[]{100, 101}) {
-            org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization grant =
-                    new org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization();
+            ProjectResourceAuthorization grant =
+                    new ProjectResourceAuthorization();
             grant.setProjectCode(project);
             grant.setResourceType(ProjectResourceType.ALERT_GROUP);
             grant.setResourceKey("1");
@@ -211,11 +217,11 @@ class AlertRulesAcceptanceTest {
         for (long project : new long[]{0, 100, 101}) {
             AlertRule rule = new AlertRule();
             rule.setRuleName("grant-refresh-" + project);
-            rule.setScopeType(project == 0 ? org.apache.dolphinscheduler.common.enums.AlertRuleScopeType.GLOBAL
-                    : org.apache.dolphinscheduler.common.enums.AlertRuleScopeType.PROJECT);
+            rule.setScopeType(project == 0 ? AlertRuleScopeType.GLOBAL
+                    : AlertRuleScopeType.PROJECT);
             rule.setProjectCode(project);
             rule.setEnabled(true);
-            rule.setSeverity(org.apache.dolphinscheduler.common.enums.AlertSeverity.WARNING);
+            rule.setSeverity(AlertSeverity.WARNING);
             rule.setEventTypes("[\"TASK_FAILURE\"]");
             rule.setConditionConfig("{}");
             rule.setAlertGroupId(1);
@@ -224,8 +230,8 @@ class AlertRulesAcceptanceTest {
         AlertRuleEvaluator evaluator = new AlertRuleEvaluator(rules, alerts, new AlertContextProperties());
         AlertContext context = AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_FAILURE);
         assertEquals(2, evaluator.fire(new AlertTriggerEvent(context)).size());
-        org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization revoked =
-                new org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization();
+        ProjectResourceAuthorization revoked =
+                new ProjectResourceAuthorization();
         revoked.setProjectCode(100L);
         grants.deleteByCondition(revoked);
         evaluator.invalidate();
@@ -267,9 +273,9 @@ class AlertRulesAcceptanceTest {
                 groupMapper.insert(group);
                 AlertRule rule = new AlertRule();
                 rule.setRuleName("SQL compatibility " + migratedStatic);
-                rule.setScopeType(org.apache.dolphinscheduler.common.enums.AlertRuleScopeType.GLOBAL);
+                rule.setScopeType(AlertRuleScopeType.GLOBAL);
                 rule.setEnabled(true);
-                rule.setSeverity(org.apache.dolphinscheduler.common.enums.AlertSeverity.WARNING);
+                rule.setSeverity(AlertSeverity.WARNING);
                 rule.setEventTypes("[\"TASK_RESULT\"]");
                 rule.setAlertGroupId(group.getId());
                 rule.setConditionConfig(migratedStatic ? "{\"migratedTaskResultTitle\":\"Report {{literal}}\"}" : "{}");
@@ -293,16 +299,16 @@ class AlertRulesAcceptanceTest {
                 assertEquals("abc", JSONUtils.toMap(body.get()).get("token"));
                 assertTrue(JSONUtils.toMap(body.get()).get("text").contains(expectedTitle));
                 sendStatuses.delete(
-                        new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<org.apache.dolphinscheduler.dao.entity.AlertSendStatus>()
+                        new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<AlertSendStatus>()
                                 .eq("alert_id", event.getId()));
                 List<AlertData> legacy = new ArrayList<>();
-                org.apache.dolphinscheduler.alert.api.AlertChannel thirdParty = info -> {
+                AlertChannel thirdParty = info -> {
                     legacy.add(info.getAlertData());
-                    return org.apache.dolphinscheduler.alert.api.AlertResult.success();
+                    return AlertResult.success();
                 };
                 when(manager.getAlertChannel(plugin.getId())).thenReturn(Optional.of(thirdParty));
                 new AlertSender(alerts, manager, new AlertConfig(),
-                        mock(org.apache.dolphinscheduler.alert.service.AlertTemplateService.class)).sendEvent(event);
+                        mock(AlertTemplateService.class)).sendEvent(event);
                 assertEquals(expectedTitle, legacy.get(0).getTitle());
                 assertEquals("[{\"value\":42}]", legacy.get(0).getContent());
                 assertFalse(legacy.get(0).isPreRendered());
@@ -319,9 +325,9 @@ class AlertRulesAcceptanceTest {
         for (boolean staticTitle : new boolean[]{true, false}) {
             AlertRule rule = new AlertRule();
             rule.setRuleName("SQL MIME " + staticTitle);
-            rule.setScopeType(org.apache.dolphinscheduler.common.enums.AlertRuleScopeType.GLOBAL);
+            rule.setScopeType(AlertRuleScopeType.GLOBAL);
             rule.setEnabled(true);
-            rule.setSeverity(org.apache.dolphinscheduler.common.enums.AlertSeverity.WARNING);
+            rule.setSeverity(AlertSeverity.WARNING);
             rule.setEventTypes("[\"TASK_RESULT\"]");
             rule.setAlertGroupId(1);
             rule.setConditionConfig(staticTitle
@@ -333,7 +339,7 @@ class AlertRulesAcceptanceTest {
             context.setTaskResult("[{\"value\":42}]");
             Alert event = new AlertRuleEvaluator(rules, alerts, new AlertContextProperties())
                     .fire(new AlertTriggerEvent(context)).get(0);
-            org.apache.dolphinscheduler.alert.template.RenderedAlert rendered =
+            RenderedAlert rendered =
                     new org.apache.dolphinscheduler.alert.service.impl.AlertTemplateServiceImpl(
                             new AlertTemplateRenderer(), templates, rules)
                                     .render(event, new AlertPluginInstance(), "Email",
@@ -349,9 +355,9 @@ class AlertRulesAcceptanceTest {
             params.put("starttlsEnable", "false");
             params.put("sslEnable", "false");
             params.put("smtpSslTrust", "127.0.0.1");
-            params.put("showType", org.apache.dolphinscheduler.alert.api.ShowType.TABLE_ATTACHMENT.getDescp());
-            org.apache.dolphinscheduler.alert.api.AlertInfo info =
-                    new org.apache.dolphinscheduler.alert.api.AlertInfo();
+            params.put("showType", ShowType.TABLE_ATTACHMENT.getDescp());
+            AlertInfo info =
+                    new AlertInfo();
             info.setAlertParams(params);
             info.setAlertData(AlertData.builder().preRendered(true).renderedTitle(rendered.getTitle())
                     .renderedContent(rendered.getContent()).formatType(rendered.getFormatType())
@@ -373,7 +379,7 @@ class AlertRulesAcceptanceTest {
                             .contains("Revenue &quot;A&amp;B&quot; \\test"));
                     return null;
                 });
-                assertTrue(new org.apache.dolphinscheduler.plugin.alert.email.EmailAlertChannel().process(info)
+                assertTrue(new EmailAlertChannel().process(info)
                         .isSuccess());
                 transport.verify(() -> javax.mail.Transport.send(any(javax.mail.Message.class)));
             }
@@ -415,7 +421,7 @@ class AlertRulesAcceptanceTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void taskAndAlertPersistenceShareRollbackBoundaryBeforeReplay() {
+    void alertPersistenceFailureDoesNotRollBackAnAlreadyCompletedTask() {
         TaskInstance task = new TaskInstance();
         task.setName("completion rollback");
         task.setState(TaskExecutionStatus.RUNNING_EXECUTION);
@@ -429,17 +435,15 @@ class AlertRulesAcceptanceTest {
                     .thenReturn(AlertFieldSchemaRegistry.sampleContext(AlertType.TASK_SUCCESS));
             when(evaluator.fire(any())).thenThrow(new DataAccessResourceFailureException("alert unavailable"))
                     .thenReturn(Collections.emptyList());
-            WorkflowAlertManager target = new WorkflowAlertManager(builder, evaluator);
-            ProxyFactory proxy = new ProxyFactory(target);
-            proxy.addAdvice(new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
-            WorkflowAlertManager manager = (WorkflowAlertManager) proxy.getProxy();
+            WorkflowAlertManager manager = new WorkflowAlertManager(builder, evaluator);
             TaskInstance completed = tasks.queryById(task.getId());
             completed.setState(TaskExecutionStatus.SUCCESS);
             WorkflowInstance workflow = new WorkflowInstance();
+            tasks.updateById(completed);
             assertThrows(DataAccessResourceFailureException.class,
-                    () -> manager.persistTaskCompletion(tasks, workflow, completed, AlertType.TASK_SUCCESS));
-            assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, tasks.queryById(task.getId()).getState());
-            manager.persistTaskCompletion(tasks, workflow, completed, AlertType.TASK_SUCCESS);
+                    () -> manager.emit(AlertType.TASK_SUCCESS, workflow, completed));
+            assertEquals(TaskExecutionStatus.SUCCESS, tasks.queryById(task.getId()).getState());
+            manager.emit(AlertType.TASK_SUCCESS, workflow, completed);
             assertEquals(TaskExecutionStatus.SUCCESS, tasks.queryById(task.getId()).getState());
         } finally {
             tasks.deleteById(task.getId());

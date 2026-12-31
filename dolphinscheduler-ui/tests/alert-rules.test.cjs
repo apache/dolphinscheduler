@@ -513,9 +513,14 @@ test('SQL result alerts keep the emission switch and show rule status without in
     styles: {},
     AlertRulesIndicator: indicator,
     useI18n: () => ({ t: (key) => key }),
+    useRoute: () => ({ name: 'task-definition', params: {} }),
+    inject: () => undefined,
+    unref: require('vue').unref,
     DISPLAY_ROWS: declaration(file, 'DISPLAY_ROWS')
   })
-  const fields = useSqlType(model, 123)
+  const fields = useSqlType(model, 123).map((field) =>
+    typeof field === 'function' ? field() : field
+  )
   assert.equal(
     fields.find((field) => field.field === 'sendEmail').type,
     'switch'
@@ -530,6 +535,153 @@ test('SQL result alerts keep the emission switch and show rule status without in
   model.sqlType = '1'
   assert.equal(status.span.value, 0)
   assert.ok(!source(file).includes('listAlertGroupById'))
+})
+test('SQL result indicator includes the current workflow and updates with editor context', () => {
+  const file = 'src/views/projects/task/components/node/fields/use-sql-type.ts'
+  const { reactive, computed, h, ref, unref } = require('vue')
+  const route = reactive({
+    name: 'workflow-definition-detail',
+    params: { code: '200' }
+  })
+  const model = reactive({ sqlType: '0', sendEmail: true })
+  const context = ref({ definition: undefined })
+  const indicator = { name: 'AlertRulesIndicator' }
+  const useSqlType = declaration(file, 'useSqlType', {
+    computed,
+    h,
+    unref,
+    inject: () => context,
+    styles: {},
+    AlertRulesIndicator: indicator,
+    useI18n: () => ({ t: (key) => key }),
+    useRoute: () => route,
+    DISPLAY_ROWS: declaration(file, 'DISPLAY_ROWS')
+  })
+  const field = useSqlType(model, 123).find(
+    (field) => typeof field === 'function'
+  )
+  const query = () => {
+    const status = field()
+    assert.equal(status.widget.type, indicator)
+    return helpers.effectiveRuleQuery(
+      status.widget.props.projectCode,
+      status.widget.props.workflowCode
+    )
+  }
+  assert.deepEqual(plain(query()), { projectCode: 123, workflowCode: 200 })
+  route.name = 'workflow-definition-version-detail'
+  route.params.code = '201'
+  assert.deepEqual(plain(query()), { projectCode: 123, workflowCode: 201 })
+  model.workflowDefinitionCode = 300
+  assert.equal(field().widget.props.workflowCode, 300)
+  delete model.workflowDefinitionCode
+  route.name = 'task-definition-detail'
+  route.params.code = '999'
+  model.workflowName = 400
+  assert.equal(field().widget.props.workflowCode, 400)
+  model.workflowName = 401
+  assert.equal(field().widget.props.workflowCode, 401)
+  delete model.workflowName
+  model.workflowDefinitionName = 500
+  assert.equal(field().widget.props.workflowCode, 500)
+  delete model.workflowDefinitionName
+  assert.deepEqual(plain(query()), { projectCode: 123 })
+  assert.ok(!Object.hasOwn(field().widget.props, 'workflowCode'))
+  route.name = 'workflow-instance-detail'
+  context.value.definition = ref({ workflowDefinition: { code: 600 } })
+  assert.equal(field().widget.props.workflowCode, 600)
+  context.value.definition = ref({ workflowDefinition: { code: 601 } })
+  assert.equal(field().widget.props.workflowCode, 601)
+  context.value.definition = undefined
+  assert.ok(!Object.hasOwn(field().widget.props, 'workflowCode'))
+  route.name = 'workflow-definition-create'
+  assert.ok(!Object.hasOwn(field().widget.props, 'workflowCode'))
+  route.name = 'workflow-definition-detail'
+  for (const code of ['', 'invalid', '0', '-1', '1.5', undefined]) {
+    route.params.code = code
+    assert.ok(!Object.hasOwn(field().widget.props, 'workflowCode'))
+    assert.deepEqual(plain(query()), { projectCode: 123 })
+  }
+})
+test('timeout indicator uses the containing workflow rather than a sub-workflow target', () => {
+  const file =
+    'src/views/projects/task/components/node/fields/use-timeout-alarm.ts'
+  const { reactive, computed, h, ref, unref } = require('vue')
+  const context = ref({
+    definition: ref({ workflowDefinition: { code: 600 } })
+  })
+  const route = reactive({
+    name: 'workflow-instance-detail',
+    params: { projectCode: '123', id: '999' }
+  })
+  const model = reactive({
+    taskType: 'SUB_WORKFLOW',
+    workflowDefinitionCode: 700,
+    timeoutFlag: false
+  })
+  const useTimeoutAlarm = declaration(file, 'useTimeoutAlarm', {
+    computed,
+    h,
+    ref,
+    unref,
+    inject: () => context,
+    useRoute: () => route,
+    AlertRulesIndicator: {},
+    NSwitch: {},
+    timeoutStrategy: helpers.timeoutStrategy,
+    useI18n: () => ({ t: (key) => key })
+  })
+  const field = useTimeoutAlarm(model).find(
+    (field) => typeof field === 'function' && field().field === 'alertRules'
+  )
+  assert.equal(field().widget.props.workflowCode, 600)
+  context.value.definition = undefined
+  delete model.workflowDefinitionCode
+  assert.ok(!Object.hasOwn(field().widget.props, 'workflowCode'))
+  route.name = 'workflow-definition-detail'
+  route.params.code = '601'
+  assert.equal(field().widget.props.workflowCode, 601)
+})
+test('alert rule indicator refetches workflow-scoped rules when workflow context changes', async () => {
+  const file = 'src/components/alert-rules-indicator/index.tsx'
+  const props = { projectCode: 123, workflowCode: 200 }
+  const rules = { value: [] }
+  const error = { value: '' }
+  const calls = []
+  let handler
+  let dependencies
+  requestFixture(
+    file,
+    ['request'],
+    (node, parsed) => node.expression.getText(parsed) === 'watch',
+    {
+      props,
+      rules,
+      error,
+      watch: (source, callback, options) => {
+        dependencies = source
+        handler = callback
+        assert.equal(options.immediate, true)
+      },
+      effectiveAlertRules: async (projectCode, workflowCode) => {
+        calls.push(plain(helpers.effectiveRuleQuery(projectCode, workflowCode)))
+        return [{ ruleName: 'Migrated SQL TASK_RESULT', scopeType: 'WORKFLOW' }]
+      }
+    }
+  )
+  assert.deepEqual(plain(dependencies()), [123, 200])
+  await handler()
+  assert.equal(rules.value[0].scopeType, 'WORKFLOW')
+  props.workflowCode = 201
+  assert.deepEqual(plain(dependencies()), [123, 201])
+  await handler()
+  props.workflowCode = undefined
+  await handler()
+  assert.deepEqual(calls, [
+    { projectCode: 123, workflowCode: 200 },
+    { projectCode: 123, workflowCode: 201 },
+    { projectCode: 123 }
+  ])
 })
 test('SQL task saves preserve only enabled dynamic legacy titles and never group routing', () => {
   const file = 'src/views/projects/task/components/node/format-data.ts'

@@ -49,6 +49,8 @@ public class TaskSuccessStateAction extends AbstractTaskStateAction {
                              final ITaskExecution taskExecution,
                              final TaskStartLifecycleEvent taskStartEvent) {
         throwExceptionIfStateIsNotMatch(taskExecution);
+        // Recovery reuses completed nodes: resume their topology without another completion write or alert.
+        releaseTaskInstanceResourcesIfNeeded(taskExecution);
         mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
         publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
     }

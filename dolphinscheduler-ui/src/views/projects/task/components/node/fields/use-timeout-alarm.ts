@@ -15,19 +15,23 @@
  * limitations under the License.
  */
 
-import { computed, h } from 'vue'
+import { computed, h, inject, unref, Ref } from 'vue'
 import { NSwitch } from 'naive-ui'
 import { useRoute } from 'vue-router'
 import AlertRulesIndicator from '@/components/alert-rules-indicator'
 import { timeoutStrategy } from '@/service/modules/alert-rule/helpers'
 import { useI18n } from 'vue-i18n'
-import type { IJsonItem } from '../types'
+import type { IJsonItem, EditWorkflowDefinition } from '../types'
 
 export function useTimeoutAlarm(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
   const span = computed(() => (model.timeoutFlag ? 12 : 0))
 
   const route = useRoute()
+  const context = inject<
+    | Ref<{ definition?: EditWorkflowDefinition | Ref<EditWorkflowDefinition> }>
+    | undefined
+  >('data', undefined)
   return [
     {
       type: 'switch',
@@ -57,21 +61,30 @@ export function useTimeoutAlarm(model: { [field: string]: any }): IJsonItem[] {
         }
       })
     }),
-    () => ({
-      type: 'custom',
-      field: 'alertRules',
-      widget: h(AlertRulesIndicator, {
-        projectCode: Number(route.params.projectCode),
-        workflowCode:
-          model.workflowDefinitionCode ??
-          ([
-            'workflow-definition-detail',
-            'workflow-definition-version-detail'
-          ].includes(String(route.name))
-            ? Number(route.params.code)
-            : undefined)
-      })
-    }),
+    () => {
+      const code =
+        unref(unref(context)?.definition)?.workflowDefinition?.code ??
+        model.workflowDefinitionCode ??
+        model.workflowName ??
+        model.workflowDefinitionName ??
+        ([
+          'workflow-definition-detail',
+          'workflow-definition-version-detail'
+        ].includes(String(route.name))
+          ? route.params.code
+          : undefined)
+      const workflowCode = Number(code)
+      return {
+        type: 'custom',
+        field: 'alertRules',
+        widget: h(AlertRulesIndicator, {
+          projectCode: Number(route.params.projectCode),
+          ...(Number.isSafeInteger(workflowCode) && workflowCode > 0
+            ? { workflowCode }
+            : {})
+        })
+      }
+    },
     {
       type: 'input-number',
       field: 'timeout',

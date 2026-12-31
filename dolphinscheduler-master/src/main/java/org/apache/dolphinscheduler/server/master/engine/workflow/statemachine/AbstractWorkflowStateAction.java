@@ -37,6 +37,7 @@ import org.apache.dolphinscheduler.server.master.engine.workflow.lifecycle.event
 import org.apache.dolphinscheduler.server.master.engine.workflow.lifecycle.event.WorkflowTopologyLogicalTransitionWithTaskFinishLifecycleEvent;
 import org.apache.dolphinscheduler.server.master.engine.workflow.policy.IWorkflowFailureStrategy;
 import org.apache.dolphinscheduler.server.master.metrics.WorkflowInstanceMetrics;
+import org.apache.dolphinscheduler.server.master.utils.ExceptionUtils;
 import org.apache.dolphinscheduler.server.master.utils.WorkflowInstanceUtils;
 import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 
@@ -240,7 +241,15 @@ public abstract class AbstractWorkflowStateAction implements IWorkflowStateActio
     protected void finalizeEventAction(final IWorkflowExecution workflowExecution) {
         log.info(WorkflowInstanceUtils.logWorkflowInstanceInDetails(workflowExecution));
 
-        workflowAlertManager.sendAlertWorkflowInstance(workflowExecution.getWorkflowInstance());
+        try {
+            workflowAlertManager.sendAlertWorkflowInstance(workflowExecution.getWorkflowInstance());
+        } catch (Exception exception) {
+            if (ExceptionUtils
+                    .isDatabaseConnectedFailedException(exception)) {
+                throw exception;
+            }
+            log.error("Workflow completion alert failed: workflowInstanceId={}", workflowExecution.getId(), exception);
+        }
         workflowCacheRepository.remove(workflowExecution.getId());
         workflowEventBusCoordinator.unRegisterWorkflowEventBus(workflowExecution);
 

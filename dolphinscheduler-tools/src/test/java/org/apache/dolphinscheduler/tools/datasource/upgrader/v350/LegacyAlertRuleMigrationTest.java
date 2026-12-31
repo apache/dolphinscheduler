@@ -20,14 +20,29 @@ package org.apache.dolphinscheduler.tools.datasource.upgrader.v350;
 import org.apache.dolphinscheduler.alert.template.AlertTemplateRenderer;
 import org.apache.dolphinscheduler.common.constants.DateConstants;
 import org.apache.dolphinscheduler.common.enums.AlertFormatType;
+import org.apache.dolphinscheduler.common.enums.AlertRuleScopeType;
+import org.apache.dolphinscheduler.common.enums.AlertSeverity;
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.sql.SqlScriptRunner;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
+import org.apache.dolphinscheduler.dao.AlertDao;
+import org.apache.dolphinscheduler.dao.entity.AlertRule;
 import org.apache.dolphinscheduler.dao.entity.AlertTemplate;
+import org.apache.dolphinscheduler.dao.entity.TaskInstance;
+import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.dao.plugin.api.dialect.DatabaseDialect;
+import org.apache.dolphinscheduler.dao.repository.AlertRuleDao;
+import org.apache.dolphinscheduler.plugin.task.api.model.TaskAlertInfo;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
+import org.apache.dolphinscheduler.service.alert.AlertContextBuilder;
+import org.apache.dolphinscheduler.service.alert.AlertContextProperties;
+import org.apache.dolphinscheduler.service.alert.AlertRuleEvaluator;
+import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 import org.apache.dolphinscheduler.tools.datasource.upgrader.UpgradeDao;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -58,6 +73,130 @@ class LegacyAlertRuleMigrationTest {
         jdbc = new JdbcTemplate(dataSource);
         migration = new LegacyAlertRuleMigration(dataSource);
         jdbc.update("insert into t_ds_alertgroup (id, group_name) values (99, 'legacy alerts')");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {512, 513})
+    void titleBudgetIsValidatedBeforeAnyMigrationWritesCommit(int length) {
+        workflow(10, 100);
+        schedule(1, 10, 2, 99);
+        task(50, 0, 0);
+        relation(10, 50, 1, 1);
+        String title = String.join("", Collections.nCopies(length, "x"));
+        Map<String, Object> config = new LinkedHashMap<>();
+        config.put("sendEmail", true);
+        config.put("groupId", 99);
+        config.put("title", title);
+        String params = JSONUtils.toJsonString(config);
+        jdbc.update("update t_ds_task_definition set task_type='SQL', task_params=? where code=50", params);
+        if (length == 513) {
+            Assertions.assertThrows(IllegalArgumentException.class, migration::migrate);
+            Assertions.assertEquals(0, count("t_ds_alert_rule"));
+            Assertions.assertEquals(0, count("t_ds_project_resource_authorization"));
+            Assertions.assertEquals(params, jdbc.queryForObject(
+                    "select task_params from t_ds_task_definition where code=50", String.class));
+        } else {
+            migration.migrate();
+            AlertRule rule = migratedSqlRule();
+            AlertRuleEvaluator.validate(rule);
+            AlertRuleDao dao = Mockito.mock(AlertRuleDao.class);
+            Mockito.when(dao.queryAll()).thenReturn(Collections.singletonList(rule));
+            Mockito.when(dao.queryEnabled()).thenReturn(Collections.singletonList(rule));
+            AlertRuleEvaluator evaluator =
+                    new AlertRuleEvaluator(dao,
+                            Mockito.mock(AlertDao.class),
+                            new AlertContextProperties());
+            Assertions.assertTrue(evaluator.hasPotentialMatch(
+                    AlertType.TASK_RESULT, 100L, 10L));
+            rule.setEnabled(false);
+            Mockito.when(dao.queryEnabled()).thenReturn(Collections.emptyList());
+            evaluator.invalidate();
+            Assertions.assertFalse(evaluator.hasPotentialMatch(AlertType.TASK_RESULT, 100L, 10L));
+        }
+    }
+
+    @Test
+    void nonStringSqlTitleFailsBeforeRetiringItsInlineDestination() {
+        workflow(10, 100);
+        task(50, 0, 0);
+        relation(10, 50, 1, 1);
+        String params = "{\"sendEmail\":true,\"groupId\":99,\"title\":{\"invalid\":true}}";
+        jdbc.update("update t_ds_task_definition set task_type='SQL', task_params=? where code=50", params);
+        Assertions.assertThrows(IllegalArgumentException.class, migration::migrate);
+        Assertions.assertEquals(0, count("t_ds_alert_rule"));
+        Assertions.assertEquals(params,
+                jdbc.queryForObject("select task_params from t_ds_task_definition where code=50", String.class));
+    }
+
+    @Test
+    void deletingMigratedSqlRuleCannotReviveRetiredInlineGroup() {
+        workflow(10, 100);
+        task(50, 0, 0);
+        relation(10, 50, 1, 1);
+        jdbc.update("update t_ds_task_definition set task_type='SQL', task_params=? where code=50",
+                "{\"sendEmail\":true,\"groupId\":99,\"title\":\"Report ${bizdate}\"}");
+        jdbc.update(
+                "insert into t_ds_task_definition_log (code, project_code, name, version, task_type, task_params, timeout_flag, timeout_notify_strategy, create_time) "
+                        + "select code, project_code, name, version, task_type, task_params, timeout_flag, timeout_notify_strategy, create_time from t_ds_task_definition where code=50");
+        migration.migrate();
+        migration.migrate();
+        for (String table : new String[]{"t_ds_task_definition", "t_ds_task_definition_log"}) {
+            JsonNode params = JSONUtils.parseObject(jdbc.queryForObject(
+                    "select task_params from " + table + " where code=50", String.class), JsonNode.class);
+            Assertions.assertEquals(0, params.get("groupId").asInt());
+            Assertions.assertTrue(params.get("sendEmail").asBoolean());
+            Assertions.assertEquals("Report ${bizdate}", params.get("title").asText());
+        }
+        AlertRule migratedRule = migratedSqlRule();
+        AlertRuleDao dao = Mockito.mock(AlertRuleDao.class);
+        Mockito.when(dao.queryAll()).thenReturn(Collections.singletonList(migratedRule));
+        Mockito.when(dao.queryEnabled()).thenReturn(Collections.singletonList(migratedRule));
+        AlertDao alerts = Mockito.mock(AlertDao.class);
+        AlertRuleEvaluator evaluator =
+                new AlertRuleEvaluator(dao, alerts,
+                        new AlertContextProperties());
+        Assertions.assertTrue(evaluator.hasPotentialMatch(AlertType.TASK_RESULT, 100L, 10L));
+        jdbc.update("delete from t_ds_alert_rule");
+        migration.migrate();
+        Assertions.assertEquals(0, count("t_ds_alert_rule"));
+        Mockito.when(dao.queryAll()).thenReturn(Collections.emptyList());
+        Mockito.when(dao.queryEnabled()).thenReturn(Collections.emptyList());
+        evaluator.invalidate();
+        AlertContextBuilder builder = Mockito.mock(AlertContextBuilder.class);
+        WorkflowAlertManager manager = new WorkflowAlertManager(builder, evaluator);
+        WorkflowInstance workflow = new WorkflowInstance();
+        workflow.setProjectCode(100L);
+        workflow.setWorkflowDefinitionCode(10L);
+        TaskInstance task = new TaskInstance();
+        task.setTaskCode(50);
+        TaskAlertInfo result = new TaskAlertInfo();
+        result.setAlertGroupId(0);
+        manager.sendTaskResultAlert(workflow, task, result);
+        Mockito.verifyNoInteractions(alerts, builder);
+    }
+
+    private AlertRule migratedSqlRule() {
+        AlertRule rule = new AlertRule();
+        rule.setRuleName("legacy-sql-result-50-10");
+        rule.setScopeType(AlertRuleScopeType.WORKFLOW);
+        rule.setProjectCode(100L);
+        rule.setWorkflowCodes("[10]");
+        rule.setEventTypes("[\"TASK_RESULT\"]");
+        rule.setEnabled(true);
+        rule.setSeverity(AlertSeverity.WARNING);
+        rule.setConditionConfig(jdbc.queryForObject(
+                "select condition_config from t_ds_alert_rule where rule_name=?", String.class, rule.getRuleName()));
+        return rule;
+    }
+
+    @Test
+    void unusedNoneScheduleDefaultsAreRetiredAfterTimeoutMigration() {
+        workflow(10, 100);
+        schedule(1, 10, 0, 1);
+        migration.migrate();
+        Assertions.assertEquals(0,
+                jdbc.queryForObject("select warning_group_id from t_ds_schedules where id=1", Integer.class));
+        Assertions.assertEquals(0, count("t_ds_alert_rule"));
     }
 
     @Test

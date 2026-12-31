@@ -28,6 +28,10 @@ import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.dao.entity.Alert;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
+import org.apache.dolphinscheduler.dao.repository.ProjectDao;
+import org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao;
+import org.apache.dolphinscheduler.dao.repository.UserDao;
+import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionLogDao;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskAlertInfo;
 
 import java.util.Collections;
@@ -40,25 +44,22 @@ import org.mockito.Mockito;
 class WorkflowAlertManagerTest {
 
     @Test
-    void noPotentialRuleSkipsAllContextLookupsButStillWritesCompletion() {
-        org.apache.dolphinscheduler.dao.repository.ProjectDao projects =
-                mock(org.apache.dolphinscheduler.dao.repository.ProjectDao.class);
-        org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionLogDao definitions =
-                mock(org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionLogDao.class);
-        org.apache.dolphinscheduler.dao.repository.UserDao users =
-                mock(org.apache.dolphinscheduler.dao.repository.UserDao.class);
-        org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao taskDefinitions =
-                mock(org.apache.dolphinscheduler.dao.repository.TaskDefinitionLogDao.class);
+    void noPotentialRuleSkipsAllContextLookups() {
+        ProjectDao projects =
+                mock(ProjectDao.class);
+        WorkflowDefinitionLogDao definitions =
+                mock(WorkflowDefinitionLogDao.class);
+        UserDao users =
+                mock(UserDao.class);
+        TaskDefinitionLogDao taskDefinitions =
+                mock(TaskDefinitionLogDao.class);
         AlertContextBuilder builder =
                 new AlertContextBuilder(new AlertContextProperties(), projects, definitions, users, taskDefinitions);
         AlertRuleEvaluator evaluator = mock(AlertRuleEvaluator.class);
-        org.apache.dolphinscheduler.dao.repository.TaskInstanceDao tasks =
-                mock(org.apache.dolphinscheduler.dao.repository.TaskInstanceDao.class);
         WorkflowAlertManager manager = new WorkflowAlertManager(builder, evaluator);
         WorkflowInstance workflow = new WorkflowInstance();
         TaskInstance task = new TaskInstance();
-        manager.persistTaskCompletion(tasks, workflow, task, AlertType.TASK_SUCCESS);
-        verify(tasks).updateById(task);
+        manager.emit(AlertType.TASK_SUCCESS, workflow, task);
         verifyNoInteractions(projects, definitions, users, taskDefinitions);
         manager.sendTaskRetryAlert(workflow, task);
         manager.sendTaskTimeoutAlert(workflow, task);

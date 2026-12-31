@@ -21,14 +21,12 @@ import org.apache.dolphinscheduler.common.alert.AlertContext;
 import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
-import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskAlertInfo;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /** All routing is evaluated from alert rules. Inline SQL result routing is retained only when no TASK_RESULT rule is configured. */
 @Slf4j
@@ -38,14 +36,6 @@ public class WorkflowAlertManager {
 
     private final AlertContextBuilder contextBuilder;
     private final AlertRuleEvaluator evaluator;
-
-    /** Commit terminal state and its alert atomically, before the engine changes its live state or topology. */
-    @Transactional
-    public void persistTaskCompletion(TaskInstanceDao tasks, WorkflowInstance workflow, TaskInstance snapshot,
-                                      AlertType type) {
-        tasks.updateById(snapshot);
-        emit(type, workflow, snapshot);
-    }
 
     public void emit(AlertType type, WorkflowInstance workflow, TaskInstance task) {
         if (evaluator.hasPotentialMatch(type, workflow.getProjectCode(), workflow.getWorkflowDefinitionCode())) {

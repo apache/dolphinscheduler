@@ -109,6 +109,7 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
                              final TaskFatalLifecycleEvent taskFatalEvent) {
         releaseTaskInstanceResourcesIfNeeded(taskExecution);
         persistentTaskInstanceFatalEventToDB(taskExecution, taskFatalEvent);
+        sendCompletionAlert(workflowExecution, taskExecution, AlertType.TASK_FAILURE);
 
         continueFailedTask(workflowExecution, taskExecution);
     }
@@ -217,16 +218,28 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
                               final ITaskExecution taskExecution,
                               final TaskFailedLifecycleEvent taskFailedEvent) {
         releaseTaskInstanceResourcesIfNeeded(taskExecution);
-        TaskInstance failed = new TaskInstance();
-        BeanUtils.copyProperties(taskExecution.getTaskInstance(), failed);
-        failed.setState(TaskExecutionStatus.FAILURE);
-        failed.setEndTime(taskFailedEvent.getEndTime());
-        workflowAlertManager.persistTaskCompletion(taskInstanceDao, workflowExecution.getWorkflowInstance(), failed,
-                AlertType.TASK_FAILURE);
-        taskExecution.getTaskInstance().setState(failed.getState());
-        taskExecution.getTaskInstance().setEndTime(failed.getEndTime());
+        persistentTaskInstanceFailedEventToDB(taskExecution, taskFailedEvent);
+        sendCompletionAlert(workflowExecution, taskExecution, AlertType.TASK_FAILURE);
 
         continueFailedTask(workflowExecution, taskExecution);
+    }
+
+    private void persistentTaskInstanceFailedEventToDB(final ITaskExecution taskExecution,
+                                                       final TaskFailedLifecycleEvent event) {
+        persistTaskInstanceUpdate(taskExecution.getTaskInstance(), instance -> {
+            instance.setState(TaskExecutionStatus.FAILURE);
+            instance.setEndTime(event.getEndTime());
+        });
+    }
+
+    private void sendCompletionAlert(IWorkflowExecution workflow, ITaskExecution task, AlertType type) {
+        try {
+            workflowAlertManager.emit(type, workflow.getWorkflowInstance(), task.getTaskInstance());
+        } catch (Exception exception) {
+            // Completion is already durable. Retrying this event would lose progression in the terminal action.
+            log.error("Task completion alert failed: workflowInstanceId={}, taskInstanceId={}, alertType={}",
+                    workflow.getId(), task.getTaskInstance().getId(), type, exception);
+        }
     }
 
     @Override
@@ -234,7 +247,8 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
                                final ITaskExecution taskExecution,
                                final TaskSuccessLifecycleEvent taskSuccessEvent) {
         releaseTaskInstanceResourcesIfNeeded(taskExecution);
-        persistentTaskInstanceSuccessEventToDB(workflowExecution, taskExecution, taskSuccessEvent);
+        persistentTaskInstanceSuccessEventToDB(taskExecution, taskSuccessEvent);
+        sendCompletionAlert(workflowExecution, taskExecution, AlertType.TASK_SUCCESS);
         mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
         publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
     }
@@ -262,20 +276,15 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
         updater.accept(taskInstance);
     }
 
-    protected void persistentTaskInstanceSuccessEventToDB(final IWorkflowExecution workflowExecution,
-                                                          final ITaskExecution taskExecution,
+    protected void persistentTaskInstanceSuccessEventToDB(final ITaskExecution taskExecution,
                                                           final TaskSuccessLifecycleEvent taskSuccessEvent) {
-        TaskInstance succeeded = new TaskInstance();
-        BeanUtils.copyProperties(taskExecution.getTaskInstance(), succeeded);
-        succeeded.setState(TaskExecutionStatus.SUCCESS);
-        succeeded.setEndTime(taskSuccessEvent.getEndTime());
-        succeeded.setVarPool(VarPoolUtils.serializeVarPool(VarPoolUtils.mergeVarPoolJsonString(succeeded.getVarPool(),
-                JSONUtils.toJsonString(taskSuccessEvent.getVarPool()))));
-        workflowAlertManager.persistTaskCompletion(taskInstanceDao, workflowExecution.getWorkflowInstance(), succeeded,
-                AlertType.TASK_SUCCESS);
-        taskExecution.getTaskInstance().setState(succeeded.getState());
-        taskExecution.getTaskInstance().setEndTime(succeeded.getEndTime());
-        taskExecution.getTaskInstance().setVarPool(succeeded.getVarPool());
+        final String varPool = VarPoolUtils.serializeVarPool(VarPoolUtils.mergeVarPoolJsonString(
+                taskExecution.getTaskInstance().getVarPool(), JSONUtils.toJsonString(taskSuccessEvent.getVarPool())));
+        persistTaskInstanceUpdate(taskExecution.getTaskInstance(), instance -> {
+            instance.setState(TaskExecutionStatus.SUCCESS);
+            instance.setEndTime(taskSuccessEvent.getEndTime());
+            instance.setVarPool(varPool);
+        });
     }
 
     /**

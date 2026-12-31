@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.tools.datasource.upgrader.v350;
 import org.apache.dolphinscheduler.common.enums.WarningType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -36,6 +37,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * Converts legacy routing settings after the 3.5.0 DDL/DML and before advancing the schema version.
@@ -61,6 +63,13 @@ public final class LegacyAlertRuleMigration {
             migrateTaskTimeouts();
             migrateWorkflowTimeouts();
             migrateSqlResults();
+            // Timeout destinations have already been captured in rules before retiring unused inline defaults.
+            for (Integer id : jdbc.queryForList("select s.id from t_ds_schedules s where s.warning_type=0 "
+                    + "and not exists (select 1 from t_ds_alert_rule r where r.workflow_codes="
+                    + "concat('[',s.workflow_definition_code,']') and r.event_types like '%TIMEOUT%')",
+                    Integer.class)) {
+                jdbc.update("update t_ds_schedules set warning_group_id=0 where id=?", id);
+            }
             return null;
         });
         log.info("Completed legacy alert rule and project alert group authorization migration");
@@ -162,12 +171,15 @@ public final class LegacyAlertRuleMigration {
     }
 
     private void migrateSqlResults() {
-        jdbc.query("select distinct t.code, t.project_code, t.user_id, t.task_params, w.code as workflow_code "
-                + "from (select code, project_code, user_id, version, task_type, task_params from t_ds_task_definition "
-                + "union select code, project_code, user_id, version, task_type, task_params from t_ds_task_definition_log) t "
-                + "join t_ds_workflow_task_relation r on r.post_task_code=t.code and r.post_task_version=t.version "
-                + "join t_ds_workflow_definition w on w.code=r.workflow_definition_code and w.version=r.workflow_definition_version "
-                + "where t.task_type='SQL'", rs -> {
+        List<Runnable> retireInlineRoutes = new ArrayList<>();
+        jdbc.query(
+                "select distinct t.code, t.version, t.project_code, t.user_id, t.task_params, w.code as workflow_code "
+                        + "from (select code, project_code, user_id, version, task_type, task_params from t_ds_task_definition "
+                        + "union select code, project_code, user_id, version, task_type, task_params from t_ds_task_definition_log) t "
+                        + "join t_ds_workflow_task_relation r on r.post_task_code=t.code and r.post_task_version=t.version "
+                        + "join t_ds_workflow_definition w on w.code=r.workflow_definition_code and w.version=r.workflow_definition_version "
+                        + "where t.task_type='SQL'",
+                rs -> {
                     JsonNode params = JSONUtils.parseObject(rs.getString("task_params"), JsonNode.class);
                     if (params == null || !params.path("sendEmail").asBoolean()
                             || params.path("groupId").asInt() <= 0) {
@@ -178,14 +190,35 @@ public final class LegacyAlertRuleMigration {
                     String name = "legacy-sql-result-" + task + "-" + workflow;
                     Map<String, Object> conditions = new LinkedHashMap<>();
                     conditions.put("taskCodes", Collections.singletonList(task));
+                    JsonNode titleValue = params.get("title");
+                    if (titleValue != null && !titleValue.isNull() && !titleValue.isTextual()) {
+                        throw new IllegalArgumentException("Invalid SQL title for " + name + ": expected a string");
+                    }
                     String title = params.path("title").asText("");
                     if (!title.trim().isEmpty() && !SQL_TITLE_PLACEHOLDER.matcher(title).find()) {
+                        if (title.length() > 512) {
+                            throw new IllegalArgumentException("Invalid migratedTaskResultTitle for " + name
+                                    + ": expected a string of at most 512 characters");
+                        }
                         conditions.put("migratedTaskResultTitle", title);
                     }
                     insertRule(name, "WORKFLOW", rs.getLong("project_code"), "[" + workflow + "]",
                             Collections.singletonList("TASK_RESULT"), JSONUtils.toJsonString(conditions),
                             params.get("groupId").asInt(), true, rs.getInt("user_id"));
+                    int version = rs.getInt("version");
+                    String original = rs.getString("task_params");
+                    ((ObjectNode) params).put("groupId", 0);
+                    String retired = params.toString();
+                    retireInlineRoutes.add(() -> {
+                        for (String table : Arrays.asList("t_ds_task_definition", "t_ds_task_definition_log")) {
+                            jdbc.update(
+                                    "update " + table
+                                            + " set task_params=? where code=? and version=? and task_params=?",
+                                    retired, task, version, original);
+                        }
+                    });
                 });
+        retireInlineRoutes.forEach(Runnable::run);
     }
 
     private List<String> workflowEvents(int warningType) {

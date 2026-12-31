@@ -486,7 +486,8 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
         }
 
         checkScheduleResources(loginUser, workflowDefinition, schedule.getWorkerGroup(), schedule.getTenantCode(),
-                schedule.getEnvironmentCode(), schedule.getWarningGroupId(), true);
+                schedule.getEnvironmentCode(),
+                schedule.getWarningType() == WarningType.NONE ? 0 : schedule.getWarningGroupId(), true);
         schedule.setReleaseState(ReleaseState.ONLINE);
         schedule.setUpdateTime(new Date());
         scheduleDao.updateById(schedule);

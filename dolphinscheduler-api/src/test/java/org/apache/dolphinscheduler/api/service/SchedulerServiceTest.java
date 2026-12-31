@@ -561,6 +561,31 @@ public class SchedulerServiceTest extends BaseServiceTestTool {
     }
 
     @Test
+    public void testLegacyNoneScheduleIgnoresUnusedUnauthorizedGroup() {
+        Schedule schedule = this.getSchedule();
+        schedule.setReleaseState(ReleaseState.OFFLINE);
+        schedule.setWarningType(WarningType.NONE);
+        schedule.setWarningGroupId(1);
+        WorkflowDefinition workflowDefinition = this.getProcessDefinition();
+        workflowDefinition.setReleaseState(ReleaseState.ONLINE);
+        Project project = this.getProject();
+        Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(project);
+        Mockito.when(scheduleDao.queryById(scheduleId)).thenReturn(schedule);
+        Mockito.when(workflowDefinitionDao.queryByCode(processDefinitionCode))
+                .thenReturn(Optional.of(workflowDefinition));
+        Mockito.when(executorService.checkSubWorkflowDefinitionValid(workflowDefinition)).thenReturn(true);
+
+        schedulerService.onlineScheduler(user, projectCode, scheduleId);
+
+        Mockito.verify(taskResourcePermissionChecker).checkExecutionSettings(
+                Mockito.eq(workflowDefinition.getProjectCode()), Mockito.any(), Mockito.any(), Mockito.any(),
+                Mockito.eq(0));
+        Assertions.assertEquals(ReleaseState.ONLINE, schedule.getReleaseState());
+        Mockito.verify(scheduleDao).updateById(schedule);
+        Mockito.verify(schedulerApi).insertOrUpdateScheduleTask(project.getId(), schedule);
+    }
+
+    @Test
     public void testReadOnlyUserCannotChangeSchedule() {
         Project project = this.getProject();
         Mockito.when(projectDao.queryByCode(projectCode)).thenReturn(project);

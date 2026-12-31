@@ -23,10 +23,13 @@ import static org.awaitility.Awaitility.await;
 import org.apache.dolphinscheduler.common.enums.AlertRuleScopeType;
 import org.apache.dolphinscheduler.common.enums.AlertSeverity;
 import org.apache.dolphinscheduler.common.enums.AlertType;
+import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.AlertRule;
+import org.apache.dolphinscheduler.dao.entity.ProjectResourceAuthorization;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
+import org.apache.dolphinscheduler.dao.mapper.ProjectResourceAuthorizationMapper;
 import org.apache.dolphinscheduler.dao.repository.AlertRuleDao;
 import org.apache.dolphinscheduler.extract.master.command.RunWorkflowCommandParam;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
@@ -57,6 +60,9 @@ public class WorkflowStartTimeoutTestCase extends AbstractMasterIntegrationTestC
     @Autowired
     private AlertRuleEvaluator alertRuleEvaluator;
 
+    @Autowired
+    private ProjectResourceAuthorizationMapper authorizations;
+
     private AlertRule createTimeoutRule(WorkflowDefinition workflow, AlertType event) {
         AlertRule rule = new AlertRule();
         rule.setRuleName("Timeout rule " + workflow.getCode());
@@ -72,6 +78,16 @@ public class WorkflowStartTimeoutTestCase extends AbstractMasterIntegrationTestC
         rule.setCreateTime(new Date());
         rule.setUpdateTime(new Date());
         alertRuleDao.insert(rule);
+        String group = Integer.toString(workflow.getWarningGroupId());
+        if (authorizations.countAuthorization(workflow.getProjectCode(),
+                ProjectResourceType.ALERT_GROUP, group) == 0) {
+            ProjectResourceAuthorization grant =
+                    new ProjectResourceAuthorization();
+            grant.setProjectCode(workflow.getProjectCode());
+            grant.setResourceType(ProjectResourceType.ALERT_GROUP);
+            grant.setResourceKey(group);
+            authorizations.insert(grant);
+        }
         alertRuleEvaluator.invalidate();
         return rule;
     }
