@@ -72,6 +72,8 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
 
     private boolean killPending;
 
+    private boolean killRequested;
+
     private boolean controlInFlight;
 
     private final IWorkflowExecution workflowExecution;
@@ -156,7 +158,15 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
         }
         taskExecutionStatus = tracker.getSubWorkflowState();
         if (taskExecutionStatus.isFinished()) {
-            clearPendingControlIntents();
+            synchronized (lifecycleLock) {
+                if (taskExecutionStatus == TaskExecutionStatus.PAUSE && (killPending || killRequested)) {
+                    log.info("SubWorkflow task: {} requested kill takes precedence over paused sub workflow",
+                            taskExecutionContext.getTaskName());
+                    taskExecutionStatus = TaskExecutionStatus.KILL;
+                }
+                killPending = false;
+                pausePending = false;
+            }
             return taskExecutionStatus;
         }
         final SubWorkflowLogicTaskRuntimeContext runtimeContext = subWorkflowLogicTaskRuntimeContext;
@@ -170,7 +180,7 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
     public void pause() throws MasterTaskExecuteException {
         final SubWorkflowLogicTaskRuntimeContext runtimeContext;
         synchronized (lifecycleLock) {
-            if (killPending) {
+            if (killPending || killRequested) {
                 log.info("SubWorkflow task: {} already has pending kill, ignore pause",
                         taskExecutionContext.getTaskName());
                 return;
@@ -194,6 +204,7 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
         final SubWorkflowLogicTaskRuntimeContext runtimeContext;
         synchronized (lifecycleLock) {
             killPending = true;
+            killRequested = true;
             pausePending = false;
             if (!lifecycleInitialized) {
                 log.info("subWorkflowLogicTaskRuntimeContext is not initialized, defer kill");
@@ -211,13 +222,6 @@ public class SubWorkflowLogicTask extends AbstractLogicTask<SubWorkflowParameter
     private boolean hasPendingControlIntent() {
         synchronized (lifecycleLock) {
             return killPending || pausePending;
-        }
-    }
-
-    private void clearPendingControlIntents() {
-        synchronized (lifecycleLock) {
-            killPending = false;
-            pausePending = false;
         }
     }
 

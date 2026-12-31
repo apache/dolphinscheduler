@@ -92,8 +92,11 @@ public class SubWorkflowControlClient {
                                                              final WorkflowInstanceStopRequest workflowInstanceStopRequest) throws MasterTaskExecuteException {
         final Integer subWorkflowInstanceId = workflowInstanceStopRequest.getWorkflowInstanceId();
         final WorkflowInstance subWorkflowInstance = workflowInstanceDao.queryById(subWorkflowInstanceId);
-        if (subWorkflowInstance.getState() != WorkflowExecutionStatus.RUNNING_EXECUTION) {
-            return WorkflowInstanceStopResponse.fail("SubWorkflow instance is not running, cannot stop");
+        final WorkflowExecutionStatus subWorkflowState = subWorkflowInstance.getState();
+        if (subWorkflowState != WorkflowExecutionStatus.RUNNING_EXECUTION
+                && subWorkflowState != WorkflowExecutionStatus.READY_PAUSE) {
+            return WorkflowInstanceStopResponse
+                    .fail("SubWorkflow instance is not running or ready to pause, cannot stop");
         }
         try {
             return Clients

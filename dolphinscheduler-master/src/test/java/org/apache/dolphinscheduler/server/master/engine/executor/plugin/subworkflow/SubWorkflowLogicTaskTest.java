@@ -224,6 +224,8 @@ class SubWorkflowLogicTaskTest {
             fixture.task.kill();
             assertEquals(0, fixture.stopCalls.get());
             assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, fixture.task.getTaskExecutionState());
+            // The pause has been accepted by the child, which enters READY_PAUSE before the RPC returns.
+            fixture.subWorkflowState.set(WorkflowExecutionStatus.READY_PAUSE);
         } finally {
             fixture.allowPauseReturn.countDown();
             pauseThread.join(5000);
@@ -231,15 +233,47 @@ class SubWorkflowLogicTaskTest {
 
         assertFalse(pauseThread.isAlive());
         assertNull(pauseError.get());
-        final long deadline = System.currentTimeMillis() + 5000;
-        while (fixture.stopCalls.get() == 0 && System.currentTimeMillis() < deadline) {
-            fixture.task.getTaskExecutionState();
-            Thread.sleep(10);
-        }
         assertEquals(1, fixture.pauseCalls.get());
         assertEquals(1, fixture.stopCalls.get());
-        fixture.subWorkflowState.set(WorkflowExecutionStatus.STOP);
+        assertEquals(TaskExecutionStatus.RUNNING_EXECUTION, fixture.task.getTaskExecutionState());
+        assertEquals(1, fixture.stopCalls.get());
+
+        // Even if the child reaches PAUSE, the superseding kill request must be honored.
+        fixture.subWorkflowState.set(WorkflowExecutionStatus.PAUSE);
         assertEquals(TaskExecutionStatus.KILL, fixture.task.getTaskExecutionState());
+    }
+
+    @Test
+    void pendingKillIsHonoredWhenSubWorkflowReachesPauseBeforeStopApplies() throws Exception {
+        final TestFixture fixture = createStartedFixture(786);
+        fixture.blockPause.set(true);
+
+        final AtomicReference<Throwable> pauseError = new AtomicReference<>();
+        final Thread pauseThread = new Thread(() -> {
+            try {
+                fixture.task.pause();
+            } catch (Throwable throwable) {
+                pauseError.set(throwable);
+            }
+        }, "subworkflow-pause-test");
+        pauseThread.start();
+        try {
+            assertTrue(fixture.pauseEntered.await(5, TimeUnit.SECONDS));
+            assertEquals(1, fixture.pauseCalls.get());
+
+            fixture.task.kill();
+            // The child completes the pause before a stop request can be accepted.
+            fixture.subWorkflowState.set(WorkflowExecutionStatus.PAUSE);
+        } finally {
+            fixture.allowPauseReturn.countDown();
+            pauseThread.join(5000);
+        }
+
+        assertFalse(pauseThread.isAlive());
+        assertNull(pauseError.get());
+        assertEquals(1, fixture.stopCalls.get());
+        assertEquals(TaskExecutionStatus.KILL, fixture.task.getTaskExecutionState());
+        assertEquals(1, fixture.stopCalls.get());
     }
 
     private TestFixture createStartedFixture(final int subWorkflowInstanceId) throws Exception {
@@ -411,23 +445,26 @@ class SubWorkflowLogicTaskTest {
         });
         when(controlClient.stopWorkflowInstance(any())).thenAnswer(invocation -> {
             stopCalls.incrementAndGet();
+            final WorkflowExecutionStatus state = subWorkflowState.get();
+            if (state != WorkflowExecutionStatus.RUNNING_EXECUTION
+                    && state != WorkflowExecutionStatus.READY_PAUSE) {
+                return WorkflowInstanceStopResponse
+                        .fail("SubWorkflow instance is not running or ready to pause, cannot stop");
+            }
             if (blockStop.getAndSet(false)) {
                 stopEntered.countDown();
                 allowStopReturn.await(5, TimeUnit.SECONDS);
-            }
-            if (subWorkflowState.get() != WorkflowExecutionStatus.RUNNING_EXECUTION) {
-                return WorkflowInstanceStopResponse.fail("SubWorkflow instance is not running, cannot stop");
             }
             return WorkflowInstanceStopResponse.success();
         });
         when(controlClient.pauseWorkflowInstance(any())).thenAnswer(invocation -> {
             pauseCalls.incrementAndGet();
+            if (subWorkflowState.get() != WorkflowExecutionStatus.RUNNING_EXECUTION) {
+                return WorkflowInstancePauseResponse.fail("SubWorkflow instance is not running, cannot pause");
+            }
             if (blockPause.getAndSet(false)) {
                 pauseEntered.countDown();
                 allowPauseReturn.await(5, TimeUnit.SECONDS);
-            }
-            if (subWorkflowState.get() != WorkflowExecutionStatus.RUNNING_EXECUTION) {
-                return WorkflowInstancePauseResponse.fail("SubWorkflow instance is not running, cannot pause");
             }
             return WorkflowInstancePauseResponse.success();
         });
