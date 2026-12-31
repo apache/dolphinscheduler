@@ -21,12 +21,13 @@ export default {
     select_member: 'Select a user',
     save_permissions: 'Save permissions',
     revoke_member: 'Revoke all permissions',
-    explicit_permissions: 'Only the selected operations are granted.',
+    explicit_permissions:
+      'Project administrators can edit or delete this project, manage members and perform all three operations.',
     permissions: {
       VIEW: 'View',
       DEVELOP: 'Develop and publish',
       EXECUTE: 'Execute and schedule',
-      MANAGE_MEMBERS: 'Manage members'
+      ADMIN: 'Project administrator'
     },
     resources: 'Resource Authorization',
     resource: 'Resource',
@@ -53,7 +54,7 @@ export default {
     username_tips: 'Please enter your username',
     project_name: 'Project Name',
     project_description: 'Project Description',
-    owned_users: 'Owned Users',
+    owned_users: 'Created by',
     workflow_define_count: 'Workflow Define Count',
     description: 'Description',
     create_time: 'Create Time',
@@ -64,10 +65,6 @@ export default {
     confirm: 'Confirm',
     cancel: 'Cancel',
     delete_confirm: 'Delete?',
-    authorize_level: 'Authorize Level',
-    no_permission: 'No Permission',
-    read_permission: 'Read Permission',
-    all_permission: 'All Permission',
     assign_worker_group: 'Worker Group',
     total_items: 'Total Item is'
   },

@@ -45,10 +45,6 @@ interface GrantResourceReq extends UserIdReq {
   resourceIds: string
 }
 
-interface GrantProject extends UserIdReq {
-  projectIds: string
-}
-
 interface ProjectCodeReq {
   projectCode: string
 }
@@ -95,7 +91,6 @@ export {
   IdReq,
   UserIdReq,
   GrantResourceReq,
-  GrantProject,
   ProjectCodeReq,
   ListAllReq,
   ListReq,

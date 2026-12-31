@@ -587,6 +587,43 @@ class SqlTaskTest {
     }
 
     @Test
+    void testGetSqlAndSqlParamsMap_rawSqlFragmentContainsDollarSign() throws Exception {
+        String fragment = "select id from product where get_json_object(content, '$.price') > 10";
+        Assertions.assertEquals("insert overwrite table result " + fragment,
+                replaceRawPlaceholder("insert overwrite table result !{param}", fragment));
+    }
+
+    @Test
+    void testGetSqlAndSqlParamsMap_rawSqlFragmentContainsBackslash() throws Exception {
+        String fragment = "select id from product where code rlike '\\d+'";
+        Assertions.assertEquals("insert overwrite table result " + fragment,
+                replaceRawPlaceholder("insert overwrite table result !{param}", fragment));
+    }
+
+    @Test
+    void testGetSqlAndSqlParamsMap_rawSqlFragmentContainsConsecutiveBackslashes() throws Exception {
+        String fragment = "select id from product where code rlike '\\\\d+'";
+        Assertions.assertEquals("insert overwrite table result " + fragment,
+                replaceRawPlaceholder("insert overwrite table result !{param}", fragment));
+    }
+
+    private String replaceRawPlaceholder(String sql, String paramValue) throws Exception {
+        Map<String, Property> prepareParamsMap = new HashMap<>();
+        prepareParamsMap.put("param", new Property("param", Direct.IN, DataType.VARCHAR, paramValue));
+
+        TaskExecutionContext ctx = new TaskExecutionContext();
+        ctx.setTaskParams("{\"type\":\"HIVE\",\"datasource\":1,\"sql\":\"select 1\"}");
+        ctx.setScheduleTime(System.currentTimeMillis());
+        ctx.setTaskInstanceId(1);
+        ctx.setResourceParametersHelper(getResourceParametersHelperWithDatasourceType(DbType.HIVE));
+        ctx.setPrepareParamsMap(prepareParamsMap);
+
+        Method method = SqlTask.class.getDeclaredMethod("getSqlAndSqlParamsMap", String.class);
+        method.setAccessible(true);
+        return ((SqlBinds) method.invoke(new SqlTask(ctx), sql)).getSql();
+    }
+
+    @Test
     void testEnsureSqlContent_whenSqlAlreadyPresent_doesNotReadResource() throws Exception {
         SqlTask task = this.sqlTask;
 

@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.api.service;
 
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.Project;
@@ -40,10 +41,12 @@ public interface ProjectService {
     /**
      * query project details by code
      *
+     * @param loginUser login user
      * @param projectCode project code
-     * @return project detail information
+     * @return project details
+     * @throws ServiceException if the project does not exist or the user lacks view permission
      */
-    Result queryByCode(User loginUser, long projectCode);
+    Project queryByCode(User loginUser, long projectCode);
 
     /**
      * query project details by name
@@ -65,9 +68,9 @@ public interface ProjectService {
      * @param searchVal search value
      * @param pageSize page size
      * @param pageNo page number
-     * @return project list which the login user have permission to see
+     * @return page of projects visible to the login user
      */
-    Result queryProjectListPaging(User loginUser, Integer pageSize, Integer pageNo, String searchVal);
+    PageInfo<Project> queryProjectListPaging(User loginUser, Integer pageSize, Integer pageNo, String searchVal);
 
     /**
      * admin can view all projects
@@ -77,10 +80,11 @@ public interface ProjectService {
      * @param searchVal search value
      * @param pageSize page size
      * @param pageNo page number
-     * @return project list which with the login user's authorized level
+     * @return page of projects with the target user's authorization level
      */
-    Result queryProjectWithAuthorizedLevelListPaging(Integer userId, User loginUser, Integer pageSize, Integer pageNo,
-                                                     String searchVal);
+    PageInfo<Project> queryProjectWithAuthorizedLevelListPaging(Integer userId, User loginUser, Integer pageSize,
+                                                                Integer pageNo,
+                                                                String searchVal);
 
     /**
      * delete project by code
@@ -107,7 +111,7 @@ public interface ProjectService {
      *
      * @param loginUser login user
      * @param userId user id
-     * @return the projects which user have not permission to see
+     * @return projects without an explicit VIEW or ADMIN grant for the target user
      */
     Result queryUnauthorizedProject(User loginUser, Integer userId);
 
@@ -116,7 +120,7 @@ public interface ProjectService {
      *
      * @param loginUser login user
      * @param userId user id
-     * @return projects which the user have permission to see, Except for items created by this user
+     * @return projects with an explicit VIEW or ADMIN grant for the target user
      */
     Result queryAuthorizedProject(User loginUser, Integer userId);
 
@@ -132,7 +136,7 @@ public interface ProjectService {
      *
      * @param loginUser     login user
      * @param projectCode   project code
-     * @return users        who have permission for the specified project
+     * @return users with at least one explicit permission in the project
      */
     Result queryAuthorizedUser(User loginUser, Long projectCode);
 

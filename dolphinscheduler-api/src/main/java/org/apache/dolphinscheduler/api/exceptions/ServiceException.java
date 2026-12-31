@@ -26,7 +26,7 @@ import lombok.Data;
 @Data
 public class ServiceException extends RuntimeException {
 
-    private int code;
+    private String code;
 
     public ServiceException() {
         this(Status.INTERNAL_SERVER_ERROR_ARGS);
@@ -44,11 +44,11 @@ public class ServiceException extends RuntimeException {
         this(Status.INTERNAL_SERVER_ERROR_ARGS, message);
     }
 
-    public ServiceException(int code, String message) {
+    public ServiceException(String code, String message) {
         this(code, message, null);
     }
 
-    public ServiceException(int code, String message, Exception cause) {
+    public ServiceException(String code, String message, Exception cause) {
         super(message, cause);
         this.code = code;
     }
