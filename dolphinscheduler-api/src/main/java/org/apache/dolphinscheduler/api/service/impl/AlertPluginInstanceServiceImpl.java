@@ -22,20 +22,24 @@ import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationCon
 import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ALERT_PLUGIN_DELETE;
 import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.ALERT_PLUGIN_UPDATE;
 
+import org.apache.dolphinscheduler.api.dto.alert.AlertPreviewRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.AlertPluginInstanceService;
+import org.apache.dolphinscheduler.api.service.AlertTemplateService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.vo.AlertPluginInstanceVO;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.model.Server;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.AlertPluginInstance;
+import org.apache.dolphinscheduler.dao.entity.AlertTemplate;
 import org.apache.dolphinscheduler.dao.entity.PluginDefine;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.mapper.AlertPluginInstanceMapper;
 import org.apache.dolphinscheduler.dao.mapper.PluginDefineMapper;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
+import org.apache.dolphinscheduler.dao.repository.AlertTemplateDao;
 import org.apache.dolphinscheduler.extract.alert.IAlertOperator;
 import org.apache.dolphinscheduler.extract.alert.request.AlertSendResponse;
 import org.apache.dolphinscheduler.extract.alert.request.AlertTestSendRequest;
@@ -72,6 +76,12 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 public class AlertPluginInstanceServiceImpl extends BaseServiceImpl implements AlertPluginInstanceService {
 
     @Autowired
+    private AlertTemplateDao templateDao;
+
+    @Autowired
+    private AlertTemplateService templateService;
+
+    @Autowired
     private AlertPluginInstanceMapper alertPluginInstanceMapper;
 
     @Autowired
@@ -96,6 +106,12 @@ public class AlertPluginInstanceServiceImpl extends BaseServiceImpl implements A
                                       int pluginDefineId,
                                       String instanceName,
                                       String pluginInstanceParams) {
+        return create(loginUser, pluginDefineId, instanceName, pluginInstanceParams, null);
+    }
+
+    @Override
+    public AlertPluginInstance create(User loginUser, int pluginDefineId, String instanceName,
+                                      String pluginInstanceParams, Integer defaultTemplateId) {
 
         if (!canOperatorPermissions(loginUser, null, AuthorizationType.ALERT_PLUGIN_INSTANCE, ALERT_INSTANCE_CREATE)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
@@ -103,6 +119,10 @@ public class AlertPluginInstanceServiceImpl extends BaseServiceImpl implements A
 
         AlertPluginInstance alertPluginInstance = new AlertPluginInstance();
         String paramsMapJson = parsePluginParamsMap(pluginInstanceParams);
+        if (defaultTemplateId != null && templateDao.queryById(defaultTemplateId) == null) {
+            throw new ServiceException(Status.ALERT_TEMPLATE_NOT_FOUND);
+        }
+        alertPluginInstance.setDefaultTemplateId(defaultTemplateId);
         alertPluginInstance.setPluginInstanceParams(paramsMapJson);
         alertPluginInstance.setInstanceName(instanceName);
         alertPluginInstance.setPluginDefineId(pluginDefineId);
@@ -130,6 +150,13 @@ public class AlertPluginInstanceServiceImpl extends BaseServiceImpl implements A
     @Override
     public AlertPluginInstance updateById(User loginUser, int pluginInstanceId, String instanceName,
                                           String pluginInstanceParams) {
+        return updateById(loginUser, pluginInstanceId, instanceName, pluginInstanceParams, null, false);
+    }
+
+    @Override
+    public AlertPluginInstance updateById(User loginUser, int pluginInstanceId, String instanceName,
+                                          String pluginInstanceParams, Integer defaultTemplateId,
+                                          boolean clearDefaultTemplate) {
 
         if (!canOperatorPermissions(loginUser, null, AuthorizationType.ALERT_PLUGIN_INSTANCE, ALERT_PLUGIN_UPDATE)) {
             throw new ServiceException(Status.USER_NO_OPERATION_PERM);
@@ -139,6 +166,18 @@ public class AlertPluginInstanceServiceImpl extends BaseServiceImpl implements A
         AlertPluginInstance alertPluginInstance =
                 new AlertPluginInstance(pluginInstanceId, paramsMapJson, instanceName, new Date());
 
+        AlertPluginInstance existing = alertPluginInstanceMapper.selectById(pluginInstanceId);
+        if (existing == null) {
+            throw new ServiceException(Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION);
+        }
+        if (clearDefaultTemplate && defaultTemplateId != null) {
+            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "defaultTemplateId/clearDefaultTemplate");
+        }
+        if (defaultTemplateId != null && templateDao.queryById(defaultTemplateId) == null) {
+            throw new ServiceException(Status.ALERT_TEMPLATE_NOT_FOUND);
+        }
+        alertPluginInstance.setDefaultTemplateId(clearDefaultTemplate ? null
+                : defaultTemplateId == null ? existing.getDefaultTemplateId() : defaultTemplateId);
         int i = alertPluginInstanceMapper.updateById(alertPluginInstance);
 
         if (i > 0) {
@@ -230,6 +269,11 @@ public class AlertPluginInstanceServiceImpl extends BaseServiceImpl implements A
         }
         Map<Integer, PluginDefine> pluginDefineMap =
                 pluginDefineList.stream().collect(Collectors.toMap(PluginDefine::getId, Function.identity()));
+        List<Integer> templateIds = alertPluginInstances.stream().map(AlertPluginInstance::getDefaultTemplateId)
+                .filter(java.util.Objects::nonNull).distinct().collect(Collectors.toList());
+        Map<Integer, AlertTemplate> templates = templateIds.isEmpty() ? java.util.Collections.emptyMap()
+                : templateDao.queryByIds(templateIds).stream()
+                        .collect(Collectors.toMap(AlertTemplate::getId, Function.identity()));
         alertPluginInstances.forEach(alertPluginInstance -> {
             AlertPluginInstanceVO alertPluginInstanceVO = new AlertPluginInstanceVO();
             alertPluginInstanceVO.setCreateTime(alertPluginInstance.getCreateTime());
@@ -237,6 +281,9 @@ public class AlertPluginInstanceServiceImpl extends BaseServiceImpl implements A
             alertPluginInstanceVO.setPluginDefineId(alertPluginInstance.getPluginDefineId());
             alertPluginInstanceVO.setInstanceName(alertPluginInstance.getInstanceName());
             alertPluginInstanceVO.setId(alertPluginInstance.getId());
+            alertPluginInstanceVO.setDefaultTemplateId(alertPluginInstance.getDefaultTemplateId());
+            AlertTemplate template = templates.get(alertPluginInstance.getDefaultTemplateId());
+            alertPluginInstanceVO.setDefaultTemplateName(template == null ? null : template.getTemplateName());
             PluginDefine pluginDefine = pluginDefineMap.get(alertPluginInstance.getPluginDefineId());
             // FIXME When the user removes the plug-in, this will happen. At this time, maybe we should add a new field
             // to indicate that the plug-in has expired?
@@ -330,5 +377,17 @@ public class AlertPluginInstanceServiceImpl extends BaseServiceImpl implements A
             throw new ServiceException(Status.ALERT_TEST_SENDING_FAILED,
                     alertSendResponse.getResResults().get(0).getMessage());
         }
+    }
+
+    @Override
+    public void testSend(User user, int pluginDefineId, String params, Integer templateId, Integer pluginInstanceId) {
+        if (templateId == null) {
+            testSend(user, pluginDefineId, params);
+            return;
+        }
+        AlertPreviewRequest request = new AlertPreviewRequest();
+        request.setTemplateId(templateId);
+        request.setPluginInstanceId(pluginInstanceId);
+        templateService.testSend(user, request);
     }
 }

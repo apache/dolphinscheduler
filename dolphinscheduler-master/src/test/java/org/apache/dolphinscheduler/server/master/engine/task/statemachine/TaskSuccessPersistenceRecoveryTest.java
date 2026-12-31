@@ -73,6 +73,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -151,10 +152,12 @@ class TaskSuccessPersistenceRecoveryTest {
         final TaskRunningStateAction runningStateAction = new TaskRunningStateAction();
         runningStateAction.taskGroupCoordinator = taskGroupCoordinator;
         runningStateAction.taskInstanceDao = taskInstanceDao;
+        runningStateAction.workflowAlertManager = workflowAlertManager;
 
         final TaskSuccessStateAction successStateAction = new TaskSuccessStateAction();
         successStateAction.taskGroupCoordinator = taskGroupCoordinator;
         successStateAction.taskInstanceDao = taskInstanceDao;
+        successStateAction.workflowAlertManager = workflowAlertManager;
 
         taskStateActionFactory = new TaskStateActionFactory(
                 createStateActions(runningStateAction, successStateAction));
@@ -168,6 +171,17 @@ class TaskSuccessPersistenceRecoveryTest {
                 .varPool(Collections.emptyList())
                 .needAlert(false)
                 .build();
+    }
+
+    @Test
+    void alertWriteFailureDoesNotBlockPersistedSuccessOrRepeatTopology() {
+        Mockito.doThrow(new DataAccessResourceFailureException("alert unavailable"))
+                .when(workflowAlertManager).emit(any(), any(), any());
+        handler.handle(workflowExecution, successEvent);
+        assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.SUCCESS);
+        handler.handle(workflowExecution, successEvent);
+        verify(workflowEventBus).publish(any(AbstractLifecycleEvent.class));
+        verifyAck(2);
     }
 
     @Test
@@ -514,7 +528,7 @@ class TaskSuccessPersistenceRecoveryTest {
                     eq(taskExecution), any(ITaskExecutorLifecycleEventReporter.TaskExecutorLifecycleEventAck.class));
             return;
         }
-        verify(taskExecutorClient).ackTaskExecutorLifecycleEvent(
+        verify(taskExecutorClient, times(expectedInvocations)).ackTaskExecutorLifecycleEvent(
                 eq(taskExecution), any(ITaskExecutorLifecycleEventReporter.TaskExecutorLifecycleEventAck.class));
     }
 

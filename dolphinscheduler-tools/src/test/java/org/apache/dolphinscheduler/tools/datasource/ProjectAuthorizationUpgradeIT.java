@@ -67,6 +67,7 @@ class ProjectAuthorizationUpgradeIT {
         new SqlScriptRunner(dataSource, "sql/dolphinscheduler_h2.sql").execute();
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         verifyResourceAdmins(jdbc);
+        removeAlertSchema(jdbc);
         jdbc.execute("drop table t_ds_resource_admin");
         jdbc.execute("drop table t_ds_project_user_permission");
         jdbc.execute("drop table t_ds_project_resource_authorization");
@@ -117,6 +118,7 @@ class ProjectAuthorizationUpgradeIT {
             // Reconstruct the pre-3.5.0 state using the same legacy schema.
             jdbc.execute("drop table t_ds_project_user_permission");
             jdbc.execute("drop table t_ds_project_resource_authorization");
+            removeAlertSchema(jdbc);
             jdbc.execute("drop table t_ds_resource_admin");
             jdbc.update("insert into t_ds_alertgroup (id, group_name, create_user_id, create_time, update_time) "
                     + "values (900, 'existing', 100, current_timestamp, current_timestamp)");
@@ -283,6 +285,15 @@ class ProjectAuthorizationUpgradeIT {
             Assertions.assertEquals(key, JSONUtils.parseObject(stored, Map.class).get("resourceKey"));
             jdbc.update("delete from t_ds_audit_log where model_id = 999");
         }
+    }
+
+    private void removeAlertSchema(JdbcTemplate jdbc) {
+        jdbc.execute("drop table t_ds_alert_rule");
+        jdbc.execute("drop table t_ds_alert_template");
+        for (String column : new String[]{"rule_id", "template_id", "severity", "task_instance_id", "event_context"}) {
+            jdbc.execute("alter table t_ds_alert drop column " + column);
+        }
+        jdbc.execute("alter table t_ds_alert_plugin_instance drop column default_template_id");
     }
 
 }

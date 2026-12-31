@@ -35,4 +35,10 @@ public final class FeiShuAlertChannel implements AlertChannel {
         }
         return new FeiShuSender(paramsMap).sendFeiShuMsg(alertData);
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

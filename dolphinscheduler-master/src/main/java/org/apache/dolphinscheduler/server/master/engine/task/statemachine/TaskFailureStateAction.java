@@ -51,11 +51,7 @@ public class TaskFailureStateAction extends AbstractTaskStateAction {
                              final ITaskExecution taskExecution,
                              final TaskStartLifecycleEvent taskStartEvent) {
         throwExceptionIfStateIsNotMatch(taskExecution);
-        final TaskFailedLifecycleEvent taskFailedEvent = TaskFailedLifecycleEvent.builder()
-                .taskExecution(taskExecution)
-                .endTime(taskExecution.getTaskInstance().getEndTime())
-                .build();
-        taskExecution.getWorkflowEventBus().publish(taskFailedEvent);
+        continueFailedTask(workflowExecution, taskExecution);
     }
 
     @Override
@@ -80,6 +76,7 @@ public class TaskFailureStateAction extends AbstractTaskStateAction {
                     taskInstance.getMaxRetryTimes());
             return;
         }
+        workflowAlertManager.sendTaskRetryAlert(workflowExecution.getWorkflowInstance(), taskInstance);
         taskExecution.retry();
     }
 
@@ -162,7 +159,7 @@ public class TaskFailureStateAction extends AbstractTaskStateAction {
                               final ITaskExecution taskExecution,
                               final TaskFailedLifecycleEvent taskFailedEvent) {
         throwExceptionIfStateIsNotMatch(taskExecution);
-        super.onFailedEvent(workflowExecution, taskExecution, taskFailedEvent);
+        continueFailedTask(workflowExecution, taskExecution);
     }
 
     @Override

@@ -38,19 +38,19 @@ public class SecurityPage extends NavBarPage implements NavBarItem {
     @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(2) > .n-menu-item-content")
     private WebElement menUserManage;
 
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(5) > .n-menu-item-content")
+    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(7) > .n-menu-item-content")
     private WebElement menWorkerGroupManage;
 
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(6) > .n-menu-item-content")
+    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(8) > .n-menu-item-content")
     private WebElement menuEnvironmentManage;
 
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(7) > .n-menu-item-content")
+    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(9) > .n-menu-item-content")
     private WebElement menuClusterManage;
 
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(8) > .n-menu-item-content")
+    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(10) > .n-menu-item-content")
     private WebElement menuNamespaceManage;
 
-    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(9) > .n-menu-item-content")
+    @FindBy(css = ".tab-vertical > .n-menu-item:nth-child(11) > .n-menu-item-content")
     private WebElement menuTokenManage;
 
     public SecurityPage(RemoteWebDriver driver) {

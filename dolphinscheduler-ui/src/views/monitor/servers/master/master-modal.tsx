@@ -61,6 +61,7 @@ const MasterModal = defineComponent({
         show={this.showModal}
         cancelShow={false}
         onConfirm={onConfirm}
+        onCancel={onConfirm}
       >
         {{
           default: () => (

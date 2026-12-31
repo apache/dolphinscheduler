@@ -116,6 +116,15 @@
 
 * SQL 任务现在会将 `!{param}` 占位符的参数值原样写入 SQL。此前，参数值中的 `$` 和 `\` 会被当作正则替换的特殊字符处理。如果你曾专门为此添加反斜杠，请在升级前移除：将 `\$` 改为 `$`（例如将 `'\$.price'` 改为 `'$.price'`），将 `\\` 改为 `\`（例如将 `'\\d+'` 改为 `'\d+'`）。请保留最终执行的 SQL 中需要的反斜杠。`${param}` 占位符不受影响。([#19021](https://github.com/apache/dolphinscheduler/pull/19021))
 
+* **告警配置收敛至可配置告警规则与自定义 Mustache 模板（DSIP-109）** ([#18873](https://github.com/apache/dolphinscheduler/issues/18873))：
+
+  * 工作流启动、定时调度、项目偏好、任务超时与 SQL 查询任务的前端表单移除内联 `warningType`、`warningGroupId`、`groupId`、`title` 告警路由输入，统一改为在「告警规则管理」或「项目告警规则」中集中配置。任务超时仍保留超时阈值与超时失败策略；SQL 查询任务保留 `sendEmail` 开关用于触发 `TASK_RESULT` 事件。
+  * 旧 REST API 中的 `warningType`、`warningGroupId` 参数仍作为 `@Deprecated` 参数接收并输出弃用日志，避免外部脚本立即中断，但运行期生命周期告警路由统一由告警规则驱动（仅对尚未配置任何 `TASK_RESULT` 规则（含已禁用规则）且仍携带旧 `groupId > 0` 的未迁移 SQL 任务，记录弃用日志并保留旧版兼容投递）。
+  * 元数据库新增 `t_ds_alert_template`（预置 36 条内置模板）与 `t_ds_alert_rule`；扩展 `t_ds_alert`（新增 `rule_id`、`template_id`、`severity`、`task_instance_id`、`event_context`，MySQL 字符集统一转为 `utf8mb4`，大文本列升级为 `mediumtext`）和 `t_ds_alert_plugin_instance`（新增 `default_template_id`）；新增 `AlertType.TASK_RETRY`（code = `9`）。
+  * `3.5.0` 升级工具会执行历史告警数据迁移，将存量非 `NONE` 定时调度、项目偏好（存在定时调度的项目仅覆盖未配置定时的工作流，尊重包括 `NONE` 在内的定时显式配置并避免重复告警）、工作流超时（`timeout > 0`）、任务超时（`WARN`/`WARNFAILED`）和 SQL 查询结果通知（`sendEmail = true` 且 `groupId > 0`）转为 `t_ds_alert_rule`，并自动向 `t_ds_project_resource_authorization` 补齐对应的 `ALERT_GROUP` 项目授权。该数据迁移步骤本身在单个 JDBC 事务内执行（失败时回滚新写入的规则与授权且不推进 `t_ds_version`，但此前已经执行的 MySQL DDL 不会自动回滚）；因此升级前**务必先备份元数据库**并检查是否存在开启任务超时 `WARN` 却未在工作流或定时调度持久化 `warning_group_id` 的任务。如遇该报错中止，请先从备份恢复并补齐路由（或关闭超时告警）后再重新执行升级。
+  * 清理未使用的服务宕机告警死代码：移除 `AlertDao#sendServerStoppedAlert`、`ADMIN_ALERT_GROUP_ID`、`alert.alarm-suppression.crash`、`ServerAlertContent`、`AlertMapper#insertAlertWhenServerCrash` 及 `AlertEvent.SERVER_DOWN`。`AlertType.FAULT_TOLERANCE_WARNING`（code = `4`）保留为 `@Deprecated` 以兼容历史告警记录，`ListenerEventType.SERVER_DOWN` 不受影响。
+  * 告警插件 SPI 向后兼容：`AlertChannel` 新增默认返回 `false` 的 `supportsPreRenderedAlerts()`，未改造的第三方自定义插件继续接收原有 `preRendered = false` 载荷；如需启用 Mustache 预渲染，请覆写该方法返回 `true` 并读取 `AlertData` 的预渲染字段。
+
 ### 项目权限模型
 
 完整的操作权限、项目资源授权、跨项目校验及撤权生效边界见[安全中心（权限系统）](../security/security.md#授予权限)。

@@ -28,6 +28,7 @@
     <name>${project.artifactId}</name>
 
     <properties>
+        <jmustache.version>1.15</jmustache.version>
         <netty.version>4.1.53.Final</netty.version>
         <spring-boot.version>2.7.11</spring-boot.version>
         <spring-ldap.version>2.4.1</spring-ldap.version>
@@ -136,6 +137,16 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.apache.dolphinscheduler</groupId>
+                <artifactId>dolphinscheduler-alert-template</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.samskivert</groupId>
+                <artifactId>jmustache</artifactId>
+                <version>${jmustache.version}</version>
+            </dependency>
             <!-- grpc -->
             <dependency>
                 <groupId>com.google.code.findbugs</groupId>

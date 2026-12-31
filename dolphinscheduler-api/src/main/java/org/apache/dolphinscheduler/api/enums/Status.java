@@ -576,6 +576,15 @@ public enum Status {
     CREATE_WORKFLOW_LINEAGE_ERROR("1403001", "create workflow lineage error", "创建工作流血缘错误"),
     UPDATE_WORKFLOW_LINEAGE_ERROR("1403002", "update workflow lineage error", "更新工作流血缘错误"),
     DELETE_WORKFLOW_LINEAGE_ERROR("1403003", "delete workflow lineage error", "删除工作流血缘错误"),
+    ALERT_TEMPLATE_NOT_FOUND("1404001", "Alert template does not exist", "告警模板不存在"),
+    ALERT_TEMPLATE_BUILT_IN("1404002", "Built-in alert templates cannot be modified or deleted", "不能修改或删除内置告警模板"),
+    ALERT_TEMPLATE_INVALID("1404003", "Invalid alert template: {0}", "告警模板无效: {0}"),
+    ALERT_TEMPLATE_NAME_EXISTS("1404004", "Alert template name already exists", "告警模板名称已存在"),
+    ALERT_TEMPLATE_IN_USE("1404005", "Alert template is referenced by a rule or plugin instance", "告警模板被规则或插件实例引用"),
+    ALERT_RULE_NOT_FOUND("1404006", "Alert rule does not exist", "告警规则不存在"),
+    ALERT_RULE_INVALID("1404007", "Invalid alert rule: {0}", "告警规则无效: {0}"),
+    ALERT_RULE_NAME_EXISTS("1404008", "Alert rule name already exists", "告警规则名称已存在"),
+    ALERT_GROUP_NOT_GRANTED("1404009", "Alert group is not granted to this project", "项目未授权此告警组"),
     ;
 
     @Getter

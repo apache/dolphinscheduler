@@ -67,6 +67,7 @@ const SourceModal = defineComponent({
         cancelShow={false}
         confirmShow={false}
         onMaskClick={handleMaskClick}
+        onCancel={handleMaskClick}
       >
         {{
           default: () => (

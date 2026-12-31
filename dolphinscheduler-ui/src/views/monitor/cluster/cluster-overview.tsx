@@ -668,6 +668,7 @@ export default defineComponent({
             <span>{t('monitor.cluster.unknown_note')}</span>
           </div>
           <NDrawer
+            closeOnEsc={true}
             show={detail !== null}
             width={360}
             onUpdateShow={(show) => {

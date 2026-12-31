@@ -28,6 +28,7 @@ import {
 } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import AlertRulesIndicator from '@/components/alert-rules-indicator'
 import Modal from '@/components/modal'
 import { useForm } from './use-form'
 import { useModal } from './use-modal'
@@ -81,7 +82,6 @@ export default defineComponent({
       handleStartDefinition,
       getWorkerGroups,
       getTenantList,
-      getAlertGroups,
       getEnvironmentList,
       getStartParamsList
     } = useModal(startState, ctx)
@@ -93,25 +93,6 @@ export default defineComponent({
     const handleStart = () => {
       handleStartDefinition(props.row.code, props.row.version)
     }
-
-    const generalWarningTypeListOptions = () => [
-      {
-        value: 'NONE',
-        label: t('project.workflow.none_send')
-      },
-      {
-        value: 'SUCCESS',
-        label: t('project.workflow.success_send')
-      },
-      {
-        value: 'FAILURE',
-        label: t('project.workflow.failure_send')
-      },
-      {
-        value: 'ALL',
-        label: t('project.workflow.all_send')
-      }
-    ]
 
     const generalPriorityList = () => [
       {
@@ -201,9 +182,7 @@ export default defineComponent({
       if (projectPreferences.value?.taskPriority) {
         form.workflowInstancePriority = projectPreferences.value.taskPriority
       }
-      if (projectPreferences.value?.warningType) {
-        form.warningType = projectPreferences.value.warningType
-      }
+
       if (projectPreferences.value?.workerGroup) {
         if (
           containValueInOptions(
@@ -237,16 +216,6 @@ export default defineComponent({
           form.environmentCode = projectPreferences.value.environmentCode
         }
       }
-      if (projectPreferences.value?.alertGroups && variables?.alertGroups) {
-        if (
-          containValueInOptions(
-            variables.alertGroups,
-            projectPreferences.value.alertGroups
-          )
-        ) {
-          form.warningGroupId = projectPreferences.value.alertGroups
-        }
-      }
     }
 
     const updateWorkerGroup = () => {
@@ -273,7 +242,6 @@ export default defineComponent({
 
     onMounted(() => {
       getWorkerGroups()
-      getAlertGroups()
       getEnvironmentList()
     })
 
@@ -301,7 +269,6 @@ export default defineComponent({
       showTaskDependType,
       hideModal,
       handleStart,
-      generalWarningTypeListOptions,
       generalPriorityList,
       renderLabel,
       updateWorkerGroup,
@@ -369,30 +336,10 @@ export default defineComponent({
               </NRadioGroup>
             </NFormItem>
           )}
-          <NFormItem
-            label={t('project.workflow.notification_strategy')}
-            path='warningType'
-          >
-            <NSelect
-              options={this.generalWarningTypeListOptions()}
-              v-model:value={this.startForm.warningType}
-            />
-          </NFormItem>
-          {this.startForm.warningType !== 'NONE' && (
-            <NFormItem
-              label={t('project.workflow.alarm_group')}
-              path='warningGroupId'
-              required
-            >
-              <NSelect
-                options={this.alertGroups}
-                placeholder={t('project.workflow.please_choose')}
-                v-model:value={this.startForm.warningGroupId}
-                clearable
-                filterable
-              />
-            </NFormItem>
-          )}
+          <AlertRulesIndicator
+            projectCode={Number(this.$route.params.projectCode)}
+            workflowCode={Number(this.$props.row.code) || undefined}
+          />
           <NFormItem
             label={t('project.workflow.workflow_priority')}
             path='workflowInstancePriority'

@@ -15,30 +15,28 @@
  * limitations under the License.
  */
 
-import { computed } from 'vue'
+import { computed, h, inject, unref, Ref } from 'vue'
+import { NSwitch } from 'naive-ui'
+import { useRoute } from 'vue-router'
+import AlertRulesIndicator from '@/components/alert-rules-indicator'
+import { timeoutStrategy } from '@/service/modules/alert-rule/helpers'
 import { useI18n } from 'vue-i18n'
-import type { IJsonItem } from '../types'
+import type { IJsonItem, EditWorkflowDefinition } from '../types'
 
 export function useTimeoutAlarm(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
   const span = computed(() => (model.timeoutFlag ? 12 : 0))
 
-  const strategyOptions = [
-    {
-      label: t('project.node.timeout_alarm'),
-      value: 'WARN'
-    },
-    {
-      label: t('project.node.timeout_failure'),
-      value: 'FAILED'
-    }
-  ]
-
+  const route = useRoute()
+  const context = inject<
+    | Ref<{ definition?: EditWorkflowDefinition | Ref<EditWorkflowDefinition> }>
+    | undefined
+  >('data', undefined)
   return [
     {
       type: 'switch',
       field: 'timeoutFlag',
-      name: t('project.node.timeout_alarm'),
+      name: t('alerts.timeout_enabled'),
       props: {
         'on-update:value': (value: boolean) => {
           if (value) {
@@ -49,19 +47,42 @@ export function useTimeoutAlarm(model: { [field: string]: any }): IJsonItem[] {
         }
       }
     },
-    {
-      type: 'checkbox',
+    () => ({
+      type: 'custom',
       field: 'timeoutNotifyStrategy',
-      name: t('project.node.timeout_strategy'),
-      options: strategyOptions,
-      span: span,
-      validate: {
-        trigger: ['input'],
-        validator(validate: any, value: []) {
-          if (model.timeoutFlag && !value.length) {
-            return new Error(t('project.node.timeout_strategy_tips'))
-          }
+      name: t('alerts.fail_on_timeout'),
+      span: span.value,
+      widget: h(NSwitch, {
+        value:
+          model.timeoutNotifyStrategy?.includes('FAILED') ||
+          model.timeoutNotifyStrategy?.includes('WARNFAILED'),
+        onUpdateValue: (value: boolean) => {
+          model.timeoutNotifyStrategy = [timeoutStrategy(value)]
         }
+      })
+    }),
+    () => {
+      const code =
+        unref(unref(context)?.definition)?.workflowDefinition?.code ??
+        model.workflowDefinitionCode ??
+        model.workflowName ??
+        model.workflowDefinitionName ??
+        ([
+          'workflow-definition-detail',
+          'workflow-definition-version-detail'
+        ].includes(String(route.name))
+          ? route.params.code
+          : undefined)
+      const workflowCode = Number(code)
+      return {
+        type: 'custom',
+        field: 'alertRules',
+        widget: h(AlertRulesIndicator, {
+          projectCode: Number(route.params.projectCode),
+          ...(Number.isSafeInteger(workflowCode) && workflowCode > 0
+            ? { workflowCode }
+            : {})
+        })
       }
     },
     {

@@ -116,6 +116,11 @@ export function useDataList() {
                 payload: { projectName: projectName }
               },
               {
+                label: t('alerts.project_rules'),
+                key: `/projects/${projectCode}/alert-rules`,
+                payload: { projectName }
+              },
+              {
                 label: t('menu.project_preferences'),
                 key: `/projects/${projectCode}/preferences`,
                 payload: { projectName: projectName }
@@ -262,6 +267,16 @@ export function useDataList() {
                   icon: renderIcon(InfoCircleOutlined)
                 },
                 {
+                  label: t('menu.alarm_template_manage'),
+                  key: '/security/alarm-template-manage',
+                  icon: renderIcon(WarningOutlined)
+                },
+                {
+                  label: t('menu.alarm_rule_manage'),
+                  key: '/security/alarm-rule-manage',
+                  icon: renderIcon(WarningOutlined)
+                },
+                {
                   label: t('menu.worker_group_manage'),
                   key: '/security/worker-group-manage',
                   icon: renderIcon(ControlOutlined)
@@ -288,6 +303,16 @@ export function useDataList() {
                 }
               ]
             : [
+                {
+                  label: t('menu.alarm_template_manage'),
+                  key: '/security/alarm-template-manage',
+                  icon: renderIcon(WarningOutlined)
+                },
+                {
+                  label: t('menu.alarm_rule_manage'),
+                  key: '/security/alarm-rule-manage',
+                  icon: renderIcon(WarningOutlined)
+                },
                 {
                   label: t('menu.token_manage'),
                   key: '/security/token-manage',

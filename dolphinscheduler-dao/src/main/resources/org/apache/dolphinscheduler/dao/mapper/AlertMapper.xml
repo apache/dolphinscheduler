@@ -21,7 +21,7 @@
     <sql id="baseSql">
         id
         , sign, title, content, alert_status, warning_type, log, alertgroup_id, create_time, update_time, project_code,
-            workflow_definition_code, workflow_instance_id, alert_type
+            workflow_definition_code, workflow_instance_id, alert_type, rule_id, template_id, severity, task_instance_id, event_context
     </sql>
 
     <select id="selectByWorkflowInstanceId" resultType="org.apache.dolphinscheduler.dao.entity.Alert">
@@ -30,26 +30,6 @@
         from t_ds_alert
         where workflow_instance_id = #{workflowInstanceId}
     </select>
-
-    <insert id="insertAlertWhenServerCrash">
-        insert into t_ds_alert(sign, title, content, alert_status, warning_type, log, alertgroup_id, create_time,
-                               update_time, alert_type)
-        SELECT #{alert.sign},
-               #{alert.title},
-               #{alert.content},
-               #{alert.alertStatus.code},
-               #{alert.warningType.code},
-               #{alert.log},
-               #{alert.alertGroupId},
-               #{alert.createTime},
-               #{alert.updateTime},
-               #{alert.alertType.code}
-        from t_ds_alert
-        where create_time >= #{crashAlarmSuppressionStartTime}
-          and sign = #{alert.sign}
-          and alert_status = #{alert.alertStatus.code}
-        having count(*) = 0
-    </insert>
 
     <select id="listingAlertByStatus" resultType="org.apache.dolphinscheduler.dao.entity.Alert">
         select

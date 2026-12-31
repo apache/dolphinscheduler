@@ -93,6 +93,7 @@ public class JavaTaskForm extends TaskNodeForm {
                 .orElseThrow(() -> new RuntimeException("No such resource: " + resourceName))
                 .click();
         driver().switchTo().activeElement().sendKeys(Keys.ESCAPE);
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(optionsLocator));
         return this;
     }
 
@@ -132,7 +133,8 @@ public class JavaTaskForm extends TaskNodeForm {
 
         targetElement.click();
 
-        driver.switchTo().activeElement().sendKeys(Keys.ESCAPE);
+        // The single-select closes itself; Escape here would dismiss the task modal.
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(optionsLocator));
 
         return this;
     }

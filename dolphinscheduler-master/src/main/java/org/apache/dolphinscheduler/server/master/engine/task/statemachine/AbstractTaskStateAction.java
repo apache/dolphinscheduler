@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.server.master.engine.task.statemachine;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus.DISPATCH;
 
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
@@ -45,6 +46,7 @@ import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.Tas
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskSuccessLifecycleEvent;
 import org.apache.dolphinscheduler.server.master.engine.workflow.execution.IWorkflowExecution;
 import org.apache.dolphinscheduler.server.master.engine.workflow.lifecycle.event.WorkflowTopologyLogicalTransitionWithTaskFinishLifecycleEvent;
+import org.apache.dolphinscheduler.service.alert.WorkflowAlertManager;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -60,6 +62,9 @@ import com.google.common.collect.Lists;
 
 @Slf4j
 public abstract class AbstractTaskStateAction implements ITaskStateAction {
+
+    @Autowired
+    protected WorkflowAlertManager workflowAlertManager;
 
     @Autowired
     protected ITaskGroupCoordinator taskGroupCoordinator;
@@ -104,7 +109,14 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
                              final TaskFatalLifecycleEvent taskFatalEvent) {
         releaseTaskInstanceResourcesIfNeeded(taskExecution);
         persistentTaskInstanceFatalEventToDB(taskExecution, taskFatalEvent);
+        sendCompletionAlert(workflowExecution, taskExecution, AlertType.TASK_FAILURE);
 
+        continueFailedTask(workflowExecution, taskExecution);
+    }
+
+    /** Resume a persisted failure without recording its completion or alert again. */
+    protected void continueFailedTask(final IWorkflowExecution workflowExecution,
+                                      final ITaskExecution taskExecution) {
         if (taskExecution.isTaskInstanceCanRetry()) {
             taskExecution.getWorkflowEventBus().publish(TaskRetryLifecycleEvent.of(taskExecution));
             return;
@@ -207,31 +219,27 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
                               final TaskFailedLifecycleEvent taskFailedEvent) {
         releaseTaskInstanceResourcesIfNeeded(taskExecution);
         persistentTaskInstanceFailedEventToDB(taskExecution, taskFailedEvent);
+        sendCompletionAlert(workflowExecution, taskExecution, AlertType.TASK_FAILURE);
 
-        if (taskExecution.isTaskInstanceCanRetry()) {
-            taskExecution.getWorkflowEventBus().publish(TaskRetryLifecycleEvent.of(taskExecution));
-            return;
-        }
-        // If all successors are condition tasks, then the task will not be marked as failure.
-        // And the DAG will continue to execute.
-        final IWorkflowExecutionGraph workflowExecutionGraph = taskExecution.getWorkflowExecutionGraph();
-        if (workflowExecutionGraph.isAllSuccessorsAreConditionTask(taskExecution)) {
-            mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
-            publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
-            return;
-        }
-        // todo: Use Plugin to extend the act strategy on xxEvent.
-        taskExecution.getWorkflowExecutionGraph().markTaskExecutionChainFailure(taskExecution);
-        publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
+        continueFailedTask(workflowExecution, taskExecution);
     }
 
     private void persistentTaskInstanceFailedEventToDB(final ITaskExecution taskExecution,
-                                                       final TaskFailedLifecycleEvent taskFailedEvent) {
-        final TaskInstance taskInstance = taskExecution.getTaskInstance();
-        persistTaskInstanceUpdate(taskInstance, instance -> {
+                                                       final TaskFailedLifecycleEvent event) {
+        persistTaskInstanceUpdate(taskExecution.getTaskInstance(), instance -> {
             instance.setState(TaskExecutionStatus.FAILURE);
-            instance.setEndTime(taskFailedEvent.getEndTime());
+            instance.setEndTime(event.getEndTime());
         });
+    }
+
+    private void sendCompletionAlert(IWorkflowExecution workflow, ITaskExecution task, AlertType type) {
+        try {
+            workflowAlertManager.emit(type, workflow.getWorkflowInstance(), task.getTaskInstance());
+        } catch (Exception exception) {
+            // Completion is already durable. Retrying this event would lose progression in the terminal action.
+            log.error("Task completion alert failed: workflowInstanceId={}, taskInstanceId={}, alertType={}",
+                    workflow.getId(), task.getTaskInstance().getId(), type, exception);
+        }
     }
 
     @Override
@@ -240,6 +248,7 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
                                final TaskSuccessLifecycleEvent taskSuccessEvent) {
         releaseTaskInstanceResourcesIfNeeded(taskExecution);
         persistentTaskInstanceSuccessEventToDB(taskExecution, taskSuccessEvent);
+        sendCompletionAlert(workflowExecution, taskExecution, AlertType.TASK_SUCCESS);
         mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
         publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
     }
@@ -269,15 +278,12 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
 
     protected void persistentTaskInstanceSuccessEventToDB(final ITaskExecution taskExecution,
                                                           final TaskSuccessLifecycleEvent taskSuccessEvent) {
-        final TaskInstance taskInstance = taskExecution.getTaskInstance();
-        final List<Property> finalVarPool = VarPoolUtils.mergeVarPoolJsonString(taskInstance.getVarPool(),
-                JSONUtils.toJsonString(taskSuccessEvent.getVarPool()));
-        final String serializedFinalVarPool = VarPoolUtils.serializeVarPool(finalVarPool);
-
-        persistTaskInstanceUpdate(taskInstance, instance -> {
+        final String varPool = VarPoolUtils.serializeVarPool(VarPoolUtils.mergeVarPoolJsonString(
+                taskExecution.getTaskInstance().getVarPool(), JSONUtils.toJsonString(taskSuccessEvent.getVarPool())));
+        persistTaskInstanceUpdate(taskExecution.getTaskInstance(), instance -> {
             instance.setState(TaskExecutionStatus.SUCCESS);
             instance.setEndTime(taskSuccessEvent.getEndTime());
-            instance.setVarPool(serializedFinalVarPool);
+            instance.setVarPool(varPool);
         });
     }
 

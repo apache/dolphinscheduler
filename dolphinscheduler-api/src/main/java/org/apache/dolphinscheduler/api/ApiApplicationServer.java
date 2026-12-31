@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api;
 
+import org.apache.dolphinscheduler.alert.template.AlertTemplateConfiguration;
 import org.apache.dolphinscheduler.api.metrics.ApiServerMetrics;
 import org.apache.dolphinscheduler.common.CommonConfiguration;
 import org.apache.dolphinscheduler.common.lifecycle.ServerLifeCycleManager;
@@ -38,7 +39,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 
 @Slf4j
-@Import({DaoConfiguration.class,
+@Import({AlertTemplateConfiguration.class, DaoConfiguration.class,
         CommonConfiguration.class,
         ServiceConfiguration.class,
         StorageConfiguration.class,

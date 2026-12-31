@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.server.master.engine.task.statemachine;
 
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
-import org.apache.dolphinscheduler.plugin.task.api.utils.VarPoolUtils;
 import org.apache.dolphinscheduler.server.master.engine.task.execution.ITaskExecution;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskDispatchLifecycleEvent;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskDispatchedLifecycleEvent;
@@ -50,12 +49,10 @@ public class TaskSuccessStateAction extends AbstractTaskStateAction {
                              final ITaskExecution taskExecution,
                              final TaskStartLifecycleEvent taskStartEvent) {
         throwExceptionIfStateIsNotMatch(taskExecution);
-        final TaskSuccessLifecycleEvent taskSuccessLifecycleEvent = TaskSuccessLifecycleEvent.builder()
-                .taskExecution(taskExecution)
-                .varPool(VarPoolUtils.deserializeVarPool(taskExecution.getTaskInstance().getVarPool()))
-                .endTime(taskExecution.getTaskInstance().getEndTime())
-                .build();
-        super.onSucceedEvent(workflowExecution, taskExecution, taskSuccessLifecycleEvent);
+        // Recovery reuses completed nodes: resume their topology without another completion write or alert.
+        releaseTaskInstanceResourcesIfNeeded(taskExecution);
+        mergeTaskVarPoolToWorkflow(workflowExecution, taskExecution);
+        publishWorkflowInstanceTopologyLogicalTransitionEvent(workflowExecution, taskExecution);
     }
 
     @Override

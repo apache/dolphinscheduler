@@ -37,6 +37,8 @@ import static org.apache.dolphinscheduler.api.audit.constants.AuditLogConstants.
 import static org.apache.dolphinscheduler.api.audit.constants.AuditLogConstants.WORKFLOW_INSTANCE_IDS;
 import static org.apache.dolphinscheduler.common.enums.AuditModelType.ALARM_GROUP;
 import static org.apache.dolphinscheduler.common.enums.AuditModelType.ALARM_INSTANCE;
+import static org.apache.dolphinscheduler.common.enums.AuditModelType.ALARM_RULE;
+import static org.apache.dolphinscheduler.common.enums.AuditModelType.ALARM_TEMPLATE;
 import static org.apache.dolphinscheduler.common.enums.AuditModelType.CLUSTER;
 import static org.apache.dolphinscheduler.common.enums.AuditModelType.DATASOURCE;
 import static org.apache.dolphinscheduler.common.enums.AuditModelType.ENVIRONMENT;
@@ -71,6 +73,7 @@ import static org.apache.dolphinscheduler.common.enums.AuditOperationType.OFFLIN
 import static org.apache.dolphinscheduler.common.enums.AuditOperationType.ONLINE;
 import static org.apache.dolphinscheduler.common.enums.AuditOperationType.RELEASE;
 import static org.apache.dolphinscheduler.common.enums.AuditOperationType.START;
+import static org.apache.dolphinscheduler.common.enums.AuditOperationType.SWITCH_STATUS;
 import static org.apache.dolphinscheduler.common.enums.AuditOperationType.SWITCH_VERSION;
 import static org.apache.dolphinscheduler.common.enums.AuditOperationType.UPDATE;
 
@@ -78,6 +81,8 @@ import org.apache.dolphinscheduler.api.audit.constants.AuditLogConstants;
 import org.apache.dolphinscheduler.api.audit.operator.AuditOperator;
 import org.apache.dolphinscheduler.api.audit.operator.impl.AlertGroupAuditOperatorImpl;
 import org.apache.dolphinscheduler.api.audit.operator.impl.AlertInstanceAuditOperatorImpl;
+import org.apache.dolphinscheduler.api.audit.operator.impl.AlertRuleAuditOperatorImpl;
+import org.apache.dolphinscheduler.api.audit.operator.impl.AlertTemplateAuditOperatorImpl;
 import org.apache.dolphinscheduler.api.audit.operator.impl.ClusterAuditOperatorImpl;
 import org.apache.dolphinscheduler.api.audit.operator.impl.DatasourceAuditOperatorImpl;
 import org.apache.dolphinscheduler.api.audit.operator.impl.EnvironmentAuditOperatorImpl;
@@ -178,6 +183,17 @@ public enum AuditType {
     USER_CREATE(USER, CREATE, UserAuditOperatorImpl.class, new String[]{}, new String[]{ID}),
     USER_UPDATE(USER, UPDATE, UserAuditOperatorImpl.class, new String[]{}, new String[]{ID}),
     USER_DELETE(USER, DELETE, UserAuditOperatorImpl.class, new String[]{ID}, new String[]{}),
+
+    ALARM_TEMPLATE_CREATE(ALARM_TEMPLATE, CREATE, AlertTemplateAuditOperatorImpl.class, new String[]{},
+            new String[]{ID}),
+    ALARM_TEMPLATE_UPDATE(ALARM_TEMPLATE, UPDATE, AlertTemplateAuditOperatorImpl.class, new String[]{},
+            new String[]{ID}),
+    ALARM_TEMPLATE_DELETE(ALARM_TEMPLATE, DELETE, AlertTemplateAuditOperatorImpl.class, new String[]{ID},
+            new String[]{}),
+    ALARM_RULE_CREATE(ALARM_RULE, CREATE, AlertRuleAuditOperatorImpl.class, new String[]{}, new String[]{ID}),
+    ALARM_RULE_UPDATE(ALARM_RULE, UPDATE, AlertRuleAuditOperatorImpl.class, new String[]{}, new String[]{ID}),
+    ALARM_RULE_DELETE(ALARM_RULE, DELETE, AlertRuleAuditOperatorImpl.class, new String[]{ID}, new String[]{}),
+    ALARM_RULE_TOGGLE(ALARM_RULE, SWITCH_STATUS, AlertRuleAuditOperatorImpl.class, new String[]{ID}, new String[]{}),
 
     ALARM_GROUP_CREATE(ALARM_GROUP, CREATE, AlertGroupAuditOperatorImpl.class, new String[]{}, new String[]{ID}),
     ALARM_GROUP_UPDATE(ALARM_GROUP, UPDATE, AlertGroupAuditOperatorImpl.class, new String[]{}, new String[]{ID}),

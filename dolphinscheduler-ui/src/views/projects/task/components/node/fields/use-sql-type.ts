@@ -15,23 +15,27 @@
  * limitations under the License.
  */
 
-import { ref, onMounted, computed, h } from 'vue'
+import { computed, h, inject, unref, Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { listAlertGroupById } from '@/service/modules/alert-group'
+import { useRoute } from 'vue-router'
+import AlertRulesIndicator from '@/components/alert-rules-indicator'
 import styles from '../index.module.scss'
-import type { IJsonItem } from '../types'
+import type { IJsonItem, EditWorkflowDefinition } from '../types'
 
 export function useSqlType(
   model: { [field: string]: any },
   projectCode: number
 ): IJsonItem[] {
   const { t } = useI18n()
+  const route = useRoute()
+  const context = inject<
+    | Ref<{ definition?: EditWorkflowDefinition | Ref<EditWorkflowDefinition> }>
+    | undefined
+  >('data', undefined)
   const querySpan = computed(() => (model.sqlType === '0' ? 6 : 0))
   const emailSpan = computed(() =>
     model.sqlType === '0' && model.sendEmail ? 24 : 0
   )
-  const groups = ref([])
-  const groupsLoading = ref(false)
   const SQL_TYPES = [
     {
       value: '0',
@@ -42,21 +46,6 @@ export function useSqlType(
       label: t('project.node.sql_type_non_query')
     }
   ]
-
-  const getGroups = async () => {
-    if (groupsLoading.value) return
-    groupsLoading.value = true
-    const res = await listAlertGroupById(projectCode)
-    groups.value = res.map((item: { id: number; groupName: string }) => ({
-      label: item.groupName,
-      value: item.id
-    }))
-    groupsLoading.value = false
-  }
-
-  onMounted(() => {
-    getGroups()
-  })
 
   return [
     {
@@ -105,40 +94,29 @@ export function useSqlType(
         t('project.node.rows_of_result')
       )
     },
-    {
-      type: 'input',
-      field: 'title',
-      name: t('project.node.title'),
-      props: {
-        placeholder: t('project.node.title_tips')
-      },
-      span: emailSpan,
-      validate: {
-        trigger: ['input', 'blur'],
-        required: true,
-        validator(unuse, value) {
-          if (model.sendEmail && !value)
-            return new Error(t('project.node.title_tips'))
-        }
-      }
-    },
-    {
-      type: 'select',
-      field: 'groupId',
-      name: t('project.node.alarm_group'),
-      options: groups,
-      span: emailSpan,
-      props: {
-        loading: groupsLoading,
-        placeholder: t('project.node.alarm_group_tips')
-      },
-      validate: {
-        trigger: ['input', 'blur'],
-        required: true,
-        validator(unuse, value) {
-          if (model.sendEmail && !value)
-            return new Error(t('project.node.alarm_group_tips'))
-        }
+    () => {
+      const code =
+        unref(unref(context)?.definition)?.workflowDefinition?.code ??
+        model.workflowDefinitionCode ??
+        model.workflowName ??
+        model.workflowDefinitionName ??
+        ([
+          'workflow-definition-detail',
+          'workflow-definition-version-detail'
+        ].includes(String(route.name))
+          ? route.params.code
+          : undefined)
+      const workflowCode = Number(code)
+      return {
+        type: 'custom',
+        field: 'sqlAlertRules',
+        span: emailSpan,
+        widget: h(AlertRulesIndicator, {
+          projectCode,
+          ...(Number.isSafeInteger(workflowCode) && workflowCode > 0
+            ? { workflowCode }
+            : {})
+        })
       }
     }
   ]

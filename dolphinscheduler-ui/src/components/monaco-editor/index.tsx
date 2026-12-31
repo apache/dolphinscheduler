@@ -84,12 +84,29 @@ window.MonacoEnvironment = {
 export default defineComponent({
   name: 'MonacoEditor',
   props,
-  emits: ['change', 'focus', 'blur'],
+  emits: ['change', 'focus', 'blur', 'ready'],
   setup(props, ctx) {
     let editor = null as monaco.editor.IStandaloneCodeEditor | null
     const themeStore = useThemeStore()
     const monacoEditorThemeRef = ref(themeStore.darkTheme ? 'vs-dark' : 'vs')
     const editorRef = ref()
+    const hoverEscapes = new WeakSet<KeyboardEvent>()
+    const onKeydownCapture = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      const hover = editorRef.value.querySelector(
+        '.monaco-hover'
+      ) as HTMLElement | null
+      if (
+        hover &&
+        hover.getClientRects().length &&
+        getComputedStyle(hover).visibility !== 'hidden'
+      )
+        hoverEscapes.add(event)
+    }
+    const onKeydown = (event: KeyboardEvent) => {
+      // Monaco hides hover UI without consuming Escape; keep that event inside the editor.
+      if (hoverEscapes.has(event)) event.stopPropagation()
+    }
     // Expose model progress without depending on Monaco's virtualized line DOM.
     const contentLength = ref(0)
     const modelVersion = ref(0)
@@ -109,6 +126,7 @@ export default defineComponent({
             alwaysConsumeMouseWheel: false
           }
         })
+        ctx.emit('ready', editor)
         const model = editor.getModel()!
         contentLength.value = model.getValue().length
         modelVersion.value = model.getVersionId()
@@ -167,14 +185,32 @@ export default defineComponent({
       }
     )
 
-    ctx.expose({ getValue })
+    ctx.expose({
+      getValue,
+      insertText: (text: string) => {
+        if (!editor) return
+        const selection = editor.getSelection()!
+        editor.executeEdits('alert-variable', [
+          { range: selection, text, forceMoveMarkers: true }
+        ])
+        editor.focus()
+      }
+    })
 
-    return { editorRef, contentLength, modelVersion }
+    return {
+      editorRef,
+      contentLength,
+      modelVersion,
+      onKeydownCapture,
+      onKeydown
+    }
   },
   render() {
     return (
       <div
         ref='editorRef'
+        onKeydownCapture={this.onKeydownCapture}
+        onKeydown={this.onKeydown}
         data-editor-content-length={this.contentLength}
         data-editor-model-version={this.modelVersion}
         style={{

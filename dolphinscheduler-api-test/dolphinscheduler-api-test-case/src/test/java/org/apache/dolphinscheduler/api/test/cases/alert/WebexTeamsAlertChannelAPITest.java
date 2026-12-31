@@ -15,33 +15,20 @@
  * limitations under the License.
  */
 
-import { ref, onMounted } from 'vue'
-import { useI18n } from 'vue-i18n'
-import type { IJsonItem } from '../../task/components/node/types'
-import { listAlertGroupById } from '@/service/modules/alert-group'
+package org.apache.dolphinscheduler.api.test.cases.alert;
 
-export function useAlertGroup(projectCode: number): IJsonItem {
-  const { t } = useI18n()
+import org.apache.dolphinscheduler.api.test.core.DolphinScheduler;
 
-  const options = ref([] as { label: string; value: string }[])
+@DolphinScheduler(composeFiles = "docker/basic/docker-compose.yaml")
+class WebexTeamsAlertChannelAPITest extends AbstractAlertChannelAPITest {
 
-  const getAlertGroups = async () => {
-    const res = await listAlertGroupById(projectCode)
-    options.value = res.map((item: any) => ({
-      label: item.groupName,
-      value: item.id
-    }))
-  }
+    @Override
+    protected String channel() {
+        return "WebexTeams";
+    }
 
-  onMounted(() => {
-    getAlertGroups()
-  })
-
-  return {
-    type: 'select',
-    field: 'alertGroups',
-    span: 12,
-    name: t('project.workflow.alarm_group'),
-    options: options
-  }
+    @Override
+    protected String format() {
+        return "MARKDOWN";
+    }
 }

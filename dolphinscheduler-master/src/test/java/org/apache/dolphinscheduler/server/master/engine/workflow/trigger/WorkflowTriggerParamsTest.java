@@ -94,6 +94,8 @@ class WorkflowTriggerParamsTest {
         doReturn(user).when(trigger).getExecutorUser(1);
         final WorkflowInstanceDao instanceDao = mock(WorkflowInstanceDao.class);
         ReflectionTestUtils.setField(trigger, "workflowInstanceDao", instanceDao);
+        ReflectionTestUtils.setField(trigger, "workflowAlertManager",
+                mock(org.apache.dolphinscheduler.service.alert.WorkflowAlertManager.class));
         ReflectionTestUtils.setField(trigger, "commandDao", mock(CommandDao.class));
         ReflectionTestUtils.setField(trigger, "serialCommandDao", mock(SerialCommandDao.class));
         doAnswer(invocation -> {

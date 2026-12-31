@@ -96,4 +96,12 @@ public interface AlertPluginInstanceService {
     PageInfo<AlertPluginInstanceVO> listPaging(User loginUser, String searchVal, int pageNo, int pageSize);
 
     void testSend(User loginUser, int pluginDefineId, String pluginInstanceParams);
+
+    AlertPluginInstance create(User user, int pluginDefineId, String instanceName, String params,
+                               Integer defaultTemplateId);
+
+    AlertPluginInstance updateById(User user, int id, String instanceName, String params, Integer defaultTemplateId,
+                                   boolean clearDefaultTemplate);
+
+    void testSend(User user, int pluginDefineId, String params, Integer templateId, Integer pluginInstanceId);
 }

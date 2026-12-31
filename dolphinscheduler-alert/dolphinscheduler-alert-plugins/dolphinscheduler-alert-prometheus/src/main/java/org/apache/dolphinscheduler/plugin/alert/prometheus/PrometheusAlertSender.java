@@ -20,6 +20,7 @@ package org.apache.dolphinscheduler.plugin.alert.prometheus;
 import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.api.HttpServiceRetryStrategy;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import org.apache.commons.collections4.CollectionUtils;
@@ -38,6 +39,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -120,6 +122,20 @@ public class PrometheusAlertSender {
     }
 
     private String generateContentJson(AlertData alertData) {
+        if (alertData.isPreRendered()) {
+            if (alertData.getFormatType() == AlertFormatType.JSON) {
+                return alertData.getRenderedContent();
+            }
+            Map<String, Object> alert = new HashMap<>();
+            Map<String, String> labels = new HashMap<>();
+            labels.put("alertname", alertData.getRenderedTitle());
+            alert.put("labels", labels);
+            Map<String, String> detail = new HashMap<>();
+            detail.put("description", alertData.getRenderedContent());
+            alert.put("annotations", detail);
+            return JSONUtils.toJsonString(Collections.singletonList(alert));
+        }
+
         List<HashMap> list = JSONUtils.toList(alertData.getContent(), HashMap.class);
         HashMap<String, String> labels = new HashMap<>();
         if (CollectionUtils.isEmpty(list)) {

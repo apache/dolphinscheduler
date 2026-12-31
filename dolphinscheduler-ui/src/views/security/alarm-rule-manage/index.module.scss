@@ -1,0 +1,126 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.pageTitle,
+.toolbar,
+.filters,
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pageTitle {
+  gap: 10px;
+}
+
+.infoButton {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: help;
+  font-size: 16px;
+}
+
+.toolbar {
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.toolbarActions {
+  flex-shrink: 0;
+}
+
+.filters {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.searchInput {
+  width: 180px;
+}
+
+.projectFilter {
+  width: 180px;
+}
+
+.scopeFilter,
+.statusFilter {
+  width: 130px;
+}
+
+.buttonIcon {
+  margin-right: 6px;
+}
+
+.chips {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ruleName {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 200px;
+  font-weight: 600;
+}
+
+.description,
+.inherited,
+.projectName {
+  opacity: 0.65;
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.pagination {
+  display: flex;
+  justify-content: flex-end;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+@media (max-width: 600px) {
+  .filters {
+    width: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .searchInput {
+    width: 100%;
+  }
+
+  .projectFilter,
+  .scopeFilter,
+  .statusFilter {
+    flex: 1;
+    min-width: 120px;
+  }
+
+  .pagination {
+    justify-content: flex-start;
+  }
+}

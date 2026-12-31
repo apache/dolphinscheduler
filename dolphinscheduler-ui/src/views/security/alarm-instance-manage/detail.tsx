@@ -29,6 +29,8 @@ import { useI18n } from 'vue-i18n'
 import { useForm } from './use-form'
 import { useDetail } from './use-detail'
 import Modal from '@/components/modal'
+import { listAlertTemplates } from '@/service/modules/alert-template'
+import type { AlertTemplate } from '@/service/modules/alert-template/types'
 import Form from '@/components/form'
 import getElementByJson from '@/components/form/get-elements-by-json'
 import type { IRecord, IFormRules, IFormItem } from './types'
@@ -55,6 +57,9 @@ const DetailModal = defineComponent({
   setup(props, ctx) {
     const { t, locale } = useI18n()
 
+    const templates = ref<AlertTemplate[]>([])
+    const defaultTemplate = ref<number | null>(null)
+    const testTemplate = ref<number | null>(null)
     const rules = ref<IFormRules>({})
     const elements = ref<IFormItem[]>([]) as IElements
 
@@ -79,15 +84,26 @@ const DetailModal = defineComponent({
 
     const onSubmit = async () => {
       await state.detailFormRef.validate()
-      const res = await createOrUpdate(props.currentRecord, state.json)
+      const res = await createOrUpdate(
+        props.currentRecord,
+        state.json,
+        defaultTemplate.value ===
+          (props.currentRecord.defaultTemplateId ?? null)
+          ? undefined
+          : defaultTemplate.value
+      )
       if (res) {
         onCancel()
         ctx.emit('update')
       }
     }
     const onTest = async () => {
-      await state.detailFormRef.validate()
-      testSend(state.json)
+      if (!testTemplate.value) await state.detailFormRef.validate()
+      await testSend(
+        state.json,
+        testTemplate.value ?? undefined,
+        props.currentRecord.id
+      )
     }
 
     const onChangePlugin = changePlugin
@@ -121,7 +137,12 @@ const DetailModal = defineComponent({
     watch(
       () => props.show,
       async () => {
-        props.show && props.currentRecord && setDetail(props.currentRecord)
+        if (props.show) {
+          if (props.currentRecord) setDetail(props.currentRecord)
+          defaultTemplate.value = props.currentRecord.defaultTemplateId ?? null
+          testTemplate.value = null
+          templates.value = await listAlertTemplates()
+        }
       }
     )
     watch(
@@ -148,6 +169,9 @@ const DetailModal = defineComponent({
 
     return {
       t,
+      templates,
+      defaultTemplate,
+      testTemplate,
       ...toRefs(state),
       ...toRefs(status),
       meta,
@@ -232,6 +256,55 @@ const DetailModal = defineComponent({
                       />
                     )
                   },
+                  {
+                    path: 'defaultTemplate',
+                    label: t('alerts.default_template'),
+                    widget: (
+                      <NSelect
+                        clearable
+                        filterable
+                        value={this.defaultTemplate}
+                        options={this.templates.map((item) => ({
+                          label: `${item.templateName} (${item.formatType})`,
+                          value: item.id
+                        }))}
+                        placeholder={t('alerts.built_in_default')}
+                        onUpdateValue={(v) => (this.defaultTemplate = v)}
+                      />
+                    )
+                  },
+                  ...(currentRecord?.id
+                    ? [
+                        {
+                          path: 'testTemplate',
+                          label: t('alerts.test_template'),
+                          widget: (
+                            <NSelect
+                              clearable
+                              filterable
+                              value={this.testTemplate}
+                              options={this.templates.map((item) => ({
+                                label: `${item.templateName} (${item.formatType})`,
+                                value: item.id
+                              }))}
+                              placeholder={t('alerts.legacy_send')}
+                              onUpdateValue={(v) => (this.testTemplate = v)}
+                            />
+                          )
+                        }
+                      ]
+                    : []),
+                  ...(this.testTemplate
+                    ? [
+                        {
+                          path: 'testHint',
+                          label: '',
+                          widget: (
+                            <span>{t('alerts.stored_instance_hint')}</span>
+                          )
+                        }
+                      ]
+                    : []),
                   ...elements
                 ]
               }}

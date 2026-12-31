@@ -1,0 +1,176 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  :global(.n-form-item) {
+    min-width: 0;
+  }
+
+  :global(.n-form-item-label) {
+    font-weight: 500;
+  }
+
+  :global(.n-input-number) {
+    width: 100%;
+  }
+}
+
+.card {
+  min-width: 0;
+  border: 1px solid rgba(128, 128, 128, 0.18);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.025);
+}
+
+.cardHeader {
+  padding: 11px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  background: rgba(128, 128, 128, 0.04);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+}
+
+.cardBody,
+.overrideBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cardBody {
+  padding: 14px;
+}
+
+.fieldGrid,
+.basicRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.basicRow {
+  grid-template-columns: minmax(0, 1fr) 150px auto;
+  align-items: start;
+}
+
+.fullWidth {
+  grid-column: 1 / -1;
+}
+
+.error {
+  margin-bottom: 14px;
+}
+
+.subsection {
+  border-top: 1px solid rgba(128, 128, 128, 0.14);
+  padding-top: 12px;
+}
+
+.collapseTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sectionHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.7;
+}
+
+.channelRows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.channelRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.channelRow .channelLabel {
+  flex: 0 0 132px;
+  min-width: 0;
+  max-width: 132px;
+  height: auto;
+  white-space: normal;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.channelSelect {
+  flex: 1;
+  min-width: 0;
+}
+
+.addChannelRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.channelName {
+  flex: 1;
+  min-width: 220px;
+}
+
+@media (max-width: 540px) {
+  .fieldGrid,
+  .basicRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .channelRow {
+    flex-wrap: wrap;
+  }
+
+  .channelRow .channelLabel {
+    flex: 1;
+    max-width: 100%;
+  }
+
+  .channelSelect {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .channelName {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+}

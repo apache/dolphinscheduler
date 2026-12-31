@@ -15,9 +15,10 @@
  * limitations under the License.
  */
 
-import { computed, defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent, ref, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  NAlert,
   NButton,
   NCheckbox,
   NCheckboxGroup,
@@ -49,6 +50,23 @@ export default defineComponent({
     const isProjectAdmin = computed(() => permissions.value.includes('ADMIN'))
     const loading = ref(false)
     const saving = ref(false)
+    const error = ref('')
+    let sessionId = 0
+    const active = (session: number, projectCode: number) =>
+      session === sessionId &&
+      props.showModalRef &&
+      projectCode === props.projectCode
+    const close = () => {
+      sessionId++
+      candidatesRequestId++
+      permissionsRequestId++
+      emit('cancelModal')
+    }
+    onBeforeUnmount(() => {
+      sessionId++
+      candidatesRequestId++
+      permissionsRequestId++
+    })
     let candidatesRequestId = 0
     let permissionsRequestId = 0
     const permissionOptions = computed(() =>
@@ -60,52 +78,97 @@ export default defineComponent({
     watch(
       () => [props.showModalRef, props.projectCode],
       async () => {
+        const session = ++sessionId
+        const projectCode = props.projectCode
         const currentRequest = ++candidatesRequestId
-        ++permissionsRequestId
-        if (!props.showModalRef) return
+        permissionsRequestId++
+        saving.value = false
+        loading.value = false
+        error.value = ''
         userId.value = null
         permissions.value = []
         users.value = []
+        if (!props.showModalRef) return
         loading.value = true
         try {
-          const candidates = await queryMemberCandidates(props.projectCode)
-          if (currentRequest !== candidatesRequestId) return
+          const candidates = await queryMemberCandidates(projectCode)
+          if (
+            !active(session, projectCode) ||
+            currentRequest !== candidatesRequestId
+          )
+            return
           users.value = candidates.map((user) => ({
             label: user.userName,
             value: user.id
           }))
+        } catch (e) {
+          if (
+            active(session, projectCode) &&
+            currentRequest === candidatesRequestId
+          )
+            error.value = String(e)
         } finally {
-          if (currentRequest === candidatesRequestId) loading.value = false
+          if (
+            active(session, projectCode) &&
+            currentRequest === candidatesRequestId
+          )
+            loading.value = false
         }
-      }
+      },
+      { flush: 'sync' }
     )
     watch(userId, async (value) => {
+      const session = sessionId
+      const projectCode = props.projectCode
       const currentRequest = ++permissionsRequestId
       permissions.value = []
-      if (value === null) return
+      if (value === null || !props.showModalRef) return
       loading.value = true
       try {
-        const assigned = await queryMemberPermissions(props.projectCode, value)
-        if (currentRequest === permissionsRequestId)
+        const assigned = await queryMemberPermissions(projectCode, value)
+        if (
+          active(session, projectCode) &&
+          currentRequest === permissionsRequestId
+        )
           permissions.value = assigned
+      } catch (e) {
+        if (
+          active(session, projectCode) &&
+          currentRequest === permissionsRequestId
+        )
+          error.value = String(e)
       } finally {
-        if (currentRequest === permissionsRequestId) loading.value = false
+        if (
+          active(session, projectCode) &&
+          currentRequest === permissionsRequestId
+        )
+          loading.value = false
       }
     })
     const save = async (assigned: ProjectPermission[]) => {
-      if (userId.value === null || loading.value || saving.value) return
+      if (
+        !props.showModalRef ||
+        userId.value === null ||
+        loading.value ||
+        saving.value
+      )
+        return
+      const session = sessionId
+      const projectCode = props.projectCode
+      const targetUserId = userId.value
+      const selected = [...assigned]
       saving.value = true
+      error.value = ''
       try {
-        await replaceMemberPermissions(
-          props.projectCode,
-          userId.value,
-          assigned
-        )
-        permissions.value = assigned
+        await replaceMemberPermissions(projectCode, targetUserId, selected)
+        if (!active(session, projectCode)) return
+        permissions.value = selected
         emit('updated')
-        emit('cancelModal')
+        if (active(session, projectCode)) close()
+      } catch (e) {
+        if (active(session, projectCode)) error.value = String(e)
       } finally {
-        saving.value = false
+        if (active(session, projectCode)) saving.value = false
       }
     }
     return () => (
@@ -113,11 +176,10 @@ export default defineComponent({
         show={props.showModalRef}
         title={t('project.authorization.members')}
         confirmShow={false}
-        onCancel={() => {
-          if (!saving.value) emit('cancelModal')
-        }}
+        onCancel={close}
       >
         <NSpace vertical>
+          {error.value && <NAlert type='error'>{error.value}</NAlert>}
           <NSelect
             v-model:value={userId.value}
             options={users.value}

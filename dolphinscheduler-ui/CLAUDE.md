@@ -56,7 +56,7 @@ Two languages today: `en_US`, `zh_CN`. Language toggle stored in the `language` 
 
 ## Gotchas
 
-- **No unit tests** are configured (no `*.spec.ts` / `*.test.ts` found). End-to-end coverage comes from `dolphinscheduler-e2e`.
+- **Lightweight unit tests** run production TypeScript helpers through the existing TypeScript compiler: `npm run test:cluster` and `npm run test:alerts`. Browser coverage comes from `dolphinscheduler-e2e`.
 - **Node version drift is the #1 breakage**. Node 18/20 with modern OpenSSL breaks older webpack/vite configs — stick to the pinned Node.
 - **DAG editor (AntV X6) is the single most complex view** — `views/projects/workflow/components/dag/`. Touch carefully.
 - **Gzip pre-compression in Vite** is enabled for production; when debugging why a file isn't loaded, check whether the server serves `.gz` variants.
@@ -64,7 +64,7 @@ Two languages today: `en_US`, `zh_CN`. Language toggle stored in the `language` 
 
 ## Tests
 
-None inside this module. See `dolphinscheduler-e2e` for Selenium-driven browser tests.
+`npm run test:cluster` covers cluster helpers; `npm run test:alerts` covers alert API contracts, rule JSON, autocomplete, authorization controls and consolidated form payloads. See `dolphinscheduler-e2e` for Selenium-driven browser tests.
 
 ## Related modules
 

@@ -60,7 +60,8 @@ router.beforeEach(
       (userStore.getUserInfo as UserInfoRes).userType !== 'ADMIN_USER'
     ) {
       next({
-        name: metaData.activeMenu === 'security' ? 'token-manage' : 'home'
+        name:
+          metaData.activeMenu === 'security' ? 'alarm-template-manage' : 'home'
       })
     } else {
       next()

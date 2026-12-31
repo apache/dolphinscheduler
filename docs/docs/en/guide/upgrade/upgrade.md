@@ -77,11 +77,11 @@ Execution result:
 
 #### Rolling Upgrade Order
 
-When performing a rolling upgrade, **the Alert Server must be upgraded before Master/Worker**.
+When performing a rolling upgrade, **the Alert Server must be upgraded before Master/Worker** (recommended sequence: `DB schema upgrade → Alert Server → API Server → Master → Worker → UI`).
 
-Starting from 3.5.0, the Master may persist new `alert_type` enum values (e.g. `TASK_RESULT`) into the `t_ds_alert` table. If the Alert Server has not yet been upgraded to a version that includes the new enum value, MyBatis will deserialize the unknown value as `null`, causing `AlertSender` to throw a `NullPointerException` while building the alert data. The alert will remain stuck in `WAIT_EXECUTION` and never be delivered.
+Starting from 3.5.0, the Master may persist new `alert_type` enum values (such as `TASK_RESULT` = 8 and `TASK_RETRY` = 9) along with `event_context` snapshots into `t_ds_alert`. If the Alert Server has not yet been upgraded to a version that includes those enum values, MyBatis will deserialize unknown values as `null`, causing `AlertSender` to fail while building alert data and leaving alerts stuck in `WAIT_EXECUTION`.
 
-Upgrading in the order "Alert Server → Master → Worker" eliminates this risk.
+Upgrading in the order "Alert Server → API Server → Master → Worker → UI" avoids this risk. The upgraded Alert Server also remains backward-compatible with historical `t_ds_alert` rows where `event_context` is `NULL`.
 
 #### If the upgrade fails
 
@@ -92,10 +92,20 @@ If the upgrade order was not followed (e.g. Master/Worker has already been upgra
 
    ```sql
    -- 1. back up the affected alerts
-   create table t_ds_alert_bak as select * from t_ds_alert where alert_type = 8;
+   create table t_ds_alert_bak as select * from t_ds_alert where alert_type in (8, 9);
    -- 2. remove them from the active table
-   delete from t_ds_alert where alert_type = 8;
+   delete from t_ds_alert where alert_type in (8, 9);
    ```
+
+#### 3.5.0 Alert Rule Migration and Post-Upgrade Checks
+
+When running `sh ./tools/bin/upgrade-schema.sh` to upgrade to 3.5.0, the upgrade tool runs the legacy alert data migration right after the 3.5.0 DDL/DML scripts and before advancing `t_ds_version`:
+
+- **What gets migrated automatically**: Non-`NONE` schedules, project preferences (as a `PROJECT` rule when the project has no schedules, or scoped only to existing workflows without an explicit schedule so schedule choices—including `NONE`—are preserved without duplicate alerts), workflow timeouts (`timeout > 0`), task timeout warnings (`WARN` / `WARNFAILED`), and SQL query result notifications (`sendEmail = true` with `groupId > 0`) are converted into equivalent `t_ds_alert_rule` rows, and the referenced `(project_code, ALERT_GROUP, alert_group_id)` grants are automatically written to `t_ds_project_resource_authorization`. Static SQL titles are preserved in the migrated rule's `condition_config.migratedTaskResultTitle` (while dynamic `${...}` / `$[...]` titles stay evaluated at runtime), without creating custom templates so existing channel formats and HTTP `bodyParams` envelopes remain intact.
+- **Pre-upgrade check and recovery**: The data-migration step itself runs inside a single JDBC transaction (rolling back inserted rules and grants and leaving `t_ds_version` unchanged on error), whereas DDL statements already executed earlier in the upgrade are not rolled back automatically on MySQL—so `upgrade-schema.sh` cannot be blindly rerun without restoring the database first. Always **back up the metadata database before upgrading**, and verify that no task with timeout warning (`WARN` / `WARNFAILED`) enabled lacks a persisted workflow or schedule `warning_group_id`. If the migration aborts on missing routing, restore from backup, configure persisted routing (or disable that timeout warning), and rerun the upgrade.
+- **Recommended post-upgrade configuration**:
+  - Set `alert.ui-base-url` (for example `https://your-ds-host/dolphinscheduler/ui`) in Master and API Server `application.yaml` to enable clickable `{{workflowInstanceUrl}}` and `{{taskInstanceUrl}}` links in alert templates.
+  - The Master/API rule evaluator cache refreshes on `alert.rule-cache-ttl-seconds` (60 seconds by default); the Alert Server's compiled template and channel-override caches refresh on a fixed 60-second interval.
 
 #### Precautions after the upgrade
 

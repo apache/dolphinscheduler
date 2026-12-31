@@ -17,8 +17,12 @@
 
 package org.apache.dolphinscheduler.plugin.alert.dingtalk;
 
+import static org.apache.commons.lang3.StringUtils.EMPTY;
+
+import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.api.HttpServiceRetryStrategy;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import org.apache.commons.codec.binary.Base64;
@@ -64,6 +68,7 @@ public final class DingTalkSender {
     private final String keyword;
     private final String secret;
     private String msgType;
+    private boolean preRendered;
 
     private final String atMobiles;
     private final String atDingtalkIds;
@@ -151,10 +156,20 @@ public final class DingTalkSender {
     /**
      * send dingtalk msg handler
      *
-     * @param title title
-     * @param content content
-     * @return
+     * @param alert alert data, including any pre-rendered title and content
+     * @return channel delivery result
      */
+    AlertResult sendDingTalkMsg(AlertData alert) {
+        if (!alert.isPreRendered()) {
+            return sendDingTalkMsg(alert.getTitle(), alert.getContent());
+        }
+        preRendered = true;
+        msgType = alert.getFormatType() == AlertFormatType.MARKDOWN
+                ? DingTalkParamsConstants.DING_TALK_MSG_TYPE_MARKDOWN
+                : DingTalkParamsConstants.DING_TALK_MSG_TYPE_TEXT;
+        return sendDingTalkMsg(alert.getRenderedTitle(), alert.getRenderedContent());
+    }
+
     AlertResult sendDingTalkMsg(String title, String content) {
         AlertResult alertResult;
         try {
@@ -218,7 +233,14 @@ public final class DingTalkSender {
         Map<String, Object> text = new HashMap<>();
         items.put(msgType, text);
 
-        if (DingTalkParamsConstants.DING_TALK_MSG_TYPE_MARKDOWN.equals(msgType)) {
+        if (preRendered) {
+            if (DingTalkParamsConstants.DING_TALK_MSG_TYPE_MARKDOWN.equals(msgType)) {
+                text.put("title", title);
+                text.put("text", content);
+            } else {
+                text.put("content", content);
+            }
+        } else if (DingTalkParamsConstants.DING_TALK_MSG_TYPE_MARKDOWN.equals(msgType)) {
             generateMarkdownMsg(title, content, text);
         } else {
             generateTextMsg(title, content, text);
@@ -315,7 +337,7 @@ public final class DingTalkSender {
     private String generateSignedUrl() {
         Long timestamp = System.currentTimeMillis();
         String stringToSign = timestamp + "\n" + secret;
-        String sign = org.apache.commons.lang3.StringUtils.EMPTY;
+        String sign = EMPTY;
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

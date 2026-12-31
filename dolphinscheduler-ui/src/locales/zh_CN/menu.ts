@@ -16,6 +16,8 @@
  */
 
 export default {
+  alarm_template_manage: '告警模板管理',
+  alarm_rule_manage: '告警规则管理',
   cluster_overview: '集群总览',
   home: '首页',
   project: '项目管理',

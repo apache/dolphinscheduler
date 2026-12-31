@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.plugin.alert.voice;
 
+import static org.apache.dolphinscheduler.common.enums.AlertFormatType.JSON;
 import static org.apache.dolphinscheduler.plugin.alert.voice.VoiceAlertConstants.NAME_ACCESS_KEY_ID;
 import static org.apache.dolphinscheduler.plugin.alert.voice.VoiceAlertConstants.NAME_ACCESS_KEY_SECRET;
 import static org.apache.dolphinscheduler.plugin.alert.voice.VoiceAlertConstants.NAME_ADDRESS;
@@ -27,7 +28,9 @@ import static org.apache.dolphinscheduler.plugin.alert.voice.VoiceAlertConstants
 import org.apache.dolphinscheduler.alert.api.AlertChannel;
 import org.apache.dolphinscheduler.alert.api.AlertInfo;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +46,16 @@ public final class VoiceAlertChannel implements AlertChannel {
             return new AlertResult(false, "aliyun-voice params is null");
         }
         VoiceParam voiceParam = buildVoiceParam(paramsMap);
+        if (info.getAlertData().isPreRendered()) {
+            if (info.getAlertData().getFormatType() == JSON) {
+                voiceParam.setTtsParam(info.getAlertData().getRenderedContent());
+            } else {
+                Map<String, String> variables = new HashMap<>();
+                variables.put("title", info.getAlertData().getRenderedTitle());
+                variables.put("content", info.getAlertData().getRenderedContent());
+                voiceParam.setTtsParam(JSONUtils.toJsonString(variables));
+            }
+        }
         return new VoiceSender(voiceParam).send();
     }
 
@@ -67,4 +80,10 @@ public final class VoiceAlertChannel implements AlertChannel {
         param.setOutId(calledShowNumber);
         return param;
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

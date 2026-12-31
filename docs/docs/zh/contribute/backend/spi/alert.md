@@ -32,10 +32,10 @@ AlertChannelFactory
 告警插件工厂接口，所有告警插件需要实现该接口，该接口用来定义告警插件的名称，需要的参数，create 方法用来创建具体的告警插件实例。
 
 AlertChannel
-告警插件的接口，告警插件需要实现该接口，该接口中只有一个方法 process ，上层告警系统会调用该方法并通过该方法返回的 AlertResult 来获取告警的返回信息。
+告警插件的接口，告警插件需要实现该接口，核心方法为 `process`，上层告警系统会调用该方法并通过返回的 `AlertResult` 获取投递结果。从 3.5.0 起，接口新增默认方法 `supportsPreRenderedAlerts()`（默认返回 `false`），以保证未改造的第三方自定义插件继续接收原有 `preRendered = false` 载荷；若插件希望接入 Mustache 预渲染模板，只需覆写该方法返回 `true`，并在 `process` 中优先判断 `alertData.isPreRendered()`，直接发送 `renderedTitle` 与 `renderedContent`（按 `formatType` 选择通道格式）。
 
 AlertData
-告警内容信息，包括 id，标题，内容，日志。
+告警内容信息，包括 `id`、`title`、`content`、`log`、`alertType`，以及 3.5.0 新增的预渲染字段：`preRendered`、`renderedTitle`、`renderedContent`、`formatType`、`rawContext`。
 
 AlertInfo
 告警相关信息，上层系统调用告警插件实例时，将该类的实例通过 process 方法传入具体的告警插件。内部包含告警内容 AlertData 和调用的告警插件实例的前端填写的参数信息。

@@ -45,6 +45,19 @@ public class AlertPluginInstanceMapperTest extends BaseDaoTest {
      * Test function queryAllAlertPluginInstanceList behavior with different size.
      */
     @Test
+    public void testDefaultTemplateRoundTripAndClear() {
+        AlertPluginInstance instance = new AlertPluginInstance(1, "{}", "with-template");
+        instance.setDefaultTemplateId(12);
+        alertPluginInstanceMapper.insert(instance);
+        Assertions.assertEquals(12, alertPluginInstanceMapper.selectById(instance.getId()).getDefaultTemplateId());
+        Assertions.assertEquals(12, alertPluginInstanceMapper.queryByIds(
+                java.util.Collections.singletonList(instance.getId())).get(0).getDefaultTemplateId());
+        instance.setDefaultTemplateId(null);
+        alertPluginInstanceMapper.updateById(instance);
+        Assertions.assertNull(alertPluginInstanceMapper.selectById(instance.getId()).getDefaultTemplateId());
+    }
+
+    @Test
     public void testQueryAllAlertPluginInstanceList() {
         List<AlertPluginInstance> withoutSingleOne = alertPluginInstanceMapper.queryAllAlertPluginInstanceList();
         Assertions.assertEquals(0, withoutSingleOne.size());

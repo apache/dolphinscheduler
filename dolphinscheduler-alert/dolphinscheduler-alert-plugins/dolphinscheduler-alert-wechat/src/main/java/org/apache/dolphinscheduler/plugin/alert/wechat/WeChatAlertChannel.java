@@ -33,7 +33,13 @@ public final class WeChatAlertChannel implements AlertChannel {
         if (null == paramsMap) {
             return new AlertResult(false, "we chat params is null");
         }
-        return new WeChatSender(paramsMap).sendEnterpriseWeChat(alertData.getTitle(), alertData.getContent());
+        return new WeChatSender(paramsMap).sendEnterpriseWeChat(alertData);
 
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

@@ -25,6 +25,8 @@ import type {
 } from '@/components/form/types'
 
 interface IRecord {
+  defaultTemplateId?: number | null
+  defaultTemplateName?: string | null
   alertPluginName?: string
   createTime?: string
   id: number

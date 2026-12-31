@@ -15,9 +15,16 @@
  * limitations under the License.
  */
 
-import { computed, defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent, ref, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NDataTable, NPopconfirm, NSelect, NSpace } from 'naive-ui'
+import {
+  NAlert,
+  NButton,
+  NDataTable,
+  NPopconfirm,
+  NSelect,
+  NSpace
+} from 'naive-ui'
 import Modal from '@/components/modal'
 import {
   projectResourceTypes,
@@ -52,7 +59,20 @@ export default defineComponent({
     const grants = ref<ResourceAuthorization[]>([])
     const loading = ref(false)
     const saving = ref(false)
-    let requestId = 0
+    const error = ref('')
+    let sessionId = 0
+    const active = (
+      session: number,
+      projectCode: number,
+      type: ProjectResourceType
+    ) =>
+      session === sessionId &&
+      props.showModalRef &&
+      projectCode === props.projectCode &&
+      type === resourceType.value
+    onBeforeUnmount(() => {
+      sessionId++
+    })
     const typeOptions = computed(() =>
       projectResourceTypes.map((value) => ({
         value,
@@ -117,57 +137,63 @@ export default defineComponent({
       }
     }
     const load = async () => {
-      const currentRequest = ++requestId
-      if (!props.showModalRef) return
-      loading.value = true
+      const session = ++sessionId
+      const projectCode = props.projectCode
+      const type = resourceType.value
+      saving.value = false
+      loading.value = false
+      error.value = ''
       resourceKey.value = null
       grants.value = []
       options.value = []
+      if (!props.showModalRef) return
+      loading.value = true
       try {
         const [resources, assigned] = await Promise.all([
-          queryOptions(resourceType.value),
-          queryResourceAuthorizations(props.projectCode, resourceType.value)
+          queryOptions(type),
+          queryResourceAuthorizations(projectCode, type)
         ])
-        if (currentRequest !== requestId) return
+        if (!active(session, projectCode, type)) return
         options.value = resources
         grants.value = assigned
+      } catch (e) {
+        if (active(session, projectCode, type)) error.value = String(e)
       } finally {
-        if (currentRequest === requestId) loading.value = false
+        if (active(session, projectCode, type)) loading.value = false
       }
     }
-    const grant = async () => {
-      if (resourceKey.value === null || saving.value) return
+    const mutate = async (
+      key: string,
+      operation: typeof grantProjectResource
+    ) => {
+      if (!props.showModalRef || loading.value || saving.value) return
+      const session = sessionId
+      const projectCode = props.projectCode
+      const type = resourceType.value
       saving.value = true
+      error.value = ''
       try {
-        await grantProjectResource(
-          props.projectCode,
-          resourceType.value,
-          resourceKey.value
-        )
-        grants.value = await queryResourceAuthorizations(
-          props.projectCode,
-          resourceType.value
-        )
+        await operation(projectCode, type, key)
+        if (!active(session, projectCode, type)) return
+        const assigned = await queryResourceAuthorizations(projectCode, type)
+        if (!active(session, projectCode, type)) return
+        grants.value = assigned
         resourceKey.value = null
+      } catch (e) {
+        if (active(session, projectCode, type)) error.value = String(e)
       } finally {
-        saving.value = false
+        if (active(session, projectCode, type)) saving.value = false
       }
     }
-    const revoke = async (key: string) => {
-      saving.value = true
-      try {
-        await revokeProjectResource(props.projectCode, resourceType.value, key)
-        grants.value = await queryResourceAuthorizations(
-          props.projectCode,
-          resourceType.value
-        )
-      } finally {
-        saving.value = false
-      }
+    const grant = () => {
+      if (resourceKey.value !== null)
+        return mutate(resourceKey.value, grantProjectResource)
     }
+    const revoke = (key: string) => mutate(key, revokeProjectResource)
     watch(
       () => [props.showModalRef, props.projectCode, resourceType.value],
-      load
+      load,
+      { flush: 'sync' }
     )
     const columns = computed(() => [
       {
@@ -208,10 +234,15 @@ export default defineComponent({
         title={t('project.authorization.resources')}
         confirmShow={false}
         onCancel={() => {
-          if (!saving.value) emit('cancelModal')
+          sessionId++
+          emit('cancelModal')
         }}
       >
         <NSpace vertical>
+          {error.value && <NAlert type='error'>{error.value}</NAlert>}
+          {resourceType.value === 'ALERT_GROUP' && (
+            <NAlert type='info'>{t('alerts.group_grant_hint')}</NAlert>
+          )}
           <NSelect
             class='select-resource-type'
             value={resourceType.value}

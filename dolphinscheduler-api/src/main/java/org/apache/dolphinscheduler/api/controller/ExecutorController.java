@@ -134,8 +134,8 @@ public class ExecutorController extends BaseController {
                                                            @RequestParam(value = "startNodeList", required = false) String startNodeList,
                                                            @RequestParam(value = "taskDependType", required = false, defaultValue = "TASK_POST") TaskDependType taskDependType,
                                                            @RequestParam(value = "execType", required = false, defaultValue = "START_PROCESS") CommandType execType,
-                                                           @RequestParam(value = "warningType") WarningType warningType,
-                                                           @RequestParam(value = "warningGroupId", required = false) Integer warningGroupId,
+                                                           @Deprecated @RequestParam(value = "warningType") WarningType warningType,
+                                                           @Deprecated @RequestParam(value = "warningGroupId", required = false) Integer warningGroupId,
                                                            @RequestParam(value = "runMode", required = false) RunMode runMode,
                                                            @RequestParam(value = "workflowInstancePriority", required = false) Priority workflowInstancePriority,
                                                            @RequestParam(value = "workerGroup", required = false, defaultValue = "default") String workerGroup,
@@ -147,6 +147,8 @@ public class ExecutorController extends BaseController {
                                                            @RequestParam(value = "complementDependentMode", required = false) ComplementDependentMode complementDependentMode,
                                                            @RequestParam(value = "allLevelDependent", required = false, defaultValue = "false") boolean allLevelDependent,
                                                            @RequestParam(value = "executionOrder", required = false) ExecutionOrder executionOrder) {
+        log.warn(
+                "Deprecated inline warningType/warningGroupId accepted; configure Alert Rules for notification routing.");
         switch (execType) {
             case START_PROCESS:
                 final WorkflowTriggerRequest workflowTriggerRequest = WorkflowTriggerRequest.builder()
@@ -253,8 +255,8 @@ public class ExecutorController extends BaseController {
                                                                  @RequestParam(value = "startNodeList", required = false) String startNodeList,
                                                                  @RequestParam(value = "taskDependType", required = false) TaskDependType taskDependType,
                                                                  @RequestParam(value = "execType", required = false) CommandType execType,
-                                                                 @RequestParam(value = "warningType") WarningType warningType,
-                                                                 @RequestParam(value = "warningGroupId", required = false) Integer warningGroupId,
+                                                                 @Deprecated @RequestParam(value = "warningType") WarningType warningType,
+                                                                 @Deprecated @RequestParam(value = "warningGroupId", required = false) Integer warningGroupId,
                                                                  @RequestParam(value = "runMode", required = false) RunMode runMode,
                                                                  @RequestParam(value = "workflowInstancePriority", required = false) Priority workflowInstancePriority,
                                                                  @RequestParam(value = "workerGroup", required = false, defaultValue = "default") String workerGroup,
@@ -266,6 +268,8 @@ public class ExecutorController extends BaseController {
                                                                  @RequestParam(value = "complementDependentMode", required = false) ComplementDependentMode complementDependentMode,
                                                                  @RequestParam(value = "allLevelDependent", required = false, defaultValue = "false") boolean allLevelDependent,
                                                                  @RequestParam(value = "executionOrder", required = false) ExecutionOrder executionOrder) {
+        log.warn(
+                "Deprecated inline warningType/warningGroupId accepted; configure Alert Rules for notification routing.");
         List<Long> workflowDefinitionCodeList = Arrays.stream(workflowDefinitionCodes.split(Constants.COMMA))
                 .map(Long::parseLong)
                 .collect(Collectors.toList());
@@ -387,12 +391,14 @@ public class ExecutorController extends BaseController {
                                                    @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
                                                    @Parameter(name = "code", description = "TASK_CODE", required = true) @PathVariable long code,
                                                    @RequestParam(value = "version", required = true) int version,
-                                                   @RequestParam(value = "warningGroupId", required = false, defaultValue = "0") Integer warningGroupId,
+                                                   @Deprecated @RequestParam(value = "warningGroupId", required = false, defaultValue = "0") Integer warningGroupId,
                                                    @RequestParam(value = "workerGroup", required = false, defaultValue = "default") String workerGroup,
                                                    @RequestParam(value = "tenantCode", required = false, defaultValue = "default") String tenantCode,
                                                    @RequestParam(value = "environmentCode", required = false, defaultValue = "-1") Long environmentCode,
                                                    @RequestParam(value = "startParams", required = false) String startParams,
                                                    @RequestParam(value = "dryRun", defaultValue = "0", required = false) int dryRun) {
+        log.warn(
+                "Deprecated inline warningType/warningGroupId accepted; configure Alert Rules for notification routing.");
 
         Map<String, String> startParamMap = null;
         if (startParams != null) {

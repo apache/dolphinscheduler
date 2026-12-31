@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { workflowStartPayload } from '@/service/modules/alert-rule/helpers'
 import { axios } from '@/service/service'
 import { ExecuteReq, ExecuteTaskReq, WorkflowInstanceReq } from './types'
 
@@ -41,6 +42,6 @@ export function startWorkflowInstance(
   return axios({
     url: `/projects/${code}/executors/start-workflow-instance`,
     method: 'post',
-    data
+    data: workflowStartPayload({ ...data })
   })
 }

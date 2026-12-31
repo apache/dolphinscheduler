@@ -53,6 +53,9 @@ public final class VoiceSender {
                     .setCalledNumber(voiceParam.getCalledNumber())
                     .setTtsCode(voiceParam.getTtsCode())
                     .setOutId(voiceParam.getOutId());
+            if (voiceParam.getTtsParam() != null) {
+                singleCallByTtsRequest.setTtsParam(voiceParam.getTtsParam());
+            }
             RuntimeOptions runtime = new RuntimeOptions();
             SingleCallByTtsResponse response = client.singleCallByTtsWithOptions(singleCallByTtsRequest, runtime);
             if (response == null) {
@@ -88,6 +91,16 @@ public final class VoiceSender {
                 .setAccessKeySecret(conn.getAccessKeySecret());
         // address
         config.endpoint = conn.getAddress();
+        String override = System.getProperty("dolphinscheduler.alert.endpoint.aliyunvoice");
+        if (override != null) {
+            java.net.URI endpoint = java.net.URI.create(override);
+            if (endpoint.getHost() == null
+                    || !("http".equals(endpoint.getScheme()) || "https".equals(endpoint.getScheme()))) {
+                throw new IllegalArgumentException("Invalid operator AliyunVoice endpoint: " + override);
+            }
+            config.endpoint = endpoint.getRawAuthority();
+            config.protocol = endpoint.getScheme();
+        }
         return new com.aliyun.dyvmsapi20170525.Client(config);
     }
 

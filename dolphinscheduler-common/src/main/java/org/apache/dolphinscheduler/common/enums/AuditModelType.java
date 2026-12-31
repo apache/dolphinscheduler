@@ -43,6 +43,8 @@ public enum AuditModelType {
     SECURITY("Security", null),
     TENANT("Tenant", SECURITY),
     USER("User", SECURITY),
+    ALARM_TEMPLATE("AlarmTemplate", SECURITY),
+    ALARM_RULE("AlarmRule", SECURITY),
     ALARM_GROUP("AlarmGroup", SECURITY),
     ALARM_INSTANCE("AlarmInstance", SECURITY),
     WORKER_GROUP("WorkerGroup", SECURITY),

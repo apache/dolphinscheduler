@@ -54,8 +54,7 @@ export const useForm = () => {
       scheduleTime: '',
       dataDateType: 1,
       failureStrategy: 'CONTINUE',
-      warningType: 'NONE',
-      warningGroupId: null,
+
       execType: 'START_PROCESS',
       startNodeList: '',
       taskDependType: 'TASK_POST',
@@ -96,17 +95,7 @@ export const useForm = () => {
           }
         }
       },
-      warningGroupId: {
-        trigger: ['blur'],
-        validator() {
-          if (
-            startState.startForm.warningType !== 'NONE' &&
-            !startState.startForm.warningGroupId
-          ) {
-            return new Error(t('project.workflow.warning_group_tip'))
-          }
-        }
-      },
+
       startParamsList: {
         trigger: ['input', 'blur'],
         validator: (rule: any, value: Array<any>) => {
@@ -143,9 +132,9 @@ export const useForm = () => {
       timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone,
       missedFirePolicy: 'FIRE_ALL_MISSED',
       failureStrategy: 'CONTINUE',
-      warningType: 'NONE',
+
       workflowInstancePriority: 'MEDIUM',
-      warningGroupId: null as null | number,
+
       workerGroup: 'default',
       tenantCode: '',
       environmentCode: null as null | string
@@ -156,17 +145,6 @@ export const useForm = () => {
         required: true,
         message: t('security.user.tenant_id_tips'),
         trigger: ['change', 'blur']
-      },
-      warningGroupId: {
-        trigger: ['blur'],
-        validator() {
-          if (
-            timingState.timingForm.warningType !== 'NONE' &&
-            !timingState.timingForm.warningGroupId
-          ) {
-            return new Error(t('project.workflow.warning_group_tip'))
-          }
-        }
       }
     }
   })

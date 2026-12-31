@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.service.ProjectService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
+import org.apache.dolphinscheduler.common.alert.AlertMetadataChangedEvent;
 import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -35,6 +36,7 @@ import org.apache.dolphinscheduler.dao.entity.ProjectUserPermission;
 import org.apache.dolphinscheduler.dao.entity.ProjectWorkflowDefinitionCount;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
+import org.apache.dolphinscheduler.dao.repository.AlertRuleDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectResourceAuthorizationDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
@@ -56,6 +58,7 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +69,12 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 @Service
 @Slf4j
 public class ProjectServiceImpl extends BaseServiceImpl implements ProjectService {
+
+    @Autowired
+    private AlertRuleDao alertRuleDao;
+
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
 
     @Lazy
     @Autowired
@@ -298,6 +307,9 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
         }
         boolean delete = projectDao.deleteById(project.getId());
         if (delete) {
+            alertRuleDao.deleteByProjectCode(project.getCode());
+            eventPublisher
+                    .publishEvent(new AlertMetadataChangedEvent(null, null));
             ProjectUserPermission memberPermissions = new ProjectUserPermission();
             memberPermissions.setProjectCode(projectCode);
             projectUserPermissionDao.deleteByCondition(memberPermissions);

@@ -605,7 +605,8 @@ public class SqlTask extends AbstractTask {
                 : ParameterUtils.convert(paramsMap);
 
         if (StringUtils.isNotEmpty(sqlParameters.getTitle())) {
-            String title = ParameterUtils.convertParameterPlaceholders(sqlParameters.getTitle(), placeholderParamsMap);
+            String title = ParameterUtils.convertParameterPlaceholders(
+                    StringUtils.defaultString(sqlParameters.getTitle()), placeholderParamsMap);
             log.info("SQL title : {}", title);
             sqlParameters.setTitle(title);
         }

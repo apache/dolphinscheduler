@@ -32,10 +32,10 @@ AlertChannelFactory
 Alarm plug-in factory interface. All alarm plug-ins need to implement this interface. This interface is used to define the name of the alarm plug-in and the required parameters. The create method is used to create a specific alarm plug-in instance.
 
 AlertChannel
-The interface of the alert plug-in. The alert plug-in needs to implement this interface. There is only one method process in this interface. The upper-level alert system will call this method and obtain the return information of the alert through the AlertResult returned by this method.
+The interface of the alert plug-in. Implementations process alerts through `process` and return an `AlertResult`. Starting in 3.5.0, `AlertChannel` provides a default method `supportsPreRenderedAlerts()` returning `false` so existing third-party plugins continue receiving legacy payloads (`preRendered = false`) without breaking. To opt in to Mustache pre-rendered templates, override `supportsPreRenderedAlerts()` to return `true` and handle `alertData.isPreRendered()` in `process` using `renderedTitle`, `renderedContent`, and `formatType`.
 
 AlertData
-Alarm content information, including id, title, content, log.
+Alarm content information, including `id`, `title`, `content`, `log`, `alertType`, and the 3.5.0 pre-rendering fields `preRendered`, `renderedTitle`, `renderedContent`, `formatType`, and `rawContext`.
 
 AlertInfo
 For alarm-related information, when the upper-level system calls an instance of the alarm plug-in, the instance of this class is passed to the specific alarm plug-in through the process method. It contains the alert content AlertData and the parameter information filled in by the front end of the called alert plug-in instance.

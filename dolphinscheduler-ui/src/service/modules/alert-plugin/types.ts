@@ -22,12 +22,15 @@ interface ListReq {
 }
 
 interface PluginInstanceReq {
+  defaultTemplateId?: number | null
   instanceName: string
   pluginDefineId: number
   pluginInstanceParams: string
 }
 
 interface TestPluginInstanceReq {
+  templateId?: number
+  pluginInstanceId?: number
   pluginDefineId: number
   pluginInstanceParams: string
 }
@@ -37,7 +40,9 @@ interface InstanceNameReq {
 }
 
 interface UpdatePluginInstanceReq {
+  clearDefaultTemplate?: boolean
   alertPluginInstanceId: number
+  defaultTemplateId?: number | null
   instanceName: string
   pluginInstanceParams: string
 }
@@ -45,11 +50,13 @@ interface UpdatePluginInstanceReq {
 interface AlertPluginItem {
   id: number
   pluginDefineId: number
+  defaultTemplateId?: number | null
   instanceName: string
   pluginInstanceParams: string
   createTime: string
   updateTime: string
   alertPluginName: string
+  defaultTemplateName?: string | null
 }
 
 type IdReq = number

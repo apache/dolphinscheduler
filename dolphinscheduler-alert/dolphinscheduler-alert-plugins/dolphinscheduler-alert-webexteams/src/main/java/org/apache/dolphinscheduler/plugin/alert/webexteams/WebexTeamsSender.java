@@ -18,8 +18,10 @@
 package org.apache.dolphinscheduler.plugin.alert.webexteams;
 
 import org.apache.dolphinscheduler.alert.api.AlertData;
+import org.apache.dolphinscheduler.alert.api.AlertEndpointConfig;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.api.HttpServiceRetryStrategy;
+import org.apache.dolphinscheduler.common.enums.AlertFormatType;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 
 import org.apache.http.HttpEntity;
@@ -113,12 +115,12 @@ public final class WebexTeamsSender {
 
     private WebexMessage getMessage(AlertData alertData) {
         WebexMessage message = new WebexMessage();
-        String formatContent = formatContent(alertData);
+        String formatContent = alertData.isPreRendered() ? alertData.getRenderedContent() : formatContent(alertData);
 
         switch (destination) {
             case ROOM_ID: {
                 message.setRoomId(roomId);
-                if (!Objects.isNull(atSomeoneInRoom)) {
+                if (!alertData.isPreRendered() && !Objects.isNull(atSomeoneInRoom)) {
                     formatContent = addAtPersonEmailInRoom(formatContent, atSomeoneInRoom);
                 }
                 break;
@@ -133,12 +135,18 @@ public final class WebexTeamsSender {
             }
         }
 
-        message.setMarkdown(formatContent);
+        if (!alertData.isPreRendered() || alertData.getFormatType() == AlertFormatType.MARKDOWN) {
+            message.setMarkdown(formatContent);
+        } else if (alertData.getFormatType() == AlertFormatType.HTML) {
+            message.setHtml(formatContent);
+        } else {
+            message.setText(formatContent);
+        }
         return message;
     }
 
     private static HttpPost constructHttpPost(WebexMessage message, String botAccessToken) {
-        HttpPost post = new HttpPost(WebexTeamsParamsConstants.WEBEX_TEAMS_API);
+        HttpPost post = new HttpPost(AlertEndpointConfig.endpoint("webex", WebexTeamsParamsConstants.WEBEX_TEAMS_API));
         StringEntity entity = new StringEntity(JSONUtils.toJsonString(message), StandardCharsets.UTF_8);
         post.setEntity(entity);
         post.addHeader("Content-Type", "application/json; charset=utf-8");

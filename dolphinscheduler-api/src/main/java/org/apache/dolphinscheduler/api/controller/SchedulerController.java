@@ -66,10 +66,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "SCHEDULE_TAG")
 @RestController
 @RequestMapping("/projects/{projectCode}/schedules")
+@lombok.extern.slf4j.Slf4j
 public class SchedulerController extends BaseController {
 
     public static final String DEFAULT_WARNING_TYPE = "NONE";
-    public static final String DEFAULT_NOTIFY_GROUP_ID = "1";
+    public static final String DEFAULT_NOTIFY_GROUP_ID = "0";
     public static final String DEFAULT_FAILURE_POLICY = "CONTINUE";
     public static final String DEFAULT_WORKFLOW_INSTANCE_PRIORITY = "MEDIUM";
 
@@ -111,13 +112,15 @@ public class SchedulerController extends BaseController {
                                            @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
                                            @RequestParam(value = "workflowDefinitionCode") long workflowDefinitionCode,
                                            @RequestParam(value = "schedule") String schedule,
-                                           @RequestParam(value = "warningType", required = false, defaultValue = DEFAULT_WARNING_TYPE) WarningType warningType,
-                                           @RequestParam(value = "warningGroupId", required = false, defaultValue = DEFAULT_NOTIFY_GROUP_ID) int warningGroupId,
+                                           @Deprecated @RequestParam(value = "warningType", required = false, defaultValue = DEFAULT_WARNING_TYPE) WarningType warningType,
+                                           @Deprecated @RequestParam(value = "warningGroupId", required = false, defaultValue = DEFAULT_NOTIFY_GROUP_ID) int warningGroupId,
                                            @RequestParam(value = "failureStrategy", required = false, defaultValue = DEFAULT_FAILURE_POLICY) FailureStrategy failureStrategy,
                                            @RequestParam(value = "workerGroup", required = false, defaultValue = "default") String workerGroup,
                                            @RequestParam(value = "tenantCode", required = false, defaultValue = "default") String tenantCode,
                                            @RequestParam(value = "environmentCode", required = false, defaultValue = "-1") Long environmentCode,
                                            @RequestParam(value = "workflowInstancePriority", required = false, defaultValue = DEFAULT_WORKFLOW_INSTANCE_PRIORITY) Priority workflowInstancePriority) {
+        log.warn(
+                "Deprecated inline warningType/warningGroupId accepted; configure Alert Rules for notification routing.");
         Schedule createdSchedule = schedulerService.insertSchedule(
                 loginUser,
                 projectCode,
@@ -168,13 +171,15 @@ public class SchedulerController extends BaseController {
                                            @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
                                            @PathVariable(value = "id") Integer id,
                                            @RequestParam(value = "schedule") String schedule,
-                                           @RequestParam(value = "warningType", required = false, defaultValue = DEFAULT_WARNING_TYPE) WarningType warningType,
-                                           @RequestParam(value = "warningGroupId", required = false, defaultValue = DEFAULT_NOTIFY_GROUP_ID) int warningGroupId,
+                                           @Deprecated @RequestParam(value = "warningType", required = false, defaultValue = DEFAULT_WARNING_TYPE) WarningType warningType,
+                                           @Deprecated @RequestParam(value = "warningGroupId", required = false, defaultValue = DEFAULT_NOTIFY_GROUP_ID) int warningGroupId,
                                            @RequestParam(value = "failureStrategy", required = false, defaultValue = "END") FailureStrategy failureStrategy,
                                            @RequestParam(value = "workerGroup", required = false, defaultValue = "default") String workerGroup,
                                            @RequestParam(value = "tenantCode", required = false, defaultValue = "default") String tenantCode,
                                            @RequestParam(value = "environmentCode", required = false, defaultValue = "-1") Long environmentCode,
                                            @RequestParam(value = "workflowInstancePriority", required = false, defaultValue = DEFAULT_WORKFLOW_INSTANCE_PRIORITY) Priority workflowInstancePriority) {
+        log.warn(
+                "Deprecated inline warningType/warningGroupId accepted; configure Alert Rules for notification routing.");
         Schedule updatedSchedule = schedulerService.updateSchedule(loginUser, projectCode, id, schedule,
                 warningType, warningGroupId, failureStrategy, workflowInstancePriority, workerGroup, tenantCode,
                 environmentCode);
@@ -336,13 +341,15 @@ public class SchedulerController extends BaseController {
                                                                    @Parameter(name = "projectCode", description = "PROJECT_CODE", required = true) @PathVariable long projectCode,
                                                                    @PathVariable(value = "code") long workflowDefinitionCode,
                                                                    @RequestParam(value = "schedule") String schedule,
-                                                                   @RequestParam(value = "warningType", required = false, defaultValue = DEFAULT_WARNING_TYPE) WarningType warningType,
-                                                                   @RequestParam(value = "warningGroupId", required = false) int warningGroupId,
+                                                                   @Deprecated @RequestParam(value = "warningType", required = false, defaultValue = DEFAULT_WARNING_TYPE) WarningType warningType,
+                                                                   @Deprecated @RequestParam(value = "warningGroupId", required = false, defaultValue = DEFAULT_NOTIFY_GROUP_ID) int warningGroupId,
                                                                    @RequestParam(value = "failureStrategy", required = false, defaultValue = "END") FailureStrategy failureStrategy,
                                                                    @RequestParam(value = "workerGroup", required = false, defaultValue = "default") String workerGroup,
                                                                    @RequestParam(value = "tenantCode", required = false, defaultValue = "default") String tenantCode,
                                                                    @RequestParam(value = "environmentCode", required = false, defaultValue = "-1") long environmentCode,
                                                                    @RequestParam(value = "workflowInstancePriority", required = false) Priority workflowInstancePriority) {
+        log.warn(
+                "Deprecated inline warningType/warningGroupId accepted; configure Alert Rules for notification routing.");
         Schedule updatedSchedule = schedulerService.updateScheduleByWorkflowDefinitionCode(loginUser, projectCode,
                 workflowDefinitionCode, schedule,
                 warningType, warningGroupId, failureStrategy, workflowInstancePriority, workerGroup, tenantCode,

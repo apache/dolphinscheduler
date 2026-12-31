@@ -33,7 +33,10 @@ import user_dropdown from '@/locales/en_US/user-dropdown'
 import ui_setting from '@/locales/en_US/ui_setting'
 import about from '@/locales/en_US/about'
 
+import alerts from './alerts'
+
 export default {
+  alerts,
   login,
   modal,
   theme,

@@ -138,6 +138,10 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
     @Override
     @Transactional
     public Integer triggerWorkflowDefinition(final WorkflowTriggerRequest triggerRequest) {
+        if (triggerRequest.getWarningType() != null || triggerRequest.getWarningGroupId() != null) {
+            log.warn("Deprecated inline warningType/warningGroupId accepted for project {}; use Alert Rules",
+                    triggerRequest.getProjectCode());
+        }
         projectAuthorizationService.requirePermission(
                 triggerRequest.getLoginUser(), triggerRequest.getProjectCode(), ProjectPermission.EXECUTE);
         final TriggerWorkflowDTO triggerWorkflowDTO = triggerWorkflowRequestTransformer.transform(triggerRequest);
@@ -162,6 +166,10 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
     @Override
     @Transactional
     public List<Integer> backfillWorkflowDefinition(final WorkflowBackFillRequest workflowBackFillRequest) {
+        if (workflowBackFillRequest.getWarningType() != null || workflowBackFillRequest.getWarningGroupId() != null) {
+            log.warn("Deprecated inline warningType/warningGroupId accepted for project {}; use Alert Rules",
+                    workflowBackFillRequest.getProjectCode());
+        }
         projectAuthorizationService.requirePermission(
                 workflowBackFillRequest.getLoginUser(), workflowBackFillRequest.getProjectCode(),
                 ProjectPermission.EXECUTE);
@@ -438,6 +446,7 @@ public class ExecutorServiceImpl extends BaseServiceImpl implements ExecutorServ
                                        int dryRun) {
         throw new ServiceException("Not supported");
     }
+
     private WorkflowDefinition checkInstanceExecutionPermission(User loginUser, WorkflowInstance workflowInstance) {
         taskResourcePermissionChecker.checkExecutionSettings(workflowInstance.getProjectCode(),
                 workflowInstance.getWorkerGroup(), workflowInstance.getEnvironmentCode(),

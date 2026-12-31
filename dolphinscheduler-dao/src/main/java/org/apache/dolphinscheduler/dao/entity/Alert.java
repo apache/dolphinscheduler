@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.dao.entity;
 
+import org.apache.dolphinscheduler.common.enums.AlertSeverity;
 import org.apache.dolphinscheduler.common.enums.AlertStatus;
 import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.enums.WarningType;
@@ -84,11 +85,16 @@ public class Alert {
     @TableField("alert_type")
     private AlertType alertType;
 
-    /**
-     * Transient — used only for sign generation in idempotent task-result alert inserts.
-     */
-    @TableField(exist = false)
+    @TableField("task_instance_id")
     private Integer taskInstanceId;
+
+    private Integer ruleId;
+
+    private Integer templateId;
+
+    private AlertSeverity severity;
+
+    private String eventContext;
 
     @TableField(exist = false)
     private Map<String, Object> info = new HashMap<>();

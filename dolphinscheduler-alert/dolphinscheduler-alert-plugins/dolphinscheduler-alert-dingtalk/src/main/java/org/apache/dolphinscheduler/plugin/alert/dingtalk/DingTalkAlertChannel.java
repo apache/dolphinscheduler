@@ -33,6 +33,12 @@ public final class DingTalkAlertChannel implements AlertChannel {
         if (null == paramsMap) {
             return new AlertResult(false, "ding talk params is null");
         }
-        return new DingTalkSender(paramsMap).sendDingTalkMsg(alertData.getTitle(), alertData.getContent());
+        return new DingTalkSender(paramsMap).sendDingTalkMsg(alertData);
     }
+
+    @Override
+    public boolean supportsPreRenderedAlerts() {
+        return true;
+    }
+
 }

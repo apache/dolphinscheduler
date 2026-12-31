@@ -16,6 +16,8 @@
  */
 
 export default {
+  alarm_template_manage: 'Alert Template Management',
+  alarm_rule_manage: 'Alert Rule Management',
   cluster_overview: 'Cluster Overview',
   home: 'Home',
   project: 'Project',

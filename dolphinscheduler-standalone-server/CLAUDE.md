@@ -34,7 +34,7 @@ This means: running the jar directly (`java -jar`) without the dist's `lib/` doe
 
 ## Tests
 
-No `src/test/java` in this module. Standalone-server health is exercised by the UI + API test suites running against it.
+`AlertTemplateServiceBeanNamesTest` checks that the API and alert-server template services can be scanned together without a Spring bean-name conflict. `AlertRulesAcceptanceTest` exercises project grants, public reads, mutation permissions, Mustache preview, persisted rule snapshots and real HTTP plugin delivery against H2 without Docker. Standalone-server health is exercised by the UI + API test suites running against it.
 
 ## Related modules
 

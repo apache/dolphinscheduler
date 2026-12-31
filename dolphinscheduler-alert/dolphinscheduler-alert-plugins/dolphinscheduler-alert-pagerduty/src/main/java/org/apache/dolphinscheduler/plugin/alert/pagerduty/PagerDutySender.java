@@ -17,6 +17,8 @@
 
 package org.apache.dolphinscheduler.plugin.alert.pagerduty;
 
+import org.apache.dolphinscheduler.alert.api.AlertData;
+import org.apache.dolphinscheduler.alert.api.AlertEndpointConfig;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
 import org.apache.dolphinscheduler.alert.api.HttpServiceRetryStrategy;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
@@ -32,6 +34,7 @@ import org.apache.http.util.EntityUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +54,16 @@ public final class PagerDutySender {
         Preconditions.checkArgument(!Objects.isNull(integrationKey), "PagerDuty integration key can not be null");
     }
 
+    private boolean preRendered;
+
+    AlertResult sendPagerDutyAlter(AlertData alert) {
+        if (!alert.isPreRendered()) {
+            return sendPagerDutyAlter(alert.getTitle(), alert.getContent());
+        }
+        preRendered = true;
+        return sendPagerDutyAlter(alert.getRenderedTitle(), alert.getRenderedContent());
+    }
+
     AlertResult sendPagerDutyAlter(String title, String content) {
         AlertResult alertResult = new AlertResult();
         alertResult.setSuccess(false);
@@ -67,7 +80,8 @@ public final class PagerDutySender {
 
     private AlertResult sendPagerDutyAlterV2(AlertResult alertResult, String title, String content) throws IOException {
         String requestBody = textToJsonStringV2(title, content);
-        return send(alertResult, PagerDutyParamsConstants.PAGER_DUTY_EVENT_API, requestBody);
+        return send(alertResult,
+                AlertEndpointConfig.endpoint("pagerduty", PagerDutyParamsConstants.PAGER_DUTY_EVENT_API), requestBody);
     }
 
     private AlertResult send(AlertResult alertResult, String url, String requestBody) throws IOException {
@@ -111,7 +125,8 @@ public final class PagerDutySender {
         payload.put("summary", title);
         payload.put("source", PagerDutyParamsConstants.PAGER_DUTY_EVENT_SOURCE);
         payload.put("severity", "critical");
-        payload.put("custom_details", formatContent(content));
+        payload.put("custom_details",
+                preRendered ? Collections.singletonMap("content", content) : formatContent(content));
         items.put("payload", payload);
         return JSONUtils.toJsonString(items);
     }

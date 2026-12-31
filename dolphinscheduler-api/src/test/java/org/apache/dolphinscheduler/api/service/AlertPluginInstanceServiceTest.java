@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.when;
 
+import org.apache.dolphinscheduler.api.dto.alert.AlertPreviewRequest;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
 import org.apache.dolphinscheduler.api.service.impl.AlertPluginInstanceServiceImpl;
@@ -34,11 +35,13 @@ import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.model.Server;
 import org.apache.dolphinscheduler.dao.entity.AlertPluginInstance;
+import org.apache.dolphinscheduler.dao.entity.AlertTemplate;
 import org.apache.dolphinscheduler.dao.entity.PluginDefine;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.mapper.AlertPluginInstanceMapper;
 import org.apache.dolphinscheduler.dao.mapper.PluginDefineMapper;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
+import org.apache.dolphinscheduler.dao.repository.AlertTemplateDao;
 import org.apache.dolphinscheduler.registry.api.RegistryClient;
 import org.apache.dolphinscheduler.registry.api.enums.RegistryNodeType;
 
@@ -65,6 +68,12 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 public class AlertPluginInstanceServiceTest {
 
     private static final Logger baseServiceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
+
+    @Mock
+    private AlertTemplateDao templateDao;
+
+    @Mock
+    private AlertTemplateService templateService;
 
     @InjectMocks
     AlertPluginInstanceServiceImpl alertPluginInstanceService;
@@ -266,6 +275,7 @@ public class AlertPluginInstanceServiceTest {
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
                 () -> alertPluginInstanceService.updateById(noPermUser, 1, "test", uiParams));
 
+        when(alertPluginInstanceMapper.selectById(1)).thenReturn(alertPluginInstance);
         when(alertPluginInstanceMapper.updateById(Mockito.any())).thenReturn(0);
         when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_PLUGIN_INSTANCE, 1,
                 ALERT_PLUGIN_UPDATE, baseServiceLogger)).thenReturn(true);
@@ -412,4 +422,37 @@ public class AlertPluginInstanceServiceTest {
                         .thenReturn(true);
     }
 
+    @Test
+    void defaultTemplateUpdatePreservesOmissionSupportsClearAndValidatesReplacement() {
+        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.ALERT_PLUGIN_INSTANCE,
+                user.getId(), ALERT_PLUGIN_UPDATE, baseServiceLogger)).thenReturn(true);
+        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.ALERT_PLUGIN_INSTANCE,
+                null, 0, baseServiceLogger)).thenReturn(true);
+        alertPluginInstance.setDefaultTemplateId(7);
+        when(alertPluginInstanceMapper.selectById(1)).thenReturn(alertPluginInstance);
+        when(alertPluginInstanceMapper.updateById(Mockito.any())).thenReturn(1);
+        Assertions.assertEquals(7,
+                alertPluginInstanceService.updateById(user, 1, "test", uiParams).getDefaultTemplateId());
+        Assertions.assertNull(
+                alertPluginInstanceService.updateById(user, 1, "test", uiParams, null, true).getDefaultTemplateId());
+        assertThrowsServiceException(Status.ALERT_TEMPLATE_NOT_FOUND,
+                () -> alertPluginInstanceService.updateById(user, 1, "test", uiParams, 8, false));
+        when(templateDao.queryById(8)).thenReturn(new AlertTemplate());
+        Assertions.assertEquals(8,
+                alertPluginInstanceService.updateById(user, 1, "test", uiParams, 8, false).getDefaultTemplateId());
+    }
+
+    @Test
+    void templateTestSendDelegatesStoredInstanceSelectionAndLegacyCallStaysAvailable() {
+        alertPluginInstanceService.testSend(user, 1, uiParams, 7, 8);
+        org.mockito.ArgumentCaptor<AlertPreviewRequest> request =
+                org.mockito.ArgumentCaptor.forClass(AlertPreviewRequest.class);
+        Mockito.verify(templateService).testSend(Mockito.eq(user), request.capture());
+        Assertions.assertEquals(7, request.getValue().getTemplateId());
+        Assertions.assertEquals(8, request.getValue().getPluginInstanceId());
+        AlertPluginInstanceServiceImpl spy = Mockito.spy(alertPluginInstanceService);
+        Mockito.doNothing().when(spy).testSend(user, 1, uiParams);
+        spy.testSend(user, 1, uiParams, null, null);
+        Mockito.verify(spy).testSend(user, 1, uiParams);
+    }
 }

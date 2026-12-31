@@ -14,6 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { withoutLegacyAlerts } from '@/service/modules/alert-rule/helpers'
 import { onMounted, reactive, ref, Ref } from 'vue'
 import getElementByJson from '@/components/form/get-elements-by-json'
 import type {
@@ -33,9 +34,7 @@ import {
   UpdateProjectPreferenceReq,
   UpdateProjectPreferenceStateReq
 } from '@/service/modules/projects-preference/types'
-import { useWarningType } from '@/views/projects/preference/components/use-warning-type'
 import { useTenant } from '@/views/projects/preference/components/use-tenant'
-import { useAlertGroup } from '@/views/projects/preference/components/use-alert-group'
 
 export function useForm() {
   const router: Router = useRouter()
@@ -91,7 +90,7 @@ export function useForm() {
 
   const handleUpdate = () => {
     const requestData = {
-      projectPreferences: JSON.stringify(data.model)
+      projectPreferences: JSON.stringify(withoutLegacyAlerts({ ...data.model }))
     } as UpdateProjectPreferenceReq
     updateProjectPreference(requestData, projectCode).then(() => {
       window.$message.success(t('project.preference.success'))
@@ -114,8 +113,6 @@ export function useForm() {
     Fields.useWorkerGroup(projectCode),
     Fields.useEnvironmentName(data.model, true, projectCode),
     ...Fields.useFailed(),
-    useWarningType(),
-    useAlertGroup(projectCode),
     ...Fields.useResourceLimit()
   ]
 

@@ -117,7 +117,12 @@ const Modal = defineComponent({
 
     return (
       <NModal
-        v-model={[this.show, 'show']}
+        show={this.show}
+        closeOnEsc={true}
+        trapFocus={true}
+        onUpdateShow={(value: boolean) => {
+          if (!value) onCancel()
+        }}
         class={styles.container}
         mask-closable={false}
         auto-focus={this.autoFocus}

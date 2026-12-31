@@ -29,17 +29,19 @@ public enum AlertType {
 
     /**
      * 0 workflow instance failure, 1 workflow instance success, 2 workflow instance blocked, 3 workflow instance timeout, 4 fault tolerance warning,
-     * 5 task failure, 6 task success, 7 task timeout, 8 task result
+     * 5 task failure, 6 task success, 7 task timeout, 8 task result, 9 task retry
       */
     WORKFLOW_INSTANCE_FAILURE(0, "workflow instance failure"),
     WORKFLOW_INSTANCE_SUCCESS(1, "workflow instance success"),
     WORKFLOW_INSTANCE_BLOCKED(2, "workflow instance blocked"),
     WORKFLOW_INSTANCE_TIMEOUT(3, "workflow instance timeout"),
+    @Deprecated
     FAULT_TOLERANCE_WARNING(4, "fault tolerance warning"),
     TASK_FAILURE(5, "task failure"),
     TASK_SUCCESS(6, "task success"),
     TASK_TIMEOUT(7, "task timeout"),
     TASK_RESULT(8, "task result"),
+    TASK_RETRY(9, "task retry"),
     ;
 
     AlertType(int code, String descp) {

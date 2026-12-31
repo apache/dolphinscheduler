@@ -53,8 +53,10 @@ public class WorkflowBackFillRequest {
 
     private CommandType execType;
 
+    @Deprecated
     private WarningType warningType;
 
+    @Deprecated
     private Integer warningGroupId;
 
     private Priority workflowInstancePriority;

@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.tools.datasource.upgrader;
 
 import org.apache.dolphinscheduler.common.sql.SqlScriptRunner;
 import org.apache.dolphinscheduler.dao.plugin.api.dialect.DatabaseDialect;
+import org.apache.dolphinscheduler.tools.datasource.upgrader.v350.LegacyAlertRuleMigration;
 import org.apache.dolphinscheduler.tools.datasource.utils.SchemaUtils;
 
 import java.io.FileNotFoundException;
@@ -97,6 +98,9 @@ public class UpgradeDao {
             // Execute the upgraded dolphinscheduler dml
             SqlScriptRunner sqlScriptRunner = new SqlScriptRunner(dataSource, sqlFilePath);
             sqlScriptRunner.execute();
+            if ("3.5.0_schema".equals(schemaDir)) {
+                new LegacyAlertRuleMigration(dataSource).migrate();
+            }
             try (Connection connection = dataSource.getConnection()) {
                 String upgradeSQL;
                 if (databaseDialect.tableExists(T_VERSION_NAME)) {
@@ -113,14 +117,14 @@ public class UpgradeDao {
                     pstmt.executeUpdate();
                 }
             }
-            log.info("Success execute the dml file, schemaDir:  {}, ddlScript: {}", schemaDir, scriptFile);
+            log.info("Success execute the dml file, schemaDir:  {}, dmlScript: {}", schemaDir, scriptFile);
         } catch (FileNotFoundException e) {
-            log.error("Cannot find the DDL file, schemaDir:  {}, ddlScript: {}", schemaDir, scriptFile, e);
+            log.error("Cannot find the DML file, schemaDir:  {}, dmlScript: {}", schemaDir, scriptFile, e);
             throw new RuntimeException("sql file not found ", e);
         } catch (Exception e) {
-            log.error("Execute ddl file failed, meet an unknown exception, schemaDir:  {}, ddlScript: {}", schemaDir,
+            log.error("Execute DML or legacy alert migration failed, schemaDir:  {}, dmlScript: {}", schemaDir,
                     scriptFile, e);
-            throw new RuntimeException("Execute ddl file failed, meet an unknown exception", e);
+            throw new RuntimeException("Execute DML or legacy alert migration failed", e);
         }
     }
 

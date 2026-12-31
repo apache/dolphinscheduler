@@ -52,6 +52,9 @@ public class AlertPluginInstance {
     @TableField("update_time")
     private Date updateTime;
 
+    @TableField(value = "default_template_id", updateStrategy = FieldStrategy.IGNORED)
+    private Integer defaultTemplateId;
+
     public AlertPluginInstance() {
         this.createTime = new Date();
         this.updateTime = new Date();

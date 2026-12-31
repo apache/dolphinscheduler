@@ -15,32 +15,20 @@
  * limitations under the License.
  */
 
-import { useI18n } from 'vue-i18n'
-import type { IJsonItem } from '../../task/components/node/types'
-import { warningTypeList } from '@/common/common'
+package org.apache.dolphinscheduler.api.test.cases.alert;
 
-export function useWarningType(): IJsonItem {
-  const { t } = useI18n()
+import org.apache.dolphinscheduler.api.test.core.DolphinScheduler;
 
-  const options = [] as any
+@DolphinScheduler(composeFiles = "docker/basic/docker-compose.yaml")
+class PagerDutyAlertChannelAPITest extends AbstractAlertChannelAPITest {
 
-  const initOptions = () => {
-    warningTypeList.forEach((item) => {
-      options.push({ label: t(item.code), value: item.id })
-    })
-  }
+    @Override
+    protected String channel() {
+        return "PagerDuty";
+    }
 
-  initOptions()
-
-  return {
-    type: 'select',
-    field: 'warningType',
-    name: t('project.workflow.notification_strategy'),
-    span: 12,
-    options,
-    validate: {
-      required: true
-    },
-    value: 'NONE'
-  }
+    @Override
+    protected String format() {
+        return "TEXT";
+    }
 }

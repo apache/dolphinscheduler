@@ -18,9 +18,13 @@
 package org.apache.dolphinscheduler.dao.repository.impl;
 
 import org.apache.dolphinscheduler.common.enums.AlertStatus;
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.dao.AlertDao;
 import org.apache.dolphinscheduler.dao.BaseDaoTest;
 import org.apache.dolphinscheduler.dao.entity.Alert;
+import org.apache.dolphinscheduler.dao.entity.AlertSendStatus;
+import org.apache.dolphinscheduler.dao.mapper.AlertMapper;
+import org.apache.dolphinscheduler.dao.mapper.AlertSendStatusMapper;
 
 import java.util.List;
 
@@ -28,10 +32,49 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+
 class AlertDaoTest extends BaseDaoTest {
 
     @Autowired
     private AlertDao alertDao;
+
+    @Autowired
+    private AlertMapper alertMapper;
+
+    @Autowired
+    private AlertSendStatusMapper sendStatusMapper;
+
+    @Test
+    void legacySqlLinkageRoundTripsAndWorkflowDeletionRemovesAlertsAndSendStatuses() {
+        Alert first = Alert.builder().title("SQL result").content("[{\"value\":42}]")
+                .alertType(AlertType.TASK_RESULT).alertStatus(AlertStatus.WAIT_EXECUTION).alertGroupId(1)
+                .projectCode(100L).workflowDefinitionCode(200L).workflowInstanceId(300).taskInstanceId(400).build();
+        Assertions.assertEquals(1, alertDao.addAlert(first));
+        Alert loaded = alertMapper.selectById(first.getId());
+        Assertions.assertEquals(100L, loaded.getProjectCode());
+        Assertions.assertEquals(200L, loaded.getWorkflowDefinitionCode());
+        Assertions.assertEquals(300, loaded.getWorkflowInstanceId());
+        Assertions.assertEquals(400, loaded.getTaskInstanceId());
+        Assertions.assertNull(loaded.getEventContext());
+        Assertions.assertEquals(first.getContent(), loaded.getContent());
+        Assertions.assertEquals(1,
+                alertDao.addAlertSendStatus(AlertStatus.EXECUTION_SUCCESS, "sent", first.getId(), 1));
+        Alert second = Alert.builder().title(first.getTitle()).content(first.getContent())
+                .alertType(AlertType.TASK_RESULT).alertStatus(AlertStatus.WAIT_EXECUTION).alertGroupId(1)
+                .projectCode(100L).workflowDefinitionCode(200L).workflowInstanceId(301).taskInstanceId(401).build();
+        Assertions.assertEquals(1, alertDao.addAlert(second));
+        Assertions.assertNotEquals(first.getSign(), second.getSign());
+        Assertions.assertEquals(1,
+                alertDao.addAlertSendStatus(AlertStatus.EXECUTION_SUCCESS, "sent", second.getId(), 1));
+        alertDao.deleteByWorkflowInstanceId(300);
+        Assertions.assertNull(alertMapper.selectById(first.getId()));
+        Assertions.assertEquals(0L, sendStatusMapper.selectCount(new QueryWrapper<AlertSendStatus>()
+                .eq("alert_id", first.getId())));
+        Assertions.assertNotNull(alertMapper.selectById(second.getId()));
+        Assertions.assertEquals(1L, sendStatusMapper.selectCount(new QueryWrapper<AlertSendStatus>()
+                .eq("alert_id", second.getId())));
+    }
 
     @Test
     void testAlertDao() {
@@ -54,16 +97,4 @@ class AlertDaoTest extends BaseDaoTest {
         Assertions.assertEquals(1, insertCount);
     }
 
-    @Test
-    void testSendServerStoppedAlert() {
-        String host = "127.0.0.998165432";
-        String serverType = "Master";
-        alertDao.sendServerStoppedAlert(host, serverType);
-        alertDao.sendServerStoppedAlert(host, serverType);
-        long count = alertDao.listPendingAlerts(-1)
-                .stream()
-                .filter(alert -> alert.getContent().contains(host))
-                .count();
-        Assertions.assertEquals(1L, count);
-    }
 }

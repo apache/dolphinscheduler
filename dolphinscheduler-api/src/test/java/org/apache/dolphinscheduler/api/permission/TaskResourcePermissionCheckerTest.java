@@ -68,6 +68,20 @@ class TaskResourcePermissionCheckerTest {
         task.setWorkerGroup("workers");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void executionWithoutWarningGroupNeedsNoAlertGroupGrant(int group) {
+        org.apache.dolphinscheduler.dao.entity.Tenant tenant = new org.apache.dolphinscheduler.dao.entity.Tenant();
+        tenant.setId(1);
+        Mockito.when(tenantDao.queryByCode("default")).thenReturn(Optional.of(tenant));
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "default"))
+                .thenReturn(true);
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.TENANT, "1")).thenReturn(true);
+        checker.checkExecutionSettings(100L, "default", -1L, "default", group);
+        Mockito.verify(resourceAuthorizationDao, Mockito.never()).isAuthorized(Mockito.anyLong(),
+                Mockito.eq(ProjectResourceType.ALERT_GROUP), Mockito.anyString());
+    }
+
     @Test
     void sqlEmailRequiresProjectAlertGroupGrant() {
         task.setTaskType("SQL");

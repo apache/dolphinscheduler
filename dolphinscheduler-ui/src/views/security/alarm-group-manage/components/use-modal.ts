@@ -72,7 +72,9 @@ export function useModal(
         variables.model.generalOptions = res.map(
           (item): { label: string; value: number } => {
             return {
-              label: item.instanceName,
+              label: `${item.instanceName} — ${
+                item.defaultTemplateName || t('alerts.built_in_default')
+              }`,
               value: item.id
             }
           }
