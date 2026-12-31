@@ -27,6 +27,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.TimeZone;
@@ -427,22 +428,17 @@ public final class DateUtils {
     }
 
     /**
-     * get some hour of day
+     * Get the start of the local hour after shifting by elapsed hours.
      *
      * @param date       date
      * @param offsetHour hours
      * @return some hour of day
      */
     public static Date getSomeHourOfDay(Date date, int offsetHour) {
-        Calendar cal = Calendar.getInstance();
-
-        cal.setTime(date);
-        cal.set(Calendar.HOUR_OF_DAY, cal.get(Calendar.HOUR_OF_DAY) + offsetHour);
-        cal.set(Calendar.MINUTE, 0);
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-
-        return cal.getTime();
+        // Keep the offset of each occurrence when the clock repeats an hour.
+        ZonedDateTime shifted =
+                Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).plusHours(offsetHour);
+        return Date.from(shifted.truncatedTo(ChronoUnit.HOURS).toInstant());
     }
 
     /**
@@ -496,33 +492,24 @@ public final class DateUtils {
     }
 
     /**
-     * return YYYY-MM-DD 00:00:00
+     * Return the first millisecond of the input hour.
      *
      * @param inputDay day
      * @return start of hour
      */
     public static Date getStartOfHour(Date inputDay) {
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(inputDay);
-        cal.set(Calendar.MINUTE, 0);
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-        return cal.getTime();
+        return getSomeHourOfDay(inputDay, 0);
     }
 
     /**
-     * return YYYY-MM-DD 23:59:59
+     * Return the last millisecond of the input hour.
      *
      * @param inputDay day
      * @return end of hour
      */
     public static Date getEndOfHour(Date inputDay) {
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(inputDay);
-        cal.set(Calendar.MINUTE, 59);
-        cal.set(Calendar.SECOND, 59);
-        cal.set(Calendar.MILLISECOND, 999);
-        return cal.getTime();
+        ZonedDateTime hour = Instant.ofEpochMilli(inputDay.getTime()).atZone(ZoneId.systemDefault());
+        return Date.from(hour.withMinute(59).withSecond(59).withNano(999_000_000).toInstant());
     }
 
     /**
