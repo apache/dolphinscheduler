@@ -22,6 +22,8 @@ import org.apache.dolphinscheduler.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.dolphinscheduler.spi.enums.DbConnectType;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -186,5 +188,13 @@ public class OracleDataSourceProcessorTest {
                 "select a,a-a as b from (select 1 as a,2 as b from dual) union all select 1 as a,2 as b from dual",
                 sqls.get(0));
         Assertions.assertEquals("select * from dual", sqls.get(1));
+    }
+
+    @Test
+    public void testSplitAndRemoveBlockComment() {
+        Assertions.assertEquals(Arrays.asList("SELECT  1 FROM t", "SELECT 2"),
+                oracleDatasourceProcessor.splitAndRemoveComment("SELECT /* c */ 1 FROM t; SELECT 2;"));
+        Assertions.assertEquals(Collections.singletonList("SELECT '/* c */' FROM t"),
+                oracleDatasourceProcessor.splitAndRemoveComment("SELECT '/* c */' FROM t;"));
     }
 }

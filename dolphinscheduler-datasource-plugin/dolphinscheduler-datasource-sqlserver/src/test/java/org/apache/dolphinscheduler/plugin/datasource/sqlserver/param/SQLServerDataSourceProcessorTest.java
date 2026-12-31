@@ -126,4 +126,12 @@ public class SQLServerDataSourceProcessorTest {
         assertThat(subSqls).hasSize(1);
         assertThat(subSqls.get(0)).isEqualTo(sql);
     }
+
+    @Test
+    public void testSplitAndRemoveBlockComment() {
+        assertThat(sqlServerDatasourceProcessor.splitAndRemoveComment("SELECT /* c */ 1 FROM t; SELECT 2;"))
+                .containsExactly("SELECT  1 FROM t;", "SELECT 2;");
+        assertThat(sqlServerDatasourceProcessor.splitAndRemoveComment("SELECT '/* c */' FROM t;"))
+                .containsExactly("SELECT '/* c */' FROM t;");
+    }
 }

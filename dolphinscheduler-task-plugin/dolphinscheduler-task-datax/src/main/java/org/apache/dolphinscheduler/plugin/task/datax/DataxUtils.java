@@ -19,7 +19,7 @@ package org.apache.dolphinscheduler.plugin.task.datax;
 
 import org.apache.dolphinscheduler.spi.enums.DbType;
 
-import com.alibaba.druid.sql.dialect.clickhouse.parser.ClickhouseStatementParser;
+import com.alibaba.druid.sql.dialect.clickhouse.parser.CKStatementParser;
 import com.alibaba.druid.sql.dialect.hive.parser.HiveStatementParser;
 import com.alibaba.druid.sql.dialect.mysql.parser.MySqlStatementParser;
 import com.alibaba.druid.sql.dialect.oracle.parser.OracleStatementParser;
@@ -114,7 +114,7 @@ public class DataxUtils {
             case SQLSERVER:
                 return new SQLServerStatementParser(sql);
             case CLICKHOUSE:
-                return new ClickhouseStatementParser(sql);
+                return new CKStatementParser(sql);
             case HIVE:
                 return new HiveStatementParser(sql);
             case PRESTO:
