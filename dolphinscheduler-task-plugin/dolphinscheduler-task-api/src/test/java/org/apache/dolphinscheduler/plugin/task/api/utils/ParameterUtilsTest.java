@@ -19,6 +19,8 @@ package org.apache.dolphinscheduler.plugin.task.api.utils;
 
 import static org.apache.dolphinscheduler.plugin.task.api.parser.PlaceholderUtils.replacePlaceholders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import org.apache.dolphinscheduler.common.constants.DateConstants;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
@@ -26,6 +28,7 @@ import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 
+import java.sql.PreparedStatement;
 import java.text.ParseException;
 import java.util.HashMap;
 import java.util.Map;
@@ -36,6 +39,36 @@ import org.junit.jupiter.api.Test;
 import com.google.common.collect.Lists;
 
 public class ParameterUtilsTest {
+
+    @Test
+    public void bindBooleanListElementsAsBooleans() throws Exception {
+        Map<Integer, Property> params = new HashMap<>();
+        params.put(1, new Property("flags", Direct.IN, DataType.LIST, "[true,false,\"true\"]"));
+        String sql = ParameterUtils.expandListParameter(params, "select * from t where flag in (${flags})");
+        assertEquals("select * from t where flag in (?,?,?)", sql);
+        PreparedStatement stmt = mock(PreparedStatement.class);
+        for (Map.Entry<Integer, Property> entry : params.entrySet()) {
+            Property item = entry.getValue();
+            ParameterUtils.setInParameter(entry.getKey(), stmt, item.getType(), item.getValue());
+        }
+        verify(stmt).setBoolean(1, true);
+        verify(stmt).setBoolean(2, false);
+        verify(stmt).setString(3, "true");
+    }
+
+    @Test
+    public void expandNullListElementWithoutShiftingFollowingParameters() {
+        Map<Integer, Property> params = new HashMap<>();
+        params.put(1, new Property("names", Direct.IN, DataType.LIST, "[\"a\",null,\"null\"]"));
+        Property id = new Property("id", Direct.IN, DataType.INTEGER, "42");
+        params.put(2, id);
+        String sql =
+                ParameterUtils.expandListParameter(params, "select * from t where name in (${names}) and id=${id}");
+        assertEquals("select * from t where name in (?,?,?) and id=?", sql);
+        Assertions.assertNull(params.get(2).getValue());
+        assertEquals("null", params.get(3).getValue());
+        assertEquals(id, params.get(4));
+    }
 
     @Test
     public void expandListParameter() {

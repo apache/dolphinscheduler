@@ -224,10 +224,12 @@ public class ParameterUtils {
                         newProperty.setType(DataType.FLOAT);
                     } else if (v instanceof Double) {
                         newProperty.setType(DataType.DOUBLE);
+                    } else if (v instanceof Boolean) {
+                        newProperty.setType(DataType.BOOLEAN);
                     } else {
                         newProperty.setType(DataType.VARCHAR);
                     }
-                    newProperty.setValue(v.toString());
+                    newProperty.setValue(v == null ? null : v.toString());
                     newProperty.setProp(property.getProp());
                     newProperty.setDirect(property.getDirect());
                     expandMap.put(index++, newProperty);
