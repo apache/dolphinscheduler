@@ -143,34 +143,39 @@ public class PostgreSQLDataSourceProcessor extends AbstractDataSourceProcessor {
             if (sql.charAt(i) == '$') {
                 return i;
             }
-            if (!Character.isLetterOrDigit(sql.charAt(i))) {
+            if (!Character.isLetterOrDigit(sql.charAt(i)) && sql.charAt(i) != '_') {
                 break; // Not a valid dollar tag
             }
         }
         return -1;
     }
 
-    private int findClosingTag(String sql, int startIndex, String tag) {
-        boolean inString = false;
-
-        for (int i = startIndex; i <= sql.length() - tag.length(); i++) {
+    /**
+     * Returns the index after the string literal or quoted identifier that starts at the given index.
+     */
+    private int findQuoteEnd(String sql, int start) {
+        char quote = sql.charAt(start);
+        boolean backslashEscapes = quote == '\'' && isEscapeStringPrefix(sql, start - 1);
+        int i = start + 1;
+        while (i < sql.length()) {
             char ch = sql.charAt(i);
-
-            if (ch == '\'') {
-                // Handle escaped quote: ''
-                if (i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
-                    i++; // skip escaped quote
-                } else {
-                    inString = !inString;
-                }
-            }
-
-            if (!inString && sql.startsWith(tag, i)) {
-                return i;
+            if (backslashEscapes && ch == '\\') {
+                i += 2;
+            } else if (ch != quote) {
+                i++;
+            } else if (i + 1 < sql.length() && sql.charAt(i + 1) == quote) {
+                i += 2;
+            } else {
+                return i + 1;
             }
         }
+        return sql.length();
+    }
 
-        return -1;
+    private boolean isEscapeStringPrefix(String sql, int index) {
+        return index >= 0
+                && (sql.charAt(index) == 'E' || sql.charAt(index) == 'e')
+                && (index == 0 || !Character.isJavaIdentifierPart(sql.charAt(index - 1)));
     }
 
     private List<String> splitSqlRespectingDollarQuotes(String sql) {
@@ -184,12 +189,19 @@ public class PostgreSQLDataSourceProcessor extends AbstractDataSourceProcessor {
         while (i < sql.length()) {
             char ch = sql.charAt(i);
 
+            if (!insideDollarBlock && (ch == '\'' || ch == '"')) {
+                int quoteEnd = findQuoteEnd(sql, i);
+                current.append(sql, i, quoteEnd);
+                i = quoteEnd;
+                continue;
+            }
+
             // Detect start of dollar-quote block (e.g. $DO$, $func$)
             if (!insideDollarBlock && ch == '$') {
                 int tagEnd = findNextDollar(sql, i + 1);
                 if (tagEnd > i) {
                     String potentialTag = sql.substring(i, tagEnd + 1);
-                    int closingIndex = findClosingTag(sql, tagEnd + 1, potentialTag);
+                    int closingIndex = sql.indexOf(potentialTag, tagEnd + 1);
                     if (closingIndex != -1) {
                         // We're starting a dollar block
                         insideDollarBlock = true;
