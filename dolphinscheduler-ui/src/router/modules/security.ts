@@ -26,7 +26,7 @@ export default {
   path: '/security',
   name: 'security',
   meta: { title: '安全中心' },
-  redirect: { name: 'alarm-template-manage' },
+  redirect: { name: 'tenant-manage' },
   component: () => import('@/layouts/content'),
   children: [
     ...['template', 'rule'].map((kind) => ({

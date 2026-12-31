@@ -916,6 +916,76 @@ test('public template and rule routes remain available to regular authenticated 
   assert.ok(project)
   assert.deepEqual(plain(project.meta.auth), [])
 })
+test('Security navigation keeps the admin tenant landing page and safely redirects regular users', async () => {
+  const security = load('src/router/modules/security.ts').default
+  assert.deepEqual(plain(security.redirect), { name: 'tenant-manage' })
+  const tenant = security.children.find(
+    (route) => route.name === 'tenant-manage'
+  )
+  const templates = security.children.find(
+    (route) => route.name === 'alarm-template-manage'
+  )
+  assert.deepEqual(plain(tenant.meta.auth), ['ADMIN_USER'])
+  assert.deepEqual(plain(templates.meta.auth), [])
+  const file = 'src/router/index.ts'
+  const parsed = ts.createSourceFile(
+    file,
+    source(file),
+    ts.ScriptTarget.Latest,
+    true
+  )
+  let callback
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(parsed) === 'router.beforeEach'
+    )
+      callback = node.arguments[0]
+    ts.forEachChild(node, visit)
+  }
+  visit(parsed)
+  assert.ok(callback)
+  const userStore = { getUserInfo: { userType: 'ADMIN_USER' } }
+  const context = {
+    exports: {},
+    useUserStore: () => userStore,
+    NProgress: { start: () => {}, done: () => {} }
+  }
+  vm.runInNewContext(
+    ts.transpileModule('exports.guard = ' + callback.getText(parsed), {
+      compilerOptions: { target: ts.ScriptTarget.ES2020 }
+    }).outputText,
+    context
+  )
+  const { createRouter, createMemoryHistory } = require('vue-router')
+  const component = { render: () => null }
+  for (const [role, name, path] of [
+    ['ADMIN_USER', 'tenant-manage', '/security/tenant-manage'],
+    ['GENERAL_USER', 'alarm-template-manage', '/security/alarm-template-manage']
+  ]) {
+    userStore.getUserInfo.userType = role
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          ...security,
+          component,
+          children: security.children.map((route) => ({ ...route, component }))
+        },
+        { path: '/home', name: 'home', component }
+      ]
+    })
+    router.beforeEach(context.exports.guard)
+    await router.push('/security')
+    assert.equal(router.currentRoute.value.name, name)
+    assert.equal(router.currentRoute.value.path, path)
+    // Visiting the public fallback again must finish without another redirect.
+    await router.push('/security/alarm-template-manage')
+    assert.equal(router.currentRoute.value.name, 'alarm-template-manage')
+    await router.push('/security/tenant-manage')
+    assert.equal(router.currentRoute.value.name, name)
+  }
+})
 test('admin alert navigation follows instances and remains visible for regular users', () => {
   const file = 'src/layouts/content/use-dataList.ts'
   const text = source(file)
