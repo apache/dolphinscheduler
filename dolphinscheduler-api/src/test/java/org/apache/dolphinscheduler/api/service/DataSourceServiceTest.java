@@ -80,6 +80,8 @@ public class DataSourceServiceTest {
     private DataSourceServiceImpl dataSourceService;
 
     @Mock
+    private ResourceAdminService resourceAdminService;
+    @Mock
     private ProjectResourceAuthorizationDao resourceAuthorizationDao;
 
     @Mock
@@ -141,7 +143,12 @@ public class DataSourceServiceTest {
             postgreSqlDatasourceParam.setNote(dataSourceDesc);
 
             // SUCCESS
+            when(dataSourceDao.insert(Mockito.any(DataSource.class))).thenAnswer(call -> {
+                call.getArgument(0, DataSource.class).setId(1);
+                return 1;
+            });
             assertDoesNotThrow(() -> dataSourceService.createDataSource(loginUser, postgreSqlDatasourceParam));
+            Mockito.verify(resourceAdminService).assignCreator(loginUser, ProjectResourceType.DATASOURCE, 1);
 
             // Duplicated Key Exception
             when(dataSourceDao.insert(Mockito.any(DataSource.class))).thenThrow(DuplicateKeyException.class);
@@ -464,6 +471,7 @@ public class DataSourceServiceTest {
         assertDoesNotThrow(() -> dataSourceService.delete(loginUser, dataSourceId));
         Mockito.verify(datasourceUserDao).deleteByDatasourceId(dataSourceId);
         Mockito.verify(resourceAuthorizationDao).revokeByResource(ProjectResourceType.DATASOURCE, "1");
+        Mockito.verify(resourceAdminService).removeAll(ProjectResourceType.DATASOURCE, 1);
 
     }
 

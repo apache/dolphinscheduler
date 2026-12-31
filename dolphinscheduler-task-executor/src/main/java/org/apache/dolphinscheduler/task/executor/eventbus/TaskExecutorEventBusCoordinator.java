@@ -109,19 +109,17 @@ public class TaskExecutorEventBusCoordinator implements ITaskExecutorEventBusCoo
 
     private void fireTaskExecutorEventBus() {
         try {
-
             final Collection<ITaskExecutor> taskExecutors = taskExecutorRepository.getAll();
             if (CollectionUtils.isEmpty(taskExecutors)) {
                 return;
             }
             for (final ITaskExecutor taskExecutor : taskExecutors) {
-                if (isFiring(taskExecutor)) {
+                final Integer taskExecutorId = taskExecutor.getId();
+                if (!firingTaskExecutorIds.add(taskExecutorId)) {
                     continue;
                 }
-                final Integer taskExecutorId = taskExecutor.getId();
                 CompletableFuture
-                        .runAsync(() -> firingTaskExecutorIds.add(taskExecutorId), workerExecutorThreadPool)
-                        .thenAccept(v -> doFireTaskExecutorEventBus(taskExecutor))
+                        .runAsync(() -> doFireTaskExecutorEventBus(taskExecutor), workerExecutorThreadPool)
                         .whenComplete((v, e) -> firingTaskExecutorIds.remove(taskExecutorId));
             }
         } catch (Throwable throwable) {
@@ -195,10 +193,6 @@ public class TaskExecutorEventBusCoordinator implements ITaskExecutorEventBusCoo
                 log.error("Fire TaskExecutorLifecycleEvent: {} error", taskExecutorLifecycleEvent, e);
             }
         }
-    }
-
-    private boolean isFiring(final ITaskExecutor taskExecutor) {
-        return firingTaskExecutorIds.contains(taskExecutor.getId());
     }
 
 }

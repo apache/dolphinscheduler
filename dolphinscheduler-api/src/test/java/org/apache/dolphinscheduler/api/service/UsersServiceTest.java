@@ -40,13 +40,13 @@ import org.apache.dolphinscheduler.dao.entity.AlertGroup;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
-import org.apache.dolphinscheduler.dao.mapper.K8sNamespaceUserMapper;
 import org.apache.dolphinscheduler.dao.repository.AccessTokenDao;
 import org.apache.dolphinscheduler.dao.repository.AlertGroupDao;
 import org.apache.dolphinscheduler.dao.repository.DataSourceUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserDao;
 import org.apache.dolphinscheduler.dao.repository.ProjectUserPermissionDao;
+import org.apache.dolphinscheduler.dao.repository.ResourceAdminDao;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.dao.repository.UserDao;
 
@@ -96,6 +96,8 @@ public class UsersServiceTest {
     private ProjectUserDao projectUserDao;
 
     @Mock
+    private ResourceAdminDao resourceAdminDao;
+    @Mock
     private ProjectUserPermissionDao projectUserPermissionDao;
 
     @Mock
@@ -106,9 +108,6 @@ public class UsersServiceTest {
 
     @Mock
     private DataSourceUserDao datasourceUserDao;
-
-    @Mock
-    private K8sNamespaceUserMapper k8sNamespaceUserMapper;
 
     @Mock
     private ProjectDao projectDao;
@@ -381,6 +380,7 @@ public class UsersServiceTest {
         Mockito.when(projectDao.queryProjectCreatedByUser(1)).thenReturn(null);
         assertDoesNotThrow(() -> usersService.deleteUserById(loginUser, 1));
         Mockito.verify(projectUserPermissionDao).revokeAllPermissionsByUserId(1);
+        Mockito.verify(resourceAdminDao).revokeByUser(1);
     }
 
     @Test
@@ -406,10 +406,10 @@ public class UsersServiceTest {
         when(userDao.queryById(userId)).thenReturn(getUser());
         assertDoesNotThrow(() -> usersService.grantProject(loginUser, userId, projectIds));
 
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 10L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 10L, userId,
                 EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP,
                         ProjectPermission.EXECUTE));
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 20L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 20L, userId,
                 EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP,
                         ProjectPermission.EXECUTE));
         Mockito.verifyNoInteractions(projectUserDao);
@@ -445,9 +445,9 @@ public class UsersServiceTest {
         when(userDao.queryById(userId)).thenReturn(getUser());
         assertDoesNotThrow(() -> usersService.grantProjectWithReadPerm(loginUser, userId, projectIds));
 
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 10L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 10L, userId,
                 EnumSet.of(ProjectPermission.VIEW));
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(loginUser, 20L, userId,
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(loginUser, 20L, userId,
                 EnumSet.of(ProjectPermission.VIEW));
         Mockito.verifyNoInteractions(projectUserDao);
 
@@ -465,7 +465,7 @@ public class UsersServiceTest {
         when(userDao.queryById(100)).thenReturn(getUser());
         when(projectDao.queryByCode(10L)).thenReturn(getProject());
         Mockito.doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM))
-                .when(projectAuthorizationService).replaceMemberPermissions(Mockito.eq(user), Mockito.eq(10L),
+                .when(projectAuthorizationService).replaceLegacyMemberPermissions(Mockito.eq(user), Mockito.eq(10L),
                         Mockito.eq(100), Mockito.anySet());
         assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
                 () -> usersService.grantProjectByCode(user, 100, 10L));
@@ -476,7 +476,8 @@ public class UsersServiceTest {
     public void testRevokeProject() {
         User user = getUser();
         usersService.revokeProject(user, 100, 10L);
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(user, 10L, 100, Collections.emptySet());
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(user, 10L, 100,
+                Collections.emptySet());
         Mockito.verifyNoInteractions(projectUserDao);
     }
 
@@ -489,7 +490,8 @@ public class UsersServiceTest {
         project.setCode(10L);
         when(projectDao.queryDetailById(5)).thenReturn(project);
         usersService.revokeProjectById(admin, 100, "5,5");
-        Mockito.verify(projectAuthorizationService).replaceMemberPermissions(admin, 10L, 100, Collections.emptySet());
+        Mockito.verify(projectAuthorizationService).replaceLegacyMemberPermissions(admin, 10L, 100,
+                Collections.emptySet());
         Mockito.verifyNoInteractions(projectUserDao);
     }
 

@@ -22,7 +22,6 @@ import { SearchOutlined } from '@vicons/antd'
 import { useColumns } from './use-columns'
 import { useTable } from './use-table'
 import UserDetailModal from './components/user-detail-modal'
-import AuthorizeModal from './components/authorize-modal'
 import PasswordModal from './components/password-modal'
 import Card from '@/components/card'
 import Search from '@/components/input-search'
@@ -42,9 +41,6 @@ const UsersManage = defineComponent({
     const onDetailModalCancel = () => {
       state.detailModalShow = false
     }
-    const onAuthorizeModalCancel = () => {
-      state.authorizeModalShow = false
-    }
     const onPasswordModalCancel = () => {
       state.passwordModalShow = false
     }
@@ -60,7 +56,6 @@ const UsersManage = defineComponent({
       onAddUser,
       onUpdatedList: updateList,
       onDetailModalCancel,
-      onAuthorizeModalCancel,
       onPasswordModalCancel,
       trim
     }
@@ -119,12 +114,6 @@ const UsersManage = defineComponent({
           currentRecord={this.currentRecord}
           onCancel={this.onDetailModalCancel}
           onUpdate={this.onUpdatedList}
-        />
-        <AuthorizeModal
-          show={this.authorizeModalShow}
-          type={this.authorizeType}
-          userId={this.currentRecord?.id}
-          onCancel={this.onAuthorizeModalCancel}
         />
         <PasswordModal
           show={this.passwordModalShow}

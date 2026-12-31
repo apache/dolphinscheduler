@@ -27,6 +27,18 @@ SQL任务类型，用于连接数据库并执行相应SQL。
 - 前置sql:前置sql在sql语句之前执行。
 - 后置sql:后置sql在sql语句之后执行。
 
+### 在 SQL 中使用参数
+
+在 SQL 语句中可以通过两种方式引用自定义参数：
+
+- `${param}`：用于传递值。它会被替换为 `?`，并通过 JDBC 绑定参数值，因此参数值不会改变 SQL 的结构，请优先使用这种方式。例如：`select * from product where id = ${id}`。
+- `!{param}`：仅用于 JDBC 无法绑定的 SQL 片段，例如表名、条件或完整的 `SELECT` 语句。参数值会在预编译之前原样写入 SQL。例如 SQL 为 `insert overwrite table result !{query}`，参数 `query` 的值为 `select id from product where get_json_object(content, '$.price') > 10`，则实际执行的 SQL 为 `insert overwrite table result select id from product where get_json_object(content, '$.price') > 10`。
+
+使用 `!{param}` 时请注意：
+
+- 参数值不会被转义或校验。请勿用于来源不可信的值，否则可能导致 SQL 注入。
+- 紧邻占位符的引号会被移除：`'!{param}'` 与 `!{param}` 的处理结果相同。如果 SQL 中需要引号，请将引号写在参数值中。
+
 ## 任务样例
 
 ### Hive表创建示例
