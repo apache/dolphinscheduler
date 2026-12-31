@@ -304,7 +304,7 @@ public class ParameterUtils {
                 // There is no corresponding time format, so the original string is retained
                 continue;
             }
-            matcher.appendReplacement(newValue, value);
+            matcher.appendReplacement(newValue, Matcher.quoteReplacement(value));
         }
 
         matcher.appendTail(newValue);

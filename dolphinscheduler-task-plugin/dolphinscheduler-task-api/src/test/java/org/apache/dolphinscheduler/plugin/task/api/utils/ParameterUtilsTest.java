@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.dolphinscheduler.common.constants.DateConstants;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
+import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
@@ -83,6 +84,22 @@ public class ParameterUtilsTest {
         assertEquals(parameterString,
                 replacePlaceholders(parameterString, parameterMap, true));
 
+    }
+
+    @Test
+    public void preservePathSeparatorsInTimePlaceholders() {
+        Map<String, String> params = new HashMap<>();
+        params.put(DateConstants.PARAMETER_DATETIME, "20201201123000");
+        assertEquals("archive\\2020\\12\\01\\1230",
+                ParameterUtils.convertParameterPlaceholders("archive\\$[yyyy\\MM\\dd]\\$[HHmm]", params));
+    }
+
+    @Test
+    public void preserveTrailingBackslashInScheduleTimePlaceholder() {
+        Map<String, String> params = new HashMap<>();
+        params.put(TaskConstants.PARAMETER_SHECDULE_TIME, "20201201123000");
+        assertEquals("20201201\\report.csv",
+                ParameterUtils.convertParameterPlaceholders2("$[yyyyMMdd\\]report.csv", params));
     }
 
     @Test
