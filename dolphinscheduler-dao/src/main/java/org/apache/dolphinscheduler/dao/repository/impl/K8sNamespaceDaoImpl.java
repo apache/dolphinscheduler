@@ -54,16 +54,6 @@ public class K8sNamespaceDaoImpl extends BaseDao<K8sNamespace, K8sNamespaceMappe
     }
 
     @Override
-    public List<K8sNamespace> queryNamespaceExceptUserId(int userId) {
-        return mybatisMapper.queryNamespaceExceptUserId(userId);
-    }
-
-    @Override
-    public List<K8sNamespace> queryAuthedNamespaceListByUserId(Integer userId) {
-        return mybatisMapper.queryAuthedNamespaceListByUserId(userId);
-    }
-
-    @Override
     public K8sNamespace queryByNamespaceCode(Long namespaceCode) {
         return mybatisMapper.queryByNamespaceCode(namespaceCode);
     }
