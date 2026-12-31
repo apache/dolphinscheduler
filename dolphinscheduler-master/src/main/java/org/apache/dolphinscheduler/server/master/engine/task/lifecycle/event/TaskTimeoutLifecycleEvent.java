@@ -26,7 +26,6 @@ import org.apache.dolphinscheduler.server.master.engine.task.execution.ITaskExec
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.AbstractTaskLifecycleEvent;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.TaskLifecycleEventType;
 
-import java.util.Date;
 import java.util.concurrent.TimeUnit;
 
 import lombok.Getter;
@@ -55,10 +54,7 @@ public class TaskTimeoutLifecycleEvent extends AbstractTaskLifecycleEvent {
         checkState(timeoutStrategy != null, "The task timeoutStrategy must not be null");
         checkState(timeoutInMinutes > 0, "The task timeout: %s must > 0 minutes", timeoutInMinutes);
 
-        final Date firstSubmitTime = taskInstance.getFirstSubmitTime();
-        checkState(firstSubmitTime != null, "The task firstSubmitTime must not be null");
-
-        final long deadline = firstSubmitTime.getTime() + TimeUnit.MINUTES.toMillis(timeoutInMinutes);
+        final long deadline = taskInstance.getFirstSubmitTime().getTime() + TimeUnit.MINUTES.toMillis(timeoutInMinutes);
         final long delayTime = Math.max(0L, deadline - System.currentTimeMillis());
         return new TaskTimeoutLifecycleEvent(taskExecution, timeoutStrategy, delayTime);
     }

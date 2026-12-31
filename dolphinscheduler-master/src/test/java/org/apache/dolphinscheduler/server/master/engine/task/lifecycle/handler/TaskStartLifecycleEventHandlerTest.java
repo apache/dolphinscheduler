@@ -271,12 +271,12 @@ class TaskStartLifecycleEventHandlerTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = TaskExecutionStatus.class, names = {"SUCCESS", "FORCED_SUCCESS", "PAUSE", "KILL",
+    @EnumSource(value = TaskExecutionStatus.class, names = {"SUCCESS", "FORCED_SUCCESS", "PAUSE", "KILL", "FAILURE",
             "NEED_FAULT_TOLERANCE"})
-    @DisplayName("Test Master failover WORKFLOW_TRIGGER skips timeout registration for historical terminal states")
-    void testWorkflowTriggerSkipsTimeoutForTerminalStates(final TaskExecutionStatus terminalState) {
+    @DisplayName("Test Master failover WORKFLOW_TRIGGER skips timeout registration for finished task states")
+    void testWorkflowTriggerSkipsTimeoutForFinishedStates(final TaskExecutionStatus finishedState) {
         final Date expiredFirstSubmitTime = new Date(System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(10));
-        final TaskInstance completedTask = createTaskInstance(1, terminalState,
+        final TaskInstance completedTask = createTaskInstance(1, finishedState,
                 expiredFirstSubmitTime, expiredFirstSubmitTime);
         when(taskExecution.isTaskInstanceInitialized()).thenReturn(true);
         when(taskExecution.getTaskInstance()).thenReturn(completedTask);
@@ -287,26 +287,6 @@ class TaskStartLifecycleEventHandlerTest {
 
         verify(workflowEventBus, never()).publish(any(TaskTimeoutLifecycleEvent.class));
         verify(taskStateAction).onStartEvent(workflowExecution, taskExecution, triggerEvent);
-    }
-
-    @Test
-    @DisplayName("Test Master failover WORKFLOW_TRIGGER skips timeout for exhausted FAILURE but restores it for retryable FAILURE")
-    void testWorkflowTriggerHandlesExhaustedAndRetryableFailure() {
-        final Date firstSubmitTime = new Date(System.currentTimeMillis() - TimeUnit.SECONDS.toMillis(30));
-        final TaskInstance failedTask = createTaskInstance(1, TaskExecutionStatus.FAILURE,
-                firstSubmitTime, firstSubmitTime);
-        when(taskExecution.isTaskInstanceInitialized()).thenReturn(true);
-        when(taskExecution.getTaskInstance()).thenReturn(failedTask);
-
-        when(taskExecution.isTaskInstanceCanRetry()).thenReturn(false);
-        taskStartLifecycleEventHandler.handle(workflowExecution,
-                TaskStartLifecycleEvent.of(taskExecution, TaskStartLifecycleEvent.EventReason.WORKFLOW_TRIGGER));
-        verify(workflowEventBus, never()).publish(any(TaskTimeoutLifecycleEvent.class));
-
-        when(taskExecution.isTaskInstanceCanRetry()).thenReturn(true);
-        taskStartLifecycleEventHandler.handle(workflowExecution,
-                TaskStartLifecycleEvent.of(taskExecution, TaskStartLifecycleEvent.EventReason.WORKFLOW_TRIGGER));
-        verify(workflowEventBus, times(1)).publish(any(TaskTimeoutLifecycleEvent.class));
     }
 
     private TaskInstance createTaskInstance(final int id,

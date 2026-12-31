@@ -184,15 +184,9 @@ class TaskTimeoutLifecycleEventHandlerTest {
     }
 
     @Test
-    @DisplayName("Test creating a timeout event fails when the task instance or firstSubmitTime is null")
-    void testCreateTimeoutEventFailsWhenTaskInstanceOrFirstSubmitTimeIsNull() {
+    @DisplayName("Test creating a timeout event fails when the task instance is null")
+    void testCreateTimeoutEventFailsWhenTaskInstanceIsNull() {
         when(taskExecution.getTaskInstance()).thenReturn(null);
-        assertThrows(IllegalStateException.class,
-                () -> TaskTimeoutLifecycleEvent.of(taskExecution, TaskTimeoutStrategy.FAILED, TASK_TIMEOUT_MINUTES));
-
-        final TaskInstance withoutFirstSubmitTime = new TaskInstance();
-        withoutFirstSubmitTime.setId(FIRST_TASK_INSTANCE_ID);
-        when(taskExecution.getTaskInstance()).thenReturn(withoutFirstSubmitTime);
         assertThrows(IllegalStateException.class,
                 () -> TaskTimeoutLifecycleEvent.of(taskExecution, TaskTimeoutStrategy.FAILED, TASK_TIMEOUT_MINUTES));
     }

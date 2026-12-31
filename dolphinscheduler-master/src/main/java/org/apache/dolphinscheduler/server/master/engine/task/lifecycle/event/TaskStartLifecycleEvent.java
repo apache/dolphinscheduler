@@ -35,10 +35,6 @@ public class TaskStartLifecycleEvent extends AbstractTaskLifecycleEvent {
 
     private final EventReason eventReason;
 
-    public static TaskStartLifecycleEvent of(final ITaskExecution taskExecution) {
-        return of(taskExecution, EventReason.WORKFLOW_TRIGGER);
-    }
-
     public static TaskStartLifecycleEvent of(final ITaskExecution taskExecution,
                                              final EventReason eventReason) {
         return new TaskStartLifecycleEvent(

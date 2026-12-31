@@ -18,7 +18,6 @@
 package org.apache.dolphinscheduler.server.master.engine.task.lifecycle.handler;
 
 import org.apache.dolphinscheduler.dao.entity.TaskDefinition;
-import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskTimeoutStrategy;
 import org.apache.dolphinscheduler.server.master.config.MasterConfig;
 import org.apache.dolphinscheduler.server.master.engine.ILifecycleEventType;
@@ -75,11 +74,7 @@ public class TaskStartLifecycleEventHandler extends AbstractTaskLifecycleEventHa
         if (taskStartLifecycleEvent.getEventReason() != TaskStartLifecycleEvent.EventReason.WORKFLOW_TRIGGER) {
             return false;
         }
-        final TaskExecutionStatus state = taskExecution.getTaskInstance().getState();
-        // Skip historical terminal tasks replayed on Master failover, while still restoring timeout monitoring
-        // for failed tasks that are waiting to retry.
-        return !state.isFinished()
-                || (state == TaskExecutionStatus.FAILURE && taskExecution.isTaskInstanceCanRetry());
+        return !taskExecution.getTaskInstance().getState().isFinished();
     }
 
     private void taskTimeoutMonitor(final ITaskExecution taskExecution) {
