@@ -22,6 +22,7 @@ import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.dao.entity.DataSource;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.plugin.datasource.api.datasource.BaseDataSourceParamDTO;
+import org.apache.dolphinscheduler.spi.datasource.ConnectionParam;
 import org.apache.dolphinscheduler.spi.params.base.ParamsOptions;
 
 import java.util.List;
@@ -103,6 +104,22 @@ public interface DataSourceService {
      * @throws ServiceException if the connection test fails (Status.CONNECTION_TEST_FAILURE)
      */
     void checkConnection(User loginUser, BaseDataSourceParamDTO dataSourceParam);
+
+    /**
+     * test the connectivity with the datasource params submitted by the frontend
+     * <p>
+     * When the request targets an existing datasource (id present) and echoes the mask value
+     * returned by the query APIs back, i.e. the user did not change the password, the
+     * connectivity is verified against the credentials already stored for that datasource
+     * instead of connecting with the mask value.
+     *
+     * @param loginUser       the current logged-in user, only an administrator may test a connection
+     * @param dataSourceParam the datasource params submitted by the frontend
+     * @param connectionParam the connection parameters built from dataSourceParam
+     * @throws ServiceException if permission denied, the datasource does not exist,
+     *                          or the connection test fails
+     */
+    void checkConnection(User loginUser, BaseDataSourceParamDTO dataSourceParam, ConnectionParam connectionParam);
 
     /**
      * test the connectivity of a specific data source
