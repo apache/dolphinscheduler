@@ -17,14 +17,17 @@
 
 package org.apache.dolphinscheduler.common.utils.placeholder;
 
-import static org.apache.commons.lang3.time.DateUtils.addDays;
 import static org.apache.dolphinscheduler.common.constants.DateConstants.PARAMETER_FORMAT_DATE;
 import static org.apache.dolphinscheduler.common.constants.DateConstants.PARAMETER_FORMAT_TIME;
 import static org.apache.dolphinscheduler.common.utils.DateUtils.format;
 
 import org.apache.dolphinscheduler.common.constants.DateConstants;
 import org.apache.dolphinscheduler.common.enums.CommandType;
+import org.apache.dolphinscheduler.common.utils.DateUtils;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -43,34 +46,18 @@ public class BusinessTimeUtils {
      * @return business time
      */
     public static Map<String, String> getBusinessTime(CommandType commandType, Date runTime, String timezone) {
-        Date businessDate = runTime;
         Map<String, String> result = new HashMap<>();
-        switch (commandType) {
-            case COMPLEMENT_DATA:
-                if (runTime == null) {
-                    return result;
-                }
-            case START_PROCESS:
-            case START_CURRENT_TASK_PROCESS:
-            case RECOVER_TOLERANCE_FAULT_PROCESS:
-            case RECOVER_SUSPENDED_PROCESS:
-            case START_FAILURE_TASK_PROCESS:
-            case REPEAT_RUNNING:
-            case SCHEDULER:
-            default:
-                businessDate = addDays(new Date(), -1);
-                if (runTime != null) {
-                    /**
-                     * If there is a scheduled time, take the scheduling time. Recovery from failed nodes, suspension of recovery, re-run for scheduling
-                     */
-                    businessDate = addDays(runTime, -1);
-                }
-                break;
+        if (commandType == CommandType.COMPLEMENT_DATA && runTime == null) {
+            return result;
         }
-        Date businessCurrentDate = addDays(businessDate, 1);
-        result.put(DateConstants.PARAMETER_CURRENT_DATE, format(businessCurrentDate, PARAMETER_FORMAT_DATE, timezone));
-        result.put(DateConstants.PARAMETER_BUSINESS_DATE, format(businessDate, PARAMETER_FORMAT_DATE, timezone));
-        result.put(DateConstants.PARAMETER_DATETIME, format(businessCurrentDate, PARAMETER_FORMAT_TIME, timezone));
+
+        ZoneId zone = ZoneId.of(timezone == null || timezone.isEmpty() ? DateUtils.getTimezone() : timezone);
+        Instant instant = runTime == null ? Instant.now() : Instant.ofEpochMilli(runTime.getTime());
+        LocalDateTime current = LocalDateTime.ofInstant(instant, zone);
+        // Subtract a calendar day in the workflow timezone without shifting the scheduled time.
+        result.put(DateConstants.PARAMETER_CURRENT_DATE, format(current, PARAMETER_FORMAT_DATE));
+        result.put(DateConstants.PARAMETER_BUSINESS_DATE, format(current.minusDays(1), PARAMETER_FORMAT_DATE));
+        result.put(DateConstants.PARAMETER_DATETIME, format(current, PARAMETER_FORMAT_TIME));
         return result;
     }
 }
