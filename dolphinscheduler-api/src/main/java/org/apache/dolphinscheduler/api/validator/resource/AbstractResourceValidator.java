@@ -18,7 +18,7 @@
 package org.apache.dolphinscheduler.api.validator.resource;
 
 import org.apache.dolphinscheduler.api.dto.resources.AbstractResourceDto;
-import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.validator.IValidator;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -132,7 +132,7 @@ public abstract class AbstractResourceValidator<T> implements IValidator<T> {
 
         // todo: inject the tenant when login
         Tenant tenant = tenantDao.queryOptionalById(user.getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.TENANT_NOT_EXIST, user.getTenantId()));
+                .orElseThrow(() -> new ServiceException(TenantStatus.TENANT_NOT_EXIST, user.getTenantId()));
         String userTenant = tenant.getTenantCode();
         if (!userTenant.equals(resourceMetaData.getTenant())) {
             throw new ServiceException(

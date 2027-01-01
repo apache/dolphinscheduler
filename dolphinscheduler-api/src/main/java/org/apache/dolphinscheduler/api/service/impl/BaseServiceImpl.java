@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.api.service.impl;
 
+import org.apache.dolphinscheduler.api.enums.ApiStatus;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
@@ -75,7 +76,7 @@ public class BaseServiceImpl implements BaseService {
      * @param statusParams status message
      */
     @Override
-    public void putMsg(Result result, Status status, Object... statusParams) {
+    public void putMsg(Result result, ApiStatus status, Object... statusParams) {
         result.setCode(status.getCode());
         if (statusParams != null && statusParams.length > 0) {
             result.setMsg(MessageFormat.format(status.getMsg(), statusParams));

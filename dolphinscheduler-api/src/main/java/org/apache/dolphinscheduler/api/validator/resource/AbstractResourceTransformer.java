@@ -18,6 +18,7 @@
 package org.apache.dolphinscheduler.api.validator.resource;
 
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.validator.ITransformer;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -38,7 +39,7 @@ public abstract class AbstractResourceTransformer<T, R> implements ITransformer<
 
     protected String getParentDirectoryAbsolutePath(User loginUser, String parentAbsoluteDirectory, ResourceType type) {
         String tenantCode = tenantDao.queryOptionalById(loginUser.getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.CURRENT_LOGIN_USER_TENANT_NOT_EXIST))
+                .orElseThrow(() -> new ServiceException(TenantStatus.CURRENT_LOGIN_USER_TENANT_NOT_EXIST))
                 .getTenantCode();
         String userResRootPath = storageOperator.getStorageBaseDirectory(tenantCode, type);
         // If the parent directory is / then will transform to userResRootPath

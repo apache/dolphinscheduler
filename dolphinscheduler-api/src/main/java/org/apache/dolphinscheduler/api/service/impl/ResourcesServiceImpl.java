@@ -43,6 +43,7 @@ import org.apache.dolphinscheduler.api.dto.resources.UpdateFileRequest;
 import org.apache.dolphinscheduler.api.dto.resources.visitor.ResourceTreeVisitor;
 import org.apache.dolphinscheduler.api.dto.resources.visitor.Visitor;
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.enums.TenantStatus;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.metrics.ApiServerMetrics;
 import org.apache.dolphinscheduler.api.service.ResourcesService;
@@ -291,7 +292,7 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
     @Override
     public List<ResourceComponent> queryResourceFiles(User loginUser, ResourceType resourceType) {
         Tenant tenant = tenantDao.queryOptionalById(loginUser.getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.TENANT_NOT_EXIST, loginUser.getTenantId()));
+                .orElseThrow(() -> new ServiceException(TenantStatus.TENANT_NOT_EXIST, loginUser.getTenantId()));
         String storageBaseDirectory = storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), resourceType);
         List<StorageEntity> allResourceFiles = storageOperator.listFileStorageEntityRecursively(storageBaseDirectory);
 
@@ -398,7 +399,7 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
         }
 
         Tenant tenant = tenantDao.queryOptionalById(user.getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.CURRENT_LOGIN_USER_TENANT_NOT_EXIST));
+                .orElseThrow(() -> new ServiceException(TenantStatus.CURRENT_LOGIN_USER_TENANT_NOT_EXIST));
         return storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), type);
     }
 

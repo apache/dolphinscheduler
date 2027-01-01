@@ -22,6 +22,10 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
 
 public class StatusTest {
@@ -29,35 +33,55 @@ public class StatusTest {
     @Test
     public void testGetCode() {
         Assertions.assertEquals("0", Status.SUCCESS.getCode());
-        Assertions.assertEquals("10009", Status.OS_TENANT_CODE_EXIST.getCode());
+        Assertions.assertEquals("10001", Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode());
     }
 
     @Test
     public void testGetMsg() {
-        LocaleContextHolder.setLocale(Locale.US);
-        Assertions.assertEquals("success", Status.SUCCESS.getMsg());
-
-        LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-        Assertions.assertEquals("成功", Status.SUCCESS.getMsg());
-
-        LocaleContextHolder.setLocale(Locale.US);
+        LocaleContext original = LocaleContextHolder.getLocaleContext();
+        try {
+            LocaleContextHolder.setLocale(Locale.US);
+            Assertions.assertEquals("success", Status.SUCCESS.getMsg());
+            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+            Assertions.assertEquals("成功", Status.SUCCESS.getMsg());
+        } finally {
+            LocaleContextHolder.setLocaleContext(original);
+        }
     }
 
     @Test
     public void testGetStatusByCode() {
-        // FAILURE
-        Optional<Status> optional = Status.findStatusBy("1");
-        Assertions.assertFalse(optional.isPresent());
+        Assertions.assertEquals(Optional.of(Status.SUCCESS), Status.findStatusBy("0"));
+        Assertions.assertEquals(Optional.of(Status.PROJECT_NOT_FOUND), Status.findStatusBy(new String("10018")));
+        Assertions.assertEquals(Optional.of(TenantStatus.OS_TENANT_CODE_EXIST),
+                Status.findStatusBy(new String("Tenant-001")));
+        Assertions.assertEquals(Optional.of(Status.QUERY_ONE_TASK_STATES_COUNT_ERROR), Status.findStatusBy("10142"));
+        Assertions.assertEquals(Optional.of(TenantStatus.DELETE_TENANT_BY_ID_FAIL), Status.findStatusBy("Tenant-004"));
         Assertions.assertFalse(Status.findStatusBy(null).isPresent());
-        Assertions.assertFalse(Status.findStatusBy("Tenant-001").isPresent());
+    }
 
-        // Legacy codes can refer to more than one status.
-        Assertions.assertEquals(Optional.of(Status.QUERY_RESOURCES_LIST_PAGING), Status.findStatusBy("10057"));
-        Assertions.assertEquals(Optional.of(Status.LIST_TASK_TYPE_ERROR), Status.findStatusBy("10200"));
+    @ParameterizedTest
+    @ValueSource(strings = {"", "1", "tenant-001", "Tenant-1", "Tenant-011", "10009", "10017", "10124", "10143",
+            "10144", "10164", "10181", "50027", "1300016"})
+    void rejectsUnknownCodes(String code) {
+        Assertions.assertFalse(Status.findStatusBy(code).isPresent());
+    }
 
-        // SUCCESS
-        optional = Status.findStatusBy(new String("10018"));
-        Assertions.assertTrue(optional.isPresent());
-        Assertions.assertEquals(Status.PROJECT_NOT_FOUND, optional.get());
+    @ParameterizedTest
+    @CsvSource({
+            "10057, QUERY_RESOURCES_LIST_PAGING",
+            "10117, DELETE_WORKFLOW_INSTANCE_BY_ID_ERROR",
+            "10139, QUERY_WORKFLOW_STATES_COUNT_ERROR",
+            "10140, QUERY_ONE_WORKFLOW_STATE_COUNT_ERROR",
+            "10141, QUERY_TASK_STATES_COUNT_ERROR",
+            "10200, LIST_TASK_TYPE_ERROR",
+            "50004, WORKFLOW_DEFINITION_NOT_RELEASE",
+            "50014, START_WORKFLOW_INSTANCE_ERROR",
+            "50017, QUERY_RECIPIENTS_AND_COPYERS_BY_WORKFLOW_DEFINITION_ERROR",
+            "50026, BATCH_DELETE_WORKFLOW_DEFINE_BY_CODES_ERROR",
+            "50028, EXPORT_WORKFLOW_DEFINE_BY_ID_ERROR"
+    })
+    void preservesFirstMatchForSharedCodes(String code, Status expected) {
+        Assertions.assertSame(expected, Status.findStatusBy(code).get());
     }
 }
