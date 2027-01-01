@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.plugin.datasource.dameng.param;
 
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.constants.DataSourceConstants;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.dolphinscheduler.spi.enums.DbType;
@@ -48,6 +49,30 @@ public class DamengDataSourceProcessorTest {
                     .createConnectionParams(damengDatasourceParamDTO);
             Assertions.assertEquals("jdbc:dm://localhost:5236", connectionParams.getAddress());
             Assertions.assertEquals("jdbc:dm://localhost:5236/PERSON", connectionParams.getJdbcUrl());
+            Assertions.assertEquals("PERSON", connectionParams.getDatabase());
+        }
+    }
+
+    @Test
+    public void testCreateDatasourceParamDTORoundTrip() {
+        DamengDataSourceParamDTO damengDatasourceParamDTO = new DamengDataSourceParamDTO();
+        damengDatasourceParamDTO.setUserName("SYSDBA");
+        damengDatasourceParamDTO.setPassword("SYSDBA");
+        damengDatasourceParamDTO.setHost("localhost");
+        damengDatasourceParamDTO.setPort(5236);
+        damengDatasourceParamDTO.setDatabase("PERSON");
+
+        try (MockedStatic<PasswordUtils> mockedPasswordUtils = Mockito.mockStatic(PasswordUtils.class)) {
+            mockedPasswordUtils.when(() -> PasswordUtils.encodePassword(Mockito.anyString())).thenReturn("test");
+            DamengConnectionParam connectionParams = (DamengConnectionParam) damengDatasourceProcessor
+                    .createConnectionParams(damengDatasourceParamDTO);
+            String connectionJson = JSONUtils.toJsonString(connectionParams);
+            DamengDataSourceParamDTO loaded =
+                    (DamengDataSourceParamDTO) damengDatasourceProcessor.createDatasourceParamDTO(connectionJson);
+            Assertions.assertEquals("PERSON", loaded.getDatabase());
+            Assertions.assertEquals("localhost", loaded.getHost());
+            Assertions.assertEquals(Integer.valueOf(5236), loaded.getPort());
+            Assertions.assertEquals("SYSDBA", loaded.getUserName());
         }
     }
 

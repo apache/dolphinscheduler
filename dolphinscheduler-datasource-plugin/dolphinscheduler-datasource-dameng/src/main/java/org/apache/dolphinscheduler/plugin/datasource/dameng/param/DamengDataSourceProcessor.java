@@ -79,7 +79,7 @@ public class DamengDataSourceProcessor extends AbstractDataSourceProcessor {
 
         DamengConnectionParam damengConnectionParam = new DamengConnectionParam();
         damengConnectionParam.setJdbcUrl(jdbcUrl);
-        damengConnectionParam.setDatabase(damengConnectionParam.getDatabase());
+        damengConnectionParam.setDatabase(dmDatasourceParam.getDatabase());
         damengConnectionParam.setAddress(address);
         damengConnectionParam.setUser(dmDatasourceParam.getUserName());
         damengConnectionParam.setPassword(PasswordUtils.encodePassword(dmDatasourceParam.getPassword()));
