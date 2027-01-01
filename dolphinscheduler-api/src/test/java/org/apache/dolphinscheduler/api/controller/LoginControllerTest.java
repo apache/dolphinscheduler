@@ -55,6 +55,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
@@ -63,6 +64,9 @@ import javax.servlet.http.HttpSession;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.slf4j.Logger;
@@ -74,6 +78,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 public class LoginControllerTest extends AbstractControllerTest {
 
@@ -332,6 +339,88 @@ public class LoginControllerTest extends AbstractControllerTest {
             Assertions.assertTrue(
                     redirect.contains("error=oauth2 auth error") || redirect.contains("error=oauth2%20auth%20error"),
                     "Redirect URL should contain error parameter");
+        }
+    }
+
+    private static Stream<Arguments> invalidOAuth2Responses() {
+        OkHttpResponse token = new OkHttpResponse(200, "{\"access_token\":\"tok123\"}");
+        return Stream.of(
+                Arguments.of(new OkHttpResponse(400, token.getBody()), null, "unexpected HTTP status"),
+                Arguments.of(
+                        new OkHttpResponse(400,
+                                "{\"error\":\"invalid_grant\",\"error_description\":\"secret-detail\"}"),
+                        null, "unexpected HTTP status"),
+                Arguments.of(new OkHttpResponse(200, "{\"error\":\"bad_verification_code\"}"), null,
+                        "provider error"),
+                Arguments.of(new OkHttpResponse(200, "{\"error\":\"denied\\nsecret-detail\"}"), null, "provider error"),
+                Arguments.of(new OkHttpResponse(200, token.getBody() + "{}"), null, "invalid JSON object"),
+                Arguments.of(new OkHttpResponse(200, "{\"access_token\":\"  \"}"), null, "invalid access_token"),
+                Arguments.of(new OkHttpResponse(200, "{\"access_token\":null}"), null, "invalid access_token"),
+                Arguments.of(new OkHttpResponse(200, "{\"access_token\":\"secret-token\","), null,
+                        "invalid JSON object"),
+                Arguments.of(token, new OkHttpResponse(401, "{\"login\":\"oauth_user\"}"), "unexpected HTTP status"),
+                Arguments.of(token, new OkHttpResponse(401, "{\"error\":\"invalid_token\"}"),
+                        "unexpected HTTP status"),
+                Arguments.of(token, new OkHttpResponse(200, "{\"login\":\"oauth_user\"}{\"error\":\"denied\"}"),
+                        "invalid JSON object"),
+                Arguments.of(token, new OkHttpResponse(200, "{}"), "invalid login"),
+                Arguments.of(token, new OkHttpResponse(200, "{\"login\":\"\"}"), "invalid login"),
+                Arguments.of(token, new OkHttpResponse(200, "{\"login\":\"  \"}"), "invalid login"),
+                Arguments.of(token, new OkHttpResponse(200, "{\"login\":null}"), "invalid login"),
+                Arguments.of(token, new OkHttpResponse(200, "{\"login\":123}"), "invalid login"),
+                Arguments.of(token, new OkHttpResponse(200, "{\"data\":{\"login\":\"oauth_user\"}}"), "invalid login"),
+                Arguments.of(token, new OkHttpResponse(200, "{\"error\":\"denied\",\"login\":\"oauth_user\"}"),
+                        "provider error"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidOAuth2Responses")
+    void testLoginByAuth2RejectsInvalidResponses(OkHttpResponse token, OkHttpResponse userInfo, String reason) {
+        OAuth2Configuration config = new OAuth2Configuration();
+        OAuth2ClientProperties client = new OAuth2ClientProperties();
+        client.setTokenUri("http://oauth/token");
+        client.setUserInfoUri("http://oauth/userinfo");
+        client.setCallbackUrl("http://ui/callback");
+        config.getProvider().put("github", client);
+        SessionService sessionService = mock(SessionService.class);
+        UsersService usersService = mock(UsersService.class);
+        LoginController controller = new LoginController(sessionService, mock(Authenticator.class), usersService,
+                Optional.of(config), Optional.empty(), mock(ApiConfig.class));
+
+        ch.qos.logback.classic.Logger controllerLogger =
+                (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(LoginController.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        controllerLogger.addAppender(appender);
+        try (MockedStatic<OkHttpUtils> http = Mockito.mockStatic(OkHttpUtils.class)) {
+            http.when(
+                    () -> OkHttpUtils.post(eq(client.getTokenUri()), any(), any(), any(), anyInt(), anyInt(), anyInt()))
+                    .thenReturn(token);
+            MockedStatic.Verification getUserInfo =
+                    () -> OkHttpUtils.get(eq(client.getUserInfoUri()), any(), any(), anyInt(), anyInt(), anyInt());
+            http.when(getUserInfo).thenReturn(userInfo);
+
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            controller.loginByAuth2("code", "github", mock(HttpServletRequest.class), response);
+
+            http.verify(getUserInfo, userInfo == null ? Mockito.never() : Mockito.times(1));
+            Mockito.verifyNoInteractions(usersService, sessionService);
+            Assertions.assertEquals(302, response.getStatus());
+            Assertions.assertEquals("http://ui/callback?authType=oauth2&error=oauth2 auth error",
+                    response.getRedirectedUrl());
+
+            Assertions.assertEquals(1, appender.list.size());
+            ILoggingEvent event = appender.list.get(0);
+            String stage = userInfo == null ? "token" : "userInfo";
+            int status = (userInfo == null ? token : userInfo).getStatusCode();
+            String expected = "OAuth2 response rejected, provider=github, stage=" + stage
+                    + ", status=" + status + ", reason=" + reason;
+            Assertions.assertEquals(expected, event.getFormattedMessage());
+            Assertions.assertEquals(expected, event.getThrowableProxy().getMessage());
+            Assertions.assertNull(event.getThrowableProxy().getCause());
+        } finally {
+            controllerLogger.detachAppender(appender);
+            appender.stop();
         }
     }
 

@@ -174,6 +174,21 @@ public class JSONUtilsTest {
     }
 
     @Test
+    public void tryParseStrictObject() {
+        String json = "{\"color\":\"yellow\"}";
+        Assertions.assertEquals("yellow", JSONUtils.tryParseStrictObject(json + " \n").get("color").textValue());
+        Assertions.assertNull(JSONUtils.tryParseStrictObject(json + "{}"));
+        Assertions.assertNull(JSONUtils.tryParseStrictObject(json + " trailing"));
+        Assertions.assertNull(JSONUtils.tryParseStrictObject("{"));
+        Assertions.assertNull(JSONUtils.tryParseStrictObject("[]"));
+        Assertions.assertNull(JSONUtils.tryParseStrictObject("null"));
+        Assertions.assertNull(JSONUtils.tryParseStrictObject(null));
+
+        // Strict parsing must not change the shared mapper's behavior.
+        Assertions.assertEquals("yellow", JSONUtils.parseObject(json + "{}").get("color").textValue());
+    }
+
+    @Test
     public void parseArray() {
         String str = "[{\"color\":\"yellow\",\"type\":\"renault\"}]";
         ArrayNode node = JSONUtils.parseArray(str);

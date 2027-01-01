@@ -37,6 +37,7 @@ import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaderContentType;
 import org.apache.dolphinscheduler.common.model.OkHttpRequestHeaders;
+import org.apache.dolphinscheduler.common.model.OkHttpResponse;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.common.utils.OkHttpUtils;
 import org.apache.dolphinscheduler.dao.entity.Session;
@@ -72,6 +73,8 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -271,10 +274,27 @@ public class LoginController extends BaseController {
             okHttpRequestHeadersPost.setHeaders(tokenRequestHeader);
             okHttpRequestHeadersPost.setOkHttpRequestHeaderContentType(OkHttpRequestHeaderContentType.APPLICATION_JSON);
 
-            String tokenJsonStr = OkHttpUtils.post(oAuth2ClientProperties.getTokenUri(), okHttpRequestHeadersPost,
+            OkHttpResponse tokenResponse = OkHttpUtils.post(oAuth2ClientProperties.getTokenUri(),
+                    okHttpRequestHeadersPost,
                     requestParamsMap, requestBody, Constants.HTTP_CONNECT_TIMEOUT, Constants.HTTP_CONNECT_TIMEOUT,
-                    Constants.HTTP_CONNECT_TIMEOUT).getBody();
-            String accessToken = JSONUtils.getNodeString(tokenJsonStr, "access_token");
+                    Constants.HTTP_CONNECT_TIMEOUT);
+            String tokenError = "OAuth2 response rejected, provider=" + provider + ", stage=token, status="
+                    + tokenResponse.getStatusCode() + ", reason=";
+            if (tokenResponse.getStatusCode() != HttpStatus.SC_OK) {
+                throw new IllegalStateException(tokenError + "unexpected HTTP status");
+            }
+            ObjectNode tokenBody = JSONUtils.tryParseStrictObject(tokenResponse.getBody());
+            if (tokenBody == null) {
+                throw new IllegalStateException(tokenError + "invalid JSON object");
+            }
+            if (tokenBody.has("error")) {
+                throw new IllegalStateException(tokenError + "provider error");
+            }
+            String accessToken = tokenBody.path("access_token").textValue();
+            if (StringUtils.isBlank(accessToken)) {
+                throw new IllegalStateException(tokenError + "invalid access_token");
+            }
+
             Map<String, String> userInfoRequestHeaders = new HashMap<>();
             userInfoRequestHeaders.put("Accept", "application/json");
             Map<String, Object> userInfoQueryMap = new HashMap<>();
@@ -283,13 +303,29 @@ public class LoginController extends BaseController {
             OkHttpRequestHeaders okHttpRequestHeadersGet = new OkHttpRequestHeaders();
             okHttpRequestHeadersGet.setHeaders(userInfoRequestHeaders);
 
-            String userInfoJsonStr = OkHttpUtils.get(oAuth2ClientProperties.getUserInfoUri(),
+            OkHttpResponse userInfoResponse = OkHttpUtils.get(oAuth2ClientProperties.getUserInfoUri(),
                     okHttpRequestHeadersGet,
                     userInfoQueryMap,
                     Constants.HTTP_CONNECT_TIMEOUT,
                     Constants.HTTP_CONNECT_TIMEOUT,
-                    Constants.HTTP_CONNECT_TIMEOUT).getBody();
-            String username = JSONUtils.getNodeString(userInfoJsonStr, "login");
+                    Constants.HTTP_CONNECT_TIMEOUT);
+            String userInfoError = "OAuth2 response rejected, provider=" + provider + ", stage=userInfo, status="
+                    + userInfoResponse.getStatusCode() + ", reason=";
+            if (userInfoResponse.getStatusCode() != HttpStatus.SC_OK) {
+                throw new IllegalStateException(userInfoError + "unexpected HTTP status");
+            }
+            ObjectNode userInfoBody = JSONUtils.tryParseStrictObject(userInfoResponse.getBody());
+            if (userInfoBody == null) {
+                throw new IllegalStateException(userInfoError + "invalid JSON object");
+            }
+            if (userInfoBody.has("error")) {
+                throw new IllegalStateException(userInfoError + "provider error");
+            }
+            String username = userInfoBody.path("login").textValue();
+            if (StringUtils.isBlank(username)) {
+                throw new IllegalStateException(userInfoError + "invalid login");
+            }
+
             User user = usersService.getUserByUserName(username);
             if (user == null) {
                 user = usersService.createUser(UserType.GENERAL_USER, username, null);
