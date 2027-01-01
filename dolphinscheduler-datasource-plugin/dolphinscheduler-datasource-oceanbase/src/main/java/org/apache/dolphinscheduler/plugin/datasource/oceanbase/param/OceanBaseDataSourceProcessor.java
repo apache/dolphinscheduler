@@ -68,6 +68,7 @@ public class OceanBaseDataSourceProcessor extends AbstractDataSourceProcessor {
         OceanBaseDataSourceParamDTO dataSourceParamDTO = new OceanBaseDataSourceParamDTO();
         dataSourceParamDTO.setUserName(connectionParams.getUser());
         dataSourceParamDTO.setDatabase(connectionParams.getDatabase());
+        dataSourceParamDTO.setCompatibleMode(connectionParams.getCompatibleMode());
         dataSourceParamDTO.setOther(connectionParams.getOther());
 
         String address = connectionParams.getAddress();
