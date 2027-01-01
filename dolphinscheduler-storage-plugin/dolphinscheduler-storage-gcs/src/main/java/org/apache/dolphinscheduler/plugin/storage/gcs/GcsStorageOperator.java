@@ -42,10 +42,7 @@ import java.nio.file.Paths;
 import java.sql.Date;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
-import java.util.LinkedList;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -290,28 +287,7 @@ public class GcsStorageOperator extends AbstractStorageOperator implements Close
 
     @Override
     public List<StorageEntity> listFileStorageEntityRecursively(String resourceAbsolutePath) {
-        resourceAbsolutePath = transformAbsolutePathToGcsKey(resourceAbsolutePath);
-
-        Set<String> visited = new HashSet<>();
-        List<StorageEntity> storageEntityList = new ArrayList<>();
-        LinkedList<String> foldersToFetch = new LinkedList<>();
-        foldersToFetch.addLast(resourceAbsolutePath);
-
-        while (!foldersToFetch.isEmpty()) {
-            String pathToExplore = foldersToFetch.pop();
-            visited.add(pathToExplore);
-            List<StorageEntity> tempList = listStorageEntity(pathToExplore);
-            for (StorageEntity temp : tempList) {
-                if (temp.isDirectory()) {
-                    if (visited.contains(temp.getFullName())) {
-                        continue;
-                    }
-                    foldersToFetch.add(temp.getFullName());
-                }
-            }
-            storageEntityList.addAll(tempList);
-        }
-        return storageEntityList;
+        return listStorageEntity(resourceAbsolutePath);
     }
 
     @Override

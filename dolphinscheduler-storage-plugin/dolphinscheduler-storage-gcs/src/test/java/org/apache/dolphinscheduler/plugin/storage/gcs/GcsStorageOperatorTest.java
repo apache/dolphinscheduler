@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.dolphinscheduler.common.utils.FileUtils;
+import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 
 import java.io.File;
 import java.lang.reflect.Proxy;
@@ -32,8 +33,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import lombok.SneakyThrows;
 
@@ -293,6 +297,64 @@ public class GcsStorageOperatorTest {
 
         Page<Blob> remaining = storage.list(BUCKET_NAME, Storage.BlobListOption.prefix(toGcsDirKey(dirPath)));
         assertFalse(remaining.iterateAll().iterator().hasNext());
+    }
+
+    @Test
+    void listFileStorageEntityRecursively_withDirectoryMarkers_listsEachFileOnce() {
+        String rootPath = FileUtils.concatFilePath(storageOperator.getStorageBaseDirectory(), "default", "resources",
+                "recursiveMarkers");
+        storageOperator.createStorageDir(FileUtils.concatFilePath(rootPath, "scripts"));
+        storageOperator.createStorageDir(FileUtils.concatFilePath(rootPath, "scripts", "nested"));
+
+        String rootFile = FileUtils.concatFilePath(rootPath, "root.txt");
+        String nestedFile = FileUtils.concatFilePath(rootPath, "scripts", "job.sh");
+        String deepFile = FileUtils.concatFilePath(rootPath, "scripts", "nested", "run.sh");
+        for (String file : Arrays.asList(rootFile, nestedFile, deepFile)) {
+            storage.create(BlobInfo.newBuilder(BlobId.of(BUCKET_NAME, toGcsKey(file))).build(),
+                    "content".getBytes(StandardCharsets.UTF_8));
+        }
+
+        List<StorageEntity> entities = storageOperator.listFileStorageEntityRecursively(rootPath);
+        List<StorageEntity> files = entities.stream()
+                .filter(entity -> !entity.isDirectory())
+                .collect(Collectors.toList());
+
+        assertEquals(3, files.size());
+        assertEquals(3, files.stream().map(StorageEntity::getFullName).distinct().count());
+        assertEquals(Arrays.asList(rootFile, nestedFile, deepFile),
+                files.stream().map(StorageEntity::getFullName).sorted().collect(Collectors.toList()));
+        Map<String, String> relativePaths = files.stream()
+                .collect(Collectors.toMap(StorageEntity::getFullName, StorageEntity::getRelativePath));
+        assertEquals("recursiveMarkers/root.txt", relativePaths.get(rootFile));
+        assertEquals("recursiveMarkers/scripts/job.sh", relativePaths.get(nestedFile));
+        assertEquals("recursiveMarkers/scripts/nested/run.sh", relativePaths.get(deepFile));
+        assertEquals(entities.size(), entities.stream().map(StorageEntity::getFullName).distinct().count());
+    }
+
+    @Test
+    void listFileStorageEntityRecursively_withoutDirectoryMarkers_listsEachFileOnce() {
+        String rootPath = FileUtils.concatFilePath(storageOperator.getStorageBaseDirectory(), "default", "resources",
+                "recursiveMarkerless");
+
+        String rootFile = FileUtils.concatFilePath(rootPath, "root.txt");
+        String nestedFile = FileUtils.concatFilePath(rootPath, "scripts", "job.sh");
+        String deepFile = FileUtils.concatFilePath(rootPath, "scripts", "nested", "run.sh");
+        for (String file : Arrays.asList(rootFile, nestedFile, deepFile)) {
+            storage.create(BlobInfo.newBuilder(BlobId.of(BUCKET_NAME, toGcsKey(file))).build(),
+                    "content".getBytes(StandardCharsets.UTF_8));
+        }
+
+        List<StorageEntity> files = storageOperator.listFileStorageEntityRecursively(rootPath);
+
+        assertEquals(3, files.size());
+        assertEquals(3, files.stream().map(StorageEntity::getFullName).distinct().count());
+        assertEquals(Arrays.asList(rootFile, nestedFile, deepFile),
+                files.stream().map(StorageEntity::getFullName).sorted().collect(Collectors.toList()));
+        Map<String, String> relativePaths = files.stream()
+                .collect(Collectors.toMap(StorageEntity::getFullName, StorageEntity::getRelativePath));
+        assertEquals("recursiveMarkerless/root.txt", relativePaths.get(rootFile));
+        assertEquals("recursiveMarkerless/scripts/job.sh", relativePaths.get(nestedFile));
+        assertEquals("recursiveMarkerless/scripts/nested/run.sh", relativePaths.get(deepFile));
     }
 
     @Test
