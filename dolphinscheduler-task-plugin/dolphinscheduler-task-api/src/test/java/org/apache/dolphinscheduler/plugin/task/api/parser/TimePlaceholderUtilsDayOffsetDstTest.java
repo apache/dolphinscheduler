@@ -20,10 +20,12 @@ package org.apache.dolphinscheduler.plugin.task.api.parser;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.dolphinscheduler.common.thread.ThreadLocalContext;
+import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.TimeZone;
 
@@ -136,6 +138,30 @@ public class TimePlaceholderUtilsDayOffsetDstTest {
 
         assertEquals("2026-03-08 00:10",
                 TimePlaceholderUtils.formatTimeExpression("yyyy-MM-dd HH:mm-1", base, false));
+    }
+
+    @Test
+    public void timestampKeepsBothOccurrencesOfTheRepeatedHour() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        ThreadLocalContext.setTimezone("America/Los_Angeles");
+        ZonedDateTime start = ZonedDateTime.of(2026, 11, 1, 0, 30, 0, 0, ZoneId.of("America/Los_Angeles"));
+        String expected = start.plusHours(1).toEpochSecond() + "," + start.plusHours(2).toEpochSecond();
+
+        assertEquals(expected, ParameterUtils.convertParameterPlaceholders(
+                "$[timestamp(yyyyMMddHHmmss+1/24)],$[timestamp(yyyyMMddHHmmss+2/24)]",
+                Collections.singletonMap("system.datetime", "20261101003000")));
+
+        ZonedDateTime later = start.plusHours(2);
+        assertEquals(String.valueOf(later.toEpochSecond()), TimePlaceholderUtils.formatTimeExpression(
+                "timestamp(yyyyMMddHHmm00)", Date.from(later.plusSeconds(37).toInstant()), false));
+    }
+
+    @Test
+    public void timestampKeepsWholeSecondsAndLiteralFields() {
+        ThreadLocalContext.setTimezone("UTC");
+        assertEquals("-1", TimePlaceholderUtils.formatTimeExpression("timestamp(yyyyMMddHHmmss)", new Date(-1), false));
+        assertEquals("0",
+                TimePlaceholderUtils.formatTimeExpression("timestamp(yyyyMMdd000000)", new Date(3723000), false));
     }
 
     @Test

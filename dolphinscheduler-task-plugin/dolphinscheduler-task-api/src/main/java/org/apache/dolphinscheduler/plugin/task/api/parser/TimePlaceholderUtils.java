@@ -56,7 +56,11 @@ import org.apache.dolphinscheduler.common.utils.DateUtils;
 
 import org.apache.commons.lang3.StringUtils;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -288,7 +292,8 @@ public class TimePlaceholderUtils {
             if (timeExpression.startsWith(YEAR_WEEK)) {
                 return calculateYearWeek(timeExpression, date);
             }
-            return calcTimeExpression(timeExpression, date);
+            final Map.Entry<Date, String> result = resolveTimeExpression(timeExpression, date);
+            return DateUtils.format(result.getKey(), result.getValue());
         } catch (Exception e) {
             if (ignoreInvalidExpression) {
                 return timeExpression;
@@ -389,15 +394,21 @@ public class TimePlaceholderUtils {
 
     private static String calculateTimeStamp(final String expression, final Date date) {
         final String timeExpression = expression.substring(TIMESTAMP.length() + 1, expression.length() - 1);
-        final String calculatedTimeExpression = calcTimeExpression(timeExpression, date);
+        final Map.Entry<Date, String> result = resolveTimeExpression(timeExpression, date);
+        final Instant instant = Instant.ofEpochMilli(result.getKey().getTime());
+        if (PARAMETER_FORMAT_TIME.equals(result.getValue())) {
+            return String.valueOf(instant.getEpochSecond());
+        }
+
+        // Literal fields can change the local time. Prefer the calculated offset if that time occurs twice.
+        final String calculatedTimeExpression = DateUtils.format(result.getKey(), result.getValue());
         if (StringUtils.equals(expression, calculatedTimeExpression)) {
             return expression;
         }
-        final Date timestamp = DateUtils.parse(calculatedTimeExpression, PARAMETER_FORMAT_TIME);
-        if (timestamp == null) {
-            throw new IllegalArgumentException("Cannot parse the expression: " + expression + " with date: " + date);
-        }
-        return String.valueOf(timestamp.getTime() / 1000);
+        final LocalDateTime local = LocalDateTime.parse(calculatedTimeExpression,
+                DateTimeFormatter.ofPattern(PARAMETER_FORMAT_TIME));
+        final ZoneId zone = ZoneId.of(DateUtils.getTimezone());
+        return String.valueOf(ZonedDateTime.ofLocal(local, zone, zone.getRules().getOffset(instant)).toEpochSecond());
     }
 
     /**
@@ -407,7 +418,7 @@ public class TimePlaceholderUtils {
      * @param date       date
      * @return map with date, date format
      */
-    private static String calcTimeExpression(final String expression, final Date date) {
+    private static Map.Entry<Date, String> resolveTimeExpression(final String expression, final Date date) {
         final Map.Entry<Date, String> resultEntry;
 
         if (expression.startsWith(ADD_MONTHS)) {
@@ -435,9 +446,7 @@ public class TimePlaceholderUtils {
         } else {
             resultEntry = calcMinutes(expression, date);
         }
-        final Date finalDate = resultEntry.getKey();
-        final String finalFormat = resultEntry.getValue();
-        return DateUtils.format(finalDate, finalFormat);
+        return resultEntry;
     }
 
     /**
