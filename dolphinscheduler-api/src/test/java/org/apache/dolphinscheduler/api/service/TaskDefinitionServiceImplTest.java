@@ -34,6 +34,7 @@ import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
 import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TaskDefinitionServiceImpl;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.validator.TaskProjectValidator;
 import org.apache.dolphinscheduler.api.validator.WorkflowRelationValidator;
 import org.apache.dolphinscheduler.common.constants.Constants;
@@ -80,6 +81,8 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -169,6 +172,68 @@ public class TaskDefinitionServiceImplTest {
         loginUser.setUserType(UserType.GENERAL_USER);
         loginUser.setUserName("admin");
         user = loginUser;
+    }
+
+    @Test
+    public void testQueryTaskDefinitionVersions() {
+        Project project = getProject();
+        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
+        TaskDefinitionLog version = new TaskDefinitionLog();
+        version.setVersion(3);
+        Page<TaskDefinitionLog> page = new Page<>(2, 10);
+        page.setTotal(11);
+        page.setRecords(Collections.singletonList(version));
+        when(taskDefinitionLogMapper.queryTaskDefinitionVersionsPaging(
+                Mockito.argThat(p -> p.getCurrent() == 2 && p.getSize() == 10), eq(TASK_CODE), eq(PROJECT_CODE)))
+                        .thenReturn(page);
+
+        PageInfo<TaskDefinitionLog> result = taskDefinitionService.queryTaskDefinitionVersions(
+                user, PROJECT_CODE, TASK_CODE, 2, 10);
+
+        verify(projectService).checkProjectPermission(user, project, ProjectPermission.VIEW);
+        Assertions.assertEquals(2, result.getCurrentPage());
+        Assertions.assertEquals(10, result.getPageSize());
+        Assertions.assertEquals(10, result.getPageNo());
+        Assertions.assertEquals(11, result.getTotal());
+        Assertions.assertEquals(2, result.getTotalPage());
+        Assertions.assertEquals(page.getRecords(), result.getTotalList());
+    }
+
+    @Test
+    public void testQueryTaskDefinitionVersionsEmpty() {
+        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(getProject());
+        when(taskDefinitionLogMapper.queryTaskDefinitionVersionsPaging(any(), eq(TASK_CODE), eq(PROJECT_CODE)))
+                .thenReturn(new Page<>(1, 10));
+
+        PageInfo<TaskDefinitionLog> result = taskDefinitionService.queryTaskDefinitionVersions(
+                user, PROJECT_CODE, TASK_CODE, 1, 10);
+
+        Assertions.assertEquals(0, result.getTotal());
+        Assertions.assertEquals(1, result.getTotalPage());
+        Assertions.assertTrue(result.getTotalList().isEmpty());
+    }
+
+    @Test
+    public void testQueryTaskDefinitionVersionsDenied() {
+        Project project = getProject();
+        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(project);
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), PROJECT_CODE))
+                .when(projectService).checkProjectPermission(user, project, ProjectPermission.VIEW);
+
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
+                () -> taskDefinitionService.queryTaskDefinitionVersions(user, PROJECT_CODE, TASK_CODE, 2, 10));
+        Mockito.verifyNoInteractions(taskDefinitionLogMapper);
+    }
+
+    @Test
+    public void testQueryTaskDefinitionVersionsMissingProject() {
+        when(projectDao.queryByCode(PROJECT_CODE)).thenReturn(null);
+        doThrow(new ServiceException(Status.PROJECT_NOT_EXIST))
+                .when(projectService).checkProjectPermission(user, null, ProjectPermission.VIEW);
+
+        assertThrowsServiceException(Status.PROJECT_NOT_EXIST,
+                () -> taskDefinitionService.queryTaskDefinitionVersions(user, PROJECT_CODE, TASK_CODE, 2, 10));
+        Mockito.verifyNoInteractions(taskDefinitionLogMapper);
     }
 
     @Test
