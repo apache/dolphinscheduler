@@ -30,6 +30,7 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
 import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.enums.ResourceType;
+import org.apache.dolphinscheduler.plugin.task.api.enums.SqlSourceType;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.model.TaskAlertInfo;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.SqlParameters;
@@ -91,7 +92,14 @@ class SqlTaskTest {
     }
 
     @Test
-    void testSqlLoadedFromResourceFileWhenSqlIsEmpty(@TempDir Path tempDir) throws Exception {
+    void testSqlContentUsesSelectedSource(@TempDir Path tempDir) throws Exception {
+        assertSqlContent(tempDir, SqlSourceType.FILE, "SELECT 2", "SELECT 1");
+        assertSqlContent(tempDir, SqlSourceType.SCRIPT, "SELECT 2", "SELECT 2");
+        assertSqlContent(tempDir, null, "SELECT 2", "SELECT 2");
+        assertSqlContent(tempDir, null, null, "SELECT 1");
+    }
+
+    private void assertSqlContent(Path tempDir, SqlSourceType source, String script, String expected) throws Exception {
         Path sqlFile = tempDir.resolve("test.sql");
         String sqlContent = "SELECT 1";
         Files.write(sqlFile, sqlContent.getBytes(StandardCharsets.UTF_8));
@@ -99,7 +107,8 @@ class SqlTaskTest {
         SqlParameters sqlParameters = new SqlParameters();
         sqlParameters.setType("MYSQL");
         sqlParameters.setDatasource(1);
-        sqlParameters.setSql(null);
+        sqlParameters.setSqlSource(source);
+        sqlParameters.setSql(script);
         sqlParameters.setSqlResource("/sql/test.sql");
 
         DataSourceParameters dataSourceParameters = new DataSourceParameters();
@@ -128,7 +137,7 @@ class SqlTaskTest {
         ensureSqlContent.invoke(task);
 
         SqlParameters loadedParameters = (SqlParameters) task.getParameters();
-        Assertions.assertEquals(sqlContent, loadedParameters.getSql());
+        Assertions.assertEquals(expected, loadedParameters.getSql());
     }
 
     @Test

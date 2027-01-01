@@ -242,10 +242,8 @@ public class ObsStorageOperator extends AbstractStorageOperator implements Close
 
     @Override
     public StorageEntity getStorageEntity(String resourceAbsolutePath) {
-        resourceAbsolutePath = transformObsKeyToAbsolutePath(resourceAbsolutePath);
-
-        ObsObject object = obsClient.getObject(bucketName, resourceAbsolutePath);
-        return transformObsObjectToStorageEntity(object);
+        String obsKey = transformObsKeyToAbsolutePath(resourceAbsolutePath);
+        return transformObsObjectToStorageEntity(obsKey, obsClient.getObjectMetadata(bucketName, obsKey));
     }
 
     private void ensureBucketSuccessfullyCreated(String bucketName) {
@@ -263,8 +261,11 @@ public class ObsStorageOperator extends AbstractStorageOperator implements Close
     }
 
     protected StorageEntity transformObsObjectToStorageEntity(ObsObject object) {
-        ObjectMetadata metadata = object.getMetadata();
-        String fileAbsolutePath = transformObsKeyToAbsolutePath(object.getObjectKey());
+        return transformObsObjectToStorageEntity(object.getObjectKey(), object.getMetadata());
+    }
+
+    private StorageEntity transformObsObjectToStorageEntity(String obsKey, ObjectMetadata metadata) {
+        String fileAbsolutePath = transformObsKeyToAbsolutePath(obsKey);
         ResourceMetadata resourceMetaData = getResourceMetaData(fileAbsolutePath);
         String fileExtension = com.google.common.io.Files.getFileExtension(resourceMetaData.getResourceAbsolutePath());
 

@@ -20,8 +20,6 @@ package org.apache.dolphinscheduler.e2e.pages.project.workflow.task;
 import org.apache.dolphinscheduler.e2e.core.WebDriverWaitFactory;
 import org.apache.dolphinscheduler.e2e.pages.project.workflow.WorkflowForm;
 
-import java.util.List;
-
 import lombok.Getter;
 
 import org.openqa.selenium.By;
@@ -39,12 +37,6 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 public class JavaTaskForm extends TaskNodeForm {
 
     private WebDriver driver;
-
-    @FindBys({
-            @FindBy(className = "resource-select"),
-            @FindBy(className = "n-base-selection"),
-    })
-    private WebElement selectResource;
 
     @FindBys({
 
@@ -69,33 +61,6 @@ public class JavaTaskForm extends TaskNodeForm {
         PageFactory.initElements(driver, this);
     }
 
-    public JavaTaskForm selectJavaResource(String resourceName) {
-        WebDriverWait wait = WebDriverWaitFactory.createWebDriverWait(driver());
-        wait.until(ExpectedConditions.elementToBeClickable(selectResource));
-
-        ((JavascriptExecutor) parent().driver()).executeScript("arguments[0].click();", selectResource);
-        final By optionsLocator = By.className("n-tree-node-content__text");
-        WebDriverWaitFactory.createWebDriverWait(parent().driver())
-                .until(ExpectedConditions.visibilityOfElementLocated(optionsLocator));
-        wait.until(s -> {
-            try {
-                Thread.sleep(5000);
-            } catch (InterruptedException e) {
-                throw new RuntimeException(e);
-            }
-            return true;
-        });
-        parent().driver()
-                .findElements(optionsLocator)
-                .stream()
-                .filter(it -> it.getText().startsWith(resourceName))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("No such resource: " + resourceName))
-                .click();
-        driver().switchTo().activeElement().sendKeys(Keys.ESCAPE);
-        return this;
-    }
-
     public JavaTaskForm selectRunType(String runType) {
         WebDriverWait wait = WebDriverWaitFactory.createWebDriverWait(driver());
 
@@ -115,25 +80,17 @@ public class JavaTaskForm extends TaskNodeForm {
         return this;
     }
 
-    public JavaTaskForm selectMainPackage(String packageName) {
-        ((JavascriptExecutor) driver).executeScript("arguments[0].click();", selectMainPackage);
+    public JavaTaskForm selectMainPackage(String tenant, String packageName) {
+        WebDriverWait wait = WebDriverWaitFactory.createWebDriverWait(driver);
+        wait.until(ExpectedConditions.elementToBeClickable(selectMainPackage)).click();
 
-        final By optionsLocator = By.className("n-tree-node-content__text");
-
-        WebDriverWait wait = WebDriverWaitFactory.createWebDriverWait(driver());
-        wait.until(ExpectedConditions.visibilityOfElementLocated(optionsLocator));
-
-        List<WebElement> elements = driver.findElements(optionsLocator);
-
-        WebElement targetElement = elements.stream()
-                .filter(it -> it.getText().trim().equals(packageName))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("No such package: " + packageName));
-
-        targetElement.click();
-
+        By tenantSwitcher = By.xpath("//div[@data-key][.//div[normalize-space(text())='" + tenant
+                + "']]/span[@data-switcher='true']");
+        wait.until(ExpectedConditions.elementToBeClickable(tenantSwitcher)).click();
+        By jar = By
+                .xpath("//div[@class='n-tree-node-content__text' and normalize-space(text())='" + packageName + "']");
+        wait.until(ExpectedConditions.elementToBeClickable(jar)).click();
         driver.switchTo().activeElement().sendKeys(Keys.ESCAPE);
-
         return this;
     }
 

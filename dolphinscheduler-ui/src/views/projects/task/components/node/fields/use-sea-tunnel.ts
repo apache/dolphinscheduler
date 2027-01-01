@@ -151,7 +151,7 @@ export function useSeaTunnel(model: { [field: string]: any }): IJsonItem[] {
         }
       }
     },
-    useResources(resourceEditorSpan, true, 1),
+    useResources(model, { span: resourceEditorSpan, required: true, limit: 1 }),
     ...useCustomParams({ model, field: 'localParams', isSimple: true })
   ]
 }

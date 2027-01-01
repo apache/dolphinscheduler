@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,6 +44,7 @@ import com.qcloud.cos.COSClient;
 import com.qcloud.cos.model.COSObjectSummary;
 import com.qcloud.cos.model.ListObjectsRequest;
 import com.qcloud.cos.model.ObjectListing;
+import com.qcloud.cos.model.ObjectMetadata;
 import com.qcloud.cos.transfer.TransferManager;
 
 @ExtendWith(MockitoExtension.class)
@@ -87,6 +89,22 @@ public class CosStorageOperatorTest {
         summary.setSize(size);
         summary.setLastModified(new Date());
         return summary;
+    }
+
+    @Test
+    void repeatedLookupsShouldNotOpenObjectStreams() {
+        String key = RESOURCE_DIR + "dir/job.sql";
+        ObjectMetadata metadata = new ObjectMetadata();
+        metadata.setContentLength(42L);
+        when(mockCosClient.getObjectMetadata("test-bucket", key)).thenReturn(metadata);
+
+        for (int i = 0; i < 2; i++) {
+            StorageEntity file = cosStorageOperator.getStorageEntity(key);
+            assertThat(file.getRelativePath()).isEqualTo("dir/job.sql");
+            assertThat(file.getSize()).isEqualTo(42L);
+        }
+        verify(mockCosClient, times(2)).getObjectMetadata("test-bucket", key);
+        verify(mockCosClient, never()).getObject("test-bucket", key);
     }
 
     @Test

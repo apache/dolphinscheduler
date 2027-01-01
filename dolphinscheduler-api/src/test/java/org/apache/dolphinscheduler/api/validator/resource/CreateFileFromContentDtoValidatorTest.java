@@ -22,14 +22,17 @@ import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowServic
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.dto.resources.CreateFileFromContentDto;
+import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
+import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
-import org.apache.dolphinscheduler.plugin.storage.api.ResourceMetadata;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
+import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import java.util.Collections;
 import java.util.Locale;
-import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,7 +62,7 @@ class CreateFileFromContentDtoValidatorTest {
     public void setup() {
         when(storageOperator.getStorageBaseDirectory()).thenReturn(BASE_DIRECTORY);
         loginUser = new User();
-        loginUser.setTenantId(1);
+        loginUser.setId(1);
         LocaleContextHolder.setLocale(Locale.ENGLISH);
     }
 
@@ -102,6 +105,7 @@ class CreateFileFromContentDtoValidatorTest {
 
     @Test
     public void testValidate_fileAlreadyExist() {
+        loginUser.setUserType(UserType.ADMIN_USER);
         CreateFileFromContentDto createFileFromContentDto = CreateFileFromContentDto.builder()
                 .loginUser(loginUser)
                 .fileAbsolutePath("/tmp/dolphinscheduler/default/resources/a.sql")
@@ -117,24 +121,18 @@ class CreateFileFromContentDtoValidatorTest {
     public void testValidate_fileNoPermission() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("test");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         CreateFileFromContentDto createFileFromContentDto = CreateFileFromContentDto.builder()
                 .loginUser(loginUser)
                 .fileAbsolutePath("/tmp/dolphinscheduler/default/resources/a.sql")
                 .fileContent("select * from t")
                 .build();
-        when(storageOperator.exists(createFileFromContentDto.getFileAbsolutePath())).thenReturn(false);
-        when(storageOperator.getResourceMetaData(createFileFromContentDto.getFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(createFileFromContentDto.getFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.sql")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
         assertThrowServiceException(
-                "Internal Server Error: The user's tenant is test have no permission to access the resource: /tmp/dolphinscheduler/default/resources/a.sql",
+                Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getMsg(),
                 () -> createFileFromContentDtoValidator.validate(createFileFromContentDto));
     }
 
@@ -142,7 +140,10 @@ class CreateFileFromContentDtoValidatorTest {
     public void testValidate_contentIsInvalidated() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("default");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         CreateFileFromContentDto createFileFromContentDto = CreateFileFromContentDto.builder()
                 .loginUser(loginUser)
@@ -150,14 +151,6 @@ class CreateFileFromContentDtoValidatorTest {
                 .fileContent("")
                 .build();
         when(storageOperator.exists(createFileFromContentDto.getFileAbsolutePath())).thenReturn(false);
-        when(storageOperator.getResourceMetaData(createFileFromContentDto.getFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(createFileFromContentDto.getFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.sql")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
         assertThrowServiceException(
                 "Internal Server Error: The file content is null",
                 () -> createFileFromContentDtoValidator.validate(createFileFromContentDto));
@@ -167,7 +160,10 @@ class CreateFileFromContentDtoValidatorTest {
     public void testValidate() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("default");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         CreateFileFromContentDto createFileFromContentDto = CreateFileFromContentDto.builder()
                 .loginUser(loginUser)
@@ -175,14 +171,6 @@ class CreateFileFromContentDtoValidatorTest {
                 .fileContent("select * from t")
                 .build();
         when(storageOperator.exists(createFileFromContentDto.getFileAbsolutePath())).thenReturn(false);
-        when(storageOperator.getResourceMetaData(createFileFromContentDto.getFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(createFileFromContentDto.getFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.sql")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
         assertDoesNotThrow(() -> createFileFromContentDtoValidator.validate(createFileFromContentDto));
     }
 }

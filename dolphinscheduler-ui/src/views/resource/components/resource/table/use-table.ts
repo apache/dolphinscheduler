@@ -29,6 +29,7 @@ import {
   DefaultTableWidth
 } from '@/common/column-width-config'
 import type { Router } from 'vue-router'
+import type { ProjectPermission } from '@/service/modules/projects/authorization'
 import { useFileState } from '@/views/resource/components/resource/use-file'
 import { defineStore } from 'pinia'
 
@@ -52,6 +53,7 @@ export function useTable() {
 
   const variables = reactive({
     columns: [],
+    permissions: [] as ProjectPermission[],
     fullName: ref(String(router.currentRoute.value.query.prefix || '')),
     tenantCode: ref(String(router.currentRoute.value.query.tenantCode || '')),
     resourceType: ref<ResourceType>(),
@@ -151,6 +153,7 @@ export function useTable() {
         render: (row: any) =>
           h(TableAction, {
             row,
+            writable: variables.permissions.includes('DEVELOP'),
             onReuploadResource: (name, description, fullName, user_name) =>
               reuploadResource(name, description, fullName, user_name),
             onRenameResource: (name, description, fullName, user_name) =>
@@ -210,6 +213,7 @@ export function useTable() {
   const detailPageStore = useDetailPageStore()
 
   const requestData = () => {
+    if (!variables.permissions.includes('VIEW')) return
     variables.resourceList = getResourceListState(
       variables.resourceType!,
       variables.fullName,

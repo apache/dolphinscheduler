@@ -131,7 +131,13 @@ For data sources, alert groups and task groups, the creator receives an explicit
 
 Use `DATASOURCE`, `ALERT_GROUP` or `TASK_GROUP` as the resource type. Removing a creator's grant removes their delegated rights. System administrators can always appoint a replacement. Granting a project use of a resource does not require membership in that project. Listing the project's grants still requires `VIEW`.
 
-Project resource selectors require `projectCode` and filter results by the user's `VIEW` permission and the project's resource grants. Datasource selections omit connection parameters; environment selections omit environment configuration. Resource files are outside these seven types and retain their existing authorization mechanism.
+Project resource selectors require `projectCode` and filter results by the user's `VIEW` permission and the project's resource grants. Datasource selections omit connection parameters; environment selections omit environment configuration.
+
+### Resource files
+
+In the Resource Center, `VIEW` on a project allows browsing and downloading files from tenants granted to that project. `DEVELOP` allows creating, editing and deleting those files. Administrators can manage files across all tenants. Editing a shared script affects every project that uses it.
+
+The task picker lists files from the current project's granted tenants. A task may use files from multiple tenants independently of its execution tenant. Files from different tenants must have distinct relative paths within a task because the Worker downloads them into the same working directory.
 
 Default resources also require explicit grants, including the `default` worker group and built-in `default` tenant when used. The built-in tenant already has a database record; do not create another one. Grants for optional resources such as environments and alert groups are required when a concrete resource is selected.
 

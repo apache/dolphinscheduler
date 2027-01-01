@@ -38,9 +38,9 @@ public class UpdateFileFromContentDtoValidator extends AbstractResourceValidator
         String fileContent = updateFileFromContentDto.getFileContent();
 
         exceptionResourceAbsolutePathInvalidated(fileAbsolutePath);
-        exceptionResourceNotExists(fileAbsolutePath);
         exceptionResourceIsNotFile(fileAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, fileAbsolutePath);
+        requireWritePermission(loginUser, fileAbsolutePath);
+        exceptionResourceNotExists(fileAbsolutePath);
         exceptionFileContentCannotFetch(fileAbsolutePath);
         exceptionFileContentInvalidated(fileContent);
     }

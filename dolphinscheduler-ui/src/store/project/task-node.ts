@@ -20,9 +20,6 @@ import type {
   TaskNodeState,
   EditWorkflowDefinition,
   IOption,
-  IResource,
-  ProgramType,
-  IMainJar,
   DependentResultType,
   BDependentResultType
 } from './types'
@@ -33,8 +30,6 @@ export const useTaskNodeStore = defineStore({
     preTaskOptions: [],
     postTaskOptions: [],
     preTasks: [],
-    resources: [],
-    mainJars: {},
     name: '',
     dependentResult: {}
   }),
@@ -48,12 +43,6 @@ export const useTaskNodeStore = defineStore({
     },
     getPreTasks(): number[] {
       return this.preTasks
-    },
-    getResources(): IResource[] {
-      return this.resources
-    },
-    getMainJar(state) {
-      return (type: ProgramType): IMainJar[] | undefined => state.mainJars[type]
     },
     getName(): string {
       return this.name
@@ -120,12 +109,6 @@ export const useTaskNodeStore = defineStore({
       this.preTasks = preTasks
       this.postTaskOptions = postTaskOptions
     },
-    updateResource(resources: IResource[]) {
-      this.resources = resources
-    },
-    updateMainJar(type: ProgramType, mainJar: IMainJar[]) {
-      this.mainJars[type] = mainJar
-    },
     updateName(name: string) {
       this.name = name
     },
@@ -140,8 +123,6 @@ export const useTaskNodeStore = defineStore({
       this.preTaskOptions = []
       this.postTaskOptions = []
       this.preTasks = []
-      this.resources = []
-      this.mainJars = {}
       this.name = ''
     }
   }

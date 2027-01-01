@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.dao.repository.impl;
 
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.mapper.TenantMapper;
 import org.apache.dolphinscheduler.dao.repository.BaseDao;
@@ -36,6 +37,11 @@ public class TenantDaoImpl extends BaseDao<Tenant, TenantMapper> implements Tena
 
     public TenantDaoImpl(@NonNull TenantMapper tenantMapper) {
         super(tenantMapper);
+    }
+
+    @Override
+    public List<Tenant> queryByUserPermission(int userId, ProjectPermission permission) {
+        return mybatisMapper.queryByUserPermission(userId, permission);
     }
 
     @Override

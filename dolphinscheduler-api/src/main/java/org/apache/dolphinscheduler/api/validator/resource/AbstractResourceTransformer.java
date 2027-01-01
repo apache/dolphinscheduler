@@ -20,12 +20,15 @@ package org.apache.dolphinscheduler.api.validator.resource;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.validator.ITransformer;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
+import org.apache.dolphinscheduler.common.enums.UserType;
+import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
-import org.apache.commons.lang3.StringUtils;
+import java.util.List;
 
 import lombok.AllArgsConstructor;
 
@@ -36,21 +39,17 @@ public abstract class AbstractResourceTransformer<T, R> implements ITransformer<
 
     protected StorageOperator storageOperator;
 
-    protected String getParentDirectoryAbsolutePath(User loginUser, String parentAbsoluteDirectory, ResourceType type) {
-        String tenantCode = tenantDao.queryOptionalById(loginUser.getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.CURRENT_LOGIN_USER_TENANT_NOT_EXIST))
-                .getTenantCode();
-        String userResRootPath = storageOperator.getStorageBaseDirectory(tenantCode, type);
-        // If the parent directory is / then will transform to userResRootPath
-        // This only happens when the front-end go into the resource page first
-        // todo: we need to change the front-end logic to avoid this
-        if (parentAbsoluteDirectory.equals("/")) {
-            return userResRootPath;
+    protected String getParentDirectoryAbsolutePath(User loginUser, String parentAbsoluteDirectory) {
+        if (!"/".equals(parentAbsoluteDirectory)) {
+            return parentAbsoluteDirectory;
         }
-
-        if (!StringUtils.startsWith(parentAbsoluteDirectory, userResRootPath)) {
+        // Legacy callers can omit the tenant only when the upload destination is unambiguous.
+        List<Tenant> tenants = loginUser.getUserType() == UserType.ADMIN_USER
+                ? tenantDao.queryAll()
+                : tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.DEVELOP);
+        if (tenants.size() != 1) {
             throw new ServiceException(Status.ILLEGAL_RESOURCE_PATH, parentAbsoluteDirectory);
         }
-        return parentAbsoluteDirectory;
+        return storageOperator.getStorageBaseDirectory(tenants.get(0).getTenantCode(), ResourceType.FILE);
     }
 }

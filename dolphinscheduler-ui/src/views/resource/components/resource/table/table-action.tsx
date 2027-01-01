@@ -21,6 +21,7 @@ import { NSpace, NTooltip, NButton, NIcon, NPopconfirm } from 'naive-ui'
 import {
   DeleteOutlined,
   DownloadOutlined,
+  EyeOutlined,
   FormOutlined,
   EditOutlined,
   UploadOutlined
@@ -38,6 +39,7 @@ import { downloadResource, deleteResource } from '@/service/modules/resources'
 import type { Router } from 'vue-router'
 
 const props = {
+  writable: Boolean,
   show: {
     type: Boolean as PropType<boolean>,
     default: false
@@ -67,17 +69,13 @@ export default defineComponent({
       return !(flag && size < 1000000)
     }
 
-    const handleEditFile = (item: {
-      fullName: string
-      user_name: string
-      alias: string
-    }) => {
+    const handleOpenFile = () => {
       router.push({
-        name: 'resource-file-edit',
+        name: props.writable ? 'resource-file-edit' : 'resource-file-list',
         query: {
-          prefix: item.fullName,
-          tenantCode: item.user_name,
-          alias: item.alias
+          prefix: props.row.fullName,
+          tenantCode: props.row.user_name,
+          alias: props.row.alias
         }
       })
     }
@@ -110,11 +108,10 @@ export default defineComponent({
     return {
       t,
       rtDisb,
-      handleEditFile,
+      handleOpenFile,
       handleDeleteFile,
       handleReuploadFile,
-      handleRenameFile,
-      ...props
+      handleRenameFile
     }
   },
   render() {
@@ -124,26 +121,28 @@ export default defineComponent({
         {
           <NTooltip trigger={'hover'}>
             {{
-              default: () => t('resource.file.edit'),
+              default: () =>
+                t(
+                  this.writable
+                    ? 'resource.file.edit'
+                    : 'resource.file.file_details'
+                ),
               trigger: () => (
                 <NButton
                   size='tiny'
                   type='info'
-                  disabled={this.rtDisb(this.row.name, this.row.size)}
+                  disabled={
+                    !!this.row.directory ||
+                    this.rtDisb(this.row.name, this.row.size)
+                  }
                   tag='div'
-                  onClick={() => {
-                    this.handleEditFile({
-                      fullName: this.row.fullName,
-                      user_name: this.row.user_name,
-                      alias: this.row.alias
-                    })
-                  }}
+                  onClick={this.handleOpenFile}
                   style={{ marginRight: '-5px' }}
                   circle
                   class='btn-edit'
                 >
                   <NIcon>
-                    <FormOutlined />
+                    {this.writable ? <FormOutlined /> : <EyeOutlined />}
                   </NIcon>
                 </NButton>
               )
@@ -165,7 +164,7 @@ export default defineComponent({
                     this.row.user_name
                   )
                 }
-                disabled={!!this.row?.directory}
+                disabled={!this.writable || !!this.row?.directory}
                 style={{ marginRight: '-5px' }}
                 circle
                 class='btn-reupload'
@@ -194,6 +193,7 @@ export default defineComponent({
                 }}
                 style={{ marginRight: '-5px' }}
                 circle
+                disabled={!this.writable}
                 class='btn-rename'
               >
                 <NIcon>
@@ -243,7 +243,13 @@ export default defineComponent({
                 {{
                   default: () => t('resource.file.delete_confirm'),
                   trigger: () => (
-                    <NButton size='tiny' type='error' circle class='btn-delete'>
+                    <NButton
+                      size='tiny'
+                      type='error'
+                      circle
+                      disabled={!this.writable}
+                      class='btn-delete'
+                    >
                       <NIcon>
                         <DeleteOutlined />
                       </NIcon>

@@ -21,26 +21,20 @@ import static com.google.common.base.Preconditions.checkNotNull;
 
 import org.apache.dolphinscheduler.api.dto.resources.CreateDirectoryDto;
 import org.apache.dolphinscheduler.api.dto.resources.CreateDirectoryRequest;
-import org.apache.dolphinscheduler.api.enums.Status;
-import org.apache.dolphinscheduler.api.exceptions.ServiceException;
-import org.apache.dolphinscheduler.api.validator.ITransformer;
 import org.apache.dolphinscheduler.common.utils.FileUtils;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
 
-import org.apache.commons.lang3.StringUtils;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class CreateDirectoryRequestTransformer implements ITransformer<CreateDirectoryRequest, CreateDirectoryDto> {
+public class CreateDirectoryRequestTransformer
+        extends
+            AbstractResourceTransformer<CreateDirectoryRequest, CreateDirectoryDto> {
 
-    @Autowired
-    private TenantDao tenantDao;
-
-    @Autowired
-    private StorageOperator storageOperator;
+    public CreateDirectoryRequestTransformer(TenantDao tenantDao, StorageOperator storageOperator) {
+        super(tenantDao, storageOperator);
+    }
 
     @Override
     public CreateDirectoryDto transform(CreateDirectoryRequest createDirectoryRequest) {
@@ -65,23 +59,8 @@ public class CreateDirectoryRequestTransformer implements ITransformer<CreateDir
     }
 
     private String getDirectoryAbsolutePath(CreateDirectoryRequest createDirectoryRequest) {
-        String tenantCode = tenantDao.queryOptionalById(createDirectoryRequest.getLoginUser().getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.CURRENT_LOGIN_USER_TENANT_NOT_EXIST))
-                .getTenantCode();
-        String userResRootPath = storageOperator.getStorageBaseDirectory(tenantCode, createDirectoryRequest.getType());
-        String parentDirectoryName = createDirectoryRequest.getParentAbsoluteDirectory();
-        String directoryName = createDirectoryRequest.getDirectoryName();
-
-        // If the parent directory is / then will transform to userResRootPath
-        // This only happens when the front-end go into the resource page first
-        // todo: we need to change the front-end logic to avoid this
-        if (parentDirectoryName.equals("/")) {
-            return FileUtils.concatFilePath(userResRootPath, directoryName);
-        }
-
-        if (!StringUtils.startsWith(parentDirectoryName, userResRootPath)) {
-            throw new ServiceException(Status.ILLEGAL_RESOURCE_PATH, parentDirectoryName);
-        }
-        return FileUtils.concatFilePath(parentDirectoryName, directoryName);
+        String parent = getParentDirectoryAbsolutePath(createDirectoryRequest.getLoginUser(),
+                createDirectoryRequest.getParentAbsoluteDirectory());
+        return FileUtils.concatFilePath(parent, createDirectoryRequest.getDirectoryName());
     }
 }

@@ -81,7 +81,7 @@ export function useHiveCli(model: { [field: string]: any }): IJsonItem[] {
         placeholder: t('project.node.hive_cli_options_tips')
       }
     },
-    useResources(24, resourcesRequired, resourcesLimit),
+    useResources(model, { required: resourcesRequired, limit: resourcesLimit }),
     ...useCustomParams({
       model,
       field: 'localParams',

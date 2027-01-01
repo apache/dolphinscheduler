@@ -63,8 +63,7 @@ public class FileFromContentRequestTransformer
     private String getFileAbsolutePath(CreateFileFromContentRequest createFileFromContentRequest) {
         String parentDirectoryAbsolutePath = getParentDirectoryAbsolutePath(
                 createFileFromContentRequest.getLoginUser(),
-                createFileFromContentRequest.getParentAbsoluteDirectory(),
-                createFileFromContentRequest.getType());
+                createFileFromContentRequest.getParentAbsoluteDirectory());
         return FileUtils.concatFilePath(parentDirectoryAbsolutePath, createFileFromContentRequest.getFileName());
     }
 

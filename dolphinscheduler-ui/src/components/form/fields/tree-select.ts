@@ -24,11 +24,20 @@ export function renderTreeSelect(
   item: IJsonItem,
   fields: { [field: string]: any }
 ) {
-  const { props = {}, field, options = [] } = isFunction(item) ? item() : item
-  return h(NTreeSelect, {
-    ...props,
-    value: fields[field],
-    onUpdateValue: (value: []) => void (fields[field] = value),
-    options: unref(options)
-  })
+  const {
+    props = {},
+    field,
+    options = [],
+    slots = {}
+  } = isFunction(item) ? item() : item
+  return h(
+    NTreeSelect,
+    {
+      ...props,
+      value: fields[field],
+      onUpdateValue: (value: []) => void (fields[field] = value),
+      options: unref(options)
+    },
+    { ...slots }
+  )
 }

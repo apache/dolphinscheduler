@@ -309,9 +309,7 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     @Override
     public StorageEntity getStorageEntity(String resourceAbsolutePath) {
         String cosKey = transformCOSKeyToAbsolutePath(resourceAbsolutePath);
-
-        COSObject object = cosClient.getObject(bucketName, cosKey);
-        return transformCOSObjectToStorageEntity(object);
+        return transformCOSObjectToStorageEntity(cosKey, cosClient.getObjectMetadata(bucketName, cosKey));
     }
 
     private void ensureBucketSuccessfullyCreated(String bucketName) {
@@ -328,8 +326,11 @@ public class CosStorageOperator extends AbstractStorageOperator implements Close
     }
 
     protected StorageEntity transformCOSObjectToStorageEntity(COSObject object) {
-        ObjectMetadata metadata = object.getObjectMetadata();
-        String fileAbsolutePath = transformCOSKeyToAbsolutePath(object.getKey());
+        return transformCOSObjectToStorageEntity(object.getKey(), object.getObjectMetadata());
+    }
+
+    private StorageEntity transformCOSObjectToStorageEntity(String cosKey, ObjectMetadata metadata) {
+        String fileAbsolutePath = transformCOSKeyToAbsolutePath(cosKey);
         ResourceMetadata resourceMetaData = getResourceMetaData(fileAbsolutePath);
         String fileExtension = com.google.common.io.Files.getFileExtension(resourceMetaData.getResourceAbsolutePath());
 

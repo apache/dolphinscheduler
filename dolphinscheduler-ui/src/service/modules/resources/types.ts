@@ -65,10 +65,6 @@ interface OnlineCreateReq extends CreateReq, ContentReq {
   suffix: string
 }
 
-interface ProgramTypeReq {
-  programType: 'JAVA' | 'SCALA' | 'PYTHON' | 'SQL'
-}
-
 interface ListReq {
   pageNo: number
   pageSize: number
@@ -121,7 +117,6 @@ export {
   CreateReq,
   UserIdReq,
   OnlineCreateReq,
-  ProgramTypeReq,
   ListReq,
   ViewResourceReq,
   ResourceListRes,

@@ -21,11 +21,6 @@ import org.apache.dolphinscheduler.authentication.aws.AWSDatabaseMigrationServic
 import org.apache.dolphinscheduler.common.thread.ThreadUtils;
 import org.apache.dolphinscheduler.common.utils.PropertyUtils;
 
-import org.apache.commons.io.IOUtils;
-
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -104,9 +99,6 @@ public class DmsHook {
                 .withTags(tags)
                 .withTaskData(taskData)
                 .withResourceIdentifier(resourceIdentifier);
-
-        request.setTableMappings(replaceFileParameters(request.getTableMappings()));
-        request.setReplicationTaskSettings(replaceFileParameters(request.getReplicationTaskSettings()));
 
         CreateReplicationTaskResult result = client.createReplicationTask(request);
         replicationTaskIdentifier = result.getReplicationTask().getReplicationTaskIdentifier();
@@ -260,21 +252,6 @@ public class DmsHook {
         }
         log.info("error");
         return false;
-    }
-
-    public String replaceFileParameters(String parameter) throws IOException {
-        if (parameter == null) {
-            return null;
-        }
-        if (parameter.startsWith("file://")) {
-            String filePath = parameter.substring(7);
-            try {
-                return IOUtils.toString(new FileInputStream(filePath), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new IOException("Error reading file: " + filePath, e);
-            }
-        }
-        return parameter;
     }
 
     public ApplicationIds getApplicationIds() {

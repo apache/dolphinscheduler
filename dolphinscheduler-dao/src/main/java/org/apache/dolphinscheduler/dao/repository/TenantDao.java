@@ -17,6 +17,7 @@
 
 package org.apache.dolphinscheduler.dao.repository;
 
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 
 import java.util.List;
@@ -25,6 +26,8 @@ import java.util.Optional;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
 public interface TenantDao extends IDao<Tenant> {
+
+    List<Tenant> queryByUserPermission(int userId, ProjectPermission permission);
 
     List<Tenant> queryByProject(long projectCode);
 

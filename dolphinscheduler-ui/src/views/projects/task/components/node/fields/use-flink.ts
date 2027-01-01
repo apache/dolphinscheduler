@@ -16,11 +16,13 @@
  */
 import { computed, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useResourceTree } from './use-resources'
 import { useCustomParams, useMainJar, useResources, useYarnQueue } from '.'
 import type { IJsonItem } from '../types'
 
 export function useFlink(model: { [field: string]: any }): IJsonItem[] {
   const { t } = useI18n()
+  const tree = useResourceTree()
   const mainClassSpan = computed(() =>
     model.programType === 'PYTHON' || model.programType === 'SQL' ? 0 : 24
   )
@@ -142,7 +144,7 @@ export function useFlink(model: { [field: string]: any }): IJsonItem[] {
         }
       }
     },
-    useMainJar(model),
+    useMainJar(model, tree),
     {
       type: 'radio',
       field: 'deployMode',
@@ -302,7 +304,7 @@ export function useFlink(model: { [field: string]: any }): IJsonItem[] {
         placeholder: t('project.node.option_parameters_tips')
       }
     },
-    useResources(),
+    useResources(model, { tree }),
     ...useCustomParams({
       model,
       field: 'localParams',

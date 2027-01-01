@@ -16,7 +16,7 @@
  */
 
 import type { IJsonItem } from '../types'
-import { watch, ref } from 'vue'
+import { computed, watch, ref } from 'vue'
 import { useCustomParams, useResources } from '.'
 
 export function useDms(model: { [field: string]: any }): IJsonItem[] {
@@ -27,7 +27,7 @@ export function useDms(model: { [field: string]: any }): IJsonItem[] {
   const targetEndpointArnSpan = ref(0)
   const replicationInstanceArnSpan = ref(0)
   const migrationTypeSpan = ref(0)
-  const tableMappingsSpan = ref(0)
+  const replicationConfigSpan = ref(0)
 
   const setFlag = () => {
     model.isCreateAndNotJson =
@@ -44,7 +44,7 @@ export function useDms(model: { [field: string]: any }): IJsonItem[] {
     replicationTaskIdentifierSpan.value = model.isCreateAndNotJson ? 24 : 0
     targetEndpointArnSpan.value = model.isCreateAndNotJson ? 24 : 0
     replicationInstanceArnSpan.value = model.isCreateAndNotJson ? 24 : 0
-    tableMappingsSpan.value = model.isCreateAndNotJson ? 24 : 0
+    replicationConfigSpan.value = model.isCreateAndNotJson ? 24 : 0
   }
 
   watch(
@@ -112,7 +112,13 @@ export function useDms(model: { [field: string]: any }): IJsonItem[] {
       type: 'editor',
       field: 'tableMappings',
       name: 'tableMappings',
-      span: tableMappingsSpan
+      span: replicationConfigSpan
+    },
+    {
+      type: 'editor',
+      field: 'replicationTaskSettings',
+      name: 'replicationTaskSettings',
+      span: replicationConfigSpan
     },
     {
       type: 'input',
@@ -120,7 +126,9 @@ export function useDms(model: { [field: string]: any }): IJsonItem[] {
       name: 'replicationTaskArn',
       span: replicationTaskArnSpan
     },
-    useResources(),
+    useResources(model, {
+      span: computed(() => (model.isRestartTask ? 0 : 24))
+    }),
     ...useCustomParams({
       model,
       field: 'localParams',

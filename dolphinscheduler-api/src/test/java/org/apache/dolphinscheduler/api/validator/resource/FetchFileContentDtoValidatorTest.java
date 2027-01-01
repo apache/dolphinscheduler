@@ -22,14 +22,16 @@ import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.AssertionsHelper;
 import org.apache.dolphinscheduler.api.dto.resources.FetchFileContentDto;
+import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.repository.TenantDao;
-import org.apache.dolphinscheduler.plugin.storage.api.ResourceMetadata;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageOperator;
+import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import java.util.Collections;
 import java.util.Locale;
-import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,7 +64,7 @@ class FetchFileContentDtoValidatorTest {
     public void setup() {
         when(storageOperator.getStorageBaseDirectory()).thenReturn(BASE_DIRECTORY);
         loginUser = new User();
-        loginUser.setTenantId(1);
+        loginUser.setId(1);
         LocaleContextHolder.setLocale(Locale.ENGLISH);
     }
 
@@ -137,7 +139,10 @@ class FetchFileContentDtoValidatorTest {
     public void testValidate_fileNoPermission() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("test");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.VIEW))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         FetchFileContentDto fetchFileContentDto = FetchFileContentDto.builder()
                 .loginUser(loginUser)
@@ -145,17 +150,8 @@ class FetchFileContentDtoValidatorTest {
                 .skipLineNum(0)
                 .limit(-1)
                 .build();
-        when(storageOperator.exists(fetchFileContentDto.getResourceFileAbsolutePath())).thenReturn(false);
-        when(storageOperator.getResourceMetaData(fetchFileContentDto.getResourceFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(fetchFileContentDto.getResourceFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.sql")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
         assertThrowServiceException(
-                "Internal Server Error: The user's tenant is test have no permission to access the resource: /tmp/dolphinscheduler/default/resources/a.sql",
+                Status.RESOURCE_NOT_EXIST_OR_NO_PERMISSION.getMsg(),
                 () -> fetchFileContentDtoValidator.validate(fetchFileContentDto));
     }
 
@@ -163,7 +159,10 @@ class FetchFileContentDtoValidatorTest {
     void validate_fileExtensionInvalid() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("default");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.VIEW))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         FetchFileContentDto fetchFileContentDto = FetchFileContentDto.builder()
                 .loginUser(loginUser)
@@ -172,14 +171,6 @@ class FetchFileContentDtoValidatorTest {
                 .limit(-1)
                 .build();
         when(storageOperator.exists(fetchFileContentDto.getResourceFileAbsolutePath())).thenReturn(false);
-        when(storageOperator.getResourceMetaData(fetchFileContentDto.getResourceFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(fetchFileContentDto.getResourceFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.jar")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
         assertThrowServiceException(
                 "Internal Server Error: The file type: jar cannot be fetched",
                 () -> fetchFileContentDtoValidator.validate(fetchFileContentDto));
@@ -189,7 +180,10 @@ class FetchFileContentDtoValidatorTest {
     void validate() {
         Tenant tenant = new Tenant();
         tenant.setTenantCode("default");
-        when(tenantDao.queryOptionalById(loginUser.getTenantId())).thenReturn(Optional.of(tenant));
+        when(tenantDao.queryByUserPermission(loginUser.getId(), ProjectPermission.VIEW))
+                .thenReturn(Collections.singletonList(tenant));
+        when(storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE))
+                .thenReturn(BASE_DIRECTORY + "/" + tenant.getTenantCode() + "/resources");
 
         FetchFileContentDto fetchFileContentDto = FetchFileContentDto.builder()
                 .loginUser(loginUser)
@@ -198,14 +192,6 @@ class FetchFileContentDtoValidatorTest {
                 .limit(-1)
                 .build();
         when(storageOperator.exists(fetchFileContentDto.getResourceFileAbsolutePath())).thenReturn(false);
-        when(storageOperator.getResourceMetaData(fetchFileContentDto.getResourceFileAbsolutePath()))
-                .thenReturn(ResourceMetadata.builder()
-                        .resourceAbsolutePath(fetchFileContentDto.getResourceFileAbsolutePath())
-                        .resourceBaseDirectory(BASE_DIRECTORY)
-                        .resourceRelativePath("a.sql")
-                        .isDirectory(false)
-                        .tenant("default")
-                        .build());
         AssertionsHelper.assertDoesNotThrow(() -> fetchFileContentDtoValidator.validate(fetchFileContentDto));
     }
 }

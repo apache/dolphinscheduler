@@ -51,9 +51,9 @@ public class UpdateFileDtoValidator extends AbstractResourceValidator<UpdateFile
         }
 
         exceptionResourceAbsolutePathInvalidated(fileAbsolutePath);
-        exceptionResourceNotExists(fileAbsolutePath);
         exceptionResourceIsNotFile(fileAbsolutePath);
-        exceptionUserNoResourcePermission(loginUser, fileAbsolutePath);
+        requireWritePermission(loginUser, fileAbsolutePath);
+        exceptionResourceNotExists(fileAbsolutePath);
         exceptionFileInvalidated(file);
     }
 }

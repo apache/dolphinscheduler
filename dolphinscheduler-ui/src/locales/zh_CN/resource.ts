@@ -25,6 +25,7 @@ export default {
     name: '名称',
     user_name: '所属用户',
     tenant_name: '所属租户',
+    directory_unavailable: '该目录不可访问，请重新选择租户。',
     whether_directory: '是否文件夹',
     file_name: '文件名称',
     description: '描述',

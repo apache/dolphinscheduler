@@ -27,13 +27,21 @@ import org.apache.dolphinscheduler.plugin.task.api.AbstractRemoteTask;
 import org.apache.dolphinscheduler.plugin.task.api.TaskConstants;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
+import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import org.apache.commons.beanutils.BeanUtils;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -142,6 +150,8 @@ public class DmsTask extends AbstractRemoteTask {
         // if not IsRestartTask, create replication task
         Boolean isCreateSuccessfully;
         try {
+            dmsHook.setTableMappings(resolveFileParameter(parameters.getTableMappings()));
+            dmsHook.setReplicationTaskSettings(resolveFileParameter(parameters.getReplicationTaskSettings()));
             isCreateSuccessfully = dmsHook.createReplicationTask();
         } catch (Exception e) {
             throw new TaskException("DMS task create replication task error", e);
@@ -153,6 +163,31 @@ public class DmsTask extends AbstractRemoteTask {
         } else {
             return TaskConstants.EXIT_CODE_FAILURE;
         }
+    }
+
+    private String resolveFileParameter(String parameter) throws IOException {
+        if (!StringUtils.startsWith(parameter, "file://")) {
+            return parameter;
+        }
+        Path relative = Paths.get(parameter.substring("file://".length())).normalize();
+        if (relative.isAbsolute() || relative.startsWith("..") || relative.toString().isEmpty()) {
+            throw new IOException("Expected a relative DMS resource path: " + parameter);
+        }
+        Path directory = Paths.get(taskExecutionContext.getExecutePath()).toAbsolutePath().normalize();
+        Path file = directory.resolve(relative);
+        for (ResourceInfo resource : CollectionUtils.emptyIfNull(parameters.getResourceFilesList())) {
+            String localPath = taskExecutionContext.getResourceContext().getResourceItem(resource.getResourceName())
+                    .getResourceAbsolutePathInLocal();
+            if (!file.equals(Paths.get(localPath).toAbsolutePath().normalize())) {
+                continue;
+            }
+            Path realPath = file.toRealPath();
+            if (!realPath.startsWith(directory.toRealPath())) {
+                throw new IOException("DMS resource is outside the task directory: " + parameter);
+            }
+            return new String(Files.readAllBytes(realPath), StandardCharsets.UTF_8);
+        }
+        throw new IOException("DMS resource is not selected for this task: " + parameter);
     }
 
     /**
@@ -210,7 +245,15 @@ public class DmsTask extends AbstractRemoteTask {
      * init dms hook
      */
     public void initDmsHook() throws TaskException {
-        convertJsonParameters();
+        if (parameters.getIsJsonFormat()) {
+            convertJsonParameters();
+        } else if (!parameters.getIsRestartTask()) {
+            Map<String, String> variables = ParameterUtils.convert(taskExecutionContext.getPrepareParamsMap());
+            parameters.setTableMappings(
+                    ParameterUtils.convertParameterPlaceholders(parameters.getTableMappings(), variables));
+            parameters.setReplicationTaskSettings(ParameterUtils.convertParameterPlaceholders(
+                    parameters.getReplicationTaskSettings(), variables));
+        }
 
         dmsHook = new DmsHook();
         try {
@@ -239,8 +282,10 @@ public class DmsTask extends AbstractRemoteTask {
 
             boolean isRestartTask = parameters.getIsRestartTask();
             try {
-                parameters = objectMapper.readValue(jsonData, DmsParameters.class);
-                parameters.setIsRestartTask(isRestartTask);
+                DmsParameters jsonParameters = objectMapper.readValue(jsonData, DmsParameters.class);
+                jsonParameters.setIsRestartTask(isRestartTask);
+                jsonParameters.setResourceList(parameters.getResourceList());
+                parameters = jsonParameters;
             } catch (Exception e) {
                 log.error("Failed to convert json data to DmsParameters object.", e);
                 throw new TaskException(e.getMessage());

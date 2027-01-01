@@ -63,6 +63,10 @@
 
 ## 3.5.0
 
+* 资源文件权限改由项目租户授权决定。升级前检查共享租户下的脚本和项目成员的 DEVELOP 权限，并为工作流引用的所有文件所属租户授权。文件无需搬迁。同一任务中的不同文件不能有相同的相对路径。 文件选择接口 /resources/list 和 /resources/query-by-type 必须传 projectCode，结果按租户分组。/resources/roots 按租户返回当前用户的文件权限 permissions。仅有 DEVELOP 权限时可新建和上传文件，浏览文件需要 VIEW 权限。多租户上传需传完整 currentDir，/resources/base-dir 返回存储根目录。Python Gateway 的 getResourcesFileInfo 需在 fullName 前传 userName。 ([#18926](https://github.com/apache/dolphinscheduler/issues/18926))
+* DMS 任务的 `file://` 引用仅支持任务已选择的资源文件。请将本地表映射和复制任务配置文件上传到资源中心，在任务中选择文件，并使用 `file://config/mapping.json` 这样的相对路径。不再支持绝对路径或相对于 Worker 进程工作目录的路径。
+* 升级前请检查同时包含 `sql` 和 `sqlResource` 的 SQL 任务。指定 `sqlSource=FILE` 时，即使保留了旧脚本，任务也会执行所选文件。指定 `SCRIPT` 时必须填写脚本。未指定 `sqlSource` 的旧任务仍优先执行脚本，脚本为空时才读取文件。
+
 * REST API 的 `Result` 响应顶层字段 `code` 改为 JSON 字符串。成功码由 `0` 改为 `"0"`，原有错误码也改为对应的字符串，例如 `10009` 改为 `"10009"`。请同步升级 UI 和 API 服务端，并将客户端的状态码判断改为字符串比较。使用 `Result`、`Status` 或 `ServiceException` 的 Java 客户端需要适配新签名并重新编译。HTTP 状态码和 `data.code` 等业务标识的类型保持不变。 ([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
 * 项目、工作流定义等列表的 `searchVal` 参数现在按字面量匹配 `%`、`_` 和 `\`。例如，搜索 `a_b` 不再匹配 `axb`。请直接传入搜索内容，无需进行 SQL 转义。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * `dolphinscheduler-task-api` 已移除 `ParameterUtils.handleEscapes(String)`。调用过该方法的插件需移除相关调用并重新编译。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))

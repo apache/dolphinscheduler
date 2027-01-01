@@ -17,11 +17,13 @@
 
 package org.apache.dolphinscheduler.plugin.task.mlflow;
 
+import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters;
 
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
+import java.util.List;
 
 import lombok.Data;
 
@@ -79,6 +81,13 @@ public class MlflowParameters extends AbstractParameters {
     private String deployModelKey;
 
     private String deployPort;
+
+    private List<ResourceInfo> resourceList;
+
+    @Override
+    public List<ResourceInfo> getResourceFilesList() {
+        return resourceList;
+    }
 
     @Override
     public boolean checkParameters() {

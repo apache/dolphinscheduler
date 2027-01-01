@@ -25,6 +25,8 @@ export default {
     name: 'Name',
     user_name: 'Resource userName',
     tenant_name: 'Resource tenantName',
+    directory_unavailable:
+      'This directory is unavailable. Select another tenant.',
     whether_directory: 'Whether directory',
     file_name: 'File Name',
     description: 'Description',

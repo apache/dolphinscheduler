@@ -16,6 +16,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useResourceTree } from './use-resources'
 import {
   useCustomParams,
   useDeployMode,
@@ -36,6 +37,7 @@ export function useSpark(
   projectCode: number
 ): IJsonItem[] {
   const { t } = useI18n()
+  const tree = useResourceTree()
   const mainClassSpan = computed(() =>
     model.programType === 'PYTHON' || model.programType === 'SQL' ? 0 : 24
   )
@@ -126,7 +128,7 @@ export function useSpark(
         }
       }
     },
-    useMainJar(model),
+    useMainJar(model, tree),
     {
       type: 'editor',
       field: 'rawScript',
@@ -189,7 +191,11 @@ export function useSpark(
         placeholder: t('project.node.option_parameters_tips')
       }
     },
-    useResources(24, resourcesRequired, resourcesLimit),
+    useResources(model, {
+      required: resourcesRequired,
+      limit: resourcesLimit,
+      tree
+    }),
     ...useCustomParams({
       model,
       field: 'localParams',

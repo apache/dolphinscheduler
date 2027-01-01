@@ -45,6 +45,7 @@ import org.apache.dolphinscheduler.api.dto.resources.visitor.Visitor;
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.metrics.ApiServerMetrics;
+import org.apache.dolphinscheduler.api.service.ProjectAuthorizationService;
 import org.apache.dolphinscheduler.api.service.ResourcesService;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.validator.resource.CreateDirectoryDtoValidator;
@@ -67,6 +68,9 @@ import org.apache.dolphinscheduler.api.validator.resource.UpdateFileFromContentR
 import org.apache.dolphinscheduler.api.validator.resource.UpdateFileRequestTransformer;
 import org.apache.dolphinscheduler.api.vo.ResourceItemVO;
 import org.apache.dolphinscheduler.api.vo.resources.FetchFileContentResponse;
+import org.apache.dolphinscheduler.api.vo.resources.ResourceRoot;
+import org.apache.dolphinscheduler.common.enums.ProjectPermission;
+import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.utils.FileUtils;
 import org.apache.dolphinscheduler.dao.entity.Tenant;
 import org.apache.dolphinscheduler.dao.entity.User;
@@ -81,7 +85,12 @@ import org.apache.commons.collections4.CollectionUtils;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletResponse;
@@ -99,6 +108,9 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
 
     @Autowired
     private TenantDao tenantDao;
+
+    @Autowired
+    private ProjectAuthorizationService projectAuthorizationService;
 
     @Autowired
     private UserDao userDao;
@@ -260,8 +272,11 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
 
         for (String resourceAbsolutePath : resourceAbsolutePaths) {
             createDirectoryDtoValidator.exceptionResourceAbsolutePathInvalidated(resourceAbsolutePath);
-            createDirectoryDtoValidator.exceptionUserNoResourcePermission(pagingResourceItemRequest.getLoginUser(),
-                    resourceAbsolutePath);
+            if (pagingResourceItemRequest.getResourceAbsolutePath() != null
+                    && !pagingResourceItemRequest.getResourceAbsolutePath().isEmpty()) {
+                createDirectoryDtoValidator.requirePermission(pagingResourceItemRequest.getLoginUser(),
+                        resourceAbsolutePath, ProjectPermission.VIEW);
+            }
         }
 
         Integer pageNo = pagingResourceItemRequest.getPageNo();
@@ -289,14 +304,44 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
     }
 
     @Override
-    public List<ResourceComponent> queryResourceFiles(User loginUser, ResourceType resourceType) {
-        Tenant tenant = tenantDao.queryOptionalById(loginUser.getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.TENANT_NOT_EXIST, loginUser.getTenantId()));
-        String storageBaseDirectory = storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), resourceType);
-        List<StorageEntity> allResourceFiles = storageOperator.listFileStorageEntityRecursively(storageBaseDirectory);
+    public List<ResourceComponent> queryResourceFiles(User loginUser, ResourceType resourceType, long projectCode) {
+        projectAuthorizationService.requirePermission(loginUser, projectCode, ProjectPermission.VIEW);
+        List<ResourceComponent> roots = new ArrayList<>();
+        for (Tenant tenant : tenantDao.queryByProject(projectCode)) {
+            String path = storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), ResourceType.FILE);
+            Visitor visitor = new ResourceTreeVisitor(storageOperator.listFileStorageEntityRecursively(path));
+            ResourceComponent root = visitor.visit("");
+            if (!root.getChildren().isEmpty()) {
+                root.setName(tenant.getTenantCode());
+                root.setFullName(path);
+                root.setType(ResourceType.FILE);
+                roots.add(root);
+            }
+        }
+        return roots;
+    }
 
-        Visitor visitor = new ResourceTreeVisitor(allResourceFiles);
-        return visitor.visit("").getChildren();
+    @Override
+    public List<ResourceRoot> queryResourceRoots(User loginUser) {
+        Map<String, Set<ProjectPermission>> permissionsByTenant = new LinkedHashMap<>();
+        if (loginUser.getUserType() == UserType.ADMIN_USER) {
+            for (Tenant tenant : tenantDao.queryAll()) {
+                permissionsByTenant.put(tenant.getTenantCode(),
+                        EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP));
+            }
+        } else {
+            for (ProjectPermission permission : EnumSet.of(ProjectPermission.VIEW, ProjectPermission.DEVELOP)) {
+                for (Tenant tenant : tenantDao.queryByUserPermission(loginUser.getId(), permission)) {
+                    permissionsByTenant
+                            .computeIfAbsent(tenant.getTenantCode(), code -> EnumSet.noneOf(ProjectPermission.class))
+                            .add(permission);
+                }
+            }
+        }
+        List<ResourceRoot> roots = new ArrayList<>();
+        permissionsByTenant.forEach((code, permissions) -> roots.add(new ResourceRoot(code,
+                storageOperator.getStorageBaseDirectory(code, ResourceType.FILE), permissions)));
+        return roots;
     }
 
     @Override
@@ -386,20 +431,19 @@ public class ResourcesServiceImpl extends BaseServiceImpl implements ResourcesSe
 
     @Override
     public StorageEntity queryFileStatus(String userName, String fileAbsolutePath) {
+        User user = userDao.queryByUserNameAccurately(userName);
+        if (user == null) {
+            throw new ServiceException(Status.USER_NOT_EXIST);
+        }
+        createDirectoryDtoValidator.exceptionResourceAbsolutePathInvalidated(fileAbsolutePath);
+        createDirectoryDtoValidator.requirePermission(user, fileAbsolutePath, ProjectPermission.VIEW);
         return storageOperator.getStorageEntity(fileAbsolutePath);
     }
 
     @Override
     public String queryResourceBaseDir(User loginUser, ResourceType type) {
 
-        User user = userDao.queryById(loginUser.getId());
-        if (user == null) {
-            throw new ServiceException(Status.USER_NOT_EXIST);
-        }
-
-        Tenant tenant = tenantDao.queryOptionalById(user.getTenantId())
-                .orElseThrow(() -> new ServiceException(Status.CURRENT_LOGIN_USER_TENANT_NOT_EXIST));
-        return storageOperator.getStorageBaseDirectory(tenant.getTenantCode(), type);
+        return storageOperator.getStorageBaseDirectory();
     }
 
     // Copy the file to the local file system and return the local file absolute path
