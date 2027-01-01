@@ -21,6 +21,7 @@ import org.apache.dolphinscheduler.common.thread.ThreadLocalContext;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Date;
@@ -108,6 +109,29 @@ public class DateUtilsTest {
         Assertions.assertEquals(DateUtils.dateToString(curr), "2019-01-31 13:00:00");
         curr = DateUtils.getSomeHourOfDay(d1, 24);
         Assertions.assertEquals(DateUtils.dateToString(curr), "2019-02-01 11:00:00");
+    }
+
+    @Test
+    public void getSomeHourOfDayAcrossDaylightSavingTransitions() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        Date afterOverlap = Date.from(Instant.parse("2024-11-03T07:30:00Z"));
+        Assertions.assertEquals(Instant.parse("2024-11-03T05:00:00Z"),
+                DateUtils.getSomeHourOfDay(afterOverlap, -2).toInstant());
+        Assertions.assertEquals(Instant.parse("2024-11-03T06:00:00Z"),
+                DateUtils.getSomeHourOfDay(afterOverlap, -1).toInstant());
+        Date afterGap = Date.from(Instant.parse("2024-03-10T07:30:00Z"));
+        Assertions.assertEquals(Instant.parse("2024-03-10T06:00:00Z"),
+                DateUtils.getSomeHourOfDay(afterGap, -1).toInstant());
+    }
+
+    @Test
+    public void hourBoundsRetainOffsetDuringOverlap() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        Date firstOccurrence = Date.from(Instant.parse("2024-11-03T05:30:12.345Z"));
+        Assertions.assertEquals(Instant.parse("2024-11-03T05:00:00Z"),
+                DateUtils.getStartOfHour(firstOccurrence).toInstant());
+        Assertions.assertEquals(Instant.parse("2024-11-03T05:59:59.999Z"),
+                DateUtils.getEndOfHour(firstOccurrence).toInstant());
     }
 
     @Test
