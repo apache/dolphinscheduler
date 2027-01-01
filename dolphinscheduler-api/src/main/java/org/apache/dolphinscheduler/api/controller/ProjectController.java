@@ -38,6 +38,8 @@ import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.dao.entity.Project;
 import org.apache.dolphinscheduler.dao.entity.User;
 
+import java.util.List;
+
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -231,9 +233,9 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/unauth-project")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_UNAUTHORIZED_PROJECT_ERROR)
-    public Result queryUnauthorizedProject(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                           @RequestParam("userId") Integer userId) {
-        return projectService.queryUnauthorizedProject(loginUser, userId);
+    public Result<List<Project>> queryUnauthorizedProject(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                          @RequestParam("userId") Integer userId) {
+        return Result.success(projectService.queryUnauthorizedProject(loginUser, userId));
     }
 
     /**
@@ -250,9 +252,9 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/authed-project")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_AUTHORIZED_PROJECT)
-    public Result queryAuthorizedProject(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                         @RequestParam("userId") Integer userId) {
-        return projectService.queryAuthorizedProject(loginUser, userId);
+    public Result<List<Project>> queryAuthorizedProject(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                        @RequestParam("userId") Integer userId) {
+        return Result.success(projectService.queryAuthorizedProject(loginUser, userId));
     }
 
     /**
@@ -269,9 +271,9 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/project-with-authorized-level")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_AUTHORIZED_PROJECT)
-    public Result queryProjectWithAuthorizedLevel(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                                  @RequestParam("userId") Integer userId) {
-        return projectService.queryProjectWithAuthorizedLevel(loginUser, userId);
+    public Result<List<Project>> queryProjectWithAuthorizedLevel(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                                 @RequestParam("userId") Integer userId) {
+        return Result.success(projectService.queryProjectWithAuthorizedLevel(loginUser, userId));
     }
 
     /**
@@ -288,9 +290,9 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/authed-user")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_AUTHORIZED_USER)
-    public Result queryAuthorizedUser(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
-                                      @RequestParam("projectCode") Long projectCode) {
-        return projectService.queryAuthorizedUser(loginUser, projectCode);
+    public Result<List<User>> queryAuthorizedUser(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser,
+                                                  @RequestParam("projectCode") Long projectCode) {
+        return Result.success(projectService.queryAuthorizedUser(loginUser, projectCode));
     }
 
     /**
@@ -303,8 +305,8 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/created-and-authed")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_AUTHORIZED_AND_USER_CREATED_PROJECT_ERROR)
-    public Result queryProjectCreatedAndAuthorizedByUser(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
-        return projectService.queryProjectCreatedAndAuthorizedByUser(loginUser);
+    public Result<List<Project>> queryProjectCreatedAndAuthorizedByUser(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
+        return Result.success(projectService.queryProjectCreatedAndAuthorizedByUser(loginUser));
     }
 
     /**
@@ -317,8 +319,8 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/list")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(LOGIN_USER_QUERY_PROJECT_LIST_PAGING_ERROR)
-    public Result queryAllProjectList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
-        return projectService.queryAllProjectList(loginUser);
+    public Result<List<Project>> queryAllProjectList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
+        return Result.success(projectService.queryAllProjectList(loginUser));
     }
 
     /**
@@ -331,7 +333,7 @@ public class ProjectController extends BaseController {
     @GetMapping(value = "/list-dependent")
     @ResponseStatus(HttpStatus.OK)
     @ApiException(LOGIN_USER_QUERY_PROJECT_LIST_PAGING_ERROR)
-    public Result queryAllProjectListForDependent(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
-        return projectService.queryAllProjectListForDependent(loginUser);
+    public Result<List<Project>> queryAllProjectListForDependent(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
+        return Result.success(projectService.queryAllProjectListForDependent(loginUser));
     }
 }

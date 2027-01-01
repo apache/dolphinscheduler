@@ -367,9 +367,9 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @return project list
      */
     @Override
-    public Result queryProjectWithAuthorizedLevel(User loginUser, Integer userId) {
-        return Result.success(projectDao.queryProjectAuthorizationLevels(loginUser.getId(),
-                loginUser.getUserType() == UserType.ADMIN_USER, userId));
+    public List<Project> queryProjectWithAuthorizedLevel(User loginUser, Integer userId) {
+        return projectDao.queryProjectAuthorizationLevels(loginUser.getId(),
+                loginUser.getUserType() == UserType.ADMIN_USER, userId);
     }
 
     /**
@@ -380,10 +380,10 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @return projects without an explicit VIEW or ADMIN grant for the target user
      */
     @Override
-    public Result queryUnauthorizedProject(User loginUser, Integer userId) {
+    public List<Project> queryUnauthorizedProject(User loginUser, Integer userId) {
         List<Project> projects = projectDao.queryProjectAuthorizationLevels(loginUser.getId(),
                 loginUser.getUserType() == UserType.ADMIN_USER, userId);
-        return Result.success(projects.stream().filter(project -> project.getPerm() == 0).collect(Collectors.toList()));
+        return projects.stream().filter(project -> project.getPerm() == 0).collect(Collectors.toList());
     }
 
     /**
@@ -394,13 +394,13 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @return projects with an explicit VIEW or ADMIN grant for the target user
      */
     @Override
-    public Result queryAuthorizedProject(User loginUser, Integer userId) {
+    public List<Project> queryAuthorizedProject(User loginUser, Integer userId) {
         if (Objects.equals(loginUser.getId(), userId)) {
-            return Result.success(projectDao.queryVisibleProjects(userId, false));
+            return projectDao.queryVisibleProjects(userId, false);
         }
         List<Project> projects = projectDao.queryProjectAuthorizationLevels(loginUser.getId(),
                 loginUser.getUserType() == UserType.ADMIN_USER, userId);
-        return Result.success(projects.stream().filter(project -> project.getPerm() != 0).collect(Collectors.toList()));
+        return projects.stream().filter(project -> project.getPerm() != 0).collect(Collectors.toList());
     }
 
     /**
@@ -411,18 +411,13 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @return users with at least one explicit permission in the project
      */
     @Override
-    public Result queryAuthorizedUser(User loginUser, Long projectCode) {
-        Result result = new Result();
-
+    public List<User> queryAuthorizedUser(User loginUser, Long projectCode) {
         // 1. check read permission
         Project project = this.projectDao.queryByCode(projectCode);
         this.checkProjectPermission(loginUser, project, ProjectPermission.VIEW);
 
         // 2. query authorized user list
-        List<User> users = this.userDao.queryAuthedUserListByProjectId(project.getId());
-        result.setData(users);
-        this.putMsg(result, Status.SUCCESS);
-        return result;
+        return this.userDao.queryAuthedUserListByProjectId(project.getId());
     }
 
     @Override
@@ -437,16 +432,8 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @return project list
      */
     @Override
-    public Result queryProjectCreatedAndAuthorizedByUser(User loginUser) {
-        Result result = new Result();
-
-        List<Project> projects =
-                projectDao.queryVisibleProjects(loginUser.getId(), loginUser.getUserType() == UserType.ADMIN_USER);
-
-        result.setData(projects);
-        putMsg(result, Status.SUCCESS);
-
-        return result;
+    public List<Project> queryProjectCreatedAndAuthorizedByUser(User loginUser) {
+        return projectDao.queryVisibleProjects(loginUser.getId(), loginUser.getUserType() == UserType.ADMIN_USER);
     }
 
     /**
@@ -456,14 +443,8 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @return project list
      */
     @Override
-    public Result queryAllProjectList(User user) {
-        Result result = new Result();
-        List<Project> projects =
-                projectDao.queryVisibleProjects(user.getId(), user.getUserType() == UserType.ADMIN_USER);
-
-        result.setData(projects);
-        putMsg(result, Status.SUCCESS);
-        return result;
+    public List<Project> queryAllProjectList(User user) {
+        return projectDao.queryVisibleProjects(user.getId(), user.getUserType() == UserType.ADMIN_USER);
     }
 
     /**
@@ -472,16 +453,11 @@ public class ProjectServiceImpl extends BaseServiceImpl implements ProjectServic
      * @return project list
      */
     @Override
-    public Result queryAllProjectListForDependent(User loginUser) {
-        Result result = new Result<>();
-        List<Project> projects =
-                projectDao.queryVisibleProjects(loginUser.getId(), loginUser.getUserType() == UserType.ADMIN_USER)
-                        .stream()
-                        .map(project -> Project.builder().code(project.getCode()).name(project.getName()).build())
-                        .collect(Collectors.toList());
-        result.setData(projects);
-        putMsg(result, Status.SUCCESS);
-        return result;
+    public List<Project> queryAllProjectListForDependent(User loginUser) {
+        return projectDao.queryVisibleProjects(loginUser.getId(), loginUser.getUserType() == UserType.ADMIN_USER)
+                .stream()
+                .map(project -> Project.builder().code(project.getCode()).name(project.getName()).build())
+                .collect(Collectors.toList());
     }
 
     @Override
