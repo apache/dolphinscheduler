@@ -26,5 +26,6 @@ public class OkHttpRequestHeaders {
 
     private Map<String, String> headers;
 
-    private OkHttpRequestHeaderContentType okHttpRequestHeaderContentType;
+    private OkHttpRequestHeaderContentType okHttpRequestHeaderContentType =
+            OkHttpRequestHeaderContentType.APPLICATION_JSON;
 }
