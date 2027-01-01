@@ -57,6 +57,9 @@ public class FlinkConstants {
     public static final String FLINK_PARALLELISM = "-p";
     public static final String FLINK_SHUTDOWN_ON_ATTACHED_EXIT = "-sae";
     public static final String FLINK_PYTHON = "-py";
+    public static final String FLINK_PYTHON_FILES = "-pyfs";
+    public static final String FLINK_PYTHON_MODULE = "-pym";
+    public static final String FLINK_YARN_SHIP_FILES = "-Dyarn.ship-files";
     public static final String FLINK_SAVEPOINT = "savepoint";
     public static final String FLINK_METRICS = "metrics";
     public static final String FLINK_OVERVIEW = "overview";

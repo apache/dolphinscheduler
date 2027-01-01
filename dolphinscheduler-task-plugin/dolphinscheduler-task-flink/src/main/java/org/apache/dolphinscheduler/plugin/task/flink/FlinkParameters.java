@@ -20,6 +20,8 @@ package org.apache.dolphinscheduler.plugin.task.flink;
 import org.apache.dolphinscheduler.plugin.task.api.model.ResourceInfo;
 import org.apache.dolphinscheduler.plugin.task.api.parameters.AbstractParameters;
 
+import org.apache.commons.lang3.StringUtils;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -99,8 +101,21 @@ public class FlinkParameters extends AbstractParameters {
      */
     private String rawScript;
 
+    boolean usesFlink2Cli() {
+        return programType != null && programType != ProgramType.SQL && "2.x".equals(flinkVersion);
+    }
+
+    boolean usesFlink2PythonApplication() {
+        return programType == ProgramType.PYTHON && deployMode == FlinkDeployMode.APPLICATION && usesFlink2Cli();
+    }
+
     @Override
     public boolean checkParameters() {
+        if (usesFlink2Cli()) {
+            // An omitted deployment mode defaults to per-job, which Flink 2 no longer supports.
+            return deployMode != null && deployMode != FlinkDeployMode.CLUSTER
+                    && mainJar != null && StringUtils.isNotBlank(mainJar.getResourceName());
+        }
         /**
          * When saving a task, the parameter cannot be empty. There are two judgments:
          * (1) When ProgramType is SQL, rawScript cannot be empty.

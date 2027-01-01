@@ -21,11 +21,11 @@ Flink task type, used to execute Flink programs. For Flink nodes:
 |-------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Program type            | Support Java, Scala, Python and SQL four languages.                                                                                                                                                                                                                     |
 | Class of main function  | The **full path** of Main Class, the entry point of the Flink program.                                                                                                                                                                                                  |
-| Main jar package        | The jar package of the Flink program (upload by Resource Center).                                                                                                                                                                                                       |
-| Deployment mode         | Support 3 deployment modes: cluster, local and application (Flink 1.11 and later. See also [Run an application in Application Mode](https://nightlies.apache.org/flink/flink-docs-release-1.11/ops/deployment/yarn_setup.html#run-an-application-in-application-mode)). |
+| Main package            | In the Resource Center, select a JAR for Java or Scala, or a `.py` script for Python.                                                                                                                                                                                   |
+| Deployment mode         | Flink 1.x supports `cluster`, `local` and, since 1.11, `application`. For Flink 2.x, select `application` for YARN or `local` for local execution.                                                                                                                      |
 | Initialization script   | Script file to initialize session context.                                                                                                                                                                                                                              |
 | Script                  | The sql script file developed by the user that should be executed.                                                                                                                                                                                                      |
-| Flink version           | Select version according to the execution environment.                                                                                                                                                                                                                  |
+| Flink version           | Select the version of the Flink client installed on the Worker. The `2.x` option is available for Java, Scala and Python tasks.                                                                                                                                         |
 | Task name               | Flink task name.                                                                                                                                                                                                                                                        |
 | JobManager memory size  | Used to set the size of jobManager memories, which can be set according to the actual production environment.                                                                                                                                                           |
 | Number of slots         | Used to set the number of slots, which can be set according to the actual production environment.                                                                                                                                                                       |
@@ -71,7 +71,9 @@ Configure the required content according to the parameter descriptions above.
 
 ## Note
 
-- JAVA and Scala only used for identification, there is no difference. If use Python to develop Flink, there is no class of the main function and the rest is the same.
+- Java and Scala tasks use the same settings. Python tasks do not require a main class.
+
+- For Python tasks on YARN with Flink 2.x, make sure Python is available on the cluster. Use an ASCII module name for the main script (for example, `word_count.py`) and avoid semicolons in the path.
 
 - Use SQL to execute Flink SQL tasks, currently only Flink 1.13 and above are supported.
 

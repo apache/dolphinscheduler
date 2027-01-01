@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { computed, watch, watchEffect } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCustomParams, useMainJar, useResources, useYarnQueue } from '.'
 import type { IJsonItem } from '../types'
@@ -71,40 +71,58 @@ export function useFlink(model: { [field: string]: any }): IJsonItem[] {
           value: 'local'
         }
       ]
-    } else {
-      return [
-        {
-          label: 'per-job/cluster',
-          value: 'cluster'
-        },
-        {
-          label: 'application',
-          value: 'application'
-        },
-        {
-          label: 'local',
-          value: 'local'
-        }
-      ]
     }
+    const flink2 = model.flinkVersion === '2.x'
+    const modes = [
+      {
+        label: flink2 ? 'YARN Application' : 'application',
+        value: 'application'
+      },
+      { label: 'local', value: 'local' }
+    ]
+    if (!flink2) {
+      modes.unshift({ label: 'per-job/cluster', value: 'cluster' })
+    }
+    return modes
   })
 
+  // Remember the CLI choices before applying the SQL Client defaults.
+  let cliVersion = '>=1.12'
+  let cliDeployMode: string | undefined
   watch(
-    () => model.flinkVersion,
-    () => {
-      if (
-        model.flinkVersion === '<1.10' &&
-        model.deployMode === 'application'
+    [() => model.programType, () => model.flinkVersion, () => model.deployMode],
+    ([type, version, mode], [previous, previousVersion, previousMode]) => {
+      if (type === 'SQL') {
+        if (version !== '>=1.13') {
+          cliVersion = version
+          cliDeployMode = mode
+          // Reset an inherited application mode only when switching from the CLI.
+          if (mode === 'application' && previousMode === mode) {
+            model.deployMode = 'cluster'
+          }
+        }
+        model.flinkVersion = '>=1.13'
+        return
+      }
+      if (previous === 'SQL' && version === '>=1.13') {
+        model.flinkVersion = cliVersion
+        if (cliDeployMode) model.deployMode = cliDeployMode
+        return
+      }
+
+      // Keep saved modes such as standalone when loading an existing task.
+      if (version === '2.x' && mode === 'cluster') {
+        model.deployMode = 'application'
+      } else if (
+        version !== previousVersion &&
+        version === '<1.10' &&
+        mode === 'application'
       ) {
         model.deployMode = 'cluster'
       }
-    }
+    },
+    { immediate: true }
   )
-
-  watchEffect(() => {
-    model.flinkVersion =
-      model.programType === 'SQL' ? '>=1.13' : model.flinkVersion
-  })
 
   return [
     {
@@ -340,7 +358,11 @@ const FLINK_VERSIONS = [
     value: '1.11'
   },
   {
-    label: '>=1.12',
+    label: '>=1.12, <2.0',
     value: '>=1.12'
+  },
+  {
+    label: '2.x',
+    value: '2.x'
   }
 ]
