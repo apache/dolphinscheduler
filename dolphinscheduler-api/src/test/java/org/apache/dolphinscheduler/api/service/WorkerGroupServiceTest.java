@@ -19,18 +19,13 @@ package org.apache.dolphinscheduler.api.service;
 
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertDoesNotThrow;
 import static org.apache.dolphinscheduler.api.AssertionsHelper.assertThrowsServiceException;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.WORKER_GROUP_CREATE;
-import static org.apache.dolphinscheduler.api.constants.ApiFuncIdentificationConstant.WORKER_GROUP_DELETE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
-import org.apache.dolphinscheduler.api.permission.ResourcePermissionCheckService;
-import org.apache.dolphinscheduler.api.service.impl.BaseServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.WorkerGroupServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.common.enums.AuthorizationType;
 import org.apache.dolphinscheduler.common.enums.ProjectResourceType;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WorkerGroupSource;
@@ -62,6 +57,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -74,18 +70,12 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 public class WorkerGroupServiceTest {
-
-    private static final Logger baseServiceLogger = LoggerFactory.getLogger(BaseServiceImpl.class);
-
-    private static final Logger serviceLogger = LoggerFactory.getLogger(WorkerGroupService.class);
 
     @InjectMocks
     private WorkerGroupServiceImpl workerGroupService;
@@ -107,9 +97,6 @@ public class WorkerGroupServiceTest {
 
     @Mock
     private MonitorService monitorService;
-
-    @Mock
-    private ResourcePermissionCheckService resourcePermissionCheckService;
 
     @Mock
     private EnvironmentWorkerGroupRelationMapper environmentWorkerGroupRelationMapper;
@@ -185,13 +172,13 @@ public class WorkerGroupServiceTest {
         Assertions.assertEquals(1, memberships.size());
         Assertions.assertEquals("analytics", memberships.get(0).getName());
         Assertions.assertEquals("worker:1235,offline:1235", memberships.get(0).getAddrList());
-        Mockito.verifyNoInteractions(monitorService, registryClient, resourcePermissionCheckService);
+        Mockito.verifyNoInteractions(monitorService, registryClient);
     }
 
     @Test
     void testPersistedMembershipsAreEmptyForNonAdmin() {
         Assertions.assertTrue(workerGroupService.queryWorkerGroupMemberships(getLoginUser()).isEmpty());
-        Mockito.verifyNoInteractions(workerGroupDao, monitorService, registryClient, resourcePermissionCheckService);
+        Mockito.verifyNoInteractions(workerGroupDao, monitorService, registryClient);
     }
 
     private User getLoginUser() {
@@ -202,25 +189,24 @@ public class WorkerGroupServiceTest {
         return loginUser;
     }
 
+    private User getAdminUser() {
+        User admin = getLoginUser();
+        admin.setUserType(UserType.ADMIN_USER);
+        return admin;
+    }
+
     @Test
     public void giveNoPermission_whenSaveWorkerGroup_expectNoOperation() {
         User loginUser = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.WORKER_GROUP, 1,
-                WORKER_GROUP_CREATE, baseServiceLogger)).thenReturn(false);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.WORKER_GROUP, null, 1,
-                baseServiceLogger)).thenReturn(false);
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM, () -> {
             workerGroupService.saveWorkerGroup(loginUser, 1, GROUP_NAME, "localhost:0000", "test group");
         });
+        Mockito.verifyNoInteractions(workerGroupDao, registryClient);
     }
 
     @Test
     public void giveNullName_whenSaveWorkerGroup_expectNAME_NULL() {
-        User loginUser = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.WORKER_GROUP, 1,
-                WORKER_GROUP_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.WORKER_GROUP, null, 1,
-                baseServiceLogger)).thenReturn(true);
+        User loginUser = getAdminUser();
         assertThrowsServiceException(Status.NAME_NULL, () -> {
             workerGroupService.saveWorkerGroup(loginUser, 1, "", "localhost:0000", "test group");
         });
@@ -228,11 +214,7 @@ public class WorkerGroupServiceTest {
 
     @Test
     public void giveSameUserName_whenSaveWorkerGroup_expectNAME_EXIST() {
-        User loginUser = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.WORKER_GROUP, 1,
-                WORKER_GROUP_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.WORKER_GROUP, null, 1,
-                baseServiceLogger)).thenReturn(true);
+        User loginUser = getAdminUser();
 
         Map<String, String> serverMaps = new HashMap<>();
         serverMaps.put("localhost:0000", "");
@@ -246,11 +228,7 @@ public class WorkerGroupServiceTest {
 
     @Test
     public void giveInvalidAddress_whenSaveWorkerGroup_expectADDRESS_INVALID() {
-        User loginUser = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.WORKER_GROUP, 1,
-                WORKER_GROUP_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.WORKER_GROUP, null, 1,
-                baseServiceLogger)).thenReturn(true);
+        User loginUser = getAdminUser();
         when(workerGroupDao.queryById(1)).thenReturn(null);
         when(workerGroupDao.queryWorkerGroupByName(GROUP_NAME)).thenReturn(null);
         Map<String, String> serverMaps = new HashMap<>();
@@ -263,11 +241,7 @@ public class WorkerGroupServiceTest {
 
     @Test
     public void giveValidWorkerGroup_whenSaveWorkerGroup_expectSuccess() {
-        User loginUser = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.WORKER_GROUP, 1,
-                WORKER_GROUP_CREATE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.WORKER_GROUP, null, 1,
-                baseServiceLogger)).thenReturn(true);
+        User loginUser = getAdminUser();
 
         when(workerGroupDao.queryWorkerGroupByName(GROUP_NAME)).thenReturn(null);
         Map<String, String> serverMaps = new HashMap<>();
@@ -289,11 +263,7 @@ public class WorkerGroupServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"task", "schedule", "environment"})
     public void renamingReferencedWorkerGroupIsRejected(String reference) {
-        User operator = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(Mockito.any(), Mockito.anyInt(),
-                Mockito.anyString(), Mockito.any())).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(Mockito.any(), Mockito.any(),
-                Mockito.anyInt(), Mockito.any())).thenReturn(true);
+        User operator = getAdminUser();
         WorkerGroup group = getWorkerGroup(1);
         when(workerGroupDao.queryById(1)).thenReturn(group);
         Status expected;
@@ -325,11 +295,7 @@ public class WorkerGroupServiceTest {
 
     @Test
     public void renamingWorkerGroupRevokesOldNameGrants() {
-        User user = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(Mockito.any(), Mockito.anyInt(),
-                Mockito.anyString(), Mockito.any())).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(Mockito.any(), Mockito.any(),
-                Mockito.anyInt(), Mockito.any())).thenReturn(true);
+        User user = getAdminUser();
         WorkerGroup group = getWorkerGroup(1);
         String oldName = group.getName();
         when(workerGroupDao.queryById(1)).thenReturn(group);
@@ -404,16 +370,12 @@ public class WorkerGroupServiceTest {
     public void testQueryAllGroup() {
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
                 () -> workerGroupService.queryAllGroup(getLoginUser()));
-        Mockito.verifyNoInteractions(workerGroupDao, registryClient, resourcePermissionCheckService);
+        Mockito.verifyNoInteractions(workerGroupDao, registryClient);
     }
 
     @Test
     public void giveNotExistsWorkerGroup_whenDeleteWorkerGroupById_expectNotExists() {
-        User loginUser = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.WORKER_GROUP, 1,
-                WORKER_GROUP_DELETE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.WORKER_GROUP, null, 1,
-                baseServiceLogger)).thenReturn(true);
+        User loginUser = getAdminUser();
         when(workerGroupDao.queryById(1)).thenReturn(null);
 
         assertThrowsServiceException(Status.DELETE_WORKER_GROUP_NOT_EXIST,
@@ -422,11 +384,7 @@ public class WorkerGroupServiceTest {
 
     @Test
     public void giveRunningProcess_whenDeleteWorkerGroupById_expectFailed() {
-        User loginUser = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.WORKER_GROUP, 1,
-                WORKER_GROUP_DELETE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.WORKER_GROUP, null, 1,
-                baseServiceLogger)).thenReturn(true);
+        User loginUser = getAdminUser();
         WorkerGroup workerGroup = getWorkerGroup(1);
         when(workerGroupDao.queryById(1)).thenReturn(workerGroup);
         WorkflowInstanceSummaryDto workflowInstance = new WorkflowInstanceSummaryDto();
@@ -443,11 +401,7 @@ public class WorkerGroupServiceTest {
 
     @Test
     public void giveValidParams_whenDeleteWorkerGroupById_expectSuccess() {
-        User loginUser = getLoginUser();
-        when(resourcePermissionCheckService.operationPermissionCheck(AuthorizationType.WORKER_GROUP, 1,
-                WORKER_GROUP_DELETE, baseServiceLogger)).thenReturn(true);
-        when(resourcePermissionCheckService.resourcePermissionCheck(AuthorizationType.WORKER_GROUP, null, 1,
-                baseServiceLogger)).thenReturn(true);
+        User loginUser = getAdminUser();
         WorkerGroup workerGroup = getWorkerGroup(1);
         when(workerGroupDao.queryById(1)).thenReturn(workerGroup);
         when(workflowInstanceDao.queryByWorkerGroupNameAndStatus(workerGroup.getName(),
@@ -469,14 +423,13 @@ public class WorkerGroupServiceTest {
         when(workerGroupDao.queryAllWorkerGroup()).thenReturn(java.util.Collections.singletonList(getWorkerGroup(1)));
         Assertions.assertEquals(java.util.Collections.singletonList(GROUP_NAME),
                 workerGroupService.queryAllGroup(user));
-        Mockito.verifyNoInteractions(resourcePermissionCheckService);
     }
 
     @Test
     public void workerGroupCatalogPagingRequiresAdministratorBeforeQueryingRegistry() {
         assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
                 () -> workerGroupService.queryAllGroupPaging(getLoginUser(), 1, 10, null));
-        Mockito.verifyNoInteractions(workerGroupDao, monitorService, registryClient, resourcePermissionCheckService);
+        Mockito.verifyNoInteractions(workerGroupDao, monitorService, registryClient);
     }
 
     /**
@@ -489,4 +442,21 @@ public class WorkerGroupServiceTest {
         return workerGroup;
     }
 
+    @Test
+    public void deletingWorkerGroupRequiresAdministrator() {
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> workerGroupService.deleteWorkerGroupById(getLoginUser(), 1));
+        Mockito.verifyNoInteractions(workerGroupDao, workflowInstanceDao, resourceAuthorizationDao);
+    }
+
+    @Test
+    public void workerAddressListRequiresAdministrator() {
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PERM,
+                () -> workerGroupService.getWorkerAddressList(getLoginUser()));
+        Mockito.verifyNoInteractions(registryClient);
+
+        Set<String> addresses = Collections.singleton("localhost:1234");
+        when(registryClient.getServerNodeSet(RegistryNodeType.WORKER)).thenReturn(addresses);
+        Assertions.assertEquals(addresses, workerGroupService.getWorkerAddressList(getAdminUser()));
+    }
 }

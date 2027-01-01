@@ -172,7 +172,7 @@ public class WorkerGroupController extends BaseController {
     @ResponseStatus(HttpStatus.OK)
     @ApiException(QUERY_WORKER_ADDRESS_LIST_FAIL)
     public Result<Set<String>> queryWorkerAddressList(@Parameter(hidden = true) @RequestAttribute(value = Constants.SESSION_USER) User loginUser) {
-        Set<String> workerAddressList = workerGroupService.getWorkerAddressList();
+        Set<String> workerAddressList = workerGroupService.getWorkerAddressList(loginUser);
         return Result.success(workerAddressList);
     }
 }
