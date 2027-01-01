@@ -26,6 +26,13 @@ import org.apache.dolphinscheduler.plugin.task.api.parameters.SqlParameters;
 
 public class SqlTaskChannel implements TaskChannel {
 
+    public SqlTaskChannel() {
+        // Fail fast on an invalid sql.task.query.max.rows while the SQL task plugin is
+        // loaded, so a worker configured with a bad value exits before it can accept SQL
+        // tasks instead of rejecting every dispatch and retrying forever.
+        SqlTask.validateQueryMaxRows();
+    }
+
     @Override
     public AbstractTask createTask(TaskExecutionContext taskRequest) {
         return new SqlTask(taskRequest);
