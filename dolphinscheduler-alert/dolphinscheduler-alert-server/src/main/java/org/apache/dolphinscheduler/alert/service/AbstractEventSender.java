@@ -24,6 +24,7 @@ import org.apache.dolphinscheduler.alert.api.AlertConstants;
 import org.apache.dolphinscheduler.alert.api.AlertData;
 import org.apache.dolphinscheduler.alert.api.AlertInfo;
 import org.apache.dolphinscheduler.alert.api.AlertResult;
+import org.apache.dolphinscheduler.alert.config.AlertConfig;
 import org.apache.dolphinscheduler.alert.plugin.AlertPluginManager;
 import org.apache.dolphinscheduler.common.enums.AlertStatus;
 import org.apache.dolphinscheduler.common.utils.JSONUtils;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -57,6 +59,10 @@ public abstract class AbstractEventSender<T> implements EventSender<T> {
     protected AbstractEventSender(AlertPluginManager alertPluginManager, long sendEventTimeout) {
         this.alertPluginManager = alertPluginManager;
         this.sendEventTimeout = sendEventTimeout;
+    }
+
+    public long getEffectiveSendEventTimeout() {
+        return sendEventTimeout > 0 ? sendEventTimeout : AlertConfig.DEFAULT_WAIT_TIMEOUT_MS;
     }
 
     @Override
@@ -124,19 +130,21 @@ public abstract class AbstractEventSender<T> implements EventSender<T> {
                 .alertParams(JSONUtils.toMap(instance.getPluginInstanceParams()))
                 .alertPluginInstanceId(instance.getId())
                 .build();
+        long timeoutMs = getEffectiveSendEventTimeout();
+        CompletableFuture<AlertResult> sendFuture =
+                CompletableFuture.supplyAsync(() -> alertChannel.process(alertInfo));
         try {
-            AlertResult alertResult;
-            if (sendEventTimeout <= 0) {
-                alertResult = alertChannel.process(alertInfo);
-            } else {
-                alertResult = CompletableFuture.supplyAsync(() -> alertChannel.process(alertInfo)).get(sendEventTimeout,
-                        TimeUnit.MILLISECONDS);
-            }
+            AlertResult alertResult = sendFuture.get(timeoutMs, TimeUnit.MILLISECONDS);
             checkNotNull(alertResult, "AlertResult cannot be null");
             return alertResult;
         } catch (InterruptedException interruptedException) {
+            sendFuture.cancel(false);
             Thread.currentThread().interrupt();
             return AlertResult.fail(ExceptionUtils.getMessage(interruptedException));
+        } catch (TimeoutException timeoutException) {
+            sendFuture.cancel(false);
+            log.error("Send alert data {} timed out after {} ms", alertData, timeoutMs, timeoutException);
+            return AlertResult.fail(ExceptionUtils.getMessage(timeoutException));
         } catch (Exception e) {
             log.error("Send alert data {} failed", alertData, e);
             return AlertResult.fail(ExceptionUtils.getMessage(e));

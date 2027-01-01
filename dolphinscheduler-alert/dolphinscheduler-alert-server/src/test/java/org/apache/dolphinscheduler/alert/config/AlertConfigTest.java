@@ -37,7 +37,20 @@ class AlertConfigTest {
     @Test
     void testValidate() {
         assertThat(alertConfig.getWaitTimeout()).isEqualTo(10);
+        assertThat(alertConfig.getEffectiveWaitTimeout()).isEqualTo(10);
         assertThat(alertConfig.getSenderParallelism()).isEqualTo(101);
+    }
+
+    @Test
+    void nonPositiveWaitTimeoutUsesBoundedDefault() {
+        AlertConfig zeroConfig = new AlertConfig();
+        assertThat(zeroConfig.getWaitTimeout()).isEqualTo(0);
+        assertThat(zeroConfig.getEffectiveWaitTimeout()).isEqualTo(AlertConfig.DEFAULT_WAIT_TIMEOUT_MS);
+        assertThat(zeroConfig.getEffectiveWaitTimeout()).isAtMost(300_000);
+
+        AlertConfig negativeConfig = new AlertConfig();
+        negativeConfig.setWaitTimeout(-1);
+        assertThat(negativeConfig.getEffectiveWaitTimeout()).isEqualTo(AlertConfig.DEFAULT_WAIT_TIMEOUT_MS);
     }
 
     @Test

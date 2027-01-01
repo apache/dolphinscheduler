@@ -42,9 +42,12 @@ import org.apache.dolphinscheduler.extract.alert.request.AlertSendResponse;
 import org.apache.dolphinscheduler.spi.params.PluginParamsTransfer;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -239,5 +242,57 @@ class AlertSenderTest {
         AlertData alertData = alertSender.getAlertData(alert);
         Assertions.assertNotNull(alertData);
         Assertions.assertEquals(AlertType.TASK_RESULT.getCode(), alertData.getAlertType());
+    }
+
+    @Test
+    void testEffectiveSendEventTimeoutDefaultsAndPositiveValues() {
+        Assertions.assertEquals(AlertConfig.DEFAULT_WAIT_TIMEOUT_MS, alertSender.getEffectiveSendEventTimeout());
+        Assertions.assertTrue(alertSender.getEffectiveSendEventTimeout() <= 300_000L);
+
+        AlertConfig positiveConfig = new AlertConfig();
+        positiveConfig.setWaitTimeout(150);
+        AlertSender positiveSender = new AlertSender(alertDao, alertPluginManager, positiveConfig);
+        Assertions.assertEquals(150L, positiveSender.getEffectiveSendEventTimeout());
+    }
+
+    @Test
+    void testSendEventTimesOutWhenPluginBlocks() throws InterruptedException {
+        AlertConfig shortConfig = new AlertConfig();
+        shortConfig.setWaitTimeout(100);
+        AlertSender timedSender = new AlertSender(alertDao, alertPluginManager, shortConfig);
+
+        Alert alert = new Alert();
+        alert.setId(99);
+        alert.setAlertGroupId(ALERT_GROUP_ID);
+        alert.setTitle(TITLE);
+        alert.setContent(CONTENT);
+        alert.setWarningType(WarningType.FAILURE);
+        alert.setAlertType(AlertType.TASK_FAILURE);
+
+        AlertPluginInstance instance = new AlertPluginInstance(
+                PLUGIN_DEFINE_ID, PLUGIN_INSTANCE_PARAMS, PLUGIN_INSTANCE_NAME);
+        instance.setId(PLUGIN_DEFINE_ID);
+        when(alertDao.listInstanceByAlertGroupId(ALERT_GROUP_ID)).thenReturn(Collections.singletonList(instance));
+
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AlertChannel blockingChannel = info -> {
+            entered.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return AlertResult.success();
+        };
+        when(alertPluginManager.getAlertChannel(PLUGIN_DEFINE_ID)).thenReturn(Optional.of(blockingChannel));
+
+        try {
+            timedSender.sendEvent(alert);
+            Assertions.assertTrue(entered.await(2, TimeUnit.SECONDS));
+            verify(alertDao).updateAlert(eq(AlertStatus.EXECUTION_FAILURE), anyString(), eq(99));
+        } finally {
+            release.countDown();
+        }
     }
 }
