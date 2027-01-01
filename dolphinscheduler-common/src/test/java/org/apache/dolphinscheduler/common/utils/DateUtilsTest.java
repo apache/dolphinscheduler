@@ -21,6 +21,7 @@ import org.apache.dolphinscheduler.common.thread.ThreadLocalContext;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Date;
@@ -235,6 +236,27 @@ public class DateUtilsTest {
         Assertions.assertEquals(123L, DateUtils.transformTimezoneDate(date, "UTC", "UTC").getTime());
         Assertions.assertEquals(123L - 8 * Timer.ONE_HOUR,
                 DateUtils.transformTimezoneDate(date, "UTC", "Asia/Shanghai").getTime());
+    }
+
+    @Test
+    public void testTransformTimezonePreservesInclusiveEndOfDay() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        Date end = DateUtils.getEndOfDay(Date.from(Instant.parse("2024-02-29T12:00:00Z")));
+        Date converted = DateUtils.transformTimezoneDate(end, "America/Los_Angeles");
+
+        Assertions.assertEquals(Instant.parse("2024-03-01T07:59:59.999Z"), converted.toInstant());
+        Assertions.assertEquals(end, DateUtils.transformTimezoneDate(converted, "America/Los_Angeles", "UTC"));
+    }
+
+    @Test
+    public void testTransformSameTimezoneAcrossRepeatedHour() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        // Consecutive milliseconds on opposite sides of the clock change.
+        Date before = Date.from(Instant.parse("2024-11-03T05:59:59.999Z"));
+        Date after = new Date(before.getTime() + 1);
+
+        Assertions.assertEquals(before, DateUtils.transformTimezoneDate(before, "America/New_York"));
+        Assertions.assertEquals(after, DateUtils.transformTimezoneDate(after, "America/New_York"));
     }
 
     @Test

@@ -596,10 +596,13 @@ public final class DateUtils {
         if (StringUtils.isEmpty(sourceTimezoneId) || StringUtils.isEmpty(targetTimezoneId)) {
             return date;
         }
-        LocalDateTime localDateTime = date2LocalDateTime(date, ZoneId.of(sourceTimezoneId));
-        ZonedDateTime zonedDateTime =
-                ZonedDateTime.of(localDateTime, TimeZone.getTimeZone(targetTimezoneId).toZoneId());
-        return Date.from(zonedDateTime.toInstant());
+        ZoneId sourceZone = ZoneId.of(sourceTimezoneId);
+        ZoneId targetZone = TimeZone.getTimeZone(targetTimezoneId).toZoneId();
+        if (sourceZone.equals(targetZone)) {
+            // Resolving a repeated local time again can select the earlier offset.
+            return new Date(date.getTime());
+        }
+        return localDateTime2Date(date2LocalDateTime(date, sourceZone), targetZone);
     }
 
     /**
