@@ -31,6 +31,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 
@@ -45,6 +47,7 @@ import com.aliyun.oss.model.DeleteObjectsRequest;
 import com.aliyun.oss.model.DeleteObjectsResult;
 import com.aliyun.oss.model.ListObjectsV2Request;
 import com.aliyun.oss.model.ListObjectsV2Result;
+import com.aliyun.oss.model.OSSObject;
 import com.aliyun.oss.model.OSSObjectSummary;
 
 class OssStorageOperatorTest {
@@ -52,6 +55,17 @@ class OssStorageOperatorTest {
     private static final String BUCKET = "test-bucket";
 
     private static final String DIRECTORY = "dolphinscheduler/default/resources/dir1";
+
+    @Test
+    void fetchFileContentReadsUtf8() {
+        OSS ossClient = mockOssClient();
+        OSSObject ossObject = new OSSObject();
+        ossObject.setObjectContent(new ByteArrayInputStream("-- 每日汇总\nselect 1;\n".getBytes(StandardCharsets.UTF_8)));
+        when(ossClient.getObject(BUCKET, DIRECTORY + "/a.sql")).thenReturn(ossObject);
+
+        assertEquals(Arrays.asList("-- 每日汇总", "select 1;"),
+                createStorageOperator(ossClient).fetchFileContent(DIRECTORY + "/a.sql", 0, 10));
+    }
 
     @Test
     void deleteDirectoryRecursivelyRemovesEveryObjectUnderThePrefix() {

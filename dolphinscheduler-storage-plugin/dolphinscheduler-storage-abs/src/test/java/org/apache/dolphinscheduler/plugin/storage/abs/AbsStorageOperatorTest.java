@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 import org.apache.dolphinscheduler.spi.enums.ResourceType;
 
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
@@ -45,6 +46,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.Mockito;
 
 import com.azure.core.http.rest.PagedIterable;
+import com.azure.core.util.BinaryData;
 import com.azure.storage.blob.BlobClient;
 import com.azure.storage.blob.BlobContainerClient;
 import com.azure.storage.blob.BlobServiceClient;
@@ -58,6 +60,20 @@ import com.azure.storage.blob.models.ListBlobsOptions;
 class AbsStorageOperatorTest {
 
     private static final OffsetDateTime LAST_MODIFIED = OffsetDateTime.of(2026, 10, 30, 12, 0, 0, 0, ZoneOffset.UTC);
+
+    @Test
+    void fetchFileContentReadsUtf8() {
+        BlobContainerClient containerClient = mock(BlobContainerClient.class);
+        BlobClient blobClient = mock(BlobClient.class);
+        when(containerClient.getBlobClient("dolphinscheduler/default/resources/a.sql")).thenReturn(blobClient);
+        when(blobClient.downloadContent())
+                .thenReturn(BinaryData.fromBytes("-- 每日汇总\nselect 1;\n".getBytes(StandardCharsets.UTF_8)));
+
+        AbsStorageOperator storageOperator = createStorageOperator("/dolphinscheduler", containerClient);
+
+        assertEquals(Arrays.asList("-- 每日汇总", "select 1;"),
+                storageOperator.fetchFileContent("dolphinscheduler/default/resources/a.sql", 0, 10));
+    }
 
     @Test
     void getStorageBaseDirectoryWithoutLeadingSlash() {

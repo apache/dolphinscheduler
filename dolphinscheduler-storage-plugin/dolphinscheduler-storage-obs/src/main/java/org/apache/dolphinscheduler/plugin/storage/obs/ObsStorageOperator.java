@@ -34,6 +34,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -171,7 +172,8 @@ public class ObsStorageOperator extends AbstractStorageOperator implements Close
         filePath = transformAbsolutePathToObsKey(filePath);
         ObsObject obsObject = obsClient.getObject(bucketName, filePath);
         try (
-                InputStreamReader inputStreamReader = new InputStreamReader(obsObject.getObjectContent());
+                InputStreamReader inputStreamReader =
+                        new InputStreamReader(obsObject.getObjectContent(), StandardCharsets.UTF_8);
                 BufferedReader bufferedReader = new BufferedReader(inputStreamReader)) {
             return bufferedReader
                     .lines()

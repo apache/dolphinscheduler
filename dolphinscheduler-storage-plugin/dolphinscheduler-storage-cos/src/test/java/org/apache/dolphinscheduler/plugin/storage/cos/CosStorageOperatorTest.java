@@ -27,6 +27,10 @@ import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.plugin.storage.api.StorageEntity;
 
+import org.apache.http.client.methods.HttpGet;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -40,6 +44,8 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.qcloud.cos.COSClient;
+import com.qcloud.cos.model.COSObject;
+import com.qcloud.cos.model.COSObjectInputStream;
 import com.qcloud.cos.model.COSObjectSummary;
 import com.qcloud.cos.model.ListObjectsRequest;
 import com.qcloud.cos.model.ObjectListing;
@@ -87,6 +93,17 @@ public class CosStorageOperatorTest {
         summary.setSize(size);
         summary.setLastModified(new Date());
         return summary;
+    }
+
+    @Test
+    public void testFetchFileContent_readsUtf8() {
+        COSObject cosObject = new COSObject();
+        cosObject.setObjectContent(new COSObjectInputStream(
+                new ByteArrayInputStream("-- 每日汇总\nselect 1;\n".getBytes(StandardCharsets.UTF_8)), new HttpGet()));
+        when(mockCosClient.getObject("test-bucket", RESOURCE_DIR + "a.sql")).thenReturn(cosObject);
+
+        assertThat(cosStorageOperator.fetchFileContent(RESOURCE_DIR + "a.sql", 0, 10))
+                .containsExactly("-- 每日汇总", "select 1;");
     }
 
     @Test

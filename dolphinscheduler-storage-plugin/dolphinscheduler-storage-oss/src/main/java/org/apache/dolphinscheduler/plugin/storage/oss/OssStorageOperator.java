@@ -36,6 +36,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -275,7 +276,8 @@ public class OssStorageOperator extends AbstractStorageOperator implements Close
         filePath = transformAbsolutePathToOssKey(filePath);
         OSSObject ossObject = ossClient.getObject(bucketName, filePath);
         try (
-                InputStreamReader inputStreamReader = new InputStreamReader(ossObject.getObjectContent());
+                InputStreamReader inputStreamReader =
+                        new InputStreamReader(ossObject.getObjectContent(), StandardCharsets.UTF_8);
                 BufferedReader bufferedReader = new BufferedReader(inputStreamReader)) {
             return bufferedReader.lines()
                     .skip(skipLineNums)
