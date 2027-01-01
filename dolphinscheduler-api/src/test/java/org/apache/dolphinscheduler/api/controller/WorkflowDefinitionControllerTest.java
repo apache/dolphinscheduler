@@ -18,15 +18,20 @@
 package org.apache.dolphinscheduler.api.controller;
 
 import static org.mockito.Mockito.doNothing;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.apache.dolphinscheduler.api.dto.treeview.TreeViewDto;
 import org.apache.dolphinscheduler.api.dto.workflow.WorkflowDefinitionVariablesDTO;
 import org.apache.dolphinscheduler.api.enums.Status;
+import org.apache.dolphinscheduler.api.exceptions.ApiExceptionHandler;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.impl.WorkflowDefinitionServiceImpl;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.WorkflowDefinitionCopyVO;
+import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ReleaseState;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
@@ -41,7 +46,6 @@ import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.utils.GlobalParameterUtils;
 
-import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -57,6 +61,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
 public class WorkflowDefinitionControllerTest {
@@ -101,18 +109,9 @@ public class WorkflowDefinitionControllerTest {
         Result<WorkflowDefinition> response = workflowDefinitionController.createWorkflowDefinition(user, projectCode,
                 name, description, globalParams, locations, timeout, relationJson, taskDefinitionJson, "",
                 WorkflowExecutionTypeEnum.PARALLEL);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
         assertMaskedAndOriginalUnchanged(workflowDefinition.getGlobalParams(),
                 response.getData().getGlobalParams());
-    }
-
-    public void putMsg(Result result, Status status, Object... statusParams) {
-        result.setCode(status.getCode());
-        if (statusParams != null && statusParams.length > 0) {
-            result.setMsg(MessageFormat.format(status.getMsg(), statusParams));
-        } else {
-            result.setMsg(status.getMsg());
-        }
     }
 
     @Test
@@ -150,7 +149,7 @@ public class WorkflowDefinitionControllerTest {
         Result<WorkflowDefinition> response = workflowDefinitionController.updateWorkflowDefinition(user, projectCode,
                 name, code, description, globalParams, locations, timeout, relationJson, taskDefinitionJson,
                 WorkflowExecutionTypeEnum.PARALLEL, ReleaseState.OFFLINE);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
         assertMaskedAndOriginalUnchanged(workflowDefinition.getGlobalParams(),
                 response.getData().getGlobalParams());
     }
@@ -184,7 +183,7 @@ public class WorkflowDefinitionControllerTest {
                 .thenReturn(dagData);
         Result<DagData> response = workflowDefinitionController.queryWorkflowDefinitionByCode(user, projectCode, code);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), response.getCode());
         assertMaskedAndOriginalUnchanged(workflowDefinition.getGlobalParams(),
                 response.getData().getWorkflowDefinition().getGlobalParams());
         assertMaskedAndOriginalUnchanged(taskDefinition.getTaskParams(),
@@ -342,23 +341,72 @@ public class WorkflowDefinitionControllerTest {
     public void testQueryWorkflowDefinitionVersions() {
 
         long projectCode = 1L;
-        Result<PageInfo<WorkflowDefinitionLog>> resultMap = new Result<>();
-        putMsg(resultMap, Status.SUCCESS);
         WorkflowDefinitionLog workflowDefinitionLog = new WorkflowDefinitionLog();
         workflowDefinitionLog.setGlobalParams(sensitiveGlobalParams());
         PageInfo<WorkflowDefinitionLog> pageInfo = new PageInfo<>(1, 10);
         pageInfo.setTotalList(Collections.singletonList(workflowDefinitionLog));
-        resultMap.setData(pageInfo);
+        pageInfo.setTotal(21);
+        workflowDefinitionLog.setOperator(42);
         Mockito.when(processDefinitionService.queryWorkflowDefinitionVersions(
                 user, projectCode, 1, 10, 1))
-                .thenReturn(resultMap);
+                .thenReturn(pageInfo);
         Result<PageInfo<WorkflowDefinitionLog>> result = workflowDefinitionController.queryWorkflowDefinitionVersions(
                 user, projectCode, 1, 10, 1);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getMsg(), result.getMsg());
         PageInfo<WorkflowDefinitionLog> maskedPage = result.getData();
+        Assertions.assertEquals(21, maskedPage.getTotal());
+        Assertions.assertEquals(3, maskedPage.getTotalPage());
+        Assertions.assertEquals(42, maskedPage.getTotalList().get(0).getOperator());
         assertMaskedAndOriginalUnchanged(workflowDefinitionLog.getGlobalParams(),
                 maskedPage.getTotalList().get(0).getGlobalParams());
+    }
+
+    private MockHttpServletRequestBuilder queryWorkflowDefinitionVersionsRequest(int pageNo, int pageSize) {
+        return get("/projects/1/workflow-definition/2/versions")
+                .accept(MediaType.APPLICATION_JSON)
+                .requestAttr(Constants.SESSION_USER, user)
+                .param("pageNo", String.valueOf(pageNo))
+                .param("pageSize", String.valueOf(pageSize));
+    }
+
+    @Test
+    public void testQueryWorkflowDefinitionVersionsInvalidPagination() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(workflowDefinitionController)
+                .setControllerAdvice(new ApiExceptionHandler()).build();
+
+        mvc.perform(queryWorkflowDefinitionVersionsRequest(0, 10))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+        mvc.perform(queryWorkflowDefinitionVersionsRequest(1, 0))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode()));
+        Mockito.verifyNoInteractions(processDefinitionService);
+    }
+
+    @Test
+    public void testQueryWorkflowDefinitionVersionsResponses() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(workflowDefinitionController)
+                .setControllerAdvice(new ApiExceptionHandler()).build();
+        Mockito.when(processDefinitionService.queryWorkflowDefinitionVersions(user, 1L, 1, 10, 2L))
+                .thenReturn(new PageInfo<>(1, 10))
+                .thenThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), 1L))
+                .thenThrow(new IllegalStateException("query failed"));
+
+        mvc.perform(queryWorkflowDefinitionVersionsRequest(1, 10))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.SUCCESS.getCode()))
+                .andExpect(jsonPath("$.data.total").value(0))
+                .andExpect(jsonPath("$.data.totalList").isEmpty())
+                .andExpect(jsonPath("$.data.pageSize").value(10))
+                .andExpect(jsonPath("$.data.currentPage").value(1));
+        mvc.perform(queryWorkflowDefinitionVersionsRequest(1, 10))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.USER_NO_OPERATION_PROJECT_PERM.getCode()));
+        mvc.perform(queryWorkflowDefinitionVersionsRequest(1, 10))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Status.QUERY_WORKFLOW_DEFINITION_VERSIONS_ERROR.getCode()));
     }
 
     @Test
@@ -367,7 +415,7 @@ public class WorkflowDefinitionControllerTest {
         doNothing().when(processDefinitionService).switchWorkflowDefinitionVersion(user, projectCode, 1, 10);
         Result result = workflowDefinitionController.switchWorkflowDefinitionVersion(user, projectCode, 1, 10);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
     }
 
     @Test
@@ -394,7 +442,7 @@ public class WorkflowDefinitionControllerTest {
 
         Result result = workflowDefinitionController.viewVariables(user, projectCode, 1L);
 
-        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode().intValue());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         WorkflowDefinitionVariablesDTO masked = (WorkflowDefinitionVariablesDTO) result.getData();
         Assertions.assertEquals(TaskConstants.SENSITIVE_DATA_MASK, masked.getGlobalParams().get(0).getValue());
         Assertions.assertEquals("Secret123", variables.getGlobalParams().get(0).getValue());

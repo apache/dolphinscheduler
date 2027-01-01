@@ -91,14 +91,14 @@ public class PasswordAuthenticatorTest extends AbstractControllerTest {
         when(usersService.queryUser("test", "test")).thenReturn(mockUser);
         when(sessionService.createSessionIfAbsent(mockUser)).thenReturn(mockSession);
         Result result = authenticator.authenticate("test", "test", "127.0.0.1");
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         logger.info(result.toString());
 
         mockUser.setState(0);
         when(usersService.queryUser("test", "test")).thenReturn(mockUser);
         when(sessionService.createSessionIfAbsent(mockUser)).thenReturn(mockSession);
         Result result1 = authenticator.authenticate("test", "test", "127.0.0.1");
-        Assertions.assertEquals(Status.USER_DISABLED.getCode(), (int) result1.getCode());
+        Assertions.assertEquals(Status.USER_DISABLED.getCode(), result1.getCode());
         logger.info(result1.toString());
     }
 

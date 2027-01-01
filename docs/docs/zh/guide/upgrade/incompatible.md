@@ -63,6 +63,7 @@
 
 ## 3.5.0
 
+* REST API 的 `Result` 响应顶层字段 `code` 改为 JSON 字符串。成功码由 `0` 改为 `"0"`，原有错误码也改为对应的字符串，例如 `10009` 改为 `"10009"`。请同步升级 UI 和 API 服务端，并将客户端的状态码判断改为字符串比较。使用 `Result`、`Status` 或 `ServiceException` 的 Java 客户端需要适配新签名并重新编译。HTTP 状态码和 `data.code` 等业务标识的类型保持不变。 ([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
 * 项目、工作流定义等列表的 `searchVal` 参数现在按字面量匹配 `%`、`_` 和 `\`。例如，搜索 `a_b` 不再匹配 `axb`。请直接传入搜索内容，无需进行 SQL 转义。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * `dolphinscheduler-task-api` 已移除 `ParameterUtils.handleEscapes(String)`。调用过该方法的插件需移除相关调用并重新编译。([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * **数据源管理收敛为系统管理员专属操作**：普通用户不再具有数据源创建、全局列表查询、详情与敏感配置访问、修改、连接测试和删除权限，历史创建者身份及个人授权不会保留这些管理能力。普通用户仍可通过带 `projectCode` 的项目资源选择接口，凭项目 `VIEW` 查询已授权数据源，并按项目操作权限配置或执行任务。
@@ -112,6 +113,8 @@
 * API 新增节点身份注册，并通过 `api.rpc-port`（默认 `12346`）提供元数据 RPC。需允许 API 实例之间访问该内部端口；如果端口已被占用，请修改配置。API HTTP 端口不变。原 Master、Worker、DB 监控地址跳转至集群总览，独立 DB 菜单入口移除。
 
 * Switch 现在会自动转义字符串参数值中的双引号。升级后，如果你曾专门为 Switch 在双引号前添加反斜杠，请在参数值输入框中改用原文，例如将 `ACME \"Books\"` 改为 `ACME "Books"`。请保留数据本身的反斜杠和 JSON 格式要求的转义。([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
+
+* SQL 任务现在会将 `!{param}` 占位符的参数值原样写入 SQL。此前，参数值中的 `$` 和 `\` 会被当作正则替换的特殊字符处理。如果你曾专门为此添加反斜杠，请在升级前移除：将 `\$` 改为 `$`（例如将 `'\$.price'` 改为 `'$.price'`），将 `\\` 改为 `\`（例如将 `'\\d+'` 改为 `'\d+'`）。请保留最终执行的 SQL 中需要的反斜杠。`${param}` 占位符不受影响。([#19021](https://github.com/apache/dolphinscheduler/pull/19021))
 
 ### 项目权限模型
 

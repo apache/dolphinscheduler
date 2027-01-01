@@ -19,30 +19,80 @@ name: "pull-request-target-robot"
 
 on:
   workflow_dispatch:
-  pull_request_target:
+    inputs:
+      pr_number:
+        description: Pull request number
+        required: true
+        type: number
+  workflow_run:
+    workflows: ["PR Signal"]
+    types: [completed]
+
+permissions: {}
 
 jobs:
   pullRequestTargetRobot:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.path == '.github/workflows/pr-signal.yml' &&
+       github.event.workflow_run.conclusion == 'success')
     permissions:
       contents: read
       pull-requests: write
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
-      - name: "Checkout ${{ github.ref }}"
+      - name: Resolve pull request
+        id: pr
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            let pr;
+            if (run) {
+              // Fork runs can have an empty pull_requests array.
+              const { data: pulls } = await github.rest.pulls.list({
+                ...context.repo, state: 'open', head: run.head_repository.owner.login + ':' + run.head_branch
+              });
+              const matches = pulls.filter(p => p.head.sha === run.head_sha && p.head.repo?.id === run.head_repository.id);
+              if (!matches.length) {
+                core.info('Skipping stale signal ' + run.id + ' at ' + run.head_sha);
+                return;
+              }
+              if (matches.length > 1) {
+                throw new Error('Multiple PRs match signal ' + run.id + '. Run manually with the PR number.');
+              }
+              pr = matches[0];
+            } else {
+              const number = Number(context.payload.inputs.pr_number);
+              if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid PR number');
+              ({ data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number }));
+              if (pr.state !== 'open') throw new Error('PR #' + number + ' is closed');
+            }
+            core.info('Processing PR #' + pr.number + ' at ' + pr.head.sha);
+            core.setOutput('number', pr.number);
+            core.setOutput('author', pr.user.login);
+
+      - name: Checkout trusted label rules
+        if: steps.pr.outputs.number != ''
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-          submodules: true
+          sparse-checkout: .github/actions/labeler
 
-      - name: "Label in pull request"
+      - name: Label pull request
+        if: steps.pr.outputs.number != ''
         uses: actions/labeler@v6
         with:
-          repo-token: "${{ secrets.GITHUB_TOKEN }}"
+          pr-number: ${{ steps.pr.outputs.number }}
           configuration-path: .github/actions/labeler/labeler.yml
           sync-labels: true
 
-      - name: "Auto assign in pull request"
-        uses: ./.github/actions/auto-assign-action
-        with:
-          configuration-path: .github/actions/auto-assign/auto-assign.yml
+      - name: Assign pull request to author
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          AUTHOR: ${{ steps.pr.outputs.author }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/assignees" -f "assignees[]=$AUTHOR" --silent

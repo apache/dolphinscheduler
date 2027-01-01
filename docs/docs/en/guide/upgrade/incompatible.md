@@ -65,6 +65,7 @@ This document records the incompatible updates between each version. You need to
 
 ## 3.5.0
 
+* The top-level `code` in REST API `Result` responses is now a JSON string. The success code changes from `0` to `"0"`, and error codes such as `10009` become strings such as `"10009"`. Upgrade the UI with the API server and update clients to compare codes as strings. Java clients using `Result`, `Status` or `ServiceException` must adapt to the new signatures and recompile. HTTP status codes and identifiers such as `data.code` keep their existing types. ([#15183](https://github.com/apache/dolphinscheduler/issues/15183))
 * List searches such as project and workflow definition searches now match `%`, `_` and `\` literally in `searchVal`. For example, `a_b` no longer matches `axb`. Pass the search text without SQL escaping. ([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * Removed `ParameterUtils.handleEscapes(String)` from `dolphinscheduler-task-api`. Plugins that used it must remove those calls and rebuild. ([#18916](https://github.com/apache/dolphinscheduler/issues/18916))
 * **Datasource management is now restricted to system administrators**: ordinary users lose access to datasource creation, global listing, details and sensitive configuration, modification, connection testing and deletion. Historical creator status and personal grants do not preserve these management capabilities. Ordinary users can still use project resource selectors with `projectCode` and project `VIEW` to query granted datasources, and configure or execute tasks within their project operation permissions.
@@ -114,6 +115,8 @@ This document records the incompatible updates between each version. You need to
 * API now registers its identity and serves metadata RPC on `api.rpc-port` (default `12346`). Open this internal port between API instances and override it if the port is already in use. The API HTTP port is unchanged. Master/Worker/DB monitoring URLs redirect to the new cluster overview; the DB menu entry is removed.
 
 * Switch now escapes double quotes in string parameter values automatically. If you added backslashes solely to escape double quotes for Switch, use the original text after upgrading (for example, enter `ACME "Books"` instead of `ACME \"Books\"` in the parameter value field). Keep backslashes that are part of the data and any escaping required by JSON. ([#18910](https://github.com/apache/dolphinscheduler/pull/18910))
+
+* SQL tasks now insert the values of raw `!{param}` placeholders into the SQL as is. Previously, `$` and `\` in these values were treated as regular expression replacement characters. If you added backslashes solely to work around this, remove them before upgrading: change `\$` to `$` (for example, `'\$.price'` to `'$.price'`) and `\\` to `\` (for example, `'\\d+'` to `'\d+'`). Keep backslashes that should be part of the executed SQL. `${param}` placeholders are not affected. ([#19021](https://github.com/apache/dolphinscheduler/pull/19021))
 
 ### Project authorization model
 

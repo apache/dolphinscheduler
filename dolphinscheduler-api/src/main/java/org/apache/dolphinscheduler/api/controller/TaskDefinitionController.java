@@ -93,15 +93,14 @@ public class TaskDefinitionController extends BaseController {
                                                                            @RequestParam(value = "pageNo") int pageNo,
                                                                            @RequestParam(value = "pageSize") int pageSize) {
         checkPageParams(pageNo, pageSize);
-        Result<PageInfo<TaskDefinitionLog>> result = taskDefinitionService.queryTaskDefinitionVersions(loginUser,
+        PageInfo<TaskDefinitionLog> pageInfo = taskDefinitionService.queryTaskDefinitionVersions(loginUser,
                 projectCode, code, pageNo, pageSize);
-        PageInfo<TaskDefinitionLog> pageInfo = result.getData();
         if (pageInfo != null && pageInfo.getTotalList() != null) {
             pageInfo.setTotalList(pageInfo.getTotalList().stream()
                     .map(log -> (TaskDefinitionLog) SensitivePropertyUtils.mask(log))
                     .collect(Collectors.toList()));
         }
-        return result;
+        return Result.success(pageInfo);
     }
 
     /**

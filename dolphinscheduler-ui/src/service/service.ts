@@ -92,18 +92,17 @@ service.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 // The response to intercept
 service.interceptors.response.use((res: AxiosResponse) => {
-  // No code will be processed
-  if (res.data.code === undefined) {
+  const code: string | undefined = res.data.code
+  if (code === undefined) {
     return res.data
   }
 
-  switch (res.data.code) {
-    case 0:
-      return res.data.data
-    default:
-      handleError(res)
-      throw new Error(res.data.msg)
+  if (code === '0') {
+    return res.data.data
   }
+
+  handleError(res)
+  throw new Error(res.data.msg)
 }, err)
 
 export { service as axios }

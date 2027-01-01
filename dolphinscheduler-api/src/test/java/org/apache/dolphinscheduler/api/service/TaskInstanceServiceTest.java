@@ -28,8 +28,8 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.service.impl.ProjectServiceImpl;
 import org.apache.dolphinscheduler.api.service.impl.TaskInstanceServiceImpl;
+import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.api.utils.Result;
-import org.apache.dolphinscheduler.common.constants.Constants;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.TaskExecuteType;
 import org.apache.dolphinscheduler.common.enums.UserType;
@@ -45,12 +45,9 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 import org.apache.dolphinscheduler.service.process.ProcessService;
 
-import java.text.MessageFormat;
-import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Assertions;
@@ -91,174 +88,106 @@ public class TaskInstanceServiceTest {
     WorkflowInstanceDao workflowInstanceDao;
 
     @Test
-    public void queryTaskListPaging() {
-        long projectCode = 1L;
-        User loginUser = getAdminUser();
-        Project project = getProject(projectCode);
-        Map<String, Object> result = new HashMap<>();
-        putMsg(result, Status.PROJECT_NOT_FOUND, projectCode);
-
-        // project auth fail
-        doThrow(new ServiceException()).when(projectService).checkProjectPermission(loginUser, projectCode,
-                ProjectPermission.VIEW);
-        Assertions.assertThrows(ServiceException.class, () -> taskInstanceService.queryTaskListPaging(loginUser,
-                projectCode,
-                0,
-                "",
-                "",
-                "",
-                null,
-                "test_user",
-                "2019-02-26 19:48:00",
-                "2019-02-26 19:48:22",
-                "",
-                null,
-                "",
-                TaskExecuteType.BATCH,
-                1,
-                20));
-
-        // data parameter check
-        when(projectDao.queryByCode(projectCode)).thenReturn(project);
-        doNothing().when(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.VIEW);
-        Assertions.assertThrows(ServiceException.class, () -> taskInstanceService.queryTaskListPaging(loginUser,
-                projectCode,
-                1,
-                "",
-                "",
-                "",
-                null,
-                "test_user",
-                "20200101 00:00:00",
-                "2020-01-02 00:00:00",
-                "",
-                TaskExecutionStatus.SUCCESS,
-                "192.168.xx.xx",
-                TaskExecuteType.BATCH,
-                1,
-                20));
-
-        // project
-        putMsg(result, Status.SUCCESS, projectCode);
-        Date start = DateUtils.stringToDate("2020-01-01 00:00:00");
-        Date end = DateUtils.stringToDate("2020-01-02 00:00:00");
-        WorkflowInstance workflowInstance = getProcessInstance();
-        TaskInstance taskInstance = getTaskInstance();
-        List<TaskInstance> taskInstanceList = new ArrayList<>();
-        Page<TaskInstance> pageReturn = new Page<>(1, 10);
-        taskInstanceList.add(taskInstance);
-        pageReturn.setRecords(taskInstanceList);
-        doNothing().when(projectService).checkProjectPermission(loginUser, projectCode, ProjectPermission.VIEW);
-        when(usersService.queryUser(loginUser.getId())).thenReturn(loginUser);
-        when(usersService.getUserIdByName(loginUser.getUserName())).thenReturn(loginUser.getId());
+    public void testQueryTaskListPagingBatch() {
+        User user = getAdminUser();
+        String start = "2020-01-01 00:00:00";
+        String end = "2020-01-02 00:00:00";
+        TaskInstance first = getTaskInstance();
+        first.setStartTime(new Date(1000));
+        first.setEndTime(new Date(6000));
+        TaskInstance second = getTaskInstance();
+        second.setId(2);
+        Page<TaskInstance> page = new Page<>(2, 10);
+        page.setTotal(12);
+        page.setRecords(Arrays.asList(first, second));
         when(taskInstanceDao.queryTaskInstanceListPaging(
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any(),
-                Mockito.any()))
-                        .thenReturn(pageReturn);
-        when(usersService.queryUser(workflowInstance.getExecutorId())).thenReturn(loginUser);
-        when(processService.findWorkflowInstanceDetailById(taskInstance.getWorkflowInstanceId()))
-                .thenReturn(Optional.of(workflowInstance));
+                Mockito.argThat(p -> p.getCurrent() == 2 && p.getSize() == 10),
+                eq(1L), eq(7), eq("instance"), eq("search"), eq("task"), eq(8L), eq("admin"),
+                eq(new int[]{TaskExecutionStatus.SUCCESS.getCode()}), eq("host"), eq(TaskExecuteType.BATCH),
+                eq(DateUtils.stringToDate(start)), eq(DateUtils.stringToDate(end))))
+                        .thenReturn(page);
+        when(usersService.queryUser(Collections.singletonList(user.getId())))
+                .thenReturn(Collections.singletonList(user));
 
-        Result successRes = taskInstanceService.queryTaskListPaging(loginUser,
-                projectCode,
-                1,
-                "",
-                "",
-                "",
-                null,
-                "test_user",
-                "2020-01-01 00:00:00",
-                "2020-01-02 00:00:00",
-                "",
-                TaskExecutionStatus.SUCCESS,
-                "192.168.xx.xx",
-                TaskExecuteType.BATCH,
-                1,
-                20);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) successRes.getCode());
+        PageInfo<TaskInstance> result = taskInstanceService.queryTaskListPaging(
+                user, 1L, 7, "instance", "definition", "task", 8L, "admin", start, end,
+                "search", TaskExecutionStatus.SUCCESS, "host", TaskExecuteType.BATCH, 2, 10);
 
-        // executor name empty
-        when(taskInstanceDao.queryTaskInstanceListPaging(
-                Mockito.any(Page.class), eq(project.getCode()), eq(1),
-                eq(""), eq(""), eq(""), eq(null),
-                eq(""), Mockito.any(), eq("192.168.xx.xx"), eq(TaskExecuteType.BATCH), eq(start), eq(end)))
-                        .thenReturn(pageReturn);
-        Result executorEmptyRes = taskInstanceService.queryTaskListPaging(loginUser, projectCode, 1, "", "", "",
-                null, "", "2020-01-01 00:00:00", "2020-01-02 00:00:00", "", TaskExecutionStatus.SUCCESS,
-                "192.168.xx.xx",
-                TaskExecuteType.BATCH, 1, 20);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) executorEmptyRes.getCode());
+        Mockito.verify(projectService).checkProjectPermission(user, 1L, ProjectPermission.VIEW);
+        Mockito.verify(usersService).queryUser(Collections.singletonList(user.getId()));
+        Assertions.assertEquals(2, result.getCurrentPage());
+        Assertions.assertEquals(10, result.getPageSize());
+        Assertions.assertEquals(12, result.getTotal());
+        Assertions.assertEquals(2, result.getTotalPage());
+        Assertions.assertEquals(2, result.getTotalList().size());
+        Assertions.assertEquals("5s", result.getTotalList().get(0).getDuration());
+        Assertions.assertEquals("admin", result.getTotalList().get(0).getExecutorName());
+        Assertions.assertEquals("admin", result.getTotalList().get(1).getExecutorName());
+    }
 
-        // executor null
-        when(usersService.queryUser(loginUser.getId())).thenReturn(null);
-        when(usersService.getUserIdByName(loginUser.getUserName())).thenReturn(-1);
+    @Test
+    public void testQueryTaskListPagingStreamWithMissingExecutor() {
+        TaskInstance task = getTaskInstance();
+        task.setTaskExecuteType(TaskExecuteType.STREAM);
+        Page<TaskInstance> page = new Page<>(1, 20);
+        page.setTotal(1);
+        page.setRecords(Collections.singletonList(task));
+        when(taskInstanceDao.queryStreamTaskInstanceListPaging(
+                any(), eq(1L), eq("definition"), eq("search"), eq("task"), eq(8L), eq(""),
+                eq(null), eq("host"), eq(TaskExecuteType.STREAM), eq(null), eq(null)))
+                        .thenReturn(page);
+        when(usersService.queryUser(Collections.singletonList(task.getExecutorId())))
+                .thenReturn(Collections.emptyList());
 
-        Result executorNullRes = taskInstanceService.queryTaskListPaging(loginUser, projectCode, 1, "", "", "",
-                null, "test_user", "2020-01-01 00:00:00", "2020-01-02 00:00:00", "", TaskExecutionStatus.SUCCESS,
-                "192.168.xx.xx", TaskExecuteType.BATCH, 1, 20);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) executorNullRes.getCode());
+        PageInfo<TaskInstance> result = taskInstanceService.queryTaskListPaging(
+                getAdminUser(), 1L, 7, "instance", "definition", "task", 8L, "", null, null,
+                "search", null, "host", TaskExecuteType.STREAM, 1, 20);
 
-        // start/end date null
-        when(taskInstanceDao.queryTaskInstanceListPaging(Mockito.any(Page.class), eq(project.getCode()), eq(1),
-                eq(""), eq(""), eq(""), eq(null),
-                eq(""), Mockito.any(), eq("192.168.xx.xx"), eq(TaskExecuteType.BATCH), any(), any()))
-                        .thenReturn(pageReturn);
-        Result executorNullDateRes = taskInstanceService.queryTaskListPaging(loginUser, projectCode, 1, "", "", "",
-                null, "", null, null, "", TaskExecutionStatus.SUCCESS, "192.168.xx.xx", TaskExecuteType.BATCH, 1, 20);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) executorNullDateRes.getCode());
+        Assertions.assertEquals(1, result.getTotal());
+        Assertions.assertEquals(TaskExecuteType.STREAM, result.getTotalList().get(0).getTaskExecuteType());
+        Assertions.assertNull(result.getTotalList().get(0).getExecutorName());
+        Mockito.verify(taskInstanceDao).queryStreamTaskInstanceListPaging(
+                any(), eq(1L), eq("definition"), eq("search"), eq("task"), eq(8L), eq(""),
+                eq(null), eq("host"), eq(TaskExecuteType.STREAM), eq(null), eq(null));
+        Mockito.verifyNoMoreInteractions(taskInstanceDao);
+    }
 
-        // start date error format
-        when(taskInstanceDao.queryTaskInstanceListPaging(Mockito.any(Page.class), eq(project.getCode()), eq(1),
-                eq(""), eq(""), eq(""), eq(null),
-                eq(""), Mockito.any(), eq("192.168.xx.xx"), eq(TaskExecuteType.BATCH), any(), any()))
-                        .thenReturn(pageReturn);
+    @Test
+    public void testQueryTaskListPagingEmptyWithoutDates() {
+        when(taskInstanceDao.queryTaskInstanceListPaging(any(), eq(1L), eq(0), eq(null), eq(null), eq(null),
+                eq(null), eq(""), eq(null), eq(null), eq(TaskExecuteType.BATCH), eq(null), eq(null)))
+                        .thenReturn(new Page<>(1, 20));
 
-        Assertions.assertThrows(ServiceException.class, () -> taskInstanceService.queryTaskListPaging(
-                loginUser,
-                projectCode,
-                1,
-                "",
-                "",
-                "",
-                null,
-                "",
-                "error date",
-                null,
-                "",
-                TaskExecutionStatus.SUCCESS,
-                "192.168.xx.xx",
-                TaskExecuteType.BATCH,
-                1,
-                20));
+        PageInfo<TaskInstance> result = taskInstanceService.queryTaskListPaging(
+                getAdminUser(), 1L, 0, null, null, null, null, "", null, null,
+                null, null, null, TaskExecuteType.BATCH, 1, 20);
 
-        Assertions.assertThrows(ServiceException.class, () -> taskInstanceService.queryTaskListPaging(
-                loginUser,
-                projectCode,
-                1,
-                "",
-                "",
-                "",
-                null,
-                "",
-                null,
-                "error date",
-                "",
-                TaskExecutionStatus.SUCCESS,
-                "192.168.xx.xx",
-                TaskExecuteType.BATCH,
-                1,
-                20));
+        Assertions.assertEquals(0, result.getTotal());
+        Assertions.assertTrue(result.getTotalList().isEmpty());
+    }
+
+    @Test
+    public void testQueryTaskListPagingPermissionDenied() {
+        User user = getAdminUser();
+        doThrow(new ServiceException(Status.USER_NO_OPERATION_PROJECT_PERM, user.getUserName(), 1L))
+                .when(projectService).checkProjectPermission(user, 1L, ProjectPermission.VIEW);
+
+        assertThrowsServiceException(Status.USER_NO_OPERATION_PROJECT_PERM,
+                () -> taskInstanceService.queryTaskListPaging(user, 1L, 0, null, null, null, null,
+                        null, null, null, null, null, null, TaskExecuteType.BATCH, 1, 20));
+        Mockito.verifyNoInteractions(taskInstanceDao, usersService);
+    }
+
+    @Test
+    public void testQueryTaskListPagingInvalidDates() {
+        User user = getAdminUser();
+        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                () -> taskInstanceService.queryTaskListPaging(user, 1L, 0, null, null, null, null,
+                        null, "invalid", null, null, null, null, TaskExecuteType.BATCH, 1, 20));
+        assertThrowsServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                () -> taskInstanceService.queryTaskListPaging(user, 1L, 0, null, null, null, null,
+                        null, null, "invalid", null, null, null, TaskExecuteType.BATCH, 1, 20));
+        Mockito.verifyNoInteractions(taskInstanceDao, usersService);
     }
 
     /**
@@ -320,15 +249,6 @@ public class TaskInstanceServiceTest {
         taskInstance.setTaskExecuteType(TaskExecuteType.BATCH);
         taskInstance.setState(TaskExecutionStatus.SUBMITTED_SUCCESS);
         return taskInstance;
-    }
-
-    private void putMsg(Map<String, Object> result, Status status, Object... statusParams) {
-        result.put(Constants.STATUS, status);
-        if (statusParams != null && statusParams.length > 0) {
-            result.put(Constants.MSG, MessageFormat.format(status.getMsg(), statusParams));
-        } else {
-            result.put(Constants.MSG, status.getMsg());
-        }
     }
 
     @Test

@@ -119,25 +119,25 @@ public class LdapAuthenticatorTest extends AbstractControllerTest {
         when(ldapService.getLdapUserNotExistAction()).thenReturn(LdapUserNotExistActionType.DENY);
         when(ldapService.createIfUserNotExists()).thenReturn(false);
         Result<Map<String, String>> result = ldapAuthenticator.authenticate(ldapUid, ldapUserPwd, ip);
-        Assertions.assertEquals(Status.USER_NAME_PASSWD_ERROR.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.USER_NAME_PASSWD_ERROR.getCode(), result.getCode());
 
         // test username pwd correct and user not exist, config user not exist action create, so login success
         when(ldapService.getLdapUserNotExistAction()).thenReturn(LdapUserNotExistActionType.CREATE);
         when(ldapService.createIfUserNotExists()).thenReturn(true);
         result = ldapAuthenticator.authenticate(ldapUid, ldapUserPwd, ip);
-        Assertions.assertEquals(Status.SUCCESS.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.SUCCESS.getCode(), result.getCode());
         logger.info(result.toString());
 
         // test username pwd correct and user not exist, config action create but can't create session, so login failed
         when(sessionService.createSessionIfAbsent(Mockito.any(User.class))).thenReturn(null);
         result = ldapAuthenticator.authenticate(ldapUid, ldapUserPwd, ip);
-        Assertions.assertEquals(Status.LOGIN_SESSION_FAILED.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.LOGIN_SESSION_FAILED.getCode(), result.getCode());
 
         // test username pwd error, login failed
         when(sessionService.createSessionIfAbsent(Mockito.any(User.class))).thenReturn(mockSession);
         when(ldapService.ldapLogin(ldapUid, "123")).thenReturn(ldapLoginResultFailed);
         result = ldapAuthenticator.authenticate(ldapUid, "123", ip);
-        Assertions.assertEquals(Status.USER_NAME_PASSWD_ERROR.getCode(), (int) result.getCode());
+        Assertions.assertEquals(Status.USER_NAME_PASSWD_ERROR.getCode(), result.getCode());
     }
 
     @Test
