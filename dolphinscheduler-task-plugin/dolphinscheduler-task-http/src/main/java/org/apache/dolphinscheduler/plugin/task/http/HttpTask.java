@@ -216,7 +216,6 @@ public class HttpTask extends AbstractTask {
         }
 
         return httpParameters.getHttpRequestParams().stream()
-                .filter(httpProperty -> httpProperty.getHttpParametersType() != null)
                 .filter(httpProperty -> httpProperty.getHttpParametersType().equals(HttpParametersType.HEADERS)
                         && !httpProperty.getProp().equalsIgnoreCase(HttpConstants.CONTENT_TYPE))
                 .peek((httpProperty) -> {
