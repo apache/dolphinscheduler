@@ -64,6 +64,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Stack;
+import java.util.TimeZone;
 import java.util.regex.Pattern;
 
 import lombok.extern.slf4j.Slf4j;
@@ -335,7 +336,7 @@ public class TimePlaceholderUtils {
      * @return date_string
      */
     private static String transformYearWeek(Date date, String format, int weekDay) {
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone(ZoneId.of(DateUtils.getTimezone())));
         // Minimum number of days required for the first week of the year
         calendar.setMinimalDaysInFirstWeek(4);
 
