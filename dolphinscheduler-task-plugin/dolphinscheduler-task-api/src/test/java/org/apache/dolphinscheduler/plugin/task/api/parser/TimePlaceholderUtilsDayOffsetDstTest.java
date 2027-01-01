@@ -122,6 +122,25 @@ public class TimePlaceholderUtilsDayOffsetDstTest {
     }
 
     @Test
+    public void yearWeekUsesRequestTimezoneAtWeekYearBoundary() {
+        // Midnight on Monday in Shanghai is still Sunday in the JVM's Los Angeles timezone.
+        Date base = Date.from(ZonedDateTime.of(2025, 12, 29, 0, 30, 0, 0, ZoneId.of("Asia/Shanghai")).toInstant());
+        ThreadLocalContext.removeTimezone();
+        assertEquals("2025-52", TimePlaceholderUtils.formatTimeExpression("year_week(yyyy-MM-dd)", base, false));
+
+        ThreadLocalContext.setTimezone("Asia/Shanghai");
+        assertEquals("2026-01", TimePlaceholderUtils.formatTimeExpression("year_week(yyyy-MM-dd)", base, false));
+    }
+
+    @Test
+    public void yearWeekUsesRequestTimezoneAfterDayOffset() {
+        ThreadLocalContext.setTimezone("Asia/Shanghai");
+        Date base = Date.from(ZonedDateTime.of(2026, 1, 5, 0, 30, 0, 0, ZoneId.of("Asia/Shanghai")).toInstant());
+        // January 4 starts the first Sunday-based week of 2026.
+        assertEquals("202601", TimePlaceholderUtils.formatTimeExpression("year_week(yyyyMMdd-1,7)", base, false));
+    }
+
+    @Test
     public void dayOffsetUsesRequestTimezoneNotJvmDefault() {
         // The JVM runs in UTC while the request timezone is America/Los_Angeles (a supported and
         // common deployment). Base time 2026-03-09 00:10 PDT is 07:10 UTC; subtracting one calendar
