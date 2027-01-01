@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.api.executor.workflow;
 
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.model.Server;
-import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.extract.base.client.Clients;
 import org.apache.dolphinscheduler.extract.master.IWorkflowControlClient;
@@ -34,14 +33,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class RecoverSuspendedWorkflowInstanceExecutorDelegate
         implements
-            IExecutorDelegate<RecoverSuspendedWorkflowInstanceExecutorDelegate.RecoverSuspendedWorkflowInstanceOperation, Void> {
+            IExecutorDelegate<WorkflowInstanceControlRequest, Void> {
 
     @Autowired
     private RegistryClient registryClient;
 
     @Override
-    public Void execute(RecoverSuspendedWorkflowInstanceOperation workflowInstanceControlRequest) {
-        final WorkflowInstance workflowInstance = workflowInstanceControlRequest.workflowInstance;
+    public Void execute(WorkflowInstanceControlRequest workflowInstanceControlRequest) {
+        final WorkflowInstance workflowInstance = workflowInstanceControlRequest.getWorkflowInstance();
         if (!workflowInstance.getState().isPaused() && !workflowInstance.getState().isStopped()) {
             throw new ServiceException(
                     String.format("The workflow instance: %s state is %s, cannot recovery", workflowInstance.getName(),
@@ -54,7 +53,7 @@ public class RecoverSuspendedWorkflowInstanceExecutorDelegate
         final WorkflowInstanceRecoverSuspendTasksRequest recoverSuspendTaskRequest =
                 WorkflowInstanceRecoverSuspendTasksRequest.builder()
                         .workflowInstanceId(workflowInstance.getId())
-                        .userId(workflowInstanceControlRequest.executeUser.getId())
+                        .userId(workflowInstanceControlRequest.getExecuteUser().getId())
                         .build();
 
         final WorkflowInstanceRecoverSuspendTasksResponse recoverSuspendTaskResponse = Clients
@@ -65,32 +64,5 @@ public class RecoverSuspendedWorkflowInstanceExecutorDelegate
             throw new ServiceException("Recover workflow instance failed: " + recoverSuspendTaskResponse.getMessage());
         }
         return null;
-    }
-
-    public static class RecoverSuspendedWorkflowInstanceOperation {
-
-        private final RecoverSuspendedWorkflowInstanceExecutorDelegate recoverSuspendedWorkflowInstanceExecutorDelegate;
-
-        private WorkflowInstance workflowInstance;
-
-        private User executeUser;
-
-        public RecoverSuspendedWorkflowInstanceOperation(RecoverSuspendedWorkflowInstanceExecutorDelegate recoverSuspendedWorkflowInstanceExecutorDelegate) {
-            this.recoverSuspendedWorkflowInstanceExecutorDelegate = recoverSuspendedWorkflowInstanceExecutorDelegate;
-        }
-
-        public RecoverSuspendedWorkflowInstanceExecutorDelegate.RecoverSuspendedWorkflowInstanceOperation onWorkflowInstance(WorkflowInstance workflowInstance) {
-            this.workflowInstance = workflowInstance;
-            return this;
-        }
-
-        public RecoverSuspendedWorkflowInstanceExecutorDelegate.RecoverSuspendedWorkflowInstanceOperation byUser(User executeUser) {
-            this.executeUser = executeUser;
-            return this;
-        }
-
-        public void execute() {
-            recoverSuspendedWorkflowInstanceExecutorDelegate.execute(this);
-        }
     }
 }

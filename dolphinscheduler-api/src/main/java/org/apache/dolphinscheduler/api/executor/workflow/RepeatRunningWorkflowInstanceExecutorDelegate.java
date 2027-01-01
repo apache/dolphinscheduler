@@ -19,7 +19,6 @@ package org.apache.dolphinscheduler.api.executor.workflow;
 
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.common.model.Server;
-import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
 import org.apache.dolphinscheduler.extract.base.client.Clients;
 import org.apache.dolphinscheduler.extract.master.IWorkflowControlClient;
@@ -34,14 +33,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class RepeatRunningWorkflowInstanceExecutorDelegate
         implements
-            IExecutorDelegate<RepeatRunningWorkflowInstanceExecutorDelegate.RepeatRunningWorkflowInstanceOperation, Void> {
+            IExecutorDelegate<WorkflowInstanceControlRequest, Void> {
 
     @Autowired
     private RegistryClient registryClient;
 
     @Override
-    public Void execute(RepeatRunningWorkflowInstanceOperation workflowInstanceControlRequest) {
-        final WorkflowInstance workflowInstance = workflowInstanceControlRequest.workflowInstance;
+    public Void execute(WorkflowInstanceControlRequest workflowInstanceControlRequest) {
+        final WorkflowInstance workflowInstance = workflowInstanceControlRequest.getWorkflowInstance();
         if (workflowInstance.getState() == null || !workflowInstance.getState().isFinalState()) {
             throw new ServiceException(
                     String.format("The workflow instance: %s status is %s, cannot repeat running",
@@ -54,7 +53,7 @@ public class RepeatRunningWorkflowInstanceExecutorDelegate
         }
         final WorkflowInstanceRepeatRunningRequest repeatRunningRequest = WorkflowInstanceRepeatRunningRequest.builder()
                 .workflowInstanceId(workflowInstance.getId())
-                .userId(workflowInstanceControlRequest.executeUser.getId())
+                .userId(workflowInstanceControlRequest.getExecuteUser().getId())
                 .build();
 
         final WorkflowInstanceRepeatRunningResponse repeatRunningResponse = Clients
@@ -68,32 +67,4 @@ public class RepeatRunningWorkflowInstanceExecutorDelegate
 
         return null;
     }
-
-    public static class RepeatRunningWorkflowInstanceOperation {
-
-        private final RepeatRunningWorkflowInstanceExecutorDelegate repeatRunningWorkflowInstanceExecutorDelegate;
-
-        private WorkflowInstance workflowInstance;
-
-        private User executeUser;
-
-        public RepeatRunningWorkflowInstanceOperation(RepeatRunningWorkflowInstanceExecutorDelegate repeatRunningWorkflowInstanceExecutorDelegate) {
-            this.repeatRunningWorkflowInstanceExecutorDelegate = repeatRunningWorkflowInstanceExecutorDelegate;
-        }
-
-        public RepeatRunningWorkflowInstanceOperation onWorkflowInstance(WorkflowInstance workflowInstance) {
-            this.workflowInstance = workflowInstance;
-            return this;
-        }
-
-        public RepeatRunningWorkflowInstanceOperation byUser(User executeUser) {
-            this.executeUser = executeUser;
-            return this;
-        }
-
-        public void execute() {
-            repeatRunningWorkflowInstanceExecutorDelegate.execute(this);
-        }
-    }
-
 }

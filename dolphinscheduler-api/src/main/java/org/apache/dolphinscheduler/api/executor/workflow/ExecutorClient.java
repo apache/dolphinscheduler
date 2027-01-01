@@ -51,29 +51,24 @@ public class ExecutorClient {
         return backfillWorkflowExecutorDelegate;
     }
 
-    public RepeatRunningWorkflowInstanceExecutorDelegate.RepeatRunningWorkflowInstanceOperation repeatRunningWorkflowInstance() {
-        return new RepeatRunningWorkflowInstanceExecutorDelegate.RepeatRunningWorkflowInstanceOperation(
-                repeatRunningWorkflowInstanceExecutorDelegate);
+    public WorkflowInstanceOperation repeatRunningWorkflowInstance() {
+        return new WorkflowInstanceOperation(repeatRunningWorkflowInstanceExecutorDelegate);
     }
 
-    public RecoverFailureTaskInstanceExecutorDelegate.RecoverFailureTaskInstanceOperation recoverFailureTaskInstance() {
-        return new RecoverFailureTaskInstanceExecutorDelegate.RecoverFailureTaskInstanceOperation(
-                recoverFailureTaskInstanceExecutorDelegate);
+    public WorkflowInstanceOperation recoverFailureTaskInstance() {
+        return new WorkflowInstanceOperation(recoverFailureTaskInstanceExecutorDelegate);
     }
 
-    public RecoverSuspendedWorkflowInstanceExecutorDelegate.RecoverSuspendedWorkflowInstanceOperation recoverSuspendedWorkflowInstanceOperation() {
-        return new RecoverSuspendedWorkflowInstanceExecutorDelegate.RecoverSuspendedWorkflowInstanceOperation(
-                recoverSuspendedWorkflowInstanceExecutorDelegate);
+    public WorkflowInstanceOperation recoverSuspendedWorkflowInstanceOperation() {
+        return new WorkflowInstanceOperation(recoverSuspendedWorkflowInstanceExecutorDelegate);
     }
 
-    public PauseWorkflowInstanceExecutorDelegate.PauseWorkflowInstanceOperation pauseWorkflowInstance() {
-        return new PauseWorkflowInstanceExecutorDelegate.PauseWorkflowInstanceOperation(
-                pauseWorkflowInstanceExecutorDelegate);
+    public WorkflowInstanceOperation pauseWorkflowInstance() {
+        return new WorkflowInstanceOperation(pauseWorkflowInstanceExecutorDelegate);
     }
 
-    public StopWorkflowInstanceExecutorDelegate.StopWorkflowInstanceOperation stopWorkflowInstance() {
-        return new StopWorkflowInstanceExecutorDelegate.StopWorkflowInstanceOperation(
-                stopWorkflowInstanceExecutorDelegate);
+    public WorkflowInstanceOperation stopWorkflowInstance() {
+        return new WorkflowInstanceOperation(stopWorkflowInstanceExecutorDelegate);
     }
 
 }

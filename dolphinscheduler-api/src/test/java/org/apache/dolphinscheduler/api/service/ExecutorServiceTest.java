@@ -31,10 +31,8 @@ import org.apache.dolphinscheduler.api.enums.Status;
 import org.apache.dolphinscheduler.api.exceptions.ServiceException;
 import org.apache.dolphinscheduler.api.executor.workflow.BackfillWorkflowExecutorDelegate;
 import org.apache.dolphinscheduler.api.executor.workflow.ExecutorClient;
-import org.apache.dolphinscheduler.api.executor.workflow.RecoverFailureTaskInstanceExecutorDelegate.RecoverFailureTaskInstanceOperation;
-import org.apache.dolphinscheduler.api.executor.workflow.RecoverSuspendedWorkflowInstanceExecutorDelegate.RecoverSuspendedWorkflowInstanceOperation;
-import org.apache.dolphinscheduler.api.executor.workflow.StopWorkflowInstanceExecutorDelegate.StopWorkflowInstanceOperation;
 import org.apache.dolphinscheduler.api.executor.workflow.TriggerWorkflowExecutorDelegate;
+import org.apache.dolphinscheduler.api.executor.workflow.WorkflowInstanceOperation;
 import org.apache.dolphinscheduler.api.permission.TaskResourcePermissionChecker;
 import org.apache.dolphinscheduler.api.permission.TaskSubWorkflowPermissionChecker;
 import org.apache.dolphinscheduler.api.service.impl.ExecutorServiceImpl;
@@ -393,22 +391,18 @@ public class ExecutorServiceTest {
         WorkflowDefinition recordedDefinition = mockRecordedDefinition(instance);
         when(taskDefinitionLogDao.queryByWorkflowDefinitionCodeAndVersion(200L, 3))
                 .thenReturn(Collections.singletonList(subWorkflowTask));
+        WorkflowInstanceOperation operation = Mockito.mock(WorkflowInstanceOperation.class, Mockito.RETURNS_SELF);
         if (executeType == ExecuteType.START_FAILURE_TASK_PROCESS) {
-            RecoverFailureTaskInstanceOperation operation = Mockito.mock(RecoverFailureTaskInstanceOperation.class);
             when(executorClient.recoverFailureTaskInstance()).thenReturn(operation);
-            when(operation.onWorkflowInstance(instance)).thenReturn(operation);
-            when(operation.byUser(user)).thenReturn(operation);
-            executorService.controlWorkflowInstance(user, 1, executeType);
-            verify(operation).execute();
         } else {
-            RecoverSuspendedWorkflowInstanceOperation operation =
-                    Mockito.mock(RecoverSuspendedWorkflowInstanceOperation.class);
             when(executorClient.recoverSuspendedWorkflowInstanceOperation()).thenReturn(operation);
-            when(operation.onWorkflowInstance(instance)).thenReturn(operation);
-            when(operation.byUser(user)).thenReturn(operation);
-            executorService.controlWorkflowInstance(user, 1, executeType);
-            verify(operation).execute();
         }
+
+        executorService.controlWorkflowInstance(user, 1, executeType);
+
+        verify(operation).onWorkflowInstance(instance);
+        verify(operation).byUser(user);
+        verify(operation).execute();
         verify(projectAuthorizationService).requirePermission(user, 100L, ProjectPermission.EXECUTE);
         verify(taskResourcePermissionChecker).checkExecutionSettings(100L, "original-workers", 7L, "original-tenant",
                 8);
@@ -595,8 +589,7 @@ public class ExecutorServiceTest {
         WorkflowInstance instance = new WorkflowInstance();
         instance.setProjectCode(100L);
         when(workflowInstanceDao.queryOptionalById(1)).thenReturn(Optional.of(instance));
-        StopWorkflowInstanceOperation operation =
-                Mockito.mock(StopWorkflowInstanceOperation.class, Mockito.RETURNS_SELF);
+        WorkflowInstanceOperation operation = Mockito.mock(WorkflowInstanceOperation.class, Mockito.RETURNS_SELF);
         when(executorClient.stopWorkflowInstance()).thenReturn(operation);
 
         executorService.controlWorkflowInstance(user, 1, ExecuteType.STOP);
