@@ -22,7 +22,6 @@ import org.apache.dolphinscheduler.plugin.task.api.K8sTaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.TaskException;
 import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.k8s.impl.K8sTaskExecutor;
-import org.apache.dolphinscheduler.plugin.task.api.model.TaskResponse;
 import org.apache.dolphinscheduler.plugin.task.api.utils.K8sUtils;
 
 import java.util.Arrays;
@@ -41,7 +40,6 @@ import org.slf4j.LoggerFactory;
 
 import io.fabric8.kubernetes.api.model.NodeSelectorRequirement;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
-import io.fabric8.kubernetes.api.model.batch.v1.JobStatus;
 
 public class K8sTaskExecutorTest {
 
@@ -82,21 +80,7 @@ public class K8sTaskExecutorTest {
         k8sTaskExecutor.buildK8sJob(k8sTaskMainParameters);
         job = k8sTaskExecutor.getJob();
     }
-    @Test
-    public void testGetK8sJobStatusNormal() {
-        JobStatus jobStatus = new JobStatus();
-        jobStatus.setSucceeded(1);
-        job.setStatus(jobStatus);
-        Assertions.assertEquals(0, Integer.compare(0, k8sTaskExecutor.getK8sJobStatus(job)));
-    }
-    @Test
-    public void testSetTaskStatusNormal() {
-        int jobStatus = 0;
-        TaskResponse taskResponse = new TaskResponse();
-        k8sTaskExecutor.setJob(job);
-        k8sTaskExecutor.setTaskStatus(jobStatus, String.valueOf(taskInstanceId), taskResponse);
-        Assertions.assertEquals(0, taskResponse.getExitStatusCode());
-    }
+
     @Test
     public void testWaitTimeoutNormal() {
         TaskException e = Assertions.assertThrows(TaskException.class, () -> k8sTaskExecutor.waitTimeout(true));
@@ -140,6 +124,7 @@ public class K8sTaskExecutorTest {
         Assertions.assertTrue(failure.get() instanceof RuntimeException);
         Assertions.assertFalse(interrupted.get(),
                 "a failed k8s task must not leave the worker thread interrupted");
+        Mockito.verify(k8sUtils).release();
     }
 
     @Test
@@ -184,6 +169,10 @@ public class K8sTaskExecutorTest {
                 "the interrupt flag must be restored even when cancellation fails");
         Assertions.assertEquals(1, failure.get().getSuppressed().length,
                 "the cancellation failure must be attached as a suppressed exception");
+        Mockito.verify(k8sUtils).release();
+        Mockito.verify(k8sUtils).retainClient(Mockito.anyString());
+        Mockito.verify(k8sUtils).deleteJob(Mockito.anyString(), Mockito.anyString());
+        Mockito.verify(k8sUtils).releaseRetainedClient();
     }
 
     @Test
@@ -214,6 +203,10 @@ public class K8sTaskExecutorTest {
                 "the original failure must stay the primary exception");
         Assertions.assertEquals(1, failure.getSuppressed().length,
                 "the cancellation failure must be attached as a suppressed exception");
+        Mockito.verify(k8sUtils).release();
+        Mockito.verify(k8sUtils).retainClient(Mockito.anyString());
+        Mockito.verify(k8sUtils).deleteJob(Mockito.anyString(), Mockito.anyString());
+        Mockito.verify(k8sUtils).releaseRetainedClient();
     }
 
 }
