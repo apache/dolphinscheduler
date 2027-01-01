@@ -52,6 +52,24 @@ class TaskOutputParameterParserTest {
     }
 
     @Test
+    void testMixedMarkersInOneLine() {
+        TaskOutputParameterParser parser = new TaskOutputParameterParser();
+        parser.appendParseLog("INFO: #{setValue(name=tom)} ${setValue(age=1)}#{setValue(city=Paris)}");
+
+        assertEquals(ImmutableMap.of("name", "tom", "age", "1", "city", "Paris"), parser.getTaskOutputParams());
+    }
+
+    @Test
+    void testMixedMarkersAfterMultilineValue() {
+        TaskOutputParameterParser parser = new TaskOutputParameterParser();
+        parser.appendParseLog("${setValue(query=select id");
+        parser.appendParseLog("from t)} #{setValue(filter=id=1)} ${setValue(count=1)}");
+
+        assertEquals(ImmutableMap.of("query", "select id\nfrom t", "filter", "id=1", "count", "1"),
+                parser.getTaskOutputParams());
+    }
+
+    @Test
     void testOneVarPoolInMultiLineLog() {
         List<String> varPools = getLogs("/outputParam/oneVarPollInMultiLineLog.txt");
         TaskOutputParameterParser taskOutputParameterParser = new TaskOutputParameterParser();

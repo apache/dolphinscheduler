@@ -100,10 +100,7 @@ public class TaskOutputParameterParser {
             return;
         }
 
-        int indexOfVarPoolBegin = logLine.indexOf("${setValue(");
-        if (indexOfVarPoolBegin == -1) {
-            indexOfVarPoolBegin = logLine.indexOf("#{setValue(");
-        }
+        int indexOfVarPoolBegin = StringUtils.indexOfAny(logLine, "${setValue(", "#{setValue(");
         if (indexOfVarPoolBegin == -1) {
             return;
         }
