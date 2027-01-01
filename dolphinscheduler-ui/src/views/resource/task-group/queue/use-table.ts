@@ -19,12 +19,8 @@ import { h, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { format } from 'date-fns'
 import type { TableColumns } from 'naive-ui/es/data-table/src/interface'
-import {
-  queryTaskGroupListPaging,
-  queryTaskListInTaskGroupQueueById
-} from '@/service/modules/task-group'
+import { queryTaskListInTaskGroupQueueById } from '@/service/modules/task-group'
 import TableAction from './components/table-action'
-import _ from 'lodash'
 import {
   COLUMN_WIDTH_CONFIG,
   calculateTableWidth,
@@ -128,42 +124,23 @@ export function useTable(
   const getTableData = (params: any) => {
     if (variables.loadingRef) return
     variables.loadingRef = true
-    const taskGroupSearchParams = {
-      pageNo: 1,
-      pageSize: 2147483647
-    }
 
-    Promise.all([
-      queryTaskListInTaskGroupQueueById(params),
-      queryTaskGroupListPaging(taskGroupSearchParams)
-    ]).then(
-      (values: any[]) => {
-        const taskGroupList = values[1].totalList
-        variables.totalPage = values[0].totalPage
-        variables.tableData = values[0].totalList.map(
-          (item: any, unused: number) => {
-            let taskGroupName = ''
-            if (taskGroupList) {
-              const taskGroup = _.find(taskGroupList, { id: item.groupId })
-              if (taskGroup) {
-                taskGroupName = taskGroup.name
-              }
-            }
-
-            item.taskGroupName = taskGroupName
-            item.createTime = format(
-              parseTime(item.createTime),
-              'yyyy-MM-dd HH:mm:ss'
-            )
-            item.updateTime = format(
-              parseTime(item.updateTime),
-              'yyyy-MM-dd HH:mm:ss'
-            )
-            return {
-              ...item
-            }
+    queryTaskListInTaskGroupQueueById(params).then(
+      (res: any) => {
+        variables.totalPage = res.totalPage
+        variables.tableData = (res.totalList || []).map((item: any) => {
+          item.createTime = format(
+            parseTime(item.createTime),
+            'yyyy-MM-dd HH:mm:ss'
+          )
+          item.updateTime = format(
+            parseTime(item.updateTime),
+            'yyyy-MM-dd HH:mm:ss'
+          )
+          return {
+            ...item
           }
-        )
+        })
       },
       () => {}
     )

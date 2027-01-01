@@ -34,8 +34,7 @@ import {
 import { SearchOutlined } from '@vicons/antd'
 import { useI18n } from 'vue-i18n'
 import { useTable } from './use-table'
-import { queryTaskGroupListPaging } from '@/service/modules/task-group'
-import { TaskGroupRes } from '@/service/modules/task-group/types'
+import { queryTaskGroupQueueFilterOptions } from '@/service/modules/task-group'
 import { SelectMixedOption } from 'naive-ui/lib/select/src/interface'
 import { useRouter } from 'vue-router'
 import FormModal from '@/views/resource/task-group/queue/components/form-modal'
@@ -109,16 +108,12 @@ const taskGroupQueue = defineComponent({
     const trim = getCurrentInstance()?.appContext.config.globalProperties.trim
 
     onMounted(() => {
-      const taskGroupOptionsParams = {
-        pageNo: 1,
-        pageSize: 2147483647
-      }
       if (idRef.value) {
         searchParamRef.groupId = idRef.value
       }
-      queryTaskGroupListPaging(taskGroupOptionsParams).then(
-        (res: TaskGroupRes) => {
-          res.totalList.map((item) => {
+      queryTaskGroupQueueFilterOptions().then(
+        (res: Array<{ id: number; name: string }>) => {
+          ;(res || []).forEach((item) => {
             const option: SelectMixedOption = {
               label: item.name,
               value: item.id

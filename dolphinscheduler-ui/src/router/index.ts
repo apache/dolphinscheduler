@@ -59,9 +59,13 @@ router.beforeEach(
       metaData.auth?.includes('ADMIN_USER') &&
       (userStore.getUserInfo as UserInfoRes).userType !== 'ADMIN_USER'
     ) {
-      next({
-        name: metaData.activeMenu === 'security' ? 'token-manage' : 'home'
-      })
+      if (metaData.activeMenu === 'security') {
+        next({ name: 'token-manage' })
+      } else if (to.name === 'task-group-option') {
+        next({ name: 'task-group-queue' })
+      } else {
+        next({ name: 'home' })
+      }
     } else {
       next()
     }

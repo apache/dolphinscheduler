@@ -25,6 +25,7 @@ import org.apache.dolphinscheduler.api.utils.PageInfo;
 import org.apache.dolphinscheduler.common.enums.ProjectPermission;
 import org.apache.dolphinscheduler.common.enums.UserType;
 import org.apache.dolphinscheduler.dao.entity.Project;
+import org.apache.dolphinscheduler.dao.entity.TaskGroup;
 import org.apache.dolphinscheduler.dao.entity.TaskGroupQueue;
 import org.apache.dolphinscheduler.dao.entity.User;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
@@ -34,6 +35,7 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowInstanceDao;
 
 import org.apache.commons.collections4.CollectionUtils;
 
+import java.util.Collections;
 import java.util.List;
 
 import lombok.extern.slf4j.Slf4j;
@@ -78,8 +80,7 @@ public class TaskGroupQueueServiceImpl extends BaseServiceImpl implements TaskGr
                                                         int pageNo,
                                                         int pageSize) {
         PageInfo<TaskGroupQueue> pageInfo = new PageInfo<>(pageNo, pageSize);
-        List<Project> projects = projectDao.queryVisibleProjects(loginUser.getId(),
-                loginUser.getUserType() == UserType.ADMIN_USER);
+        List<Project> projects = queryVisibleProjects(loginUser);
         if (projects.isEmpty()) {
             return pageInfo;
         }
@@ -95,6 +96,20 @@ public class TaskGroupQueueServiceImpl extends BaseServiceImpl implements TaskGr
         pageInfo.setTotal((int) taskGroupQueue.getTotal());
         pageInfo.setTotalList(taskGroupQueue.getRecords());
         return pageInfo;
+    }
+
+    @Override
+    public List<TaskGroup> queryTaskGroupsInVisibleQueues(User loginUser) {
+        List<Project> projects = queryVisibleProjects(loginUser);
+        if (projects.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return taskGroupQueueMapper.queryTaskGroupsInVisibleProjects(projects);
+    }
+
+    private List<Project> queryVisibleProjects(User loginUser) {
+        return projectDao.queryVisibleProjects(loginUser.getId(),
+                loginUser.getUserType() == UserType.ADMIN_USER);
     }
 
     @Override

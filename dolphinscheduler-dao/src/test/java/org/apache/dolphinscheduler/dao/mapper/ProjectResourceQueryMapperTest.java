@@ -171,4 +171,26 @@ class ProjectResourceQueryMapperTest extends BaseDaoTest {
         Assertions.assertEquals(0,
                 taskGroupMapper.queryTaskGroupPagingByProjectCode(new Page<>(1, 10), 100L).getTotal());
     }
+
+    @Test
+    void sharedTaskGroupGrantIsIndependentPerProjectAndRevocation() {
+        TaskGroup shared = new TaskGroup();
+        shared.setName("shared-task-group");
+        shared.setProjectCode(0L);
+        shared.setStatus(Flag.YES);
+        taskGroupMapper.insert(shared);
+        grant(ProjectResourceType.TASK_GROUP, shared.getId(), 100L);
+        grant(ProjectResourceType.TASK_GROUP, shared.getId(), 200L);
+
+        Assertions.assertEquals(1,
+                taskGroupMapper.queryTaskGroupPagingByProjectCode(new Page<>(1, 10), 100L).getTotal());
+        Assertions.assertEquals(1,
+                taskGroupMapper.queryTaskGroupPagingByProjectCode(new Page<>(1, 10), 200L).getTotal());
+
+        resourceAuthorizationDao.revokeAuthorization(100L, ProjectResourceType.TASK_GROUP, shared.getId().toString());
+        Assertions.assertEquals(0,
+                taskGroupMapper.queryTaskGroupPagingByProjectCode(new Page<>(1, 10), 100L).getTotal());
+        Assertions.assertEquals(1,
+                taskGroupMapper.queryTaskGroupPagingByProjectCode(new Page<>(1, 10), 200L).getTotal());
+    }
 }

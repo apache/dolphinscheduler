@@ -108,7 +108,7 @@ export default {
         title: '任务组配置',
         activeMenu: 'resource',
         showSide: true,
-        auth: []
+        auth: ['ADMIN_USER']
       }
     },
     {
