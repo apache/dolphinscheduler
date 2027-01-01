@@ -20,7 +20,6 @@ package org.apache.dolphinscheduler.api.service;
 import org.apache.dolphinscheduler.api.dto.treeview.TreeViewDto;
 import org.apache.dolphinscheduler.api.dto.workflow.WorkflowDefinitionVariablesDTO;
 import org.apache.dolphinscheduler.api.utils.PageInfo;
-import org.apache.dolphinscheduler.api.utils.Result;
 import org.apache.dolphinscheduler.api.vo.WorkflowDefinitionCopyVO;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionTypeEnum;
 import org.apache.dolphinscheduler.dao.entity.DagData;
@@ -197,11 +196,11 @@ public interface WorkflowDefinitionService {
     /**
      * query the pagination versions info by one certain workflow definition code
      */
-    Result<PageInfo<WorkflowDefinitionLog>> queryWorkflowDefinitionVersions(User loginUser,
-                                                                            long projectCode,
-                                                                            int pageNo,
-                                                                            int pageSize,
-                                                                            long code);
+    PageInfo<WorkflowDefinitionLog> queryWorkflowDefinitionVersions(User loginUser,
+                                                                    long projectCode,
+                                                                    int pageNo,
+                                                                    int pageSize,
+                                                                    long code);
 
     /**
      * delete one certain workflow definition by version number and workflow definition code
