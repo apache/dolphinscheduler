@@ -159,6 +159,7 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
         Date now = new Date();
 
         tenantExistValidator.validate(tenantCode);
+        validateWarningGroup(warningType, warningGroupId);
         checkScheduleResources(loginUser, workflowDefinition, workerGroup, tenantCode, environmentCode, warningGroupId,
                 false);
 
@@ -557,6 +558,8 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
         Date now = new Date();
 
         tenantExistValidator.validate(tenantCode);
+        WarningType effectiveWarningType = warningType != null ? warningType : schedule.getWarningType();
+        validateWarningGroup(effectiveWarningType, warningGroupId);
         checkScheduleResources(loginUser, workflowDefinition, workerGroup, tenantCode, environmentCode, warningGroupId,
                 false);
         schedule.setTenantCode(tenantCode);
@@ -614,6 +617,12 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
         log.info("Schedule update complete, projectCode:{}, workflowDefinitionCode:{}, scheduleId:{}.",
                 workflowDefinition.getProjectCode(), workflowDefinition.getCode(), schedule.getId());
         return schedule;
+    }
+
+    private void validateWarningGroup(WarningType warningType, int warningGroupId) {
+        if (warningType != null && warningType != WarningType.NONE && warningGroupId <= 0) {
+            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "warningGroupId");
+        }
     }
 
     private void checkScheduleResources(User loginUser, WorkflowDefinition workflowDefinition, String workerGroup,

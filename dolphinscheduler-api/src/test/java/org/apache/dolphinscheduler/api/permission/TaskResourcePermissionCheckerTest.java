@@ -353,4 +353,53 @@ class TaskResourcePermissionCheckerTest {
                 () -> checker.checkExecutionSettings(100L, "default", null, "default", null));
     }
 
+    @Test
+    void alertGroupRevocationBlocksSqlAndExecutionUse() {
+        task.setTaskType("SQL");
+        task.setTaskParams("{\"sendEmail\":true,\"groupId\":9}");
+        Tenant tenant = new Tenant();
+        tenant.setId(3);
+        Mockito.when(tenantDao.queryByCode("tenant")).thenReturn(Optional.of(tenant));
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers"))
+                .thenReturn(true);
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.TENANT, "3"))
+                .thenReturn(true);
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.ALERT_GROUP, "9"))
+                .thenReturn(true);
+
+        Assertions.assertDoesNotThrow(() -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Assertions.assertDoesNotThrow(
+                () -> checker.checkExecutionSettings(100L, "workers", null, "tenant", 9));
+
+        // Revoke project grant -> both SQL email and execution/schedule settings must be denied
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.ALERT_GROUP, "9"))
+                .thenReturn(false);
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Assertions.assertThrows(ServiceException.class,
+                () -> checker.checkExecutionSettings(100L, "workers", null, "tenant", 9));
+    }
+
+    @Test
+    void unsetAlertGroupDoesNotRequireAlertGroupGrant() {
+        task.setTaskType("SQL");
+        task.setTaskParams("{\"sendEmail\":true,\"groupId\":0}");
+        Tenant tenant = new Tenant();
+        tenant.setId(3);
+        Mockito.when(tenantDao.queryByCode("tenant")).thenReturn(Optional.of(tenant));
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.WORKER_GROUP, "workers"))
+                .thenReturn(true);
+        Mockito.when(resourceAuthorizationDao.isAuthorized(100L, ProjectResourceType.TENANT, "3"))
+                .thenReturn(true);
+
+        Assertions.assertDoesNotThrow(() -> checker.checkPermission(100L, Collections.singletonList(task)));
+        Assertions.assertDoesNotThrow(
+                () -> checker.checkExecutionSettings(100L, "workers", null, "tenant", null));
+        Assertions.assertDoesNotThrow(
+                () -> checker.checkExecutionSettings(100L, "workers", null, "tenant", 0));
+
+        Mockito.verify(resourceAuthorizationDao, Mockito.never())
+                .isAuthorized(Mockito.anyLong(), Mockito.eq(ProjectResourceType.ALERT_GROUP), Mockito.anyString());
+    }
+
 }

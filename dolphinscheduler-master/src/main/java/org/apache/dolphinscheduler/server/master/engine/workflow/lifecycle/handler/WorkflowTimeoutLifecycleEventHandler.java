@@ -46,13 +46,14 @@ public class WorkflowTimeoutLifecycleEventHandler
                        final IWorkflowExecution workflowExecution,
                        final WorkflowTimeoutLifecycleEvent workflowTimeoutLifecycleEvent) {
         final WorkflowInstance workflowInstance = workflowExecution.getWorkflowInstance();
-        final boolean shouldSendAlert = workflowInstance.getWarningGroupId() != null;
+        final Integer warningGroupId = workflowInstance.getWarningGroupId();
+        final boolean shouldSendAlert = warningGroupId != null && warningGroupId > 0;
 
         if (shouldSendAlert) {
             doWorkflowTimeoutAlert(workflowExecution);
         } else {
-            log.info("Skipped sending timeout alert for workflow {} because warningGroupId is null.",
-                    workflowInstance.getName());
+            log.info("Skipped sending timeout alert for workflow {} because warningGroupId is unset ({}).",
+                    workflowInstance.getName(), warningGroupId);
         }
 
     }
