@@ -29,6 +29,9 @@ import org.apache.commons.io.FileUtils;
 
 import java.io.File;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -37,12 +40,37 @@ import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 public class SparkTaskTest {
+
+    @Test
+    public void sqlScriptFileIsWrittenAsUtf8(@TempDir Path directory) throws Exception {
+        TaskExecutionContext taskExecutionContext = Mockito.mock(TaskExecutionContext.class);
+        Mockito.when(taskExecutionContext.getTaskParams()).thenReturn(buildSparkParametersWithSparkSql());
+        Mockito.when(taskExecutionContext.getExecutePath()).thenReturn(directory.toString());
+        Mockito.when(taskExecutionContext.getTaskAppId()).thenReturn("5536");
+        ResourceContext resourceContext = Mockito.mock(ResourceContext.class);
+        Mockito.when(taskExecutionContext.getResourceContext()).thenReturn(resourceContext);
+        ResourceContext.ResourceItem resourceItem = new ResourceContext.ResourceItem();
+        resourceItem.setResourceAbsolutePathInLocal("test");
+        Mockito.when(resourceContext.getResourceItem(any())).thenReturn(resourceItem);
+
+        try (MockedStatic<FileUtils> fileUtilsMockedStatic = Mockito.mockStatic(FileUtils.class)) {
+            fileUtilsMockedStatic.when(() -> FileUtils.readFileToString(any(File.class), any(Charset.class)))
+                    .thenReturn("SELECT '每日汇总';");
+            SparkTask sparkTask = new SparkTask(taskExecutionContext);
+            sparkTask.init();
+            sparkTask.getScript();
+        }
+
+        Assertions.assertEquals("SELECT '每日汇总';",
+                new String(Files.readAllBytes(directory.resolve("5536_node.sql")), StandardCharsets.UTF_8));
+    }
 
     @Test
     public void testBuildCommandWithSparkSql() throws Exception {

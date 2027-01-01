@@ -28,6 +28,7 @@ import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.plugin.task.api.utils.ParameterUtils;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -142,8 +143,8 @@ public class KubeflowTask extends AbstractRemoteTask {
 
         log.info("Kubeflow task yaml content: \n{}", yamlContent);
         try {
-            Files.write(yamlPath, yamlContent.getBytes(), StandardOpenOption.CREATE);
-            Files.write(clusterYAMLPath, clusterYAML.getBytes(), StandardOpenOption.CREATE);
+            Files.write(yamlPath, yamlContent.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE);
+            Files.write(clusterYAMLPath, clusterYAML.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE);
         } catch (IOException e) {
             throw new TaskException("Kubeflow task write yaml file failed", e);
         }

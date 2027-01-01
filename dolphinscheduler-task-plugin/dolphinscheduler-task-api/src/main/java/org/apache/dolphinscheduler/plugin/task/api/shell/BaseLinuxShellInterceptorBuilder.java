@@ -26,6 +26,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -60,7 +61,7 @@ public abstract class BaseLinuxShellInterceptorBuilder<T extends BaseLinuxShellI
         String finalScript = finalScripts.stream().collect(Collectors.joining(System.lineSeparator()));
         Path shellAbsolutePath = shellAbsolutePath();
         FileUtils.createFileWith755(shellAbsolutePath);
-        Files.write(shellAbsolutePath, finalScript.getBytes(), StandardOpenOption.APPEND);
+        Files.write(shellAbsolutePath, finalScript.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
         log.info("Final Script Content:\n====================\n{}\n====================", finalScript);
 
     }
@@ -100,7 +101,7 @@ public abstract class BaseLinuxShellInterceptorBuilder<T extends BaseLinuxShellI
         }
         Path kubeConfigPath = Paths.get(FileUtils.getKubeConfigPath(shellDirectory));
         FileUtils.createFileWith755(kubeConfigPath);
-        Files.write(kubeConfigPath, k8sConfigYaml.getBytes(), StandardOpenOption.APPEND);
+        Files.write(kubeConfigPath, k8sConfigYaml.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
         log.info("Created kubernetes configuration file: {}.", kubeConfigPath);
         return Collections.singletonList("export KUBECONFIG=" + kubeConfigPath);
     }

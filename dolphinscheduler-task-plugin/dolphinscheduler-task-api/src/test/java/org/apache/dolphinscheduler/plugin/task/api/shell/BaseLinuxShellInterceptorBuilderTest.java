@@ -18,18 +18,38 @@
 package org.apache.dolphinscheduler.plugin.task.api.shell;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mockStatic;
 
 import org.apache.dolphinscheduler.common.utils.PropertyUtils;
 import org.apache.dolphinscheduler.plugin.task.api.shell.bash.BashShellInterceptorBuilder;
 import org.apache.dolphinscheduler.plugin.task.api.utils.AbstractCommandExecutorConstants;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 
 class BaseLinuxShellInterceptorBuilderTest {
+
+    @Test
+    void generateShellScriptWritesUtf8(@TempDir Path directory) throws Exception {
+        new BashShellInterceptorBuilder()
+                .shellDirectory(directory.toString())
+                .shellName("test")
+                .k8sConfigYaml("# 每日汇总")
+                .appendScript("echo 每日汇总")
+                .generateShellScript();
+
+        String script = new String(Files.readAllBytes(directory.resolve("test.sh")), StandardCharsets.UTF_8);
+        assertTrue(script.endsWith("echo 每日汇总"), script);
+        assertEquals("# 每日汇总",
+                new String(Files.readAllBytes(directory.resolve("config")), StandardCharsets.UTF_8));
+    }
 
     @Test
     void generateBootstrapCommandTest() {
