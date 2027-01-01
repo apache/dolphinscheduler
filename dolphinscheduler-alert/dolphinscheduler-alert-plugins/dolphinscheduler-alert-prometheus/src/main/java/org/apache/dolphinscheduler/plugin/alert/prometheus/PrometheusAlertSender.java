@@ -36,9 +36,9 @@ import org.apache.http.util.EntityUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -142,9 +142,8 @@ public class PrometheusAlertSender {
             alert.put("annotations", annotations);
         }
 
-        String formattedTime = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").format(new Date());
-        alert.put("startsAt", formattedTime);
-        alert.put("endsAt", formattedTime);
+        // Do not send endsAt: Alertmanager treats an alert whose end time has passed as resolved and does not notify.
+        alert.put("startsAt", Instant.now().truncatedTo(ChronoUnit.MILLIS).toString());
 
         if (generatorURL != null && generatorURL.length() != 0) {
             alert.put("generatorURL", generatorURL);
