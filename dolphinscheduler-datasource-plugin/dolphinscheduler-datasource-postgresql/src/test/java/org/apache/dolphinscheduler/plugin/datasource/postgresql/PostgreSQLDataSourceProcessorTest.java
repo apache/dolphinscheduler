@@ -19,6 +19,7 @@ package org.apache.dolphinscheduler.plugin.datasource.postgresql;
 
 import org.apache.dolphinscheduler.plugin.datasource.postgresql.param.PostgreSQLDataSourceProcessor;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Assertions;
@@ -110,5 +111,49 @@ public class PostgreSQLDataSourceProcessorTest {
         List<String> parts = processor.splitAndRemoveComment(sql);
         Assertions.assertEquals(1, parts.size());
         Assertions.assertEquals("DO $$ BEGIN RAISE NOTICE 'don''t split here'; END $$", parts.get(0));
+    }
+
+    @Test
+    public void testSemicolonInsideStringLiteral() {
+        assertSplit("INSERT INTO t VALUES ('a;b'); SELECT 1;",
+                "INSERT INTO t VALUES ('a;b')", "SELECT 1");
+        assertSplit("INSERT INTO t VALUES ('it''s; ok'); SELECT 1;",
+                "INSERT INTO t VALUES ('it''s; ok')", "SELECT 1");
+    }
+
+    @Test
+    public void testSemicolonInsideEscapeStringLiteral() {
+        assertSplit("SELECT E'it\\'s; ok'; SELECT 1;",
+                "SELECT E'it\\'s; ok'", "SELECT 1");
+        assertSplit("SELECT 'C:\\'; SELECT 1;",
+                "SELECT 'C:\\'", "SELECT 1");
+    }
+
+    @Test
+    public void testSemicolonInsideQuotedIdentifier() {
+        assertSplit("SELECT \"a;b\" FROM t; SELECT 1;",
+                "SELECT \"a;b\" FROM t", "SELECT 1");
+    }
+
+    @Test
+    public void testDollarSignsInsideStringLiteral() {
+        assertSplit("SELECT '$$'; SELECT '$$';",
+                "SELECT '$$'", "SELECT '$$'");
+    }
+
+    @Test
+    public void testSingleQuoteInsideDollarQuotes() {
+        assertSplit("SELECT $$It's; ok$$; SELECT 1;",
+                "SELECT $$It's; ok$$", "SELECT 1");
+    }
+
+    @Test
+    public void testDollarTagWithUnderscore() {
+        assertSplit("DO $my_func$ BEGIN NULL; END $my_func$; SELECT 1;",
+                "DO $my_func$ BEGIN NULL; END $my_func$", "SELECT 1");
+    }
+
+    private void assertSplit(String sql, String... expected) {
+        Assertions.assertEquals(Arrays.asList(expected), processor.splitAndRemoveComment(sql));
     }
 }
