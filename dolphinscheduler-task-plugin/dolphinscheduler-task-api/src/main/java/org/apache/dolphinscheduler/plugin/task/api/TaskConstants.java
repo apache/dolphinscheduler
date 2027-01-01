@@ -33,6 +33,9 @@ public class TaskConstants {
 
     public static final String YARN_APPLICATION_REGEX = "application_\\d+_\\d+";
 
+    /** The client succeeded but no unique application ID is available for monitoring or cancellation. */
+    public static final String UNRESOLVED_YARN_APPLICATION = "UNRESOLVED_YARN_APPLICATION";
+
     public static final String FLINK_APPLICATION_REGEX = "JobID \\w+";
 
     public static final String DATASOURCE_PASSWORD_REGEX =

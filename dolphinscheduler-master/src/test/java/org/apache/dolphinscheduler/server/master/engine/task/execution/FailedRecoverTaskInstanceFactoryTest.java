@@ -18,12 +18,18 @@
 package org.apache.dolphinscheduler.server.master.engine.task.execution;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import org.apache.dolphinscheduler.common.enums.Flag;
+import org.apache.dolphinscheduler.common.utils.JSONUtils;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
+import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
+import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event.TaskRuntimeContextChangedEvent;
+import org.apache.dolphinscheduler.server.master.engine.task.statemachine.TaskRunningStateAction;
 
 import java.util.Date;
 
@@ -42,8 +48,88 @@ class FailedRecoverTaskInstanceFactoryTest {
     @InjectMocks
     private FailedRecoverTaskInstanceFactory failedRecoverTaskInstanceFactory;
 
+    @InjectMocks
+    private RetryTaskInstanceFactory retryTaskInstanceFactory;
+
+    @InjectMocks
+    private TaskRunningStateAction runningState;
+
     @Mock
     private TaskInstanceDao taskInstanceDao;
+
+    @Test
+    void recoverySurvivesRetriesOnlyForTheOriginalApplication() {
+        TaskInstance killed = createExhaustedFailedTaskInstance();
+        killed.setState(TaskExecutionStatus.KILL);
+        TaskInstance recovered = failedRecoverTaskInstanceFactory.builder().withTaskInstance(killed).build();
+        recovered.setId(2);
+        TaskExecutionContext recovery = workerContext(recovered);
+        assertThat(recovery.isFailureRecovery()).isTrue();
+        assertThat(recovery.getAppIds()).isEqualTo(killed.getAppLink());
+
+        // No worker confirmation yet, e.g. the client failed to start or the initial lookup failed.
+        TaskInstance retry = retryAfterFailure(recovered);
+        assertThat(workerContext(retry).isFailureRecovery()).isTrue();
+        assertThat(retry.getAppLink()).isEqualTo(killed.getAppLink());
+
+        TaskInstance secondRetry = retryAfterFailure(retry);
+        assertThat(workerContext(secondRetry).isFailureRecovery()).isTrue();
+        secondRetry.setAppLink("application_1717430400000_0002");
+        TaskExecutionContext monitoringRetry = workerContext(retryAfterFailure(secondRetry));
+        assertThat(monitoringRetry.isFailureRecovery()).isFalse();
+        assertThat(monitoringRetry.getAppIds()).isEqualTo(secondRetry.getAppLink());
+    }
+
+    @Test
+    void reattachingToTheSameApplicationEndsRecoveryBeforeAMonitoringRetry() {
+        TaskInstance failed = createExhaustedFailedTaskInstance();
+        TaskInstance recovered = failedRecoverTaskInstanceFactory.builder().withTaskInstance(failed).build();
+        recovered.setId(2);
+        recovered.setState(TaskExecutionStatus.RUNNING_EXECUTION);
+        ITaskExecution execution = mock(ITaskExecution.class);
+        when(execution.getTaskInstance()).thenReturn(recovered);
+        assertThat(workerContext(recovered).isFailureRecovery()).isTrue();
+
+        runningState.onRuntimeContextChangedEvent(null, execution,
+                new TaskRuntimeContextChangedEvent(execution, failed.getAppLink()));
+
+        TaskExecutionContext retry = workerContext(retryAfterFailure(recovered));
+        assertThat(retry.getAppIds()).isEqualTo(failed.getAppLink());
+        assertThat(retry.isFailureRecovery()).isFalse();
+    }
+
+    @Test
+    void recoveryWithoutAnApplicationDoesNotApplyToALaterSubmission() {
+        TaskInstance failed = createExhaustedFailedTaskInstance();
+        failed.setAppLink(null);
+        TaskInstance recovered = failedRecoverTaskInstanceFactory.builder().withTaskInstance(failed).build();
+        recovered.setId(2);
+        assertThat(workerContext(recovered).isFailureRecovery()).isFalse();
+        recovered.setAppLink("application_1717430400000_0002");
+        assertThat(workerContext(retryAfterFailure(recovered)).isFailureRecovery()).isFalse();
+    }
+
+    @Test
+    void ordinaryRetryDoesNotStartRecovery() {
+        TaskInstance failed = createExhaustedFailedTaskInstance();
+        failed.setRetryTimes(0);
+        assertThat(workerContext(retryAfterFailure(failed)).isFailureRecovery()).isFalse();
+    }
+
+    private TaskInstance retryAfterFailure(TaskInstance previous) {
+        previous.setState(TaskExecutionStatus.FAILURE);
+        TaskInstance retry = retryTaskInstanceFactory.builder().withTaskInstance(previous).build();
+        retry.setId(previous.getId() + 1);
+        return retry;
+    }
+
+    private TaskExecutionContext workerContext(TaskInstance instance) {
+        TaskExecutionContext context = TaskExecutionContextBuilder.get()
+                .buildTaskInstanceRelatedInfo(instance)
+                .buildWorkflowInstanceHost("localhost")
+                .create();
+        return JSONUtils.parseObject(JSONUtils.toJsonString(context), TaskExecutionContext.class);
+    }
 
     @Test
     @DisplayName("Test the recreated task instance gets the whole retry budget back")

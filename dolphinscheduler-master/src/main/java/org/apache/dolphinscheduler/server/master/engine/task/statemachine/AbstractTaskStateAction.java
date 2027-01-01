@@ -151,6 +151,8 @@ public abstract class AbstractTaskStateAction implements ITaskStateAction {
         persistTaskInstanceUpdate(taskInstance, instance -> {
             if (StringUtils.isNotEmpty(taskRuntimeContextChangedEvent.getRuntimeContext())) {
                 instance.setAppLink(taskRuntimeContextChangedEvent.getRuntimeContext());
+                // Reporting the same application also confirms that the worker has resumed it.
+                instance.setRecoveryAppLink(null);
             }
         });
     }

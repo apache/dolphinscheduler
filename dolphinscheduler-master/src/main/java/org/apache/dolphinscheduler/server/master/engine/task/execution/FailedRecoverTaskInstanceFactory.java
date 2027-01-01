@@ -59,6 +59,7 @@ public class FailedRecoverTaskInstanceFactory
         // The recreated task instance is a new attempt, it should get the whole retry budget back, otherwise a task
         // which already exhausted its retry times will never be retried again in the recovered workflow.
         taskInstance.setRetryTimes(0);
+        taskInstance.setRecoveryAppLink(needRecoverTaskInstance.getAppLink());
         taskInstance.setAlertFlag(Flag.NO);
         taskInstanceDao.insert(taskInstance);
 

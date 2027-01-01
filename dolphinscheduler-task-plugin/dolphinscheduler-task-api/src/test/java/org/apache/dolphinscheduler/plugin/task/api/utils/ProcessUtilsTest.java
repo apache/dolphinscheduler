@@ -23,6 +23,7 @@ import org.apache.dolphinscheduler.plugin.task.api.TaskExecutionContext;
 
 import org.apache.commons.lang3.SystemUtils;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -249,6 +251,15 @@ public class ProcessUtilsTest {
         mockedOSUtils.verify(() -> OSUtils.exeCmd("kill -2 12345 1234"), Mockito.times(1));
         mockedOSUtils.verify(() -> OSUtils.exeCmd("kill -15 12345 1234"), Mockito.times(1));
         mockedOSUtils.verify(() -> OSUtils.exeCmd("kill -9 12345 1234"), Mockito.times(1));
+    }
+
+    @Test
+    void failoverDoesNotKillAnUnresolvedApplication(@TempDir Path workDir) {
+        TaskExecutionContext context = new TaskExecutionContext();
+        context.setAppIds(TaskConstants.UNRESOLVED_YARN_APPLICATION);
+        context.setExecutePath(workDir.toString());
+        ProcessUtils.cancelApplication(context);
+        mockedOSUtils.verifyNoInteractions();
     }
 
     @Test
