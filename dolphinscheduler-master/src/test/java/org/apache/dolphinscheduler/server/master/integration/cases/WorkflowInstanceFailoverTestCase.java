@@ -20,12 +20,14 @@ package org.apache.dolphinscheduler.server.master.integration.cases;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.enums.Flag;
 import org.apache.dolphinscheduler.common.enums.ServerStatus;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
 import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.dao.entity.WorkflowInstance;
+import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.extract.base.client.Clients;
 import org.apache.dolphinscheduler.extract.master.IWorkflowControlClient;
 import org.apache.dolphinscheduler.extract.master.transportor.workflow.WorkflowInstanceStopRequest;
@@ -45,6 +47,7 @@ import java.time.Duration;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +56,9 @@ public class WorkflowInstanceFailoverTestCase extends AbstractMasterIntegrationT
 
     @Autowired
     private SystemEventBus systemEventBus;
+
+    @Autowired
+    private TaskInstanceDao taskInstanceDao;
 
     @Test
     public void testGlobalFailover_runningWorkflow_withSubmittedTasks() {
@@ -1121,5 +1127,76 @@ public class WorkflowInstanceFailoverTestCase extends AbstractMasterIntegrationT
 
         masterContainer.assertAllResourceReleased();
 
+    }
+
+    @Test
+    public void testGlobalFailover_runningWorkflow_restoresRemainingTimeoutAndSkipsCompletedPredecessor() {
+        masterConfig.getServerLoadProtection().setEnabled(false);
+
+        final String yaml = "/it/failover/running_workflowInstance_with_completed_and_running_timeout_tasks.yaml";
+        final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
+        final WorkflowDefinition workflow = context.getOneWorkflow();
+
+        final long now = System.currentTimeMillis();
+        final List<TaskInstance> seededTasks = repository.queryTaskInstance(workflow);
+        final TaskInstance completedPredecessor = seededTasks.get(0);
+        // Predecessor A succeeded 10 minutes ago, well past its 1-minute WARN timeout.
+        completedPredecessor.setFirstSubmitTime(new Date(now - TimeUnit.MINUTES.toMillis(10)));
+        completedPredecessor.setSubmitTime(new Date(now - TimeUnit.MINUTES.toMillis(10)));
+        completedPredecessor.setStartTime(new Date(now - TimeUnit.MINUTES.toMillis(10)));
+        completedPredecessor.setEndTime(new Date(now - TimeUnit.MINUTES.toMillis(10) + TimeUnit.SECONDS.toMillis(5)));
+        taskInstanceDao.updateById(completedPredecessor);
+
+        final TaskInstance runningSuccessor = seededTasks.get(1);
+        // Successor B was first submitted 50s ago with a 1-minute WARNFAILED timeout (~10s remaining),
+        // while its latest submitTime is only 5s ago and its shell script sleeps 45s.
+        final long successorFirstSubmitMillis = now - TimeUnit.SECONDS.toMillis(50);
+        final long expectedDeadlineMillis = successorFirstSubmitMillis + TimeUnit.MINUTES.toMillis(1);
+        runningSuccessor.setFirstSubmitTime(new Date(successorFirstSubmitMillis));
+        runningSuccessor.setSubmitTime(new Date(now - TimeUnit.SECONDS.toMillis(5)));
+        runningSuccessor.setStartTime(new Date(now - TimeUnit.SECONDS.toMillis(5)));
+        taskInstanceDao.updateById(runningSuccessor);
+
+        final Integer workflowInstanceId = repository.queryWorkflowInstance(workflow).get(0).getId();
+
+        systemEventBus.publish(GlobalMasterFailoverEvent.of(new Date()));
+
+        // Restored remaining timeout (~10s) must kill B at or after its deadline (not immediately)
+        // and well before its 45s sleep or submitTime+60s, while completed predecessor A sends no alert.
+        await()
+                .atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> {
+                    assertThat(repository.queryWorkflowInstance(workflow))
+                            .hasSize(1)
+                            .allSatisfy(workflowInstance -> assertThat(workflowInstance.getState())
+                                    .isEqualTo(WorkflowExecutionStatus.STOP));
+
+                    final List<TaskInstance> taskInstances = repository.queryTaskInstance(workflow);
+                    assertThat(taskInstances).hasSize(3);
+                    assertThat(taskInstances.get(0))
+                            .matches(t -> "A".equals(t.getName()))
+                            .matches(t -> t.getState() == TaskExecutionStatus.SUCCESS);
+                    assertThat(taskInstances.get(1))
+                            .matches(t -> "B".equals(t.getName()))
+                            .matches(t -> t.getState() == TaskExecutionStatus.NEED_FAULT_TOLERANCE)
+                            .matches(t -> t.getFlag() == Flag.NO);
+                    assertThat(taskInstances.get(2))
+                            .matches(t -> "B".equals(t.getName()))
+                            .matches(t -> t.getState() == TaskExecutionStatus.KILL)
+                            .matches(t -> t.getFlag() == Flag.YES)
+                            .matches(t -> t.getEndTime() != null
+                                    && t.getEndTime().getTime() >= expectedDeadlineMillis - 1000L,
+                                    "killed endTime should not be earlier than the restored deadline");
+
+                    assertThat(repository.queryAlert(workflowInstanceId))
+                            .hasSize(1)
+                            .allSatisfy(alert -> {
+                                assertThat(alert.getAlertType()).isEqualTo(AlertType.TASK_TIMEOUT);
+                                assertThat(alert.getContent()).contains("B");
+                                assertThat(alert.getContent()).doesNotContain("\"taskName\":\"A\"");
+                            });
+                });
+
+        masterContainer.assertAllResourceReleased();
     }
 }

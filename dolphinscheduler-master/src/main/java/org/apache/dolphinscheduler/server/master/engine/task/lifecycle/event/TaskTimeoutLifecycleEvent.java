@@ -50,11 +50,12 @@ public class TaskTimeoutLifecycleEvent extends AbstractTaskLifecycleEvent {
                                                final long timeoutInMinutes) {
         final TaskInstance taskInstance = taskExecution.getTaskInstance();
 
+        checkState(taskInstance != null, "The task instance must be initialized before creating timeout event.");
         checkState(timeoutStrategy != null, "The task timeoutStrategy must not be null");
         checkState(timeoutInMinutes > 0, "The task timeout: %s must > 0 minutes", timeoutInMinutes);
 
-        long delayTime = System.currentTimeMillis() - taskInstance.getSubmitTime().getTime()
-                + TimeUnit.MINUTES.toMillis(timeoutInMinutes);
+        final long deadline = taskInstance.getFirstSubmitTime().getTime() + TimeUnit.MINUTES.toMillis(timeoutInMinutes);
+        final long delayTime = Math.max(0L, deadline - System.currentTimeMillis());
         return new TaskTimeoutLifecycleEvent(taskExecution, timeoutStrategy, delayTime);
     }
 
@@ -65,7 +66,7 @@ public class TaskTimeoutLifecycleEvent extends AbstractTaskLifecycleEvent {
 
     @Override
     public String toString() {
-        return "TaskRetryEvent{" +
+        return "TaskTimeoutLifecycleEvent{" +
                 "task=" + taskExecution.getName() +
                 ", timeout=" + delayTime +
                 '}';

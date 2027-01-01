@@ -50,7 +50,9 @@ public class TaskStartLifecycleEventHandler extends AbstractTaskLifecycleEventHa
         if (!taskExecution.isTaskInstanceInitialized()) {
             taskExecution.initializeFirstRunTaskInstance();
         }
-        taskTimeoutMonitor(taskExecution);
+        if (shouldMonitorTaskTimeout(taskExecution, taskStartLifecycleEvent)) {
+            taskTimeoutMonitor(taskExecution);
+        }
         super.handle(workflowExecution, taskStartLifecycleEvent);
     }
 
@@ -65,6 +67,14 @@ public class TaskStartLifecycleEventHandler extends AbstractTaskLifecycleEventHa
     @Override
     public ILifecycleEventType matchEventType() {
         return TaskLifecycleEventType.START;
+    }
+
+    private boolean shouldMonitorTaskTimeout(final ITaskExecution taskExecution,
+                                             final TaskStartLifecycleEvent taskStartLifecycleEvent) {
+        if (taskStartLifecycleEvent.getEventReason() != TaskStartLifecycleEvent.EventReason.WORKFLOW_TRIGGER) {
+            return false;
+        }
+        return !taskExecution.getTaskInstance().getState().isFinished();
     }
 
     private void taskTimeoutMonitor(final ITaskExecution taskExecution) {

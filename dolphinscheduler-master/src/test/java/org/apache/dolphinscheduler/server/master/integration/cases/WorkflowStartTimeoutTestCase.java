@@ -22,18 +22,27 @@ import static org.awaitility.Awaitility.await;
 
 import org.apache.dolphinscheduler.common.enums.AlertType;
 import org.apache.dolphinscheduler.common.enums.WorkflowExecutionStatus;
+import org.apache.dolphinscheduler.dao.entity.TaskInstance;
 import org.apache.dolphinscheduler.dao.entity.WorkflowDefinition;
 import org.apache.dolphinscheduler.extract.master.command.RunWorkflowCommandParam;
+import org.apache.dolphinscheduler.plugin.task.api.enums.DataType;
+import org.apache.dolphinscheduler.plugin.task.api.enums.Direct;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
+import org.apache.dolphinscheduler.plugin.task.api.model.Property;
 import org.apache.dolphinscheduler.server.master.AbstractMasterIntegrationTestCase;
 import org.apache.dolphinscheduler.server.master.integration.WorkflowOperator;
 import org.apache.dolphinscheduler.server.master.integration.WorkflowTestCaseContext;
 
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.google.common.collect.Lists;
 
 /**
  * Integration tests for workflow start timeout and alert scenarios.
@@ -197,6 +206,63 @@ public class WorkflowStartTimeoutTestCase extends AbstractMasterIntegrationTestC
                 .atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> Assertions.assertThat(repository.queryWorkflowInstance(workflowInstanceId))
                         .matches(w -> w.getState() == WorkflowExecutionStatus.STOP));
+        masterContainer.assertAllResourceReleased();
+    }
+
+    @Test
+    @DisplayName("Test a retried task with timeout warn strategy sends only one timeout alert")
+    public void testStartWorkflow_withTimeoutWarnRetryTask(@TempDir final Path tempDir) {
+        masterConfig.getServerLoadProtection().setEnabled(false);
+
+        final Path taskMarkerFile = tempDir.resolve("timeout_warn_retry_marker");
+        final String yaml = "/it/start/workflow_with_timeout_warn_retry_task.yaml";
+        final WorkflowTestCaseContext context = workflowTestCaseContextFactory.initializeContextFromYaml(yaml);
+        final WorkflowDefinition workflow = context.getOneWorkflow();
+
+        final RunWorkflowCommandParam runWorkflowCommandParam = RunWorkflowCommandParam.builder()
+                .commandParams(Lists.newArrayList(Property.builder()
+                        .prop("marker_file")
+                        .direct(Direct.IN)
+                        .type(DataType.VARCHAR)
+                        .value(taskMarkerFile.toString())
+                        .build()))
+                .build();
+
+        final WorkflowOperator.WorkflowTriggerDTO workflowTriggerDTO = WorkflowOperator.WorkflowTriggerDTO
+                .builder()
+                .workflowDefinition(workflow)
+                .runWorkflowCommandParam(runWorkflowCommandParam)
+                .warningGroupId(workflow.getWarningGroupId())
+                .build();
+        final Integer workflowInstanceId = workflowOperator.manualTriggerWorkflow(workflowTriggerDTO);
+
+        await()
+                .atMost(Duration.ofMinutes(2))
+                .untilAsserted(() -> {
+                    Assertions
+                            .assertThat(repository.queryWorkflowInstance(workflow))
+                            .satisfiesExactly(workflowInstance -> assertThat(workflowInstance.getState())
+                                    .isEqualTo(WorkflowExecutionStatus.SUCCESS));
+
+                    final List<TaskInstance> taskInstances = repository.queryTaskInstance(workflow);
+                    Assertions
+                            .assertThat(taskInstances)
+                            .hasSize(2);
+                    Assertions
+                            .assertThat(taskInstances.get(0))
+                            .matches(taskInstance -> taskInstance.getRetryTimes() == 0)
+                            .matches(taskInstance -> taskInstance.getState() == TaskExecutionStatus.FAILURE);
+                    Assertions
+                            .assertThat(taskInstances.get(1))
+                            .matches(taskInstance -> taskInstance.getRetryTimes() == 1)
+                            .matches(taskInstance -> taskInstance.getState() == TaskExecutionStatus.SUCCESS);
+
+                    Assertions
+                            .assertThat(repository.queryAlert(workflowInstanceId))
+                            .hasSize(1)
+                            .anySatisfy(alert -> assertThat(alert.getAlertType())
+                                    .isEqualTo(AlertType.TASK_TIMEOUT));
+                });
         masterContainer.assertAllResourceReleased();
     }
 

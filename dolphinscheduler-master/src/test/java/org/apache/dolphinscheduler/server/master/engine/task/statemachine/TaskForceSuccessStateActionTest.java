@@ -80,7 +80,7 @@ class TaskForceSuccessStateActionTest {
         taskForceSuccessStateAction.onStartEvent(
                 workflowExecution,
                 taskExecution,
-                TaskStartLifecycleEvent.of(taskExecution));
+                TaskStartLifecycleEvent.of(taskExecution, TaskStartLifecycleEvent.EventReason.WORKFLOW_TRIGGER));
 
         assertThat(taskInstance.getState()).isEqualTo(TaskExecutionStatus.FORCED_SUCCESS);
         verify(workflowEventBus).publish(any(AbstractLifecycleEvent.class));

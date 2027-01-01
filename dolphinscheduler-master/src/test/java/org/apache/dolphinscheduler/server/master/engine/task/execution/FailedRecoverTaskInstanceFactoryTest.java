@@ -26,6 +26,7 @@ import org.apache.dolphinscheduler.dao.repository.TaskInstanceDao;
 import org.apache.dolphinscheduler.plugin.task.api.enums.TaskExecutionStatus;
 
 import java.util.Date;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -80,7 +81,10 @@ class FailedRecoverTaskInstanceFactoryTest {
         // to recover the existing sub workflow instance instead of triggering a new one.
         assertThat(taskInstance.getAppLink()).isEqualTo("application_1717430400000_0001");
         assertThat(taskInstance.getAlertFlag()).isEqualTo(Flag.NO);
-        assertThat(taskInstance.getSubmitTime()).isNotNull();
+        assertThat(taskInstance.getFirstSubmitTime()).isNotNull();
+        assertThat(taskInstance.getSubmitTime()).isEqualTo(taskInstance.getFirstSubmitTime());
+        assertThat(taskInstance.getFirstSubmitTime().getTime())
+                .isGreaterThan(needRecoverTaskInstance.getFirstSubmitTime().getTime());
     }
 
     @Test
@@ -110,9 +114,11 @@ class FailedRecoverTaskInstanceFactoryTest {
         taskInstance.setRetryTimes(MAX_RETRY_TIMES);
         taskInstance.setMaxRetryTimes(MAX_RETRY_TIMES);
         taskInstance.setRetryInterval(1);
-        taskInstance.setStartTime(new Date());
-        taskInstance.setEndTime(new Date());
-        taskInstance.setSubmitTime(new Date());
+        final Date oneHourAgo = new Date(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1));
+        taskInstance.setFirstSubmitTime(oneHourAgo);
+        taskInstance.setStartTime(oneHourAgo);
+        taskInstance.setEndTime(oneHourAgo);
+        taskInstance.setSubmitTime(oneHourAgo);
         taskInstance.setHost("127.0.0.1:1234");
         taskInstance.setLogPath("/tmp/log/A.log");
         taskInstance.setExecutePath("/tmp/exec/A");

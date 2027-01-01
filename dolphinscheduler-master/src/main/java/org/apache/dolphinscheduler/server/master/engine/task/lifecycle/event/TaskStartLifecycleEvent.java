@@ -17,6 +17,8 @@
 
 package org.apache.dolphinscheduler.server.master.engine.task.lifecycle.event;
 
+import static com.google.common.base.Preconditions.checkNotNull;
+
 import org.apache.dolphinscheduler.server.master.engine.ILifecycleEventType;
 import org.apache.dolphinscheduler.server.master.engine.task.execution.ITaskExecution;
 import org.apache.dolphinscheduler.server.master.engine.task.lifecycle.AbstractTaskLifecycleEvent;
@@ -31,8 +33,13 @@ public class TaskStartLifecycleEvent extends AbstractTaskLifecycleEvent {
 
     private final ITaskExecution taskExecution;
 
-    public static TaskStartLifecycleEvent of(ITaskExecution taskExecution) {
-        return new TaskStartLifecycleEvent(taskExecution);
+    private final EventReason eventReason;
+
+    public static TaskStartLifecycleEvent of(final ITaskExecution taskExecution,
+                                             final EventReason eventReason) {
+        return new TaskStartLifecycleEvent(
+                checkNotNull(taskExecution, "taskExecution must not be null"),
+                checkNotNull(eventReason, "eventReason must not be null"));
     }
 
     @Override
@@ -44,6 +51,13 @@ public class TaskStartLifecycleEvent extends AbstractTaskLifecycleEvent {
     public String toString() {
         return "TaskStartLifecycleEvent{" +
                 "task=" + taskExecution.getName() +
+                ", eventReason=" + eventReason +
                 '}';
+    }
+
+    public enum EventReason {
+        WORKFLOW_TRIGGER,
+        RETRY,
+        FAILOVER
     }
 }

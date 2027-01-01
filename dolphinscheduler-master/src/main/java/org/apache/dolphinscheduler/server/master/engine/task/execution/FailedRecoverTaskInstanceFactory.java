@@ -50,7 +50,10 @@ public class FailedRecoverTaskInstanceFactory
         taskInstance.setState(TaskExecutionStatus.SUBMITTED_SUCCESS);
         taskInstance.setHost(null);
         taskInstance.setVarPool(null);
-        taskInstance.setSubmitTime(new Date());
+        // Manual failure recovery starts a fresh execution attempt with a new timeout and retry budget.
+        final Date now = new Date();
+        taskInstance.setFirstSubmitTime(now);
+        taskInstance.setSubmitTime(now);
         taskInstance.setStartTime(null);
         taskInstance.setEndTime(null);
         taskInstance.setLogPath(null);

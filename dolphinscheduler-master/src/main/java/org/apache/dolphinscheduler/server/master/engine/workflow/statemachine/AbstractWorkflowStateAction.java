@@ -118,7 +118,9 @@ public abstract class AbstractWorkflowStateAction implements IWorkflowStateActio
                                 workflowExecution, readyToTriggerTask));
                 continue;
             }
-            workflowEventBus.publish(TaskStartLifecycleEvent.of(readyToTriggerTask));
+            workflowEventBus.publish(
+                    TaskStartLifecycleEvent.of(readyToTriggerTask,
+                            TaskStartLifecycleEvent.EventReason.WORKFLOW_TRIGGER));
         }
     }
 
