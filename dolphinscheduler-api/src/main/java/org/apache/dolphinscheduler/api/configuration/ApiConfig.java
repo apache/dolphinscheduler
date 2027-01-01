@@ -50,6 +50,10 @@ public class ApiConfig implements Validator {
 
     private TrafficConfiguration trafficControl = new TrafficConfiguration();
 
+    /**
+     * @deprecated Since 3.5.0, planned for removal in 3.7.0.
+     */
+    @Deprecated
     private PythonGatewayConfiguration pythonGateway = new PythonGatewayConfiguration();
 
     @Override
@@ -100,6 +104,10 @@ public class ApiConfig implements Validator {
         private Map<String, Integer> customizeTenantQpsRate = new HashMap<>();
     }
 
+    /**
+     * @deprecated Since 3.5.0, planned for removal in 3.7.0.
+     */
+    @Deprecated
     @ToString(exclude = "authToken")
     @Data
     @NoArgsConstructor
