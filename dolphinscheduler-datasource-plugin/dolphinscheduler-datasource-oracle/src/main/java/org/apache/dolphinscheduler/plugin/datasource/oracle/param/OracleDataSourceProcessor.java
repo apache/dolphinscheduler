@@ -158,7 +158,8 @@ public class OracleDataSourceProcessor extends AbstractDataSourceProcessor {
             return new OracleStatementParser(sql).parseStatementList().stream().map(SQLStatement::toString)
                     .collect(Collectors.toList());
         }
-        return SQLParserUtils.splitAndRemoveComment(sql, com.alibaba.druid.DbType.oracle);
+        String cleanSQL = SQLParserUtils.removeComment(sql, com.alibaba.druid.DbType.oracle);
+        return SQLParserUtils.split(cleanSQL, com.alibaba.druid.DbType.oracle);
     }
 
     private String transformOther(Map<String, String> otherMap) {

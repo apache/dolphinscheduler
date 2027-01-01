@@ -23,6 +23,8 @@ import org.apache.dolphinscheduler.plugin.datasource.api.utils.DataSourceUtils;
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -127,5 +129,13 @@ public class HiveDataSourceProcessorTest {
         } finally {
             Locale.setDefault(previous);
         }
+    }
+
+    @Test
+    public void testSplitAndRemoveBlockComment() {
+        Assertions.assertEquals(Arrays.asList("SELECT  1 FROM t", "SELECT 2"),
+                hiveDatasourceProcessor.splitAndRemoveComment("SELECT /* c */ 1 FROM t; SELECT 2;"));
+        Assertions.assertEquals(Collections.singletonList("SELECT '/* c */' FROM t"),
+                hiveDatasourceProcessor.splitAndRemoveComment("SELECT '/* c */' FROM t;"));
     }
 }
