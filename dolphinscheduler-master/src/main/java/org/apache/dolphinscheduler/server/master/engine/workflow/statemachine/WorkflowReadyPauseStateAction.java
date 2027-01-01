@@ -86,7 +86,8 @@ public class WorkflowReadyPauseStateAction extends AbstractWorkflowStateAction {
     public void onStopEvent(final IWorkflowExecution workflowExecution,
                             final WorkflowStopLifecycleEvent workflowStopEvent) {
         throwExceptionIfStateIsNotMatch(workflowExecution);
-        logWarningIfCannotDoAction(workflowExecution, workflowStopEvent);
+        super.transformWorkflowInstanceState(workflowExecution, WorkflowExecutionStatus.READY_STOP);
+        workflowExecution.killActiveTasks();
     }
 
     @Override

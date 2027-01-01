@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -34,11 +35,15 @@ import org.apache.dolphinscheduler.server.master.engine.executor.plugin.ILogicTa
 import org.apache.dolphinscheduler.server.master.engine.executor.plugin.LogicTaskPluginFactoryBuilder;
 import org.apache.dolphinscheduler.server.master.engine.executor.plugin.dependent.DependentLogicTask;
 import org.apache.dolphinscheduler.server.master.engine.executor.plugin.dependent.DependentTaskTracker;
+import org.apache.dolphinscheduler.server.master.engine.executor.plugin.subworkflow.SubWorkflowLogicTask;
+import org.apache.dolphinscheduler.server.master.engine.workflow.execution.IWorkflowExecution;
 import org.apache.dolphinscheduler.task.executor.TaskExecutorState;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +52,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
+import org.springframework.context.ApplicationContext;
 
 class LogicTaskExecutorTest {
 
@@ -111,6 +117,77 @@ class LogicTaskExecutorTest {
         DependentTaskTracker tracker = dependentTaskTrackers.constructed().get(0);
         verify(tracker).getDependentTaskStatus();
         verifyNoMoreInteractions(tracker);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @SuppressWarnings("unchecked")
+    void pauseOrKillDuringPluginInitializationIsPreserved(boolean kill) throws Exception {
+        TaskExecutionContext taskExecutionContext = new TaskExecutionContext();
+        taskExecutionContext.setTaskInstanceId(901);
+        taskExecutionContext.setTaskName("subworkflow-executor-test");
+        taskExecutionContext.setWorkflowInstanceId(902);
+        taskExecutionContext.setExecutorId(1);
+        taskExecutionContext.setTaskType("SUB_WORKFLOW");
+        taskExecutionContext.setDryRun(Flag.NO.getCode());
+        taskExecutionContext.setTaskParams("{\"workflowDefinitionCode\":1002}");
+        taskExecutionContext.setAppIds(null);
+
+        IWorkflowExecution workflowExecution = mock(IWorkflowExecution.class);
+        ApplicationContext applicationContext = mock(ApplicationContext.class);
+        CountDownLatch pluginCreationEntered = new CountDownLatch(1);
+        CountDownLatch allowPluginCreationReturn = new CountDownLatch(1);
+        AtomicReference<SubWorkflowLogicTask> logicTaskReference = new AtomicReference<>();
+
+        ILogicTaskPluginFactory<? extends ILogicTask<? extends AbstractParameters>> taskPluginFactory =
+                mock(ILogicTaskPluginFactory.class);
+        when(taskPluginFactory.getTaskType()).thenReturn(taskExecutionContext.getTaskType());
+        when(taskPluginFactory.createLogicTask(any())).thenAnswer(invocation -> {
+            pluginCreationEntered.countDown();
+            if (!allowPluginCreationReturn.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("timed out waiting to finish plugin initialization");
+            }
+            SubWorkflowLogicTask logicTask = new SubWorkflowLogicTask(
+                    taskExecutionContext, workflowExecution, invocation.getArgument(0), applicationContext);
+            logicTaskReference.set(logicTask);
+            return logicTask;
+        });
+        List<ILogicTaskPluginFactory<? extends ILogicTask<? extends AbstractParameters>>> taskPluginFactories =
+                new ArrayList<>();
+        taskPluginFactories.add(taskPluginFactory);
+        LogicTaskExecutor taskExecutor = new LogicTaskExecutor(LogicTaskExecutorBuilder.builder()
+                .taskExecutionContext(taskExecutionContext)
+                .logicTaskPluginFactoryBuilder(new LogicTaskPluginFactoryBuilder(taskPluginFactories))
+                .build());
+
+        AtomicReference<Throwable> startError = new AtomicReference<>();
+        Thread startThread = new Thread(() -> {
+            try {
+                taskExecutor.start();
+            } catch (Throwable throwable) {
+                startError.set(throwable);
+            }
+        }, "logic-task-executor-init-test");
+        startThread.start();
+        try {
+            assertThat(pluginCreationEntered.await(5, TimeUnit.SECONDS)).isTrue();
+            if (kill) {
+                taskExecutor.kill();
+            } else {
+                taskExecutor.pause();
+            }
+        } finally {
+            allowPluginCreationReturn.countDown();
+            startThread.join(5000);
+        }
+
+        assertThat(startThread.isAlive()).isFalse();
+        assertThat(startError.get()).isNull();
+        assertThat(logicTaskReference.get()).isNotNull();
+        assertThat(logicTaskReference.get().getTaskExecutionState())
+                .isEqualTo(kill ? TaskExecutionStatus.KILL : TaskExecutionStatus.PAUSE);
+        verifyNoInteractions(applicationContext);
+        verifyNoInteractions(workflowExecution);
     }
 
     private LogicTaskExecutor createDependentTaskExecutor(Integer checkInterval) throws Exception {

@@ -30,7 +30,13 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class LogicTaskExecutor extends AbstractTaskExecutor {
 
-    private ILogicTask<? extends AbstractParameters> logicTask;
+    private final Object lifecycleLock = new Object();
+
+    private volatile ILogicTask<? extends AbstractParameters> logicTask;
+
+    private boolean pausePending;
+
+    private boolean killPending;
 
     private final LogicTaskPluginFactoryBuilder logicTaskPluginFactoryBuilder;
 
@@ -47,9 +53,20 @@ public class LogicTaskExecutor extends AbstractTaskExecutor {
     @SneakyThrows
     @Override
     protected void initializeTaskPlugin() {
-        logicTask = logicTaskPluginFactoryBuilder
+        final ILogicTask<? extends AbstractParameters> plugin = logicTaskPluginFactoryBuilder
                 .createILogicTaskPluginFactory(taskExecutionContext.getTaskType())
                 .createLogicTask(this);
+        synchronized (lifecycleLock) {
+            if (killPending) {
+                plugin.kill();
+                killPending = false;
+                pausePending = false;
+            } else if (pausePending) {
+                plugin.pause();
+                pausePending = false;
+            }
+            logicTask = plugin;
+        }
         log.info("Initialized task plugin instance: {} successfully", taskExecutionContext.getTaskType());
     }
 
@@ -62,19 +79,34 @@ public class LogicTaskExecutor extends AbstractTaskExecutor {
     @SneakyThrows
     @Override
     public void pause() {
-        // todo: judge the status, whether the task is running, we should support to pause the task which is not running
-        // if the status is initialized, then we can directly change to paused
-        if (logicTask != null) {
-            logicTask.pause();
+        final ILogicTask<? extends AbstractParameters> task;
+        synchronized (lifecycleLock) {
+            if (logicTask == null) {
+                if (!killPending) {
+                    pausePending = true;
+                    log.info("Logic task is not initialized yet, defer pause");
+                }
+                return;
+            }
+            task = logicTask;
         }
+        task.pause();
     }
 
     @SneakyThrows
     @Override
     public void kill() {
-        if (logicTask != null) {
-            logicTask.kill();
+        final ILogicTask<? extends AbstractParameters> task;
+        synchronized (lifecycleLock) {
+            if (logicTask == null) {
+                killPending = true;
+                pausePending = false;
+                log.info("Logic task is not initialized yet, defer kill");
+                return;
+            }
+            task = logicTask;
         }
+        task.kill();
     }
 
     @Override
