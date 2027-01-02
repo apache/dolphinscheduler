@@ -502,7 +502,8 @@ public class DataxTask extends AbstractTask {
                             String.format("grammatical analysis sql column [ %s ] failed", item));
                 }
 
-                if (SELECT_ALL_CHARACTER.equals(item.toString())) {
+                // "t.*" is parsed as a property expression whose name is "*"
+                if (SELECT_ALL_CHARACTER.equals(item.toString()) || SELECT_ALL_CHARACTER.equals(columnName)) {
                     log.info("sql contains *, grammatical analysis failed");
                     return new String[0];
                 }
