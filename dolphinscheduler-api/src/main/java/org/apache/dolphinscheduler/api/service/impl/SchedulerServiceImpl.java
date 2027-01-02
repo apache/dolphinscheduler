@@ -387,9 +387,16 @@ public class SchedulerServiceImpl extends BaseServiceImpl implements SchedulerSe
         assert scheduleParam != null;
         ZoneId zoneId = TimeZone.getTimeZone(scheduleParam.getTimezoneId()).toZoneId();
         ZonedDateTime now = ZonedDateTime.now(zoneId);
-        ZonedDateTime startTime = ZonedDateTime.ofInstant(scheduleParam.getStartTime().toInstant(), zoneId);
-        ZonedDateTime endTime = ZonedDateTime.ofInstant(scheduleParam.getEndTime().toInstant(), zoneId);
-        startTime = now.isAfter(startTime) ? now : startTime;
+        // the start and end time are wall clock times in the schedule timezone, as in QuartzCornTriggerBuilder
+        ZonedDateTime startTime = ZonedDateTime.ofInstant(
+                DateUtils.transformTimezoneDate(scheduleParam.getStartTime(), scheduleParam.getTimezoneId())
+                        .toInstant(),
+                zoneId);
+        ZonedDateTime endTime = ZonedDateTime.ofInstant(
+                DateUtils.transformTimezoneDate(scheduleParam.getEndTime(), scheduleParam.getTimezoneId()).toInstant(),
+                zoneId);
+        // getSelfFireDateList excludes its start time, but the trigger also fires at the start time
+        startTime = now.isAfter(startTime) ? now : startTime.minusSeconds(1L);
 
         try {
             cron = CronUtils.parse2Cron(scheduleParam.getCrontab());

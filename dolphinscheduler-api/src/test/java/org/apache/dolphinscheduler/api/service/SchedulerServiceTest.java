@@ -46,9 +46,12 @@ import org.apache.dolphinscheduler.dao.repository.WorkflowDefinitionDao;
 import org.apache.dolphinscheduler.scheduler.api.SchedulerApi;
 
 import java.text.MessageFormat;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
+import java.util.TimeZone;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,6 +125,28 @@ public class SchedulerServiceTest extends BaseServiceTestTool {
         user = new User();
         user.setUserName(userName);
         user.setId(userId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UTC", "Asia/Shanghai", "America/New_York"})
+    public void testPreviewScheduleReadsStartAndEndTimeInTheScheduleTimezone(String timezoneId) {
+        Assertions.assertEquals(
+                Arrays.asList("2050-01-01 01:00:00", "2050-01-01 02:00:00"),
+                previewSchedule("2050-01-01 00:30:00", "2050-01-01 02:30:00", "0 0 * * * ? *", timezoneId));
+    }
+
+    @Test
+    public void testPreviewScheduleIncludesFireTimeAtStartTime() {
+        Assertions.assertEquals(
+                Arrays.asList("2050-01-01 00:00:00", "2050-01-02 00:00:00", "2050-01-03 00:00:00"),
+                previewSchedule("2050-01-01 00:00:00", "2050-01-03 00:00:00", "0 0 0 * * ? *",
+                        TimeZone.getDefault().getID()));
+    }
+
+    private List<String> previewSchedule(String startTime, String endTime, String crontab, String timezoneId) {
+        return schedulerService.previewSchedule(user, String.format(
+                "{\"startTime\":\"%s\",\"endTime\":\"%s\",\"crontab\":\"%s\",\"timezoneId\":\"%s\"}",
+                startTime, endTime, crontab, timezoneId));
     }
 
     @ParameterizedTest
