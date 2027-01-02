@@ -33,6 +33,9 @@ import org.apache.commons.collections4.MapUtils;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import com.google.auto.service.AutoService;
 
@@ -52,6 +55,7 @@ public class HanaDataSourceProcessor extends AbstractDataSourceProcessor {
         HanaDataSourceParamDTO mysqlDatasourceParamDTO = new HanaDataSourceParamDTO();
         mysqlDatasourceParamDTO.setUserName(connectionParams.getUser());
         mysqlDatasourceParamDTO.setDatabase(connectionParams.getDatabase());
+        mysqlDatasourceParamDTO.setOther(connectionParams.getOther());
         String address = connectionParams.getAddress();
         String[] hostSeperator = address.split(Constants.DOUBLE_SLASH);
         String[] hostPortArray = hostSeperator[hostSeperator.length - 1].split(Constants.COMMA);
@@ -101,7 +105,7 @@ public class HanaDataSourceProcessor extends AbstractDataSourceProcessor {
         HanaConnectionParam hanaConnectionParam = (HanaConnectionParam) connectionParam;
         String jdbcUrl = hanaConnectionParam.getJdbcUrl();
         if (MapUtils.isNotEmpty(hanaConnectionParam.getOther())) {
-            return String.format("%s?%s&%s", jdbcUrl, hanaConnectionParam.getOther(), APPEND_PARAMS);
+            return String.format("%s&%s&%s", jdbcUrl, transformOther(hanaConnectionParam.getOther()), APPEND_PARAMS);
         }
         return String.format("%s&%s", jdbcUrl, APPEND_PARAMS);
     }
@@ -126,5 +130,11 @@ public class HanaDataSourceProcessor extends AbstractDataSourceProcessor {
     @Override
     public DataSourceProcessor create() {
         return new HanaDataSourceProcessor();
+    }
+
+    private String transformOther(Map<String, String> otherMap) {
+        List<String> otherList = new ArrayList<>();
+        otherMap.forEach((key, value) -> otherList.add(String.format("%s=%s", key, value)));
+        return String.join("&", otherList);
     }
 }
