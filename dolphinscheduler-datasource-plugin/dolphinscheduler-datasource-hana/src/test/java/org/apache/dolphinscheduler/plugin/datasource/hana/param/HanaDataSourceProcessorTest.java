@@ -21,7 +21,9 @@ import org.apache.dolphinscheduler.plugin.datasource.api.constants.DataSourceCon
 import org.apache.dolphinscheduler.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.dolphinscheduler.spi.enums.DbType;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
@@ -78,6 +80,32 @@ class HanaDataSourceProcessorTest {
         Assertions.assertEquals(
                 "jdbc:sap://localhost:30015?currentschema=default&reconnect=true",
                 hanaDataSourceProcessor.getJdbcUrl(hanaConnectionParam));
+    }
+
+    @Test
+    void testGetJdbcUrlWithOtherParams() {
+        Map<String, String> other = new LinkedHashMap<>();
+        other.put("encrypt", "true");
+        other.put("validateCertificate", "false");
+        HanaConnectionParam hanaConnectionParam = new HanaConnectionParam();
+        hanaConnectionParam.setJdbcUrl("jdbc:sap://localhost:30015?currentschema=default");
+        hanaConnectionParam.setOther(other);
+        Assertions.assertEquals(
+                "jdbc:sap://localhost:30015?currentschema=default&encrypt=true&validateCertificate=false&reconnect=true",
+                hanaDataSourceProcessor.getJdbcUrl(hanaConnectionParam));
+    }
+
+    @Test
+    void testCreateDatasourceParamDTOKeepsOtherParams() {
+        String connectionJson = "{\"user\":\"root\",\"password\":\"123456\",\"address\":\"jdbc:sap://localhost:30015\""
+                + ",\"database\":\"default\",\"jdbcUrl\":\"jdbc:sap://localhost:30015?currentschema=default\""
+                + ",\"other\":{\"encrypt\":\"true\"}}";
+        HanaDataSourceParamDTO hanaDataSourceParamDTO =
+                (HanaDataSourceParamDTO) hanaDataSourceProcessor.createDatasourceParamDTO(connectionJson);
+        Assertions.assertEquals("localhost", hanaDataSourceParamDTO.getHost());
+        Assertions.assertEquals(30015, hanaDataSourceParamDTO.getPort());
+        Assertions.assertEquals("default", hanaDataSourceParamDTO.getDatabase());
+        Assertions.assertEquals(Collections.singletonMap("encrypt", "true"), hanaDataSourceParamDTO.getOther());
     }
 
     @Test
