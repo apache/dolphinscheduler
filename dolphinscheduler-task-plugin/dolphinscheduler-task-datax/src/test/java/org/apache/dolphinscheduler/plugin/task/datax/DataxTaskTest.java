@@ -505,4 +505,75 @@ public class DataxTaskTest {
                 "  }\n" +
                 "}";
     }
+
+    @Test
+    public void testBuildDataxJobContentJsonResolvesQualifiedAsterisk() throws Exception {
+        String sql = "SELECT t.* FROM user_info t";
+        Field dataXParametersField = DataxTask.class.getDeclaredField("dataXParameters");
+        dataXParametersField.setAccessible(true);
+        DataxParameters params = (DataxParameters) dataXParametersField.get(dataxTask);
+        params.setSql(sql);
+        params.setDsType("MYSQL");
+        params.setDtType("MYSQL");
+
+        String connectionParams =
+                "{\"user\":\"root\",\"password\":\"123456\",\"address\":\"jdbc:mysql://localhost:3306\"}";
+        DataxTaskExecutionContext ctx = new DataxTaskExecutionContext();
+        ctx.setSourcetype(DbType.MYSQL);
+        ctx.setTargetType(DbType.MYSQL);
+        ctx.setSourceConnectionParams(connectionParams);
+        ctx.setTargetConnectionParams(connectionParams);
+        Field ctxField = DataxTask.class.getDeclaredField("dataxTaskExecutionContext");
+        ctxField.setAccessible(true);
+        ctxField.set(dataxTask, ctx);
+
+        BaseConnectionParam connectionParam = mock(BaseConnectionParam.class);
+        ResultSetMetaData md = mock(ResultSetMetaData.class);
+        when(md.getColumnCount()).thenReturn(2);
+        when(md.getColumnLabel(1)).thenReturn("id");
+        when(md.getColumnLabel(2)).thenReturn("name");
+        ResultSet resultSet = mock(ResultSet.class);
+        when(resultSet.getMetaData()).thenReturn(md);
+        PreparedStatement stmt = mock(PreparedStatement.class);
+        when(stmt.executeQuery()).thenReturn(resultSet);
+        Connection connection = mock(Connection.class);
+        when(connection.prepareStatement(anyString())).thenReturn(stmt);
+
+        Method method = DataxTask.class.getDeclaredMethod("buildDataxJobContentJson");
+        method.setAccessible(true);
+        try (
+                MockedStatic<DataSourceUtils> dataSourceUtils = mockStatic(DataSourceUtils.class);
+                MockedStatic<DataSourceClientProvider> clientProvider = mockStatic(DataSourceClientProvider.class)) {
+            dataSourceUtils.when(() -> DataSourceUtils.buildConnectionParams(any(DbType.class), anyString()))
+                    .thenReturn(connectionParam);
+            clientProvider.when(() -> DataSourceClientProvider.getAdHocConnection(any(), any()))
+                    .thenReturn(connection);
+
+            List<ObjectNode> contents = (List<ObjectNode>) method.invoke(dataxTask);
+            Assertions.assertEquals("[\"`id`\",\"`name`\"]",
+                    contents.get(0).path("writer").path("parameter").path("column").toString());
+        }
+    }
+
+    @Test
+    public void testGrammaticalAnalysisDoesNotTreatQualifiedAsteriskAsColumnName() throws Exception {
+        Method method = DataxTask.class.getDeclaredMethod("tryGrammaticalAnalysisSqlColumnNames",
+                DbType.class, String.class, String.class);
+        method.setAccessible(true);
+
+        DbType[] dbTypes = {DbType.MYSQL, DbType.POSTGRESQL, DbType.ORACLE, DbType.SQLSERVER, DbType.CLICKHOUSE,
+                DbType.HIVE, DbType.PRESTO};
+        for (DbType dbType : dbTypes) {
+            Assertions.assertArrayEquals(new String[0],
+                    (String[]) method.invoke(dataxTask, dbType, "SELECT t.* FROM user_info t", null), dbType.name());
+            Assertions.assertArrayEquals(new String[0],
+                    (String[]) method.invoke(dataxTask, dbType,
+                            "SELECT a.id, b.* FROM user_info a JOIN dept b ON a.dept_id = b.dept_id", null),
+                    dbType.name());
+            Assertions.assertArrayEquals(new String[]{"id", "user_name"},
+                    (String[]) method.invoke(dataxTask, dbType,
+                            "SELECT t.id, t.name AS user_name FROM user_info t", null),
+                    dbType.name());
+        }
+    }
 }
