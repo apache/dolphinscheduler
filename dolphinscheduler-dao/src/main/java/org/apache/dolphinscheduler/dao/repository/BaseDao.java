@@ -103,6 +103,11 @@ public abstract class BaseDao<ENTITY, MYBATIS_MAPPER extends BaseMapper<ENTITY>>
     }
 
     @Override
+    public int deleteAll() {
+        return mybatisMapper.delete(null);
+    }
+
+    @Override
     public boolean deleteByCondition(ENTITY queryCondition) {
         if (queryCondition == null) {
             throw new IllegalArgumentException("queryCondition can not be null");

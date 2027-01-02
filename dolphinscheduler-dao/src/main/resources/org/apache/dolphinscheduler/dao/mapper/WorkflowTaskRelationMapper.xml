@@ -53,6 +53,14 @@
             </foreach>
         </if>
     </select>
+    <select id="queryCurrentRelations" resultType="org.apache.dolphinscheduler.dao.entity.WorkflowTaskRelation">
+        select relation.workflow_definition_code, relation.workflow_definition_version,
+               relation.pre_task_code, relation.pre_task_version, relation.post_task_code, relation.post_task_version
+        from t_ds_workflow_task_relation relation
+        join t_ds_workflow_definition workflow
+          on workflow.code = relation.workflow_definition_code
+         and workflow.version = relation.workflow_definition_version
+    </select>
     <delete id="deleteByWorkflowDefinitionCode">
         delete from t_ds_workflow_task_relation
         WHERE project_code = #{projectCode}

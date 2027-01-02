@@ -28,6 +28,8 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 public interface WorkflowTaskRelationLogMapper extends BaseMapper<WorkflowTaskRelationLog> {
 
+    List<WorkflowTaskRelationLog> queryCurrentRelations();
+
     /**
      * query workflow task relation log
      *

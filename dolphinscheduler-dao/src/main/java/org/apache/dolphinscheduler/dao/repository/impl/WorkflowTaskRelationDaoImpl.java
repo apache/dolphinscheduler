@@ -43,6 +43,11 @@ public class WorkflowTaskRelationDaoImpl extends BaseDao<WorkflowTaskRelation, W
     }
 
     @Override
+    public List<WorkflowTaskRelation> queryCurrentRelations() {
+        return mybatisMapper.queryCurrentRelations();
+    }
+
+    @Override
     public int batchInsert(List<WorkflowTaskRelation> taskRelationList) {
         return mybatisMapper.batchInsert(taskRelationList);
     }
